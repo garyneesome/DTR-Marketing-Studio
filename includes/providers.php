@@ -99,8 +99,8 @@ final class DTRMS_Providers {
             elseif ($p==='groq') {$body['max_completion_tokens']=256;$body['temperature']=0;}
             elseif ($p==='cloudflare') {$body['max_tokens']=32;$body['temperature']=0;}
         }
-        $res=wp_remote_post($url,['timeout'=>$test?8:30,'redirection'=>0,'limit_response_size'=>262144,'headers'=>$headers,'body'=>wp_json_encode($body)]);
-        if (is_wp_error($res)) return new WP_Error('transport',$test?'The provider did not return a generation response within the short connection-test window, or outbound HTTPS failed. The request may have been processed. No automatic retry was made.':'Provider did not respond. The request may have been processed. No automatic retry was made.');
+        $res=wp_remote_post($url,['timeout'=>$test?8:12,'redirection'=>0,'limit_response_size'=>262144,'headers'=>$headers,'body'=>wp_json_encode($body)]);
+        if (is_wp_error($res)) return new WP_Error('transport',$test?'The provider did not return a generation response within the short connection-test window, or outbound HTTPS failed. The request may have been processed. No automatic retry was made.':'The provider did not respond within the writing request window, or outbound HTTPS failed. The request may have been processed.');
         $code=wp_remote_retrieve_response_code($res);
         $code=(int)$code;
         if ($code!==200) return self::http_error($code);
