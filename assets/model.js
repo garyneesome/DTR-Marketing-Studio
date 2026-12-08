@@ -37,7 +37,7 @@ function assess(p){
  const evidence=typeof p.evidence==='string'&&p.evidence.trim().length>0;
  const reviewed=!!p.reviewedOn&&evidence&&known.length===fitCriteria.length;
  const blocked=p.permission==='Do not contact'||p.stage==='Not proceeding';
- const candidate=reviewed&&!blocked&&points>=70&&checks.genre==='Yes'&&checks.audience==='Yes';
+ const candidate=reviewed&&!blocked&&!p.reviewDecision&&points>=70&&checks.genre==='Yes'&&checks.audience==='Yes';
  return {points,coverage,checked:known.length,reviewed,candidate,blocked,label:blocked?'Do not contact':!reviewed?'Needs review':candidate?'Strong potential fit':points>=50?'Consider carefully':'Lower fit'};
 }
 function shortlist(contacts){return contacts.filter(p=>p.shortlisted===true&&assess(p).candidate).sort((a,b)=>assess(b).points-assess(a).points||String(a.name).localeCompare(String(b.name)));}
@@ -74,7 +74,7 @@ function opportunityTasks(c){return (c.opportunities||[]).filter(o=>o.action&&o.
 const outreachKinds=['Initial introduction','Follow-up','Creator brief'];
 const communicationKinds=['Message sent','Reply received','Call or meeting','Internal note','Opt-out received'];
 const collaborationStages=['Proposed','Agreed externally','Delivered','Cancelled'];
-function canOutreach(p){return !!p&&!assess(p).blocked&&['Public business contact available','Invited contact'].includes(p.permission)&&!!p.reviewedOn&&typeof p.evidence==='string'&&!!p.evidence.trim();}
+function canOutreach(p){return !!p&&!p.reviewDecision&&!assess(p).blocked&&['Public business contact available','Invited contact'].includes(p.permission)&&!!p.reviewedOn&&typeof p.evidence==='string'&&!!p.evidence.trim();}
 function outreachDraft(c,p,kind,brand,personal=''){const name=p.name||'[name]',b=brand||'Dark Trooper Recordings',link=c.link||'[insert verified campaign link]',specific=personal.trim()||'[mention specific public content you reviewed and why it fits]';
 if(kind==='Follow-up')return 'Hi '+name+',\n\nJust following up on my previous message about '+c.name+' from '+b+'. '+specific+'\n\nIf this is of interest, I would be happy to share further details: '+link+'\n\nIf it is not a fit, no need to reply. I will leave it there.\nThanks,\n[Your name]';
 if(kind==='Creator brief')return 'Proposed collaboration — '+c.name+'\nCreator: '+name+'\nBrand: '+b+'\nAudience: '+(c.audience||'[confirm audience]')+'\nLaunch: '+c.date+'\nReason for fit: '+specific+'\nDeliverables, timing, fees, approval, disclosure and usage rights: [agree externally in writing]\nCampaign link: '+link;
