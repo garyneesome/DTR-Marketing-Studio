@@ -12,7 +12,7 @@ const steps=[
 ];
 const creators=[{id:'night',name:'Night Circuit (fictional)',detail:'Practice profile: independent DnB and jungle mixes; regular niche discussions.'},{id:'pulse',name:'Pulse Garden (fictional)',detail:'Practice profile: broad electronic music coverage; audience relevance uncertain.'},{id:'static',name:'Static Avenue (fictional)',detail:'Practice profile: unrelated lifestyle videos; weak genre fit.'}];
 function fresh(){return {version:1,index:0,answers:{},completed:[],finished:false};}
-function normalize(t){if(!t||t.version!==1||!t.answers||!Array.isArray(t.completed))return fresh();return {...t,index:Math.min(steps.length-1,Math.max(0,Number(t.index)||0)),finished:t.finished===true};}
+function normalize(t){if(!t||t.version!==1||!t.answers||!Array.isArray(t.completed))return fresh();return {...t,index:Math.min(steps.length-1,Math.max(0,Math.floor(Number(t.index)||0))),finished:t.finished===true};}
 function validate(step,values){for(const key of step.required){if(String(values[key]??'').trim()==='')return 'Please complete each highlighted field.';}
 for(const [key,,type] of step.fields){const v=values[key];if(type==='number'&&(!Number.isFinite(Number(v))||Number(v)<0||Number(v)>1000000000))return 'Enter a valid non-negative number.';if(type==='check'&&!['Yes','No'].includes(v))return 'Choose Yes or No for every assessment.';if(type==='toggle'&&v!=='yes')return 'Select all three stages of the launch plan.';if(type==='creator'&&!creators.some(c=>c.id===v))return 'Choose a fictional creator.';}
 return '';}
