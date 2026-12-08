@@ -10,7 +10,7 @@ final class DTRMS_Providers {
         return (defined($name)?constant($name):(class_exists('DTRMS_Config')?DTRMS_Config::value($name):null))===true;
     }
     public static function model($provider) {
-        $defaults=['gemini'=>'','groq'=>'openai/gpt-oss-20b','cloudflare'=>'@cf/meta/llama-3.1-8b-instruct'];
+        $defaults=['gemini'=>'gemini-3.8-flash','groq'=>'openai/gpt-oss-20b','cloudflare'=>'@cf/meta/llama-3.1-8b-instruct'];
         $model=self::val('DTRMS_'.strtoupper($provider).'_MODEL') ?: ($defaults[$provider]??'');
         return preg_match('~^[A-Za-z0-9@._/-]{1,120}$~D',$model) && strpos($model,'..')===false ? $model : '';
     }
@@ -51,6 +51,11 @@ final class DTRMS_Providers {
         }
         return $out;
     }
+    public static function http_error($code) {
+        $code=(int)$code;
+        $messages=[400=>'Request rejected: check the selected model and API configuration.',401=>'Authentication rejected: check the saved API key.',403=>'Access denied: check API permissions, project eligibility and provider account settings.',404=>'Model or resource unavailable: choose a supported model for your project.',429=>'Provider quota or rate limit reached.',503=>'Provider temporarily unavailable.'];
+        return new WP_Error(in_array($code,[429,503],true)?'provider_busy':'provider_http','Provider HTTP '.$code.'. '.($messages[$code]??'Provider rejected the request. Check account settings.'));
+    }
     public static function fallback_eligible($code) {
         return in_array($code,['provider_cap','provider_busy'],true);
     }
@@ -89,7 +94,8 @@ final class DTRMS_Providers {
         $res=wp_remote_post($url,['timeout'=>30,'redirection'=>0,'limit_response_size'=>262144,'headers'=>$headers,'body'=>wp_json_encode($body)]);
         if (is_wp_error($res)) return new WP_Error('transport','Provider did not respond. The request may have been processed. No automatic retry was made.');
         $code=wp_remote_retrieve_response_code($res);
-        if ($code!==200) return new WP_Error(in_array($code,[429,503],true)?'provider_busy':'provider_http',in_array($code,[429,503],true)?'Provider quota or availability limit. Choose another enabled provider or the free guide.':'Provider rejected the request. Check model, key and account settings.');
+        $code=(int)$code;
+        if ($code!==200) return self::http_error($code);
         $data=json_decode(wp_remote_retrieve_body($res),true);
         $text='';
         if ($p==='gemini') foreach (($data['candidates'][0]['content']['parts']??[]) as $part) {if (empty($part['thought'])&&is_string($part['text']??null)) $text.=$part['text'];}

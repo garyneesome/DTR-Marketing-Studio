@@ -22,3 +22,5 @@ check(!DTRMS_Providers::configured('gemini'),'Constant opt-out not respected');
 define('DTRMS_GEMINI_KEY','constant-fixture');
 check(DTRMS_Providers::val('DTRMS_GEMINI_KEY')==='constant-fixture','Constant precedence failed');
 echo "Encrypted configuration checks passed\n";
+
+check(DTRMS_Config::model_ids(['models'=>[['name'=>'models/gemini-3.8-flash','supportedGenerationMethods'=>['generateContent']],['name'=>'models/gemini-flash-image','supportedGenerationMethods'=>['generateContent']],['name'=>'models/gemini-flash-live','supportedGenerationMethods'=>['generateContent']],['name'=>'models/gemini-flash-embedding','supportedGenerationMethods'=>['embedContent']]]])===['gemini-3.8-flash'],'Model filtering failed');

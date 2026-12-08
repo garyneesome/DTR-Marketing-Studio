@@ -97,12 +97,45 @@ final class DTRMS_Config {
         self::$cache=$data;
         wp_send_json_success(self::overview());
     }
+    public static function models() {
+        self::guard();
+        if (self::input('approved')!=='yes'||!is_ssl()) wp_send_json_error(['message'=>'Approve the model catalogue check over HTTPS.'],400);
+        $key=DTRMS_Providers::val('DTRMS_GEMINI_KEY');
+        if ($key===''||!DTRMS_Providers::enabled('gemini')) wp_send_json_error(['message'=>'Save your Gemini key and confirm the provider plan first.'],400);
+        $lock='_dtrms_model_lookup_'.get_current_user_id();
+        if (get_transient($lock)) wp_send_json_error(['message'=>'Please allow a minute between model catalogue checks.'],429);
+        set_transient($lock,1,60);
+        try {
+            $r=wp_remote_get('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',['headers'=>['x-goog-api-key'=>$key,'Accept'=>'application/json'],'timeout'=>15,'redirection'=>0,'limit_response_size'=>524288]);
+            if (is_wp_error($r)) wp_send_json_error(['message'=>'WordPress could not reach the Gemini model catalogue. Check outbound HTTPS access.'],502);
+            $code=(int)wp_remote_retrieve_response_code($r);
+            if ($code!==200) wp_send_json_error(['message'=>DTRMS_Providers::http_error($code)->get_error_message()],502);
+            $data=json_decode(wp_remote_retrieve_body($r),true);
+            $models=self::model_ids($data);
+            if (!$models) wp_send_json_error(['message'=>'No supported Flash text models were found in this catalogue page. Check the provider dashboard or enter a model manually.'],502);
+            wp_send_json_success(['models'=>$models,'partial'=>!empty($data['nextPageToken'])]);
+        } catch (Throwable $e) {
+            wp_send_json_error(['message'=>'WordPress could not complete the model catalogue check. Inspect the PHP error log locally.'],500);
+        }
+    }
+    public static function model_ids($data) {
+        $out=[];
+        foreach (($data['models']??[]) as $m) {
+            $name=$m['name']??'';
+            if (!is_string($name)||!preg_match('~^models/(gemini-[A-Za-z0-9._-]+)$~D',$name,$match)||!in_array('generateContent',(array)($m['supportedGenerationMethods']??[]),true)) continue;
+            $id=$match[1];
+            if (strpos($id,'flash')===false||preg_match('/image|tts|audio|live|embedding|robotics/i',$id)) continue;
+            $out[]=$id;
+        }
+        return array_slice(array_values(array_unique($out)),0,100);
+    }
     public static function test() {
         self::guard();$p=self::input('provider');
         if (!in_array($p,['gemini','groq','cloudflare'],true)||self::input('approved')!=='yes') wp_send_json_error(['message'=>'Approve a writing-provider test first.'],400);
         $lock='_dtrms_ai_lock_'.get_current_user_id();
-        if (!add_option($lock,time(),'','no')) wp_send_json_error(['message'=>'Another writing request is active. Try again later.'],429);
-        try {$r=DTRMS_Providers::call($p,'Respond briefly in plain text.','Reply with OK. This is a connection test, not a campaign.');} finally {delete_option($lock);}
+        if (!add_option($lock,time(),'','no')) {if(time()-(int)get_option($lock)>90) delete_option($lock); wp_send_json_error(['message'=>'Another writing request is active, or a stale lock was cleared. Try again shortly.'],429);}
+        $level=ob_get_level();ob_start();
+        try {$r=DTRMS_Providers::call($p,'Respond briefly in plain text.','Reply with OK. This is a connection test, not a campaign.');} catch (Throwable $e) {$r=new WP_Error('server_exception','WordPress encountered a PHP error during the connection test. Check the hosting PHP error log.');} finally {while(ob_get_level()>$level) ob_end_clean();delete_option($lock);}
         $status=DTRMS_Providers::status();
         if (is_wp_error($r)) wp_send_json_error(['message'=>$r->get_error_message(),'providers'=>$status],502);
         wp_send_json_success(['message'=>'The writing service returned a valid response. This does not confirm your billing allowance.','providers'=>$status]);
