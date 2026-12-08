@@ -1,6 +1,6 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.18.1 is a development release for staging, not a production-certified build.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.18.2 is a development release for staging, not a production-certified build.
 
 ## Install
 Download the ZIP artifact from Actions, upload it in WordPress Plugins > Add New > Upload Plugin, then open Marketing Studio. Requires WordPress 6.4+ and PHP 7.4+. No WooCommerce, Elementor or Academy dependency. Existing 0.1.0 per-user campaign metadata and plugin slug are retained; back up before updating.
@@ -97,8 +97,10 @@ The writing sequence additionally enforces an 18-second browser request deadline
 ## Contextual campaign guidance (0.17.1)
 The campaign stage summary identifies the next unfinished checklist action and opens the appropriate tool. Guided actions include real creator discovery, source review, promotional drafts, briefs, relationships, launch checklist, results and saved opportunities. Explicit completion confirmation advances the next-action guide; finishing a stage opens the next stage and its contextual popup. Guided contact saves and shortlisting return to the relevant guide. Advice saving offers a direct next-action choice, but does not mark practical tasks done. Manual navigation remains available. No automatic contact, publication, or completion based solely on AI output. Browser and model regression coverage; real WordPress testing remains required.
 
-## 0.18.1 — Easier creator research
+## 0.18.2 — Easier creator research
 
 Search results are deduplicated, displayed as compact source cards with a short cleaned excerpt and expandable original text. Recognisable platform profile/channel URLs are shown first; no unverified ranking or metrics. Select multiple leads to review later, or open and review one immediately. Batch selections are saved as provisional unreviewed contacts, not shortlisted or authorised for outreach. Review the source and confirm the actual name and evidence before contacting. No extra provider calls.
 
-0.18.1: Correct the browser regression selector for multiple opportunity results; verify the four-result fixture and select the intended first result explicitly.
+0.18.2: Correct the browser regression selector for multiple opportunity results; verify the four-result fixture and select the intended first result explicitly.
+
+0.18.2: Wait for the asynchronous opportunity results dialog and its fourth result before asserting the count. Retain the exact four-result assertion and explicit first-result selector; no fixed delays or disabled tests.
