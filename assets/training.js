@@ -20,5 +20,37 @@ function score(v,M){return M.assess({evidence:'Simulated practice evidence',revi
 function advance(t,values){const s=steps[t.index],error=validate(s,values);if(error)return {error};const answers={...t.answers,[s.id]:Object.fromEntries(s.fields.map(([k])=>[k,String(values[k]??'').slice(0,2000)]))},completed=Array.from(new Set([...t.completed,s.id]));return {state:{...t,answers,completed,index:Math.min(t.index+1,steps.length-1),finished:t.index===steps.length-1&&completed.length===steps.length}};}
 function progress(t){return Math.round(100*steps.filter(s=>t.completed.includes(s.id)).length/steps.length);}
 function example(t){const s=steps[t.index],v={...s.example};if(s.id==='shortlist'){const creator=t.answers.research?.creator;if(creator==='static')Object.assign(v,{genre:'No',audienceFit:'No',activity:'Yes',engagement:'No',formatFit:'No'});else if(creator==='pulse')Object.assign(v,{genre:'Yes',audienceFit:'No',activity:'Yes',engagement:'Yes',formatFit:'Yes'});}if(s.id==='outreach'){const c=creators.find(x=>x.id===t.answers.research?.creator);if(c)v.message=v.message.replace('[fictional creator]',c.name);}return v;}
-return {steps,creators,fresh,normalize,validate,advance,progress,example,score};
+
+const fieldHints={
+ name:'Use the title of the release, not your own name. In this exercise we are promoting a fictional EP.',
+ audience:'Describe the people most likely to enjoy the music: genre, location and listening habits. Avoid "everyone".',
+ goal:'Pick one measurable outcome, such as 100 release link clicks. A goal like "get more exposure" is too vague to measure.',
+ budget:'Enter the total amount you would be comfortable spending, in pounds, without the £ sign. Zero is valid.',
+ creator:'Read the fictional profiles above. Select the one whose content and audience best match the campaign.',
+ evidence:'Describe a specific detail from the profile and explain why it fits. Do not invent follower numbers.',
+ genre:'Check whether the content matches the musical genre you are promoting.',
+ audienceFit:'Check whether the likely listeners match the audience you chose.',
+ activity:'Check whether there is evidence of recent relevant posts.',
+ engagement:'Look for genuine relevant interaction. If evidence is weak, choose No.',
+ formatFit:'Decide whether the creator uses a format that suits this promotion.',
+ headline:'Use a short, readable headline. The release title is usually enough.',
+ subhead:'Add a concise supporting detail, such as genre or release date.',
+ theme:'Choose a colour scheme that fits the mood and keeps text readable.',
+ format:'Choose square for a general feed graphic, portrait or story for vertical content.',
+ personal:'Mention something specific that you genuinely observed about the creator and why it fits.',
+ message:'Introduce the label, explain the reason for contact, ask one simple question and make declining easy.',
+ deliverables:'Describe exactly what would be produced, for example one 20-second video.',
+ fee:'Enter the proposed total fee in pounds. Zero can represent an agreed unpaid collaboration.',
+ terms:'Record disclosure, permission to use music and imagery, approval and reporting arrangements.',
+ teaser:'Plan a short piece of approved content before launch.',
+ launch:'Prepare approved content for release day.',
+ review:'Schedule a review of actual results after launch.',
+ spend:'Enter the total fictional expenditure, including relevant promotional fees.',
+ views:'Enter the reported number of impressions for the chosen measurement period.',
+ clicks:'Enter the reported number of outbound link clicks in that same period.',
+ learning:'Choose one change you would test next time and explain how you would measure it.'
+};
+function fieldHint(key){return fieldHints[key]||'Use the example as a starting point and adapt it to the campaign.';}
+
+return {fieldHint,steps,creators,fresh,normalize,validate,advance,progress,example,score};
 });

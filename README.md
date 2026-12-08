@@ -1,6 +1,6 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.13.0 is a development release for staging, not a production-certified build.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.14.0 is a development release for staging, not a production-certified build.
 
 ## Install
 Download the ZIP artifact from Actions, upload it in WordPress Plugins > Add New > Upload Plugin, then open Marketing Studio. Requires WordPress 6.4+ and PHP 7.4+. No WooCommerce, Elementor or Academy dependency. Existing 0.1.0 per-user campaign metadata and plugin slug are retained; back up before updating.
@@ -38,32 +38,35 @@ The build workflow lints PHP and JS, runs model assertions and browser smoke tes
 ## Roadmap
 Live verified research, creator fit scoring, guided training, scheduling, approved analytics integrations, and accessibility/security refinement.
 
-## Creator suitability (0.13.0)
+## Creator suitability (0.14.0)
 Five locally calculated, evidence-based checks: topic 30, audience 30, recent activity 15, relevant interactions 15, format 10. Unknown is not evidence. Only a complete dated review, with genre and audience fit and at least 70 points, permits shortlisting. Do-not-contact and not-proceeding records are excluded. Points indicate manual suitability, not statistical probabilities or verified audience metrics. URL duplicate checks are advisory and work within a campaign. No additional API requests are needed.
 
-## Discover opportunities (0.13.0)
+## Discover opportunities (0.14.0)
 Four guided categories: content formats, communities, collaborations and recent trends. Optional basic Tavily results and free external search; no claim that a result is trending or recently published. Save manually reviewed source, evidence and optional publication date. Convert to editable dated promotion task; completing it updates the campaign checklist. Adding or editing a task reopens the promotion stage. No automatic sending or publishing. No extra writing AI needed.
 
-## AI routing (0.13.0)
+## AI routing (0.14.0)
 Per-user preferred writing provider and optional backup in Help & settings. Explicit per-request confirmation names both. At most one backup is attempted for a rejected HTTP 429/503 or a local cap/unavailable reservation, within 15 seconds of starting. No backup on timeout, authentication errors, malformed/empty responses or unknown errors. Both attempts count toward site-wide provider limits; the per-user cap counts user actions. Existing advice remains unchanged on failure; the local guide is always available. Provider counters refresh from AI responses, not from other plugins or provider billing APIs. CI uses mocks, not live AI accounts.
 
-## Promotional artwork studio (0.13.0)
+## Promotional artwork studio (0.14.0)
 Canvas-based editable design with five preset formats, four themes, five layouts, editable text and optional local raster backgrounds/logos. Download PNG at the selected pixel size. Save text/layout settings to campaign; use Download editable project to save and reopen images plus settings as a local JSON file. Images are not saved to WordPress or uploaded to an AI provider. Project files may include private artwork; store them securely. No automatic publishing. Optional Cloudflare FLUX background generation uses the existing account ID/token and a separate explicit opt-in: `define('DTRMS_CLOUDFLARE_IMAGE_FREE_CONFIRMED', true);` and optionally `define('DTRMS_CLOUDFLARE_IMAGE_LIMIT', 2);` (default/max 3 attempts per UTC day). Only the visual brief is sent. Shared provider quotas are separate from Studio caps; check free-plan usage first. No auto retries. Check generated imagery and rights before publishing. No direct social-media integration. Browser smoke tests use local templates, not live FLUX.
 
-## Creator outreach (0.13.0)
+## Creator outreach (0.14.0)
 Open a contact's relationship record for local personalised message templates, manual communication history, dated follow-up review tasks and proposed/externally agreed collaboration records. Public business contact information alone is not consent; users must review channel rules and applicable law. Do-not-contact records disable linked outreach drafts and active follow-up tasks; recording an opt-out also clears the scheduled follow-up and approval flags. No automatic sending, contracts, payments or notifications. Agreed fees are recorded estimates of commitments, not a complete expenditure report. No extra AI calls or credentials. Data stays in the private per-user WordPress workspace, within existing storage limits.
 
-## Interactive practice campaign (0.13.0)
+## Interactive practice campaign (0.14.0)
 Eight exercises use fictional Underground Frequencies data: planning, simulated creator discovery, suitability, local artwork preview, outreach writing, collaboration, calendar and results. Accessible from the home tile and welcome popup. Guided modal for each step, focus/highlight control, editable example answers, validation, progress and resume/reset. Practice data lives in state.training, not state.campaigns; real campaign metrics and contact lists are unaffected. No external service calls from the training view, no sending, spending, export or publishing from exercises. The tutor is a separate simplified practice interface using the real scoring and artwork engines, not an automated walkthrough of every real production screen. CI covers the eight steps with browser and model tests. No live AI calls.
 
-## Daily marketing assistant (0.13.0)
+## Daily marketing assistant (0.14.0)
 Global daily dashboard groups outstanding checklist tasks, opportunity tasks, follow-up reviews and externally agreed undelivered collaboration deadlines by overdue/today/next seven days/later. The oldest dated action is recommended first, with collaboration and follow-up priority on equal dates. Links open the relevant campaign, checklist or relationship. Completed checkbox tasks are excluded; delivered/cancelled collaborations are excluded; blocked contacts have no follow-up tasks. Stage completion prompts appear when a stage has no remaining tasks. Dates use device-local day. No AI calls, email reminders or automatic publication. Practice data is excluded. Corrected the training regression test's ambiguous Home selector.
 
-## Campaign performance intelligence (0.13.0)
+## Campaign performance intelligence (0.14.0)
 Manual campaign and channel/creator/content reporting, optional target metrics, reporting period and scope confirmation, cost per click/conversion and impression-based CTR. Unknown values remain null, not zero; zero denominators never produce a ratio. Campaign comparisons group confirmed-scope records by campaign type, same duration and outbound click definition. This does not establish causal impact or control for channel mix, audience or timing. Separate promotional observations are not added to totals. Local recommendations flag missing data, budget overspend and recorded experiments. No platform analytics API, extra AI usage or automatic attribution. Practice records excluded.
 
-## Usability and reliability refinement (0.13.0)
+## Usability and reliability refinement (0.14.0)
 Contextual stage summary, consolidated help centre, private server diagnostics without external API calls, recovery export for failed saves and supported unsaved forms/advice, unsaved AI advice confirmation, renewed approval when draft text changes, linked contact restrictions, reduced-motion support and explicit rejection of oversized nested data instead of silently truncating it. Recovery export is a manual JSON backup, not an automatic restore. Diagnostics show local configuration and saved revision, not live external authentication or billing. Before production, install on a staging clone; verify WordPress capability and nonce behaviour, save/reload and concurrent revision conflict, mobile artwork exports, provider keys/quotas, real endpoint responses and administrator-only access. Back up the site before updating. No production acceptance is claimed by CI.
 
-## AI configuration wizard (0.13.0)
+## AI configuration wizard (0.14.0)
 Install the ZIP on an HTTPS staging site with OpenSSL AES-256-GCM. Open Marketing Studio → Help & settings → Open AI configuration wizard. Configure Gemini (exact model ID from your account), Groq (model default provided), Cloudflare text and/or FLUX artwork (account ID and scoped token shared; separate opt-ins), Tavily (key). Leave a key blank to keep it. Saved keys are encrypted with a key derived from WordPress salts and site ID in a non-autoloaded separate site option; no key is returned by the API, localized to JavaScript or included in campaign exports. Rotating salts or moving sites may require entering keys again. Existing wp-config.php constants override individual wizard values, including explicit false opt-outs. Only administrators with a valid nonce may access configuration. Use HTTPS; no wizard saving on insecure connections or without OpenSSL. Approve provider plan and local cap; caps are not billing guarantees. Optional live writing test sends a fixed prompt, consumes a local attempt, does not fall back. Test Tavily and artwork using the relevant campaign tools. Choose preferred writing provider and backup after configuration. CI uses fixtures; real provider keys and staging installation must be tested separately.
+
+## Guided first use and field-level tutor (0.14.0)
+On first opening the updated studio, users are invited to complete an optional guided AI setup (Gemini, Groq, Cloudflare text, Cloudflare artwork, Tavily, preferences). Existing campaigns and practice answers are preserved. Skip individual services or the remainder; skip does not disable previously configured connections. Progress is stored per user. A setup wizard remains available after onboarding. Every training field and real campaign setup field has contextual guidance and an individual example insertion control when an example is meaningful. Existing example-all and validation controls remain. Examples are fictional; real campaign details must be replaced by the user. AI keys are entered only in the provider configuration screens, never in examples or practice data. Browser tests cover onboarding, skipping, field example insertion and existing workflows.

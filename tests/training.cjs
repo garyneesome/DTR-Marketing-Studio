@@ -4,3 +4,5 @@ for(let i=0;i<T.steps.length;i++){const v=T.example(t),r=T.advance(t,v);assert.o
 assert.equal(t.finished,true);assert.equal(T.progress(t),100);assert.equal(T.score(t.answers.shortlist,M).points,85);
 assert.equal(T.normalize(null).index,0);assert.ok(T.advance(T.fresh(),{name:'a',audience:'b',goal:'c',budget:'-1'}).error);
 console.log('Training checks passed');
+
+assert.ok(T.fieldHint('audience').includes('everyone'));assert.ok(T.fieldHint('goal').includes('measurable'));
