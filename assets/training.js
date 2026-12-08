@@ -23,7 +23,7 @@ function example(t){const s=steps[t.index],v={...s.example};if(s.id==='shortlist
 
 const fieldHints={
  name:'Use the title of the release, not your own name. In this exercise we are promoting a fictional EP.',
- audience:'Describe the people most likely to enjoy the music: genre, location and listening habits. Avoid "everyone".',
+ audience:'Choose one or more groups most likely to enjoy the music: genre, location and listening habits. Avoid "everyone".',
  goal:'Pick one measurable outcome, such as 100 release link clicks. A goal like "get more exposure" is too vague to measure.',
  budget:'Enter the total amount you would be comfortable spending, in pounds, without the £ sign. Zero is valid.',
  creator:'Read the fictional profiles above. Select the one whose content and audience best match the campaign.',
