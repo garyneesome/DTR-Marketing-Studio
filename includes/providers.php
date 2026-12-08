@@ -2,10 +2,12 @@
 if (!defined('ABSPATH')) exit;
 final class DTRMS_Providers {
     public static function val($name) {
-        return defined($name) && is_string(constant($name)) ? trim(constant($name)) : '';
+        $value=defined($name)?constant($name):(class_exists('DTRMS_Config')?DTRMS_Config::value($name):null);
+        return is_string($value)?trim($value):'';
     }
     public static function enabled($provider) {
-        return defined('DTRMS_'.strtoupper($provider).'_FREE_CONFIRMED') && constant('DTRMS_'.strtoupper($provider).'_FREE_CONFIRMED') === true;
+        $name='DTRMS_'.strtoupper($provider).'_FREE_CONFIRMED';
+        return (defined($name)?constant($name):(class_exists('DTRMS_Config')?DTRMS_Config::value($name):null))===true;
     }
     public static function model($provider) {
         $defaults=['gemini'=>'','groq'=>'openai/gpt-oss-20b','cloudflare'=>'@cf/meta/llama-3.1-8b-instruct'];
@@ -24,7 +26,8 @@ final class DTRMS_Providers {
     public static function cap($p) {
         $default=$p==='tavily'?100:($p==='cloudflare_image'?3:20);
         $name='DTRMS_'.strtoupper($p).'_LIMIT';
-        return defined($name)?max(1,min($default,(int)constant($name))):$default;
+        $value=defined($name)?constant($name):(class_exists('DTRMS_Config')?DTRMS_Config::value($name):null);
+        return $value!==null?max(1,min($default,(int)$value)):$default;
     }
     private static function counter($p,$time=null) {
         return '_dtrms_attempt_'.$p.'_'.gmdate($p==='tavily'?'Ym':'Ymd',$time??time());

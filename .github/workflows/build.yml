@@ -22,6 +22,7 @@ jobs:
           node tests/training.cjs
           node tests/model.cjs
           php tests/providers.php
+          php tests/config.php
       - name: Browser smoke checks
         run: |
           npm install --no-save --no-package-lock playwright
