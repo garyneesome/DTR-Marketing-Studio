@@ -20,4 +20,5 @@ assert.equal(M.metric(''),null);assert.equal(M.metric('0'),0);assert.equal(M.met
 
 assert.deepEqual(M.aiOrder(['cloudflare','groq','gemini']),['gemini','groq','cloudflare']);assert.equal(M.usableAdvice('OK'),false);assert.equal(M.usableAdvice("A practical campaign plan: prepare a short release teaser, check the official release link and music rights, identify relevant creators, then measure outbound clicks and review the recorded campaign budget."),true);
 
+const guided=M.newCampaign({name:'Guided fixture',date:'2027-01-05'});assert.equal(M.guidedNext(guided,'research').kind,'discovery');guided.checked.r1=true;assert.equal(M.guidedNext(guided,'research').kind,'shortlist');guided.checked.r2=true;assert.equal(M.guidedNext(guided,'research').kind,'finish');assert.equal(M.guidedNext(guided,'content').kind,'create');
 })();

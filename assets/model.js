@@ -120,5 +120,25 @@ function breakdownRows(c){return (c.measurements||[]).filter(r=>r&&r.id&&typeof 
 
 function aiOrder(available){return ['gemini','groq','cloudflare'].filter(p=>available.includes(p));}
 function usableAdvice(value){if(typeof value!=='string')return false;const t=value.trim();return t.length>=120&&t.split(/\s+/).length>=18&&!/^(?:sorry[,!. ]+)?(?:i (?:cannot|can't|am unable to) (?:help|assist|generate)|error[: ]|service unavailable|quota exceeded)/i.test(t);}
-return {aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
+
+function guidedNext(c,stage){
+ const pending=taskList(c,stage).find(t=>!t.done);
+ if(stage==='plan')return {kind:'plan',title:'Check your campaign details',detail:'Confirm what you are promoting, the audience, primary goal and budget. You can edit the details before moving on.'};
+ if(!pending)return {kind:'finish',title:'Ready to finish this stage',detail:'All the recorded checklist actions are complete. Confirm that you are ready to move to the next stage.'};
+ const steps={
+ r1:['discovery','Find real creators and communities','Start with live research or the free search links. Open relevant profiles and check the original source. AI suggestions alone are not verified research.'],
+ r2:['shortlist','Review and shortlist suitable contacts','Review each creator against the five suitability questions and record evidence. Shortlist only suitable contacts; if none fits, you may finish after recording that you reviewed the results.'],
+ c1:['create','Prepare your promotional content','Create an editable promotional draft and prepare artwork or video. Check wording, rights and links before approving the finished content.'],
+ c2:['brief','Prepare your creator brief','Create a brief with clear deliverables and check the actual release links and permissions.'],
+ o1:['outreach','Prepare and send appropriate outreach','Open a reviewed creator relationship, check contact preferences and prepare a personal message. Send it yourself only where appropriate.'],
+ o2:['followup','Review replies and collaborations','Check whether follow-up is appropriate and record any arrangements agreed externally.'],
+ o3:['launch','Publish your approved promotion','Open approved drafts and artwork. Publish manually on the chosen channels when appropriate.'],
+ o4:['engagement','Review published content','Check your live posts and respond where appropriate. Record any relevant observations.'],
+ v1:['results','Record and review actual results','Enter real figures from your reports and record what you learned. Leave unmeasured fields blank.']
+ };
+ const row=steps[pending.id]||(pending.followup?['followup','Review scheduled follow-up','Open the creator relationship and review whether further contact is appropriate.']:['opportunity',pending.text,'Open the saved opportunity and complete or review the planned action.']);
+ return {kind:row[0],title:row[1],detail:row[2],taskId:pending.id,date:pending.date};
+}
+
+return {guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
 });
