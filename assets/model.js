@@ -9,7 +9,7 @@ const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMon
 function offsetDate(date,days){if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return '';const d=new Date(date+'T12:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==date)return '';d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
 function tasks(){return [{id:'r1',step:'research',days:-21,text:'Find relevant creators, DJs, radio shows or communities'},{id:'r2',step:'research',days:-14,text:'Review sources and shortlist the best contacts'},{id:'c1',step:'content',days:-14,text:'Prepare promotional copy and artwork or video'},{id:'c2',step:'content',days:-7,text:'Prepare a creator brief and check links'},{id:'o1',step:'outreach',days:-10,text:'Send approved, personalised outreach manually'},{id:'o2',step:'outreach',days:-3,text:'Follow up where appropriate and confirm collaborations'},{id:'o3',step:'outreach',days:0,text:'Publish approved launch content on chosen channels'},{id:'o4',step:'outreach',days:2,text:'Check live content and respond to engagement'},{id:'v1',step:'review',days:7,text:'Record campaign results and lessons learned'}];}
 function newCampaign(data){return {...data,id:id(),done:{plan:true},checked:{},contacts:[],drafts:[],results:{},advice:[],opportunities:[],created:today()};}
-function normalize(c){for(const k of ['done','checked','results']){if(!c[k]||Array.isArray(c[k])||typeof c[k]!=='object')c[k]={};}for(const k of ['contacts','drafts','advice','opportunities']){if(!Array.isArray(c[k]))c[k]=[];}return c;}
+function normalize(c){for(const k of ['done','checked','results']){if(!c[k]||Array.isArray(c[k])||typeof c[k]!=='object')c[k]={};}for(const k of ['contacts','drafts','advice','opportunities','measurements']){if(!Array.isArray(c[k]))c[k]=[];}return c;}
 function next(c){return steps.find(s=>!c.done[s.id])||null;}
 function progress(c){return Math.round(100*steps.filter(s=>c.done[s.id]).length/steps.length);}
 function taskList(c,step){return tasks().map(t=>({...t,date:offsetDate(c.date,t.days),done:!!c.checked[t.id]})).concat(opportunityTasks(c),followupTasks(c)).filter(t=>!step||t.step===step).sort((a,b)=>a.date.localeCompare(b.date));}
@@ -88,5 +88,35 @@ function dailyQueue(campaigns,day=today()){
  return {overdue,due,upcoming,later,launches:launches.sort((a,b)=>a.date.localeCompare(b.date)),recommended:overdue[0]||due[0]||upcoming[0]||later[0]||null,total:sorted.length};
 }
 
-return {dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
+
+const measurementKinds=['Impressions','Video views','Other / mixed'];
+const metricKeys=['spend','views','clicks','conversions'];
+function metric(v){if(v===null||v===undefined||typeof v==='boolean'||String(v).trim()==='')return null;const n=Number(v);return Number.isFinite(n)&&n>=0&&n<=1000000000?n:null;}
+function metrics(r={}){const spend=metric(r.spend),views=metric(r.views),clicks=metric(r.clicks),conversions=metric(r.conversions);
+return {spend,views,clicks,conversions,cpc:spend!==null&&clicks>0?spend/clicks:null,cpa:spend!==null&&conversions>0?spend/conversions:null,ctr:r.viewKind==='Impressions'&&views>0&&clicks!==null&&clicks<=views?100*clicks/views:null};}
+function periodValid(r){return !!(r.from&&r.to&&offsetDate(r.from,0)&&offsetDate(r.to,0)&&r.from<=r.to);}
+function measured(r){return metricKeys.some(k=>metric(r[k])!==null);}
+function comparable(c){const r=c.results||{};return measured(r)&&periodValid(r)&&typeof r.source==='string'&&!!r.source.trim()&&r.complete==='yes';}
+function performance(campaigns){
+const records=(campaigns||[]).filter(c=>measured(c.results||{})).map(c=>({id:c.id,name:c.name,type:c.type,date:c.date,results:c.results,budget:metric(c.budget),metrics:metrics(c.results),comparable:comparable(c)}));
+const verified=records.filter(r=>r.comparable);
+return {records,verified,recorded:records.length,unmeasured:(campaigns||[]).length-records.length};
+}
+function compareGroups(records){const groups={};for(const r of records){if(!r.comparable||r.metrics.cpc===null)continue;const days=Math.round((Date.parse(r.results.to+'T12:00:00Z')-Date.parse(r.results.from+'T12:00:00Z'))/86400000)+1;const k=JSON.stringify([r.type||'Other',days,r.results.clickKind||'Unspecified']);if(r.results.clickKind!=='Outbound link clicks')continue;(groups[k]||(groups[k]=[])).push(r);}
+return Object.entries(groups).filter(([,v])=>v.length>=2).map(([key,rows])=>({key,rows:rows.slice().sort((a,b)=>a.metrics.cpc-b.metrics.cpc),label:JSON.parse(key).slice(0,2).join(' · ')+' day measurement'}));}
+function performanceAdvice(c){const r=c.results||{},m=metrics(r),out=[];
+if(!measured(r))return ['Record actual campaign results before deciding what worked.'];
+if(!comparable(c))out.push('Record the reporting dates and source, then confirm the figures cover the same period and scope.');
+if(m.spend===null)out.push('Record actual spend to assess efficiency; blank is not zero.');
+if(m.clicks===null)out.push('Record outbound link clicks if available. Use a consistent definition next time.');
+else if(m.clicks===0)out.push('No clicks were recorded. Check tracking and test a clearer call to action; cost per click cannot be calculated.');
+else if(m.cpc!==null)out.push('Recorded cost per click is £'+m.cpc.toFixed(2)+'. Compare only with similar campaigns and measurement definitions.');
+if(metric(c.budget)!==null&&m.spend!==null&&m.spend>metric(c.budget))out.push('Recorded spend exceeds the campaign budget. Review costs before agreeing more spending.');
+const goal=metric(r.target),actual=metric(r[r.targetMetric]);if(goal!==null&&actual!==null&&goal>0&&['views','clicks','conversions'].includes(r.targetMetric))out.push('Recorded result is '+Math.round(100*actual/goal)+'% of the stated numerical target. Check the same measurement definition and period before drawing conclusions.');
+if(r.improve?.trim())out.push('Your recorded next experiment: '+r.improve.trim());
+else out.push('Choose one small, measurable experiment for the next campaign, changing one factor at a time.');
+return out;}
+function breakdownRows(c){return (c.measurements||[]).filter(r=>r&&r.id&&typeof r.label==='string').map(r=>({...r,metrics:metrics(r)}));}
+
+return {measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
 });
