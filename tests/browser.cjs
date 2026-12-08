@@ -7,8 +7,8 @@ const page=await browser.newPage({viewport:{width,height:900}});const errors=[];
 await page.route('https://studio.test/save',async route=>{const p=new URLSearchParams(route.request().postData());const action=p.get('action');const context=action==='dtrms_ai'?JSON.parse(p.get('context')):null;const data=action==='dtrms_ai'?{text:'AI sample suggestion for verification',provider:context.fallbackApproved?context.fallback:context.provider}:action==='dtrms_research'?{results:[{title:'Example test creator',url:'https://example.com/creator',snippet:'Fictional fixture',date:'2027-01-01'}]}:{revision:JSON.parse(p.get('state')).revision+1};await route.fulfill({json:{success:true,data}});});
 await page.route('https://studio.test/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head></head><body><div class="dtrms-wrap"><div id="dtrms-app"></div></div></body></html>'}));
 await page.goto('https://studio.test/');
-await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(()=>{window.DTRMS={ajax:'https://studio.test/save',nonce:'test',aiReady:true,providers:{gemini:{ready:true},groq:{ready:true},cloudflare:{ready:true},tavily:{ready:true}},version:'0.8.0'};});
-await page.addScriptTag({path:path.resolve('assets/model.js')});await page.addScriptTag({path:path.resolve('assets/artwork.js')});await page.addScriptTag({path:path.resolve('assets/studio.js')});
+await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(()=>{window.DTRMS={ajax:'https://studio.test/save',nonce:'test',aiReady:true,providers:{gemini:{ready:true},groq:{ready:true},cloudflare:{ready:true},tavily:{ready:true}},version:'0.9.0'};});
+await page.addScriptTag({path:path.resolve('assets/model.js')});await page.addScriptTag({path:path.resolve('assets/artwork.js')});await page.addScriptTag({path:path.resolve('assets/training.js')});await page.addScriptTag({path:path.resolve('assets/studio.js')});
 await page.getByRole('button',{name:'Start my first campaign'}).click();
 await page.getByRole('button',{name:'Fill example'}).click();await page.getByRole('button',{name:'Create my campaign'}).click();
 assert.ok((await page.locator('[name="advice-text"]').inputValue()).includes('£45.00'));
@@ -24,7 +24,7 @@ for(const t of await page.locator('[data-task]').all())await t.check();
 await page.getByRole('button',{name:'Finish & continue'}).click();
 if(step==='review')await page.getByRole('button',{name:'Back to campaign'}).click();else await page.getByRole('button',{name:'Take me there'}).click();
 }
-await page.getByText('Campaign complete',{exact:true}).first().waitFor();await page.getByText('All changes saved',{exact:true}).waitFor();assert.deepEqual(errors,[]);await page.close();
+await page.getByText('Campaign complete',{exact:true}).first().waitFor();await page.locator('[data-action="nav:home"]').click();await page.getByRole('button',{name:/Learn with a practice campaign/}).click();for(let i=0;i<8;i++){await page.getByRole('button',{name:'Show me',exact:true}).click();await page.getByRole('button',{name:'Use example answers'}).click();if(i===3)assert.equal(await page.locator('#ms-training-art').evaluate(el=>el.width),1080);await page.getByRole('button',{name:i===7?'Finish training':'Check & continue',exact:true}).click();}await page.getByRole('button',{name:'See my training summary'}).click();await page.getByRole('heading',{name:'Training complete',exact:true}).waitFor();await page.locator('[data-action="nav:home"]').click();await page.getByRole('button',{name:/Learn with a practice campaign/}).click();await page.getByRole('heading',{name:'Training complete',exact:true}).waitFor();await page.locator('[data-action="nav:home"]').click();await page.getByText('All changes saved',{exact:true}).waitFor();assert.deepEqual(errors,[]);await page.close();
 }
 console.log('Desktop and mobile browser smoke checks passed');
 }finally{await browser.close();}

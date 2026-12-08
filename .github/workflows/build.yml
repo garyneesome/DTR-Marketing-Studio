@@ -18,6 +18,8 @@ jobs:
           node --check assets/model.js
           node --check assets/studio.js
           node --check assets/artwork.js
+          node --check assets/training.js
+          node tests/training.cjs
           node tests/model.cjs
           php tests/providers.php
       - name: Browser smoke checks
