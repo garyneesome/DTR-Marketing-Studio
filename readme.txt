@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.21.0
+Stable tag: 0.21.1
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -42,18 +42,20 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 
 0.17.1: Contextual next-action campaign tutor, guided completion and stage transitions.
 
-0.21.0: Compact public research cards, collapsed original excerpts, source-type guidance and multi-select save to unreviewed leads. No automatic outreach or extra AI calls.
+0.21.1: Compact public research cards, collapsed original excerpts, source-type guidance and multi-select save to unreviewed leads. No automatic outreach or extra AI calls.
 
-0.21.0: Multiple-result opportunity browser test correction.
+0.21.1: Multiple-result opportunity browser test correction.
 
-0.21.0: Wait for opportunity search results before checking result count in browser regression.
+0.21.1: Wait for opportunity search results before checking result count in browser regression.
 
-0.21.0: Ranked creator research recommendations with local reasons and optional AI review, evidence checks and top-three selection.
+0.21.1: Ranked creator research recommendations with local reasons and optional AI review, evidence checks and top-three selection.
 
-0.21.0: Continuous ranked lead review queue, saved decisions, research summary and simplified research navigation.
+0.21.1: Continuous ranked lead review queue, saved decisions, research summary and simplified research navigation.
 
-0.21.0: Enforce deferred and background lead restrictions in the shared suitability and outreach logic.
+0.21.1: Enforce deferred and background lead restrictions in the shared suitability and outreach logic.
 
-0.21.0: Correct end-to-end browser navigation for guided review and stage transitions.
+0.21.1: Correct end-to-end browser navigation for guided review and stage transitions.
 
-0.21.0: AI-assisted lead decisions, evidence findings, potential-contact planning, draft and results assistance and proposal defaults.
+0.21.1: AI-assisted lead decisions, evidence findings, potential-contact planning, draft and results assistance and proposal defaults.
+
+0.21.1: Simplified lead review and assisted evidence insertion for verified contacts.
