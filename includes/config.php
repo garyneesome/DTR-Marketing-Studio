@@ -53,7 +53,7 @@ final class DTRMS_Config {
                 if ($field==='key') {$row['hasKey']=is_string($v)&&trim($v)!=='';$row['keyUnreadable']=!defined($name)&&!empty(self::data()[$name])&&!$row['hasKey'];}
                 elseif ($field==='free') $row['free']=$v===true;
                 elseif ($field==='limit') $row['limit']=DTRMS_Providers::cap($p);
-                elseif ($field==='model') $row['model']=DTRMS_Providers::model($p);
+                elseif ($field==='model') {$row['model']=DTRMS_Providers::model($p);$row['defaultModel']=DTRMS_Providers::default_model($p);$row['modelOverride']=DTRMS_Providers::val($name);}
                 elseif ($field==='account') $row['account']=is_string($v)?$v:'';
             }
             $out[$p]=$row;

@@ -9,9 +9,12 @@ final class DTRMS_Providers {
         $name='DTRMS_'.strtoupper($provider).'_FREE_CONFIRMED';
         return (defined($name)?constant($name):(class_exists('DTRMS_Config')?DTRMS_Config::value($name):null))===true;
     }
-    public static function model($provider) {
+    public static function default_model($provider) {
         $defaults=['gemini'=>'gemini-3.8-flash','groq'=>'openai/gpt-oss-20b','cloudflare'=>'@cf/meta/llama-3.1-8b-instruct'];
-        $model=self::val('DTRMS_'.strtoupper($provider).'_MODEL') ?: ($defaults[$provider]??'');
+        return $defaults[$provider]??'';
+    }
+    public static function model($provider) {
+        $model=self::val('DTRMS_'.strtoupper($provider).'_MODEL') ?: self::default_model($provider);
         return preg_match('~^[A-Za-z0-9@._/-]{1,120}$~D',$model) && strpos($model,'..')===false ? $model : '';
     }
     public static function configured($p) {

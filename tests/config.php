@@ -24,3 +24,5 @@ check(DTRMS_Providers::val('DTRMS_GEMINI_KEY')==='constant-fixture','Constant pr
 echo "Encrypted configuration checks passed\n";
 
 check(DTRMS_Config::model_ids(['models'=>[['name'=>'models/gemini-3.8-flash','supportedGenerationMethods'=>['generateContent']],['name'=>'models/gemini-flash-image','supportedGenerationMethods'=>['generateContent']],['name'=>'models/gemini-flash-live','supportedGenerationMethods'=>['generateContent']],['name'=>'models/gemini-flash-embedding','supportedGenerationMethods'=>['embedContent']]]])===['gemini-3.8-flash'],'Model filtering failed');
+
+check(DTRMS_Providers::default_model('gemini')==='gemini-3.8-flash','Gemini default mismatch');check(DTRMS_Providers::default_model('groq')==='openai/gpt-oss-20b','Groq default mismatch');check(DTRMS_Providers::default_model('cloudflare')==='@cf/meta/llama-3.1-8b-instruct','Cloudflare default mismatch');
