@@ -9,4 +9,7 @@ assert.ok(!JSON.stringify(M.context(c,'DTR','research')).includes('PRIVATE'));as
 const old=M.normalize({id:'legacy',done:[],checked:[],results:[],contacts:[{id:'a'}],drafts:[{id:'b'}]});assert.equal(old.contacts[0].id,'a');assert.equal(old.drafts[0].id,'b');assert.deepEqual(old.advice,[]);
 for(const a of Object.keys(M.titles))assert.ok(M.freeAdvice(c,'DTR',a).length>50);
 console.log('Model checks passed');
+const p={name:'Reviewed test',evidence:'Checked public examples',reviewedOn:'2027-01-01',fit:{genre:'Yes',audience:'Yes',activity:'Yes',engagement:'No',format:'Yes'},permission:'Public business contact available'};
+assert.equal(M.assess(p).points,85);assert.equal(M.assess(p).candidate,true);assert.equal(M.assess({...p,fit:{genre:'Yes'}}).candidate,false);assert.equal(M.assess({...p,permission:'Do not contact'}).candidate,false);assert.equal(M.assess({...p,fit:{...p.fit,audience:'No'}}).candidate,false);assert.equal(M.shortlist([{...p,shortlisted:true},{...p,shortlisted:true,permission:'Do not contact'}]).length,1);assert.equal(M.profileKey('https://www.instagram.com/test/?utm_source=x'),'instagram.com/test');assert.equal(M.platformHint('https://www.tiktok.com/@test'),'TikTok');assert.equal(M.platformHint('https://evil-tiktok.com'),'Other');console.log('Fit scoring checks passed');
 })();
+

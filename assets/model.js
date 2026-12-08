@@ -27,5 +27,22 @@ case 'outreach':return `${draft(c,'Creator outreach',brand)}\n\n${draft(c,'Creat
 case 'review':return `Record spend, impressions, clicks and conversions using actual reports. Compare results with: ${c.goal||'your stated goal'}.\nCalculate cost per click only if clicks are known and greater than zero. Record one thing to repeat, one thing to change, and one uncertainty. Do not interpret an unmeasured result as zero.`;
 default:return `Campaign: ${n}\nGoal: ${c.goal||'Choose one measurable outcome'}\nAudience: ${a}\nRecommended channels: your website, relevant music communities and one or two social channels you already use.\n${Number(c.budget)>0?`Illustrative maximum allocation (not spending instructions):\nContent ${fmt(money.content)}; creator collaborations ${fmt(money.creators)}; small tests ${fmt(money.test)}; reserve ${fmt(money.reserve)}.`:'Zero-budget approach: use owned channels, cleared clips, organic community participation and existing relationships.'}\n${taskList(c).map(t=>`${t.date||'Set a date'} — ${t.text}`).join('\n')}\nReview the proposed plan and adapt dates that have already passed. Do not spend or publish without approval.`;
 }}
-return {steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
+const fitCriteria=[{id:'genre',label:'Their content fits your genre or topic',weight:30},{id:'audience',label:'Their audience matches the people you want to reach',weight:30},{id:'activity',label:'They have recent, relevant public activity',weight:15},{id:'engagement',label:'Public interactions appear relevant and genuine',weight:15},{id:'format',label:'Their content format suits your promotion',weight:10}];
+const fitOptions=['Not checked','Yes','No'];
+function assess(p){
+ const checks=p.fit&&typeof p.fit==='object'?p.fit:{};
+ const known=fitCriteria.filter(k=>['Yes','No'].includes(checks[k.id]));
+ const points=known.filter(k=>checks[k.id]==='Yes').reduce((n,k)=>n+k.weight,0);
+ const coverage=known.reduce((n,k)=>n+k.weight,0);
+ const evidence=typeof p.evidence==='string'&&p.evidence.trim().length>0;
+ const reviewed=!!p.reviewedOn&&evidence&&known.length===fitCriteria.length;
+ const blocked=p.permission==='Do not contact'||p.stage==='Not proceeding';
+ const candidate=reviewed&&!blocked&&points>=70&&checks.genre==='Yes'&&checks.audience==='Yes';
+ return {points,coverage,checked:known.length,reviewed,candidate,blocked,label:blocked?'Do not contact':!reviewed?'Needs review':candidate?'Strong potential fit':points>=50?'Consider carefully':'Lower fit'};
+}
+function shortlist(contacts){return contacts.filter(p=>p.shortlisted===true&&assess(p).candidate).sort((a,b)=>assess(b).points-assess(a).points||String(a.name).localeCompare(String(b.name)));}
+function rankedContacts(contacts){return contacts.slice().sort((a,b)=>Number(assess(b).candidate)-Number(assess(a).candidate)||Number(assess(b).reviewed)-Number(assess(a).reviewed)||assess(b).points-assess(a).points||String(a.name).localeCompare(String(b.name)));}
+function profileKey(url){try{const u=new URL(url);if(!['http:','https:'].includes(u.protocol))return '';const host=u.hostname.toLowerCase().replace(/^www\\./,'');const path=u.pathname.replace(/\\/+$/,'')||'/';return host+path+(host==='youtube.com'&&path==='/watch'?'?v='+(u.searchParams.get('v')||''):'');}catch{return '';}}
+function platformHint(url){try{const h=new URL(url).hostname.toLowerCase().replace(/^www\\./,'');if(h==='tiktok.com'||h.endsWith('.tiktok.com'))return 'TikTok';if(h==='instagram.com'||h.endsWith('.instagram.com'))return 'Instagram';if(h==='youtube.com'||h.endsWith('.youtube.com')||h==='youtu.be')return 'YouTube';}catch{}return 'Other';}
+return {fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
 });

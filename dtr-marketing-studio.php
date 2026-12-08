@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.3.1
+ * Version: 0.4.0
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -13,7 +13,7 @@ require_once __DIR__.'/includes/providers.php';
 require_once __DIR__.'/includes/assistant.php';
 require_once __DIR__.'/includes/research.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.3.1';
+    const VERSION = '0.4.0';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('admin_menu', [__CLASS__, 'menu']);
