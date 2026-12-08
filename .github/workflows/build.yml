@@ -14,7 +14,7 @@ jobs:
       - name: PHP and JavaScript checks
         run: |
           php -l dtr-marketing-studio.php
-          php -l includes/assistant.php
+          find includes -name '*.php' -exec php -l {} \;
           node --check assets/model.js
           node --check assets/studio.js
           node tests/model.cjs

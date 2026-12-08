@@ -1,6 +1,6 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.2.0 is a development release for staging, not a production-certified build.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.3.0 is a development release for staging, not a production-certified build.
 
 ## Install
 Download the ZIP artifact from Actions, upload it in WordPress Plugins > Add New > Upload Plugin, then open Marketing Studio. Requires WordPress 6.4+ and PHP 7.4+. No WooCommerce, Elementor or Academy dependency. Existing 0.1.0 per-user campaign metadata and plugin slug are retained; back up before updating.
@@ -11,12 +11,26 @@ The free rules-based assistant works without any account or key. To enable integ
 ```php
 define('DTRMS_GEMINI_KEY', 'YOUR_KEY');
 define('DTRMS_GEMINI_MODEL', 'YOUR_AVAILABLE_MODEL_ID');
+define('DTRMS_GEMINI_FREE_CONFIRMED', true);
 ```
 
-Use the exact model ID available to your Gemini account (without models/). Never commit a real key or customer information to this public repository. The key is not exposed to the browser. Each AI call requires confirmation; provider charges may apply. A per-account cap of 20 requests per UTC day is not a monetary spending limit. Configure provider-side quotas/billing separately. No auto retry or background AI. The AI receives only campaign name, type, date, genre, audience, goal, budget, public link and brand; review these before sharing. It does not receive contact records or notes. No live research or grounding is enabled, so AI research advice suggests methods rather than verified creators.
+Use the exact model ID available to your Gemini account (without models/). Never commit a real key or customer information to this public repository. The key is not exposed to the browser. Each AI call requires confirmation; provider charges may apply. A per-account cap of 20 requests per UTC day is not a monetary spending limit. Configure provider-side quotas/billing separately. No auto retry or background AI. The AI receives only campaign name, type, date, genre, audience, goal, budget, public link and brand; review these before sharing. It does not receive contact records or notes. Writing models have no live grounding. Tavily provides separate source discovery.
+
+## Other optional free-plan services
+Configure independent server-side credentials (the same provider accounts as Academy can be used, but keys are not read from Academy storage). Enable only after checking free-plan and billing settings:
+```php
+define('DTRMS_GROQ_KEY', 'YOUR_KEY');
+define('DTRMS_GROQ_FREE_CONFIRMED', true);
+define('DTRMS_CLOUDFLARE_ACCOUNT_ID', 'YOUR_ACCOUNT_ID');
+define('DTRMS_CLOUDFLARE_TOKEN', 'YOUR_TOKEN');
+define('DTRMS_CLOUDFLARE_FREE_CONFIRMED', true);
+define('DTRMS_TAVILY_KEY', 'YOUR_KEY');
+define('DTRMS_TAVILY_FREE_CONFIRMED', true);
+```
+Defaults: Groq openai/gpt-oss-20b; Cloudflare @cf/meta/llama-3.1-8b-instruct (model can be overridden using DTRMS_GROQ_MODEL or DTRMS_CLOUDFLARE_MODEL). Site-wide attempt caps are 20 per day per writing provider and 100 per month for Tavily; optional DTRMS_GEMINI_LIMIT, DTRMS_GROQ_LIMIT, DTRMS_CLOUDFLARE_LIMIT, DTRMS_TAVILY_LIMIT can lower them. Failed requests count. These caps are separate from Academy and are NOT billing limits or shared account quotas. Choose a provider explicitly; no silent fallback or retries. Check provider plan and usage before enabling. Live search sends only the entered query to Tavily using basic search; links/snippets are not verified creator profiles. Review original sources before adding contacts. No automated outreach. Image generation is not yet implemented.
 
 ## Workflow
-Create a campaign, review the free plan (or request AI advice), save guidance if wanted, then proceed through audience research, promotional drafts, outreach, and results. Templates and AI suggestions are editable; drafts remain unapproved until explicitly checked. Advice is stored in each campaign. Creator searches open public sites and require manual verification. No publishing, sending or spending is automatic. Admin-only, per-user private data; no shared workspace, auto reminders or live analytics yet. Export JSON backups; restore/import not yet implemented.
+Create a campaign, review the free plan (or request AI advice), save guidance if wanted, then proceed through audience research, promotional drafts, outreach, and results. Templates and AI suggestions are editable; drafts remain unapproved until explicitly checked. Advice is stored in each campaign. Creator searches open public sites or return optional Tavily source matches; manual verification is required. No publishing, sending or spending is automatic. Admin-only, per-user private data; no shared workspace, auto reminders or live analytics yet. Export JSON backups; restore/import not yet implemented.
 
 ## Tests and builds
 The build workflow lints PHP and JS, runs model assertions and browser smoke tests with mocked endpoints, and produces an installable ZIP artifact. Live WordPress persistence, actual provider responses and plugin compatibility require staging validation.
