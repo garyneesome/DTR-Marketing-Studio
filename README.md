@@ -1,6 +1,6 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.20.1 is a development release for staging, not a production-certified build.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.20.2 is a development release for staging, not a production-certified build.
 
 ## Install
 Download the ZIP artifact from Actions, upload it in WordPress Plugins > Add New > Upload Plugin, then open Marketing Studio. Requires WordPress 6.4+ and PHP 7.4+. No WooCommerce, Elementor or Academy dependency. Existing 0.1.0 per-user campaign metadata and plugin slug are retained; back up before updating.
@@ -97,18 +97,20 @@ The writing sequence additionally enforces an 18-second browser request deadline
 ## Contextual campaign guidance (0.17.1)
 The campaign stage summary identifies the next unfinished checklist action and opens the appropriate tool. Guided actions include real creator discovery, source review, promotional drafts, briefs, relationships, launch checklist, results and saved opportunities. Explicit completion confirmation advances the next-action guide; finishing a stage opens the next stage and its contextual popup. Guided contact saves and shortlisting return to the relevant guide. Advice saving offers a direct next-action choice, but does not mark practical tasks done. Manual navigation remains available. No automatic contact, publication, or completion based solely on AI output. Browser and model regression coverage; real WordPress testing remains required.
 
-## 0.20.1 — Easier creator research
+## 0.20.2 — Easier creator research
 
 Search results are deduplicated, displayed as compact source cards with a short cleaned excerpt and expandable original text. Recognisable platform profile/channel URLs are shown first; no unverified ranking or metrics. Select multiple leads to review later, or open and review one immediately. Batch selections are saved as provisional unreviewed contacts, not shortlisted or authorised for outreach. Review the source and confirm the actual name and evidence before contacting. No extra provider calls.
 
-0.20.1: Correct the browser regression selector for multiple opportunity results; verify the four-result fixture and select the intended first result explicitly.
+0.20.2: Correct the browser regression selector for multiple opportunity results; verify the four-result fixture and select the intended first result explicitly.
 
-0.20.1: Wait for the asynchronous opportunity results dialog and its fourth result before asserting the count. Retain the exact four-result assertion and explicit first-result selector; no fixed delays or disabled tests.
+0.20.2: Wait for the asynchronous opportunity results dialog and its fourth result before asserting the count. Retain the exact four-result assertion and explicit first-result selector; no fixed delays or disabled tests.
 
-## Ranked research guidance (0.20.1)
+## Ranked research guidance (0.20.2)
 Public creator search results are automatically ordered by local heuristic relevance (campaign term overlap, profile/source type, excerpt availability and historical wording). Review priority is not a suitability score. Optional AI review sends campaign context and public titles, site names, source type and short excerpts using the existing approved bounded provider sequence. Strict JSON result validation requires every input ID exactly once, an integer score, bounded reason and an exact excerpt quote; invalid reviews fall back to the next provider or keep local ranking. AI reasons may still be inaccurate. No page fetching, verified audience/engagement or automatic shortlist/outreach. Existing selected leads survive reranking. Select top 3 selects unsaved candidates for review only. No extra AI request until approved.
 
-## Guided lead review (0.20.1)
+## Guided lead review (0.20.2)
 Saving selected search leads records discovery and opens a one-at-a-time review queue ordered by saved provisional priority. Existing saved leads also take precedence over repeated discovery. Keep as background, reject, defer, or assess a potential contact; incomplete assessment cannot count as approved. Decisions persist and can be reopened. Review summary explicitly confirms completion before the next stage. Additional research tools collapse when contacts exist. No automatic shortlist or outreach. Existing provisional scores may be absent for leads saved before this version. Browser regression covers saving leads, background/deferred decisions and advancing into promotion.
 
-0.20.1: A recorded research decision prevents outreach and shortlist eligibility until explicitly reopened. Existing do-not-contact restrictions remain independent.
+0.20.2: A recorded research decision prevents outreach and shortlist eligibility until explicitly reopened. Existing do-not-contact restrictions remain independent.
+
+0.20.2: Browser regression follows the actual saved-lead queue for all three fixtures, verifies the shortlist summary after assessment, pauses the modal before navigating to relationships, checks the do-not-contact transition, and explicitly returns to the research tools after guided stage completion. No production guidance or tests removed.
