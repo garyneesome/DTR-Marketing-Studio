@@ -75,7 +75,7 @@ final class DTRMS_Providers {
         }
         return ['result'=>$result,'provider'=>end($attempts),'attempts'=>$attempts];
     }
-    public static function call($p,$system,$prompt) {
+    public static function call($p,$system,$prompt,$test=false) {
         if (!self::configured($p)||!self::reserve($p)) return new WP_Error('provider_cap','Provider not available or Studio cap reached. No request sent.');
         $model=self::model($p);
         $headers=['Content-Type'=>'application/json','Accept'=>'application/json'];
@@ -94,8 +94,13 @@ final class DTRMS_Providers {
             $headers['Authorization']='Bearer '.self::val('DTRMS_CLOUDFLARE_TOKEN');
             $body=['messages'=>$messages,'max_tokens'=>1600,'temperature'=>0.5,'stream'=>false];
         } else return new WP_Error('provider_invalid','Unknown writing provider.');
-        $res=wp_remote_post($url,['timeout'=>30,'redirection'=>0,'limit_response_size'=>262144,'headers'=>$headers,'body'=>wp_json_encode($body)]);
-        if (is_wp_error($res)) return new WP_Error('transport','Provider did not respond. The request may have been processed. No automatic retry was made.');
+        if ($test) {
+            if ($p==='gemini') $body=['contents'=>[['role'=>'user','parts'=>[['text'=>'Reply with exactly DTR_OK']]]],'generationConfig'=>['temperature'=>0,'maxOutputTokens'=>128]];
+            elseif ($p==='groq') {$body['max_completion_tokens']=256;$body['temperature']=0;}
+            elseif ($p==='cloudflare') {$body['max_tokens']=32;$body['temperature']=0;}
+        }
+        $res=wp_remote_post($url,['timeout'=>$test?8:30,'redirection'=>0,'limit_response_size'=>262144,'headers'=>$headers,'body'=>wp_json_encode($body)]);
+        if (is_wp_error($res)) return new WP_Error('transport',$test?'The provider did not return a generation response within the short connection-test window, or outbound HTTPS failed. The request may have been processed. No automatic retry was made.':'Provider did not respond. The request may have been processed. No automatic retry was made.');
         $code=wp_remote_retrieve_response_code($res);
         $code=(int)$code;
         if ($code!==200) return self::http_error($code);

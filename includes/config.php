@@ -97,26 +97,31 @@ final class DTRMS_Config {
         self::$cache=$data;
         wp_send_json_success(self::overview());
     }
+    private static function catalogue() {
+        $key=DTRMS_Providers::val('DTRMS_GEMINI_KEY');
+        if ($key===''||!DTRMS_Providers::enabled('gemini')) return new WP_Error('not_configured','Save your Gemini key and confirm the provider plan first.');
+        $lock='_dtrms_model_lookup_'.get_current_user_id();
+        if (get_transient($lock)) return new WP_Error('catalogue_limit','Please allow a minute between model catalogue checks.');
+        set_transient($lock,1,60);
+        $r=wp_remote_get('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',['headers'=>['x-goog-api-key'=>$key,'Accept'=>'application/json'],'timeout'=>8,'redirection'=>0,'limit_response_size'=>524288]);
+        if (is_wp_error($r)) return new WP_Error('catalogue_transport','WordPress could not reach the Gemini model catalogue within the 8-second test window. Check outbound HTTPS, DNS and hosting timeouts. No generation request was sent.');
+        $code=(int)wp_remote_retrieve_response_code($r);
+        if ($code!==200) return DTRMS_Providers::http_error($code);
+        $data=json_decode(wp_remote_retrieve_body($r),true);
+        if (!is_array($data)||!isset($data['models'])||!is_array($data['models'])) return new WP_Error('catalogue_response','Google returned an unexpected model catalogue. No generation request was sent.');
+        return ['models'=>self::model_ids($data),'partial'=>!empty($data['nextPageToken'])];
+    }
+    public static function model_candidates($available,$preferred='') {
+        $ordered=array_unique(array_filter([$preferred,'gemini-3.8-flash','gemini-3.5-flash-lite','gemini-3.7-flash','gemini-3.6-flash','gemini-3.5-flash','gemini-3.1-flash-lite','gemini-2.5-flash-lite','gemini-2.5-flash']));
+        return array_values(array_intersect($ordered,$available));
+    }
     public static function models() {
         self::guard();
         if (self::input('approved')!=='yes'||!is_ssl()) wp_send_json_error(['message'=>'Approve the model catalogue check over HTTPS.'],400);
-        $key=DTRMS_Providers::val('DTRMS_GEMINI_KEY');
-        if ($key===''||!DTRMS_Providers::enabled('gemini')) wp_send_json_error(['message'=>'Save your Gemini key and confirm the provider plan first.'],400);
-        $lock='_dtrms_model_lookup_'.get_current_user_id();
-        if (get_transient($lock)) wp_send_json_error(['message'=>'Please allow a minute between model catalogue checks.'],429);
-        set_transient($lock,1,60);
-        try {
-            $r=wp_remote_get('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',['headers'=>['x-goog-api-key'=>$key,'Accept'=>'application/json'],'timeout'=>15,'redirection'=>0,'limit_response_size'=>524288]);
-            if (is_wp_error($r)) wp_send_json_error(['message'=>'WordPress could not reach the Gemini model catalogue. Check outbound HTTPS access.'],502);
-            $code=(int)wp_remote_retrieve_response_code($r);
-            if ($code!==200) wp_send_json_error(['message'=>DTRMS_Providers::http_error($code)->get_error_message()],502);
-            $data=json_decode(wp_remote_retrieve_body($r),true);
-            $models=self::model_ids($data);
-            if (!$models) wp_send_json_error(['message'=>'No supported Flash text models were found in this catalogue page. Check the provider dashboard or enter a model manually.'],502);
-            wp_send_json_success(['models'=>$models,'partial'=>!empty($data['nextPageToken'])]);
-        } catch (Throwable $e) {
-            wp_send_json_error(['message'=>'WordPress could not complete the model catalogue check. Inspect the PHP error log locally.'],500);
-        }
+        try {$result=self::catalogue();} catch (Throwable $e) {$result=new WP_Error('catalogue_exception','WordPress could not complete the catalogue check. Inspect the PHP error log locally.');}
+        if (is_wp_error($result)) wp_send_json_error(['message'=>$result->get_error_message()],502);
+        if (!$result['models']) wp_send_json_error(['message'=>'The Gemini key was accepted but no Flash text models were found on this catalogue page.'],422);
+        wp_send_json_success($result);
     }
     public static function model_ids($data) {
         $out=[];
@@ -131,13 +136,21 @@ final class DTRMS_Config {
     }
     public static function test() {
         self::guard();$p=self::input('provider');
-        if (!in_array($p,['gemini','groq','cloudflare'],true)||self::input('approved')!=='yes') wp_send_json_error(['message'=>'Approve a writing-provider test first.'],400);
+        if (!in_array($p,['gemini','groq','cloudflare'],true)||self::input('approved')!=='yes'||!is_ssl()) wp_send_json_error(['message'=>'Approve a writing-provider test over HTTPS first.'],400);
+        if ($p==='gemini'&&self::input('generation')!=='yes') {
+            try {$result=self::catalogue();} catch (Throwable $e) {$result=new WP_Error('catalogue_exception','WordPress could not complete the catalogue check. Inspect the PHP error log locally.');}
+            if (is_wp_error($result)) wp_send_json_error(['message'=>$result->get_error_message()],502);
+            $current=DTRMS_Providers::model('gemini');
+            $candidates=self::model_candidates($result['models'],$current);
+            $listed=in_array($current,$result['models'],true);
+            wp_send_json_success(['mode'=>'catalogue','model'=>$current,'listed'=>$listed,'suggested'=>$candidates[0]??'','models'=>$result['models'],'partial'=>$result['partial'],'message'=>$listed?'Gemini accepted your API key and lists the selected Flash text model. No generation request was made.':'Gemini accepted your API key, but the selected model was not listed on this catalogue page. No generation request was made.','providers'=>DTRMS_Providers::status()]);
+        }
         $lock='_dtrms_ai_lock_'.get_current_user_id();
         if (!add_option($lock,time(),'','no')) {if(time()-(int)get_option($lock)>90) delete_option($lock); wp_send_json_error(['message'=>'Another writing request is active, or a stale lock was cleared. Try again shortly.'],429);}
         $level=ob_get_level();ob_start();
-        try {$r=DTRMS_Providers::call($p,'Respond briefly in plain text.','Reply with OK. This is a connection test, not a campaign.');} catch (Throwable $e) {$r=new WP_Error('server_exception','WordPress encountered a PHP error during the connection test. Check the hosting PHP error log.');} finally {while(ob_get_level()>$level) ob_end_clean();delete_option($lock);}
+        try {$r=DTRMS_Providers::call($p,'Respond briefly in plain text.','Reply with exactly DTR_OK. This is a connection test, not a campaign.',true);} catch (Throwable $e) {$r=new WP_Error('server_exception','WordPress encountered a PHP error during the connection test. Check the hosting PHP error log.');} finally {while(ob_get_level()>$level) ob_end_clean();delete_option($lock);}
         $status=DTRMS_Providers::status();
         if (is_wp_error($r)) wp_send_json_error(['message'=>$r->get_error_message(),'providers'=>$status],502);
-        wp_send_json_success(['message'=>'The writing service returned a valid response. This does not confirm your billing allowance.','providers'=>$status]);
+        wp_send_json_success(['mode'=>'generation','message'=>'The writing service returned a valid response. This does not confirm your billing allowance.','providers'=>$status]);
     }
 }
