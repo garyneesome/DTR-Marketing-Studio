@@ -48,3 +48,5 @@
 .ms-rank-reason{background:#edf4fd;border-left:3px solid #397bbb;border-radius:4px;padding:9px 11px;margin:10px 0;color:#253e5a}.ms-rank-reason p{margin:5px 0;font-size:13px}.ms-rank-reason strong{font-size:13px}.ms-rank-reason small{display:block;overflow-wrap:anywhere}#ms-rank-status{font-weight:600}
 
 .ms-research-tools{border:1px solid #d5e0ed;border-radius:8px;padding:12px;margin:0 0 14px;background:#fff}.ms-research-tools>summary{font-weight:700;cursor:pointer;padding:5px}.ms-research-tools[open]>summary{margin-bottom:12px}.ms-lead-source{font-weight:700;display:inline-block;padding:9px 0}.ms-guided-next .ms-eyebrow{margin-bottom:4px}
+
+.ms-ai-finding{padding:10px 12px;border-bottom:1px solid #d5e0ed}.ms-ai-finding p{margin:4px 0}.ms-ai-finding small{overflow-wrap:anywhere}.ms-dialog-body details{margin:12px 0}.ms-dialog-body details>summary{font-weight:600;cursor:pointer}
