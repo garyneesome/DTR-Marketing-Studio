@@ -32,3 +32,5 @@ foreach(['','gemini'] as $backup){[$r,$calls]=route_fixture('provider_busy',$bac
 [$r,$calls]=route_fixture('provider_busy','groq',false,true);check(count($calls)===2&&is_wp_error($r['result']),'Repeated retry after backup failure');
 [$r,$calls]=route_fixture('');check(count($calls)===1&&$r['result']==='primary answer','Unnecessary fallback');
 echo "AI routing checks passed\n";
+
+check(DTRMS_Providers::timeout('gemini',true)===25,'Gemini test timeout');check(DTRMS_Providers::timeout('groq',true)===8,'Groq test timeout');check(DTRMS_Providers::gemini_generation('gemini-3.8-flash',true)['thinkingConfig']['thinkingLevel']==='LOW','Gemini low thinking');check(DTRMS_Providers::gemini_generation('gemini-3.8-flash',false,true)['responseMimeType']==='application/json','Structured response mode');

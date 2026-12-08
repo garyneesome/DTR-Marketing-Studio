@@ -75,7 +75,14 @@ final class DTRMS_Providers {
         }
         return ['result'=>$result,'provider'=>end($attempts),'attempts'=>$attempts];
     }
-    public static function call($p,$system,$prompt,$test=false) {
+    public static function timeout($p,$test=false) {return $p==='gemini'?25:($test?8:12);}
+    public static function gemini_generation($model,$test=false,$structured=false) {
+        $config=['maxOutputTokens'=>$test?512:($structured?4096:2048),'temperature'=>$test?0:0.5];
+        if ($model==='gemini-3.8-flash') $config['thinkingConfig']=['thinkingLevel'=>'LOW','includeThoughts'=>false];
+        if ($structured&&!$test) $config['responseMimeType']='application/json';
+        return $config;
+    }
+    public static function call($p,$system,$prompt,$test=false,$structured=false) {
         if (!self::configured($p)||!self::reserve($p)) return new WP_Error('provider_cap','Provider not available or Studio cap reached. No request sent.');
         $model=self::model($p);
         $headers=['Content-Type'=>'application/json','Accept'=>'application/json'];
@@ -83,28 +90,31 @@ final class DTRMS_Providers {
         if ($p==='gemini') {
             $url='https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent';
             $headers['x-goog-api-key']=self::val('DTRMS_GEMINI_KEY');
-            $body=['systemInstruction'=>['parts'=>[['text'=>$system]]],'contents'=>[['role'=>'user','parts'=>[['text'=>$prompt]]]],'generationConfig'=>['maxOutputTokens'=>2048,'temperature'=>0.5]];
+            $body=['systemInstruction'=>['parts'=>[['text'=>$system]]],'contents'=>[['role'=>'user','parts'=>[['text'=>$prompt]]]],'generationConfig'=>self::gemini_generation($model,false,$structured)];
         } elseif ($p==='groq') {
             $url='https://api.groq.com/openai/v1/chat/completions';
             $headers['Authorization']='Bearer '.self::val('DTRMS_GROQ_KEY');
-            $body=['model'=>$model,'messages'=>$messages,'max_completion_tokens'=>2048,'temperature'=>0.5,'stream'=>false];
+            $body=['model'=>$model,'messages'=>$messages,'max_completion_tokens'=>$structured?4096:2048,'temperature'=>0.5,'stream'=>false];
             if (strpos($model,'gpt-oss')!==false) $body['reasoning_effort']='low';
         } elseif ($p==='cloudflare') {
             $url='https://api.cloudflare.com/client/v4/accounts/'.self::val('DTRMS_CLOUDFLARE_ACCOUNT_ID').'/ai/run/'.$model;
             $headers['Authorization']='Bearer '.self::val('DTRMS_CLOUDFLARE_TOKEN');
-            $body=['messages'=>$messages,'max_tokens'=>1600,'temperature'=>0.5,'stream'=>false];
+            $body=['messages'=>$messages,'max_tokens'=>$structured?3000:1600,'temperature'=>0.5,'stream'=>false];
         } else return new WP_Error('provider_invalid','Unknown writing provider.');
         if ($test) {
-            if ($p==='gemini') $body=['contents'=>[['role'=>'user','parts'=>[['text'=>'Reply with exactly DTR_OK']]]],'generationConfig'=>['temperature'=>0,'maxOutputTokens'=>128]];
+            if ($p==='gemini') $body=['contents'=>[['role'=>'user','parts'=>[['text'=>'Reply with exactly DTR_OK']]]],'generationConfig'=>self::gemini_generation($model,true)];
             elseif ($p==='groq') {$body['max_completion_tokens']=256;$body['temperature']=0;}
             elseif ($p==='cloudflare') {$body['max_tokens']=32;$body['temperature']=0;}
         }
-        $res=wp_remote_post($url,['timeout'=>$test?8:12,'redirection'=>0,'limit_response_size'=>262144,'headers'=>$headers,'body'=>wp_json_encode($body)]);
-        if (is_wp_error($res)) return new WP_Error('transport',$test?'The provider did not return a generation response within the short connection-test window, or outbound HTTPS failed. The request may have been processed. No automatic retry was made.':'The provider did not respond within the writing request window, or outbound HTTPS failed. The request may have been processed.');
+        $res=wp_remote_post($url,['timeout'=>self::timeout($p,$test),'redirection'=>0,'limit_response_size'=>262144,'headers'=>$headers,'body'=>wp_json_encode($body)]);
+        if (is_wp_error($res)) return new WP_Error('transport','No response within the '.self::timeout($p,$test).'-second provider network window, or outbound HTTPS failed. The request may have been processed.');
         $code=wp_remote_retrieve_response_code($res);
         $code=(int)$code;
         if ($code!==200) return self::http_error($code);
         $data=json_decode(wp_remote_retrieve_body($res),true);
+        if (!is_array($data)) return new WP_Error('provider_empty','Provider returned an unreadable response.');
+        $finish=$p==='gemini'?($data['candidates'][0]['finishReason']??''):($p==='groq'?($data['choices'][0]['finish_reason']??''):'');
+        if (in_array($finish,['MAX_TOKENS','length'],true)) return new WP_Error('provider_empty','Provider output was truncated by its token limit.');
         $text='';
         if ($p==='gemini') foreach (($data['candidates'][0]['content']['parts']??[]) as $part) {if (empty($part['thought'])&&is_string($part['text']??null)) $text.=$part['text'];}
         elseif ($p==='groq') $text=$data['choices'][0]['message']['content']??'';

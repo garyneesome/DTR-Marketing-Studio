@@ -167,13 +167,22 @@ function guidedNext(c,stage){
 
 
 function leadTerms(s){return [...new Set(String(s||'').toLowerCase().replace(/\bdnb\b/g,'drum bass').match(/[a-z0-9]{3,}/g)||[])].filter(t=>!['and','the','for','with','fans','listeners','music','audience','underground','people','target','release','your','from'].includes(t));}
+function leadRisk(z,year=new Date().getFullYear()){
+ const title=String(z.title||''),text=title+' '+String(z.snippet||'');
+ const years=(title.match(/\b(?:19[5-9]\d|20[0-2]\d)\b/g)||[]).map(Number);
+ const historic=/\b(?:archives?|documentary|retrospective|historical|old school mix|rave classics)\b/i.test(title)||(!z.profile&&years.some(y=>y<year-3));
+ const directory=/\b(?:directory|podcasts to listen|best \d+|listen live|radio listing)\b/i.test(title)||/^(?:allradio\.net|millionpodcasts\.com)$/i.test(z.host||'');
+ return {historic,directory,cap:historic?25:directory?39:z.profile?100:65};
+}
+function targetedSearch(c,mode=0){const genre=String(c.genre||c.type||'music').split('; ').slice(0,3).join(' '),audience=String(c.audience||'').split('; ')[0].slice(0,80),year=new Date().getFullYear();const phrases=['active DJs radio shows record labels music promotion official profile recent posts contact','active radio presenters playlist curators record label music submissions official website contact','active TikTok Instagram YouTube music creators recent posts official profile'];return [genre,audience,phrases[mode%phrases.length],String(year)].filter(Boolean).join(' ').slice(0,300);}
+
 function rankResearch(cards,c){
  const terms=leadTerms([c.genre,c.audience].join(' '));
  return cards.map((z,i)=>{
   const content=(z.title+' '+z.snippet).toLowerCase().replace(/\bdnb\b/g,'drum bass'),words=new Set(leadTerms(content)),matches=terms.filter(t=>words.has(t));
-  const archive=/\b(?:archive|documentary|history|historical|retrospective|old school mix)\b/i.test(content);
-  const score=Math.max(0,Math.min(95,(z.profile?30:10)+Math.min(45,matches.length*12)+(z.excerpt?10:0)-(archive?20:0)));
-  const reason=(matches.length?'Campaign terms found: '+matches.join(', ')+'. ':'No specific campaign terms matched in the excerpt. ')+(z.profile?'Direct profile or channel to investigate. ':'Content or website; find the actual creator or organisation first. ')+(archive?'Archive or historical wording suggests checking current activity. ':'')+'Audience, activity and contact permission remain unverified.';
+  const risk=leadRisk(z),archive=risk.historic;
+  const score=Math.max(0,Math.min(risk.cap,95,(z.profile?40:10)+Math.min(45,matches.length*12)+(z.excerpt?10:0)-(archive?30:0)-(risk.directory?15:0)));
+  const reason=(matches.length?'Campaign terms found: '+matches.join(', ')+'. ':'No specific campaign terms matched in the excerpt. ')+(z.profile?'Direct profile or channel to investigate. ':'Content or website; find the actual creator or organisation first. ')+(archive?'Historical recording or archive: lower priority for current promotion. ':'')+(risk.directory?'Directory/listing: find the actual organisation first. ':'')+'Audience, activity and contact permission remain unverified.';
   return {...z,rankId:i+1,score,reason,reviewMode:'Local relevance guide',priority:score>=55?'Review first':score>=30?'Consider next':'Lower priority'};
  }).sort((a,b)=>b.score-a.score||a.rankId-b.rankId);
 }
@@ -186,7 +195,7 @@ function applyResearchReview(cards,text){
  for(const r of parsed){
   if(!r||!Number.isInteger(r.id)||!byId.has(r.id)||seen.has(r.id)||!Number.isInteger(r.score)||r.score<0||r.score>100||typeof r.reason!=='string'||r.reason.trim().length<15||r.reason.length>320)return null;
   const z=byId.get(r.id);if(typeof r.evidence!=='string'||r.evidence.trim().length<3||r.evidence.length>150||!(z.title+' '+z.excerpt).toLowerCase().includes(r.evidence.trim().toLowerCase()))return null;
-  seen.add(r.id);out.push({...z,score:r.score,reason:r.reason.trim(),reviewEvidence:r.evidence.trim(),reviewMode:'AI excerpt assessment',priority:r.score>=70?'Review first':r.score>=40?'Consider next':'Lower priority'});
+  const risk=leadRisk(z),score=Math.min(r.score,risk.cap);seen.add(r.id);out.push({...z,score,reason:r.reason.trim()+(score<r.score?' Source-type or historical-content safeguard applied.':''),reviewEvidence:r.evidence.trim(),reviewMode:'AI excerpt assessment',priority:score>=70?'Review first':score>=40?'Consider next':'Lower priority'});
  }
  return out.sort((a,b)=>b.score-a.score||a.rankId-b.rankId);
 }
@@ -202,5 +211,5 @@ function parseLeadReview(text,sources,p){let r;try{r=JSON.parse(String(text).tri
 function targetSuggestion(c){const match=String(c.goal||'').match(/^\s*([\d,]+)\s+(?:release\s+)?(link clicks|outbound link clicks|impressions|sales|merchandise orders)\b/i);if(!match)return {};return {target:Number(match[1].replace(/,/g,'')),targetMetric:/clicks/i.test(match[2])?'clicks':/impressions/i.test(match[2])?'views':'conversions'};}
 function proposalDefaults(c,p){return {stage:'Proposed',deliverables:p.platform==='Radio'?'Propose one radio feature or music preview, subject to agreement.':'Propose one short promotional feature using approved material, subject to agreement.',fee:'',due:c.date>=today()?c.date:today(),terms:'Proposal only — agree content, fee, timing, approval, music and image permissions, disclosure and reporting in writing before any commitment.',reference:''};}
 
-return {leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
+return {leadRisk,targetedSearch,leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
 });

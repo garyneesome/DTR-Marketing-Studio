@@ -119,7 +119,7 @@ final class DTRMS_Config {
         self::guard();
         if (self::input('approved')!=='yes'||!is_ssl()) wp_send_json_error(['message'=>'Approve the model catalogue check over HTTPS.'],400);
         try {$result=self::catalogue();} catch (Throwable $e) {$result=new WP_Error('catalogue_exception','WordPress could not complete the catalogue check. Inspect the PHP error log locally.');}
-        if (is_wp_error($result)) wp_send_json_error(['message'=>$result->get_error_message()],502);
+        if (is_wp_error($result)) wp_send_json_error(['message'=>$result->get_error_message()]);
         if (!$result['models']) wp_send_json_error(['message'=>'The Gemini key was accepted but no Flash text models were found on this catalogue page.'],422);
         wp_send_json_success($result);
     }
@@ -139,7 +139,7 @@ final class DTRMS_Config {
         if (!in_array($p,['gemini','groq','cloudflare'],true)||self::input('approved')!=='yes'||!is_ssl()) wp_send_json_error(['message'=>'Approve a writing-provider test over HTTPS first.'],400);
         if ($p==='gemini'&&self::input('generation')!=='yes') {
             try {$result=self::catalogue();} catch (Throwable $e) {$result=new WP_Error('catalogue_exception','WordPress could not complete the catalogue check. Inspect the PHP error log locally.');}
-            if (is_wp_error($result)) wp_send_json_error(['message'=>$result->get_error_message()],502);
+            if (is_wp_error($result)) wp_send_json_error(['message'=>$result->get_error_message()]);
             $current=DTRMS_Providers::model('gemini');
             $candidates=self::model_candidates($result['models'],$current);
             $listed=in_array($current,$result['models'],true);
@@ -150,7 +150,7 @@ final class DTRMS_Config {
         $level=ob_get_level();ob_start();
         try {$r=DTRMS_Providers::call($p,'Respond briefly in plain text.','Reply with exactly DTR_OK. This is a connection test, not a campaign.',true);} catch (Throwable $e) {$r=new WP_Error('server_exception','WordPress encountered a PHP error during the connection test. Check the hosting PHP error log.');} finally {while(ob_get_level()>$level) ob_end_clean();delete_option($lock);}
         $status=DTRMS_Providers::status();
-        if (is_wp_error($r)) wp_send_json_error(['message'=>$r->get_error_message(),'providers'=>$status],502);
+        if (is_wp_error($r)) wp_send_json_error(['message'=>$r->get_error_message(),'providers'=>$status]);
         wp_send_json_success(['mode'=>'generation','message'=>'The writing service returned a valid response. This does not confirm your billing allowance.','providers'=>$status]);
     }
 }
