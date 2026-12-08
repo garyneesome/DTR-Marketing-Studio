@@ -44,3 +44,5 @@
 .ms-research-evidence{border-top:1px solid var(--line);padding-top:8px;font-size:13px}
 .ms-research-evidence summary{cursor:pointer;color:var(--blue);font-weight:600}.ms-research-evidence p{margin-top:8px;font-size:13px;white-space:pre-wrap}
 @media(max-width:680px){.ms-research-list{grid-template-columns:minmax(0,1fr)}.ms-dialog:has(.ms-research-list){padding:14px}.ms-dialog:has(.ms-research-list) .ms-dialog-foot .ms-btn.primary{flex:1 1 100%}}
+
+.ms-rank-reason{background:#edf4fd;border-left:3px solid #397bbb;border-radius:4px;padding:9px 11px;margin:10px 0;color:#253e5a}.ms-rank-reason p{margin:5px 0;font-size:13px}.ms-rank-reason strong{font-size:13px}.ms-rank-reason small{display:block;overflow-wrap:anywhere}#ms-rank-status{font-weight:600}

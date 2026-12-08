@@ -160,5 +160,31 @@ function guidedNext(c,stage){
  return {kind:row[0],title:row[1],detail:row[2],taskId:pending.id,date:pending.date};
 }
 
-return {researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
+
+function leadTerms(s){return [...new Set(String(s||'').toLowerCase().replace(/\bdnb\b/g,'drum bass').match(/[a-z0-9]{3,}/g)||[])].filter(t=>!['and','the','for','with','fans','listeners','music','audience','underground','people','target','release','your','from'].includes(t));}
+function rankResearch(cards,c){
+ const terms=leadTerms([c.genre,c.audience].join(' '));
+ return cards.map((z,i)=>{
+  const content=(z.title+' '+z.snippet).toLowerCase().replace(/\bdnb\b/g,'drum bass'),words=new Set(leadTerms(content)),matches=terms.filter(t=>words.has(t));
+  const archive=/\b(?:archive|documentary|history|historical|retrospective|old school mix)\b/i.test(content);
+  const score=Math.max(0,Math.min(95,(z.profile?30:10)+Math.min(45,matches.length*12)+(z.excerpt?10:0)-(archive?20:0)));
+  const reason=(matches.length?'Campaign terms found: '+matches.join(', ')+'. ':'No specific campaign terms matched in the excerpt. ')+(z.profile?'Direct profile or channel to investigate. ':'Content or website; find the actual creator or organisation first. ')+(archive?'Archive or historical wording suggests checking current activity. ':'')+'Audience, activity and contact permission remain unverified.';
+  return {...z,rankId:i+1,score,reason,reviewMode:'Local relevance guide',priority:score>=55?'Review first':score>=30?'Consider next':'Lower priority'};
+ }).sort((a,b)=>b.score-a.score||a.rankId-b.rankId);
+}
+function researchReviewInput(cards){return cards.map(z=>({id:z.rankId,title:z.title.slice(0,150),kind:z.kind,host:z.host,excerpt:z.excerpt.slice(0,190)}));}
+function applyResearchReview(cards,text){
+ if(typeof text!=='string')return null;
+ let parsed;try{parsed=JSON.parse(text.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));}catch{return null;}
+ if(!Array.isArray(parsed)||parsed.length!==cards.length)return null;
+ const byId=new Map(cards.map(z=>[z.rankId,z])),seen=new Set(),out=[];
+ for(const r of parsed){
+  if(!r||!Number.isInteger(r.id)||!byId.has(r.id)||seen.has(r.id)||!Number.isInteger(r.score)||r.score<0||r.score>100||typeof r.reason!=='string'||r.reason.trim().length<15||r.reason.length>320)return null;
+  const z=byId.get(r.id);if(typeof r.evidence!=='string'||r.evidence.trim().length<3||r.evidence.length>150||!(z.title+' '+z.excerpt).toLowerCase().includes(r.evidence.trim().toLowerCase()))return null;
+  seen.add(r.id);out.push({...z,score:r.score,reason:r.reason.trim(),reviewEvidence:r.evidence.trim(),reviewMode:'AI excerpt assessment',priority:r.score>=70?'Review first':r.score>=40?'Consider next':'Lower priority'});
+ }
+ return out.sort((a,b)=>b.score-a.score||a.rankId-b.rankId);
+}
+
+return {rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
 });

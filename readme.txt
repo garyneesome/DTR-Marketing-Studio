@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.18.2
+Stable tag: 0.19.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -42,8 +42,10 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 
 0.17.1: Contextual next-action campaign tutor, guided completion and stage transitions.
 
-0.18.2: Compact public research cards, collapsed original excerpts, source-type guidance and multi-select save to unreviewed leads. No automatic outreach or extra AI calls.
+0.19.0: Compact public research cards, collapsed original excerpts, source-type guidance and multi-select save to unreviewed leads. No automatic outreach or extra AI calls.
 
-0.18.2: Multiple-result opportunity browser test correction.
+0.19.0: Multiple-result opportunity browser test correction.
 
-0.18.2: Wait for opportunity search results before checking result count in browser regression.
+0.19.0: Wait for opportunity search results before checking result count in browser regression.
+
+0.19.0: Ranked creator research recommendations with local reasons and optional AI review, evidence checks and top-three selection.
