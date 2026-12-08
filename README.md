@@ -1,6 +1,6 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.9.1 is a development release for staging, not a production-certified build.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.10.0 is a development release for staging, not a production-certified build.
 
 ## Install
 Download the ZIP artifact from Actions, upload it in WordPress Plugins > Add New > Upload Plugin, then open Marketing Studio. Requires WordPress 6.4+ and PHP 7.4+. No WooCommerce, Elementor or Academy dependency. Existing 0.1.0 per-user campaign metadata and plugin slug are retained; back up before updating.
@@ -38,20 +38,23 @@ The build workflow lints PHP and JS, runs model assertions and browser smoke tes
 ## Roadmap
 Live verified research, creator fit scoring, guided training, scheduling, approved analytics integrations, and accessibility/security refinement.
 
-## Creator suitability (0.9.1)
+## Creator suitability (0.10.0)
 Five locally calculated, evidence-based checks: topic 30, audience 30, recent activity 15, relevant interactions 15, format 10. Unknown is not evidence. Only a complete dated review, with genre and audience fit and at least 70 points, permits shortlisting. Do-not-contact and not-proceeding records are excluded. Points indicate manual suitability, not statistical probabilities or verified audience metrics. URL duplicate checks are advisory and work within a campaign. No additional API requests are needed.
 
-## Discover opportunities (0.9.1)
+## Discover opportunities (0.10.0)
 Four guided categories: content formats, communities, collaborations and recent trends. Optional basic Tavily results and free external search; no claim that a result is trending or recently published. Save manually reviewed source, evidence and optional publication date. Convert to editable dated promotion task; completing it updates the campaign checklist. Adding or editing a task reopens the promotion stage. No automatic sending or publishing. No extra writing AI needed.
 
-## AI routing (0.9.1)
+## AI routing (0.10.0)
 Per-user preferred writing provider and optional backup in Help & settings. Explicit per-request confirmation names both. At most one backup is attempted for a rejected HTTP 429/503 or a local cap/unavailable reservation, within 15 seconds of starting. No backup on timeout, authentication errors, malformed/empty responses or unknown errors. Both attempts count toward site-wide provider limits; the per-user cap counts user actions. Existing advice remains unchanged on failure; the local guide is always available. Provider counters refresh from AI responses, not from other plugins or provider billing APIs. CI uses mocks, not live AI accounts.
 
-## Promotional artwork studio (0.9.1)
+## Promotional artwork studio (0.10.0)
 Canvas-based editable design with five preset formats, four themes, five layouts, editable text and optional local raster backgrounds/logos. Download PNG at the selected pixel size. Save text/layout settings to campaign; use Download editable project to save and reopen images plus settings as a local JSON file. Images are not saved to WordPress or uploaded to an AI provider. Project files may include private artwork; store them securely. No automatic publishing. Optional Cloudflare FLUX background generation uses the existing account ID/token and a separate explicit opt-in: `define('DTRMS_CLOUDFLARE_IMAGE_FREE_CONFIRMED', true);` and optionally `define('DTRMS_CLOUDFLARE_IMAGE_LIMIT', 2);` (default/max 3 attempts per UTC day). Only the visual brief is sent. Shared provider quotas are separate from Studio caps; check free-plan usage first. No auto retries. Check generated imagery and rights before publishing. No direct social-media integration. Browser smoke tests use local templates, not live FLUX.
 
-## Creator outreach (0.9.1)
+## Creator outreach (0.10.0)
 Open a contact's relationship record for local personalised message templates, manual communication history, dated follow-up review tasks and proposed/externally agreed collaboration records. Public business contact information alone is not consent; users must review channel rules and applicable law. Do-not-contact records disable linked outreach drafts and active follow-up tasks; recording an opt-out also clears the scheduled follow-up and approval flags. No automatic sending, contracts, payments or notifications. Agreed fees are recorded estimates of commitments, not a complete expenditure report. No extra AI calls or credentials. Data stays in the private per-user WordPress workspace, within existing storage limits.
 
-## Interactive practice campaign (0.9.1)
+## Interactive practice campaign (0.10.0)
 Eight exercises use fictional Underground Frequencies data: planning, simulated creator discovery, suitability, local artwork preview, outreach writing, collaboration, calendar and results. Accessible from the home tile and welcome popup. Guided modal for each step, focus/highlight control, editable example answers, validation, progress and resume/reset. Practice data lives in state.training, not state.campaigns; real campaign metrics and contact lists are unaffected. No external service calls from the training view, no sending, spending, export or publishing from exercises. The tutor is a separate simplified practice interface using the real scoring and artwork engines, not an automated walkthrough of every real production screen. CI covers the eight steps with browser and model tests. No live AI calls.
+
+## Daily marketing assistant (0.10.0)
+Global daily dashboard groups outstanding checklist tasks, opportunity tasks, follow-up reviews and externally agreed undelivered collaboration deadlines by overdue/today/next seven days/later. The oldest dated action is recommended first, with collaboration and follow-up priority on equal dates. Links open the relevant campaign, checklist or relationship. Completed checkbox tasks are excluded; delivered/cancelled collaborations are excluded; blocked contacts have no follow-up tasks. Stage completion prompts appear when a stage has no remaining tasks. Dates use device-local day. No AI calls, email reminders or automatic publication. Practice data is excluded. Corrected the training regression test's ambiguous Home selector.

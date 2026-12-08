@@ -64,5 +64,29 @@ function followupTasks(c){return (c.contacts||[]).filter(p=>canOutreach(p)&&p.fo
 function collaborationTotals(c){const rows=(c.contacts||[]).flatMap(p=>Array.isArray(p.collaborations)?p.collaborations:[]).filter(r=>['Agreed externally','Delivered'].includes(r.stage)&&r.fee!==''&&Number.isFinite(Number(r.fee))&&Number(r.fee)>=0);return rows.reduce((n,r)=>n+Math.round(Number(r.fee)*100),0)/100;}
 function nextOutreach(p){if(assess(p).blocked)return 'Do not contact';if(!canOutreach(p))return 'Check contact preferences and source';if(p.stage==='Published')return 'Review results';if(p.stage==='Agreed')return 'Check agreed deliverables';if(p.stage==='Replied')return 'Review their reply and discuss next steps';if(sentCount(p)>0)return p.followup?'Review your scheduled follow-up':'Review previous conversation before contacting again';return 'Prepare a personalised introduction';}
 
-return {outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
+
+function dailyQueue(campaigns,day=today()){
+ const items=[],launches=[];const end=offsetDate(day,7);
+ for(const c of campaigns||[]){
+  if(!c||!c.id||!c.checked||!c.done)continue;
+  const tasksForCampaign=taskList(c);
+  for(const t of tasksForCampaign){
+   if(t.done||!offsetDate(t.date,0))continue;
+   items.push({id:c.id+':'+t.id,campaignId:c.id,campaign:c.name,taskId:t.id,step:t.step,text:t.text,date:t.date,kind:t.followup?'followup':t.opportunity?'opportunity':'task'});
+  }
+  for(const p of c.contacts||[])for(const r of p.collaborations||[]){
+   if(r.stage!=='Agreed externally'||!offsetDate(r.due,0))continue;
+   items.push({id:c.id+':deal:'+p.id+':'+r.id,campaignId:c.id,campaign:c.name,contactId:p.id,dealId:r.id,step:'outreach',text:'Check agreed deliverables with '+p.name,date:r.due,kind:'collaboration'});
+  }
+  const nextStep=next(c);
+  if(nextStep&&!tasksForCampaign.some(t=>!t.done&&t.step===nextStep.id))items.push({id:c.id+':step:'+nextStep.id,campaignId:c.id,campaign:c.name,step:nextStep.id,text:'Review and finish '+nextStep.title,date:day,kind:'step'});
+  if(nextStep&&offsetDate(c.date,0)&&c.date>=day&&c.date<=end)launches.push({id:c.id,name:c.name,date:c.date});
+ }
+ const priority={collaboration:0,followup:1,task:2,opportunity:2,step:3};
+ const sorted=items.sort((a,b)=>a.date.localeCompare(b.date)||(priority[a.kind]-priority[b.kind])||String(a.campaign).localeCompare(String(b.campaign))||a.id.localeCompare(b.id));
+ const overdue=sorted.filter(t=>t.date<day),due=sorted.filter(t=>t.date===day),upcoming=sorted.filter(t=>t.date>day&&t.date<=end),later=sorted.filter(t=>t.date>end);
+ return {overdue,due,upcoming,later,launches:launches.sort((a,b)=>a.date.localeCompare(b.date)),recommended:overdue[0]||due[0]||upcoming[0]||later[0]||null,total:sorted.length};
+}
+
+return {dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
 });
