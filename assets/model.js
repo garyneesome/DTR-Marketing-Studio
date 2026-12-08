@@ -42,6 +42,26 @@ function assess(p){
 }
 function shortlist(contacts){return contacts.filter(p=>p.shortlisted===true&&assess(p).candidate).sort((a,b)=>assess(b).points-assess(a).points||String(a.name).localeCompare(String(b.name)));}
 function rankedContacts(contacts){return contacts.slice().sort((a,b)=>Number(assess(b).candidate)-Number(assess(a).candidate)||Number(assess(b).reviewed)-Number(assess(a).reviewed)||assess(b).points-assess(a).points||String(a.name).localeCompare(String(b.name)));}
+function cleanSearchText(value){return String(value??'').replace(/<[^>]*>/g,' ').replace(/!\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/[#*_~`]+/g,' ').replace(/\s+/g,' ').trim();}
+function searchExcerpt(value,max=190){const s=cleanSearchText(value);if(s.length<=max)return s;const part=s.slice(0,max-1),space=part.lastIndexOf(' ');return (space>max*.6?part.slice(0,space):part)+'…';}
+function researchCards(rows,contacts=[]){
+ const existing=new Set(contacts.map(p=>profileKey(p.url)).filter(Boolean)),seen=new Set(),out=[];
+ for(const z of Array.isArray(rows)?rows.slice(0,8):[]){
+  if(!z||typeof z.url!=='string')continue;
+  let u;try{u=new URL(z.url);}catch{continue;}
+  if(!['https:','http:'].includes(u.protocol)||u.username||u.password)continue;
+  const key=profileKey(u.href);if(!key||seen.has(key))continue;seen.add(key);
+  const host=u.hostname.replace(/^www\./i,''),platform=platformHint(u.href),path=u.pathname.replace(/\/+$/,'');
+  const profile=platform==='Instagram'?/^\/[A-Za-z0-9_.]+$/.test(path)&&!/^\/(?:p|reel|reels|explore|stories|accounts)$/i.test(path):platform==='TikTok'?/^\/@[A-Za-z0-9_.]+$/.test(path):platform==='YouTube'?/^\/(?:@[^/]+|channel\/[^/]+|c\/[^/]+|user\/[^/]+)$/.test(path):false;
+  const title=searchExcerpt(z.title,150)||host;
+  let snippet=cleanSearchText(z.snippet);
+  const originalTitle=cleanSearchText(z.title);if(originalTitle&&snippet.toLowerCase().startsWith(originalTitle.toLowerCase()))snippet=snippet.slice(originalTitle.length).trim();
+  snippet=snippet.replace(/^[\s|:–—-]+/,'');
+  out.push({url:u.href,title,host,platform,kind:profile?'Profile / channel':platform!=='Other'?'Content / source':'Website / research source',profile,excerpt:searchExcerpt(snippet),snippet:String(z.snippet??'').slice(0,1000),date:z.date||'',alreadySaved:existing.has(key)});
+ }
+ return out.sort((a,b)=>Number(b.profile)-Number(a.profile));
+}
+function researchLead(z){return {id:id(),name:z.title,platform:z.platform,url:z.url,stage:'Identified',permission:'Not checked',fit:{},evidence:'',reviewedOn:'',notes:'Saved search lead. Confirm the actual creator or organisation name and check the original source before outreach.',shortlisted:false,sourceLead:true};}
 function profileKey(url){try{const u=new URL(url);if(!['http:','https:'].includes(u.protocol))return '';const host=u.hostname.toLowerCase().replace(/^www\./,'');const path=u.pathname.replace(/\/+$/,'')||'/';return host+path+(host==='youtube.com'&&path==='/watch'?'?v='+(u.searchParams.get('v')||''):'');}catch{return '';}}
 function platformHint(url){try{const h=new URL(url).hostname.toLowerCase().replace(/^www\./,'');if(h==='tiktok.com'||h.endsWith('.tiktok.com'))return 'TikTok';if(h==='instagram.com'||h.endsWith('.instagram.com'))return 'Instagram';if(h==='youtube.com'||h.endsWith('.youtube.com')||h==='youtu.be')return 'YouTube';}catch{}return 'Other';}
 
@@ -140,5 +160,5 @@ function guidedNext(c,stage){
  return {kind:row[0],title:row[1],detail:row[2],taskId:pending.id,date:pending.date};
 }
 
-return {guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
+return {researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
 });

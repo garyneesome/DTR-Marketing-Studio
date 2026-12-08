@@ -20,5 +20,7 @@ assert.equal(M.metric(''),null);assert.equal(M.metric('0'),0);assert.equal(M.met
 
 assert.deepEqual(M.aiOrder(['cloudflare','groq','gemini']),['gemini','groq','cloudflare']);assert.equal(M.usableAdvice('OK'),false);assert.equal(M.usableAdvice("A practical campaign plan: prepare a short release teaser, check the official release link and music rights, identify relevant creators, then measure outbound clicks and review the recorded campaign budget."),true);
 
+const leads=M.researchCards([{title:'### Radio listing',url:'https://example.com/radio',snippet:'### Radio listing '+('Long text '.repeat(100))},{title:'Creator',url:'https://youtube.com/@creator'},{title:'Duplicate',url:'https://www.youtube.com/@creator?ref=foo'},{title:'unsafe',url:'javascript:alert(1)'}],[{url:'https://example.com/radio'}]);
+assert.equal(leads.length,2);assert.equal(leads[0].profile,true);assert.equal(leads[1].alreadySaved,true);assert.ok(leads[1].excerpt.length<=190);assert.ok(!leads[1].excerpt.includes('###'));const lead=M.researchLead(leads[0]);assert.equal(M.canOutreach(lead),false);assert.equal(M.assess(lead).candidate,false);assert.equal(lead.shortlisted,false);
 const guided=M.newCampaign({name:'Guided fixture',date:'2027-01-05'});assert.equal(M.guidedNext(guided,'research').kind,'discovery');guided.checked.r1=true;assert.equal(M.guidedNext(guided,'research').kind,'shortlist');guided.checked.r2=true;assert.equal(M.guidedNext(guided,'research').kind,'finish');assert.equal(M.guidedNext(guided,'content').kind,'create');
 })();
