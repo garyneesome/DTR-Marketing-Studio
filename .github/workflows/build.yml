@@ -18,6 +18,7 @@ jobs:
           node --check assets/model.js
           node --check assets/studio.js
           node tests/model.cjs
+          php tests/providers.php
       - name: Browser smoke checks
         run: |
           npm install --no-save --no-package-lock playwright
