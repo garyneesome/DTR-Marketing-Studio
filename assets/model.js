@@ -61,7 +61,7 @@ function researchCards(rows,contacts=[]){
  }
  return out.sort((a,b)=>Number(b.profile)-Number(a.profile));
 }
-function researchLead(z){return {id:id(),name:z.title,platform:z.platform,url:z.url,stage:'Identified',permission:'Not checked',fit:{},evidence:'',reviewedOn:'',notes:'Saved search lead. Confirm the actual creator or organisation name and check the original source before outreach.',shortlisted:false,sourceLead:true};}
+function researchLead(z){return {id:id(),leadPriority:Number.isFinite(z.score)?z.score:null,leadReason:String(z.reason||'').slice(0,500),leadReviewMode:String(z.reviewMode||'').slice(0,80),leadExcerpt:String(z.excerpt||'').slice(0,190),name:z.title,platform:z.platform,url:z.url,stage:'Identified',permission:'Not checked',fit:{},evidence:'',reviewedOn:'',notes:'Saved search lead. Confirm the actual creator or organisation name and check the original source before outreach.',shortlisted:false,sourceLead:true};}
 function profileKey(url){try{const u=new URL(url);if(!['http:','https:'].includes(u.protocol))return '';const host=u.hostname.toLowerCase().replace(/^www\./,'');const path=u.pathname.replace(/\/+$/,'')||'/';return host+path+(host==='youtube.com'&&path==='/watch'?'?v='+(u.searchParams.get('v')||''):'');}catch{return '';}}
 function platformHint(url){try{const h=new URL(url).hostname.toLowerCase().replace(/^www\./,'');if(h==='tiktok.com'||h.endsWith('.tiktok.com'))return 'TikTok';if(h==='instagram.com'||h.endsWith('.instagram.com'))return 'Instagram';if(h==='youtube.com'||h.endsWith('.youtube.com')||h==='youtu.be')return 'YouTube';}catch{}return 'Other';}
 
@@ -141,8 +141,13 @@ function breakdownRows(c){return (c.measurements||[]).filter(r=>r&&r.id&&typeof 
 function aiOrder(available){return ['gemini','groq','cloudflare'].filter(p=>available.includes(p));}
 function usableAdvice(value){if(typeof value!=='string')return false;const t=value.trim();return t.length>=120&&t.split(/\s+/).length>=18&&!/^(?:sorry[,!. ]+)?(?:i (?:cannot|can't|am unable to) (?:help|assist|generate)|error[: ]|service unavailable|quota exceeded)/i.test(t);}
 
+
+function researchQueue(c){const rows=c.contacts||[];const pending=rows.filter(p=>!p.shortlisted&&!assess(p).blocked&&!['deferred','background','rejected','reviewed'].includes(p.reviewDecision)&&(!assess(p).reviewed||assess(p).candidate));return pending.sort((a,b)=>(Number.isFinite(b.leadPriority)?b.leadPriority:-1)-(Number.isFinite(a.leadPriority)?a.leadPriority:-1));}
+function reviewCounts(c){const rows=c.contacts||[];return {total:rows.length,pending:researchQueue(c).length,shortlisted:shortlist(rows).length,deferred:rows.filter(p=>p.reviewDecision==='deferred').length,background:rows.filter(p=>p.reviewDecision==='background').length,rejected:rows.filter(p=>p.reviewDecision==='rejected'||(assess(p).blocked&&p.reviewDecision!=='background')).length};}
+
 function guidedNext(c,stage){
  const pending=taskList(c,stage).find(t=>!t.done);
+ if(stage==='research'&&pending&&c.contacts?.length){const q=researchQueue(c);return q.length?{kind:'shortlist',title:'Review your saved leads',detail:q.length+' lead(s) need a decision. I will take you through them in priority order.',taskId:'r2'}:{kind:'research-summary',title:'Review your research decisions',detail:'Your saved leads have decisions. Check the shortlist and any deferred leads before continuing.',taskId:'r2'};}
  if(stage==='plan')return {kind:'plan',title:'Check your campaign details',detail:'Confirm what you are promoting, the audience, primary goal and budget. You can edit the details before moving on.'};
  if(!pending)return {kind:'finish',title:'Ready to finish this stage',detail:'All the recorded checklist actions are complete. Confirm that you are ready to move to the next stage.'};
  const steps={
@@ -186,5 +191,5 @@ function applyResearchReview(cards,text){
  return out.sort((a,b)=>b.score-a.score||a.rankId-b.rankId);
 }
 
-return {rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
+return {researchQueue,reviewCounts,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
 });
