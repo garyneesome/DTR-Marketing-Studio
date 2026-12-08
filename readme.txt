@@ -1,0 +1,7 @@
+=== DTR Marketing Studio ===
+Stable tag: 0.2.0
+Requires at least: 6.4
+Requires PHP: 7.4
+License: GPL-2.0-or-later
+
+Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketing Studio. Version 0.2.0 adds a free rules-based marketing guide, optional Gemini API connection, budget suggestions, and saved campaign advice. Existing campaign storage is retained. Set DTRMS_GEMINI_KEY and DTRMS_GEMINI_MODEL in wp-config.php only if desired. No automatic sending, posting, or spending. No live creator research or analytics. Test on staging first. See repository README for setup and privacy details.

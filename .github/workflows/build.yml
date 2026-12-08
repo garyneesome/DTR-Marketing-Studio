@@ -1,0 +1,41 @@
+name: Build WordPress plugin
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: PHP and JavaScript checks
+        run: |
+          php -l dtr-marketing-studio.php
+          php -l includes/assistant.php
+          node --check assets/model.js
+          node --check assets/studio.js
+          node tests/model.cjs
+      - name: Browser smoke checks
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+          node tests/browser.cjs
+      - name: Package
+        id: package
+        run: |
+          VERSION=$(sed -n 's/^ \* Version: //p' dtr-marketing-studio.php | head -1)
+          test -n "$VERSION"
+          mkdir -p build/dtr-marketing-studio
+          cp dtr-marketing-studio.php readme.txt build/dtr-marketing-studio/
+          cp -r assets includes build/dtr-marketing-studio/
+          (cd build && zip -qr "dtr-marketing-studio-$VERSION.zip" dtr-marketing-studio)
+          unzip -t "build/dtr-marketing-studio-$VERSION.zip"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dtr-marketing-studio-${{ steps.package.outputs.version }}
+          path: build/dtr-marketing-studio-*.zip
+          if-no-files-found: error

@@ -1,0 +1,12 @@
+(function(){
+const assert=require('node:assert/strict'),M=require('../assets/model.js');
+const c=M.newCampaign({name:'Test EP',type:'Music release',date:'2027-02-01',genre:'DnB',audience:'UK fans',goal:'100 clicks',budget:'100',notes:'PRIVATE'});
+assert.equal(M.progress(c),20);assert.equal(M.next(c).id,'research');assert.equal(M.offsetDate('2027-02-01',-21),'2027-01-11');assert.equal(M.offsetDate('2027-02-30',0),'');
+assert.equal(M.taskList(c).length,9);assert.deepEqual(M.budget(c),{content:25,creators:45,test:20,reserve:10});
+for(const budget of ['0','0.01','1.23','99.99']){const b=M.budget({...c,budget});assert.equal(Math.round(Object.values(b).reduce((a,v)=>a+v,0)*100),Math.round(Number(budget)*100));}
+assert.ok(M.freeAdvice(c,'DTR','plan').includes('£45.00'));assert.ok(M.freeAdvice({...c,budget:0},'DTR','plan').includes('Zero-budget'));
+assert.ok(!JSON.stringify(M.context(c,'DTR','research')).includes('PRIVATE'));assert.ok(!JSON.stringify(M.context({...c,contacts:[{name:'SECRET'}]},'DTR','research')).includes('SECRET'));
+const old=M.normalize({id:'legacy',done:[],checked:[],results:[],contacts:[{id:'a'}],drafts:[{id:'b'}]});assert.equal(old.contacts[0].id,'a');assert.equal(old.drafts[0].id,'b');assert.deepEqual(old.advice,[]);
+for(const a of Object.keys(M.titles))assert.ok(M.freeAdvice(c,'DTR',a).length>50);
+console.log('Model checks passed');
+})();
