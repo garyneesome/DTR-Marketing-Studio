@@ -1,6 +1,6 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.6.0 is a development release for staging, not a production-certified build.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.7.0 is a development release for staging, not a production-certified build.
 
 ## Install
 Download the ZIP artifact from Actions, upload it in WordPress Plugins > Add New > Upload Plugin, then open Marketing Studio. Requires WordPress 6.4+ and PHP 7.4+. No WooCommerce, Elementor or Academy dependency. Existing 0.1.0 per-user campaign metadata and plugin slug are retained; back up before updating.
@@ -38,11 +38,14 @@ The build workflow lints PHP and JS, runs model assertions and browser smoke tes
 ## Roadmap
 Live verified research, creator fit scoring, guided training, scheduling, approved analytics integrations, and accessibility/security refinement.
 
-## Creator suitability (0.6.0)
+## Creator suitability (0.7.0)
 Five locally calculated, evidence-based checks: topic 30, audience 30, recent activity 15, relevant interactions 15, format 10. Unknown is not evidence. Only a complete dated review, with genre and audience fit and at least 70 points, permits shortlisting. Do-not-contact and not-proceeding records are excluded. Points indicate manual suitability, not statistical probabilities or verified audience metrics. URL duplicate checks are advisory and work within a campaign. No additional API requests are needed.
 
-## Discover opportunities (0.6.0)
+## Discover opportunities (0.7.0)
 Four guided categories: content formats, communities, collaborations and recent trends. Optional basic Tavily results and free external search; no claim that a result is trending or recently published. Save manually reviewed source, evidence and optional publication date. Convert to editable dated promotion task; completing it updates the campaign checklist. Adding or editing a task reopens the promotion stage. No automatic sending or publishing. No extra writing AI needed.
 
-## AI routing (0.6.0)
+## AI routing (0.7.0)
 Per-user preferred writing provider and optional backup in Help & settings. Explicit per-request confirmation names both. At most one backup is attempted for a rejected HTTP 429/503 or a local cap/unavailable reservation, within 15 seconds of starting. No backup on timeout, authentication errors, malformed/empty responses or unknown errors. Both attempts count toward site-wide provider limits; the per-user cap counts user actions. Existing advice remains unchanged on failure; the local guide is always available. Provider counters refresh from AI responses, not from other plugins or provider billing APIs. CI uses mocks, not live AI accounts.
+
+## Promotional artwork studio (0.7.0)
+Canvas-based editable design with five preset formats, four themes, five layouts, editable text and optional local raster backgrounds/logos. Download PNG at the selected pixel size. Save text/layout settings to campaign; use Download editable project to save and reopen images plus settings as a local JSON file. Images are not saved to WordPress or uploaded to an AI provider. Project files may include private artwork; store them securely. No automatic publishing. Optional Cloudflare FLUX background generation uses the existing account ID/token and a separate explicit opt-in: `define('DTRMS_CLOUDFLARE_IMAGE_FREE_CONFIRMED', true);` and optionally `define('DTRMS_CLOUDFLARE_IMAGE_LIMIT', 2);` (default/max 3 attempts per UTC day). Only the visual brief is sent. Shared provider quotas are separate from Studio caps; check free-plan usage first. No auto retries. Check generated imagery and rights before publishing. No direct social-media integration. Browser smoke tests use local templates, not live FLUX.

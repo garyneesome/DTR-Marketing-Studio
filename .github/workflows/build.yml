@@ -17,6 +17,7 @@ jobs:
           find includes -name '*.php' -exec php -l {} \;
           node --check assets/model.js
           node --check assets/studio.js
+          node --check assets/artwork.js
           node tests/model.cjs
           php tests/providers.php
       - name: Browser smoke checks

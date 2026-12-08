@@ -17,11 +17,12 @@ final class DTRMS_Providers {
         if ($p==='gemini') return self::val('DTRMS_GEMINI_KEY')!=='' && preg_match('/^[a-zA-Z0-9._-]+$/D',self::model($p));
         if ($p==='groq') return self::val('DTRMS_GROQ_KEY')!=='' && self::model($p)!=='';
         if ($p==='cloudflare') return self::val('DTRMS_CLOUDFLARE_TOKEN')!=='' && preg_match('/^[a-f0-9]{32}$/iD',self::val('DTRMS_CLOUDFLARE_ACCOUNT_ID')) && strpos(self::model($p),'@cf/')===0;
+        if ($p==='cloudflare_image') return self::val('DTRMS_CLOUDFLARE_TOKEN')!=='' && preg_match('/^[a-f0-9]{32}$/iD',self::val('DTRMS_CLOUDFLARE_ACCOUNT_ID'));
         if ($p==='tavily') return self::val('DTRMS_TAVILY_KEY')!=='';
         return false;
     }
     public static function cap($p) {
-        $default=$p==='tavily'?100:20;
+        $default=$p==='tavily'?100:($p==='cloudflare_image'?3:20);
         $name='DTRMS_'.strtoupper($p).'_LIMIT';
         return defined($name)?max(1,min($default,(int)constant($name))):$default;
     }
@@ -40,7 +41,7 @@ final class DTRMS_Providers {
     }
     public static function status() {
         $out=[];
-        foreach (['gemini','groq','cloudflare','tavily'] as $p) {
+        foreach (['gemini','groq','cloudflare','tavily','cloudflare_image'] as $p) {
             $configured=self::configured($p);
             $used=self::usage($p);$cap=self::cap($p);
             $out[$p]=['configured'=>(bool)$configured,'ready'=>$configured&&$used<$cap,'used'=>$used,'limit'=>$cap,'period'=>$p==='tavily'?'month':'day'];

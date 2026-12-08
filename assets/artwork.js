@@ -1,0 +1,33 @@
+(function(){
+'use strict';
+const formats={'Square post':[1080,1080],'Portrait feed':[1080,1350],'Story / short video cover':[1080,1920],'Landscape promotion':[1200,630],'Release cover':[3000,3000]};
+const themes={'Midnight blue':['#101829','#245dba'],'Dark Trooper red':['#170f16','#bb2439'],'Jungle green':['#10221e','#26856b'],'Purple pulse':['#1d1331','#8752c5']};
+const layouts=['Release announcement','Radio show','Countdown','Merchandise / service','Minimal cover'];
+const color=(s,f)=>/^#[0-9a-f]{6}$/i.test(s||'')?s:f;
+const clip=(s,n)=>String(s??'').slice(0,n);
+function defaults(c,brand){const type=c.type||'';return {format:'Square post',layout:type==='Radio show'?'Radio show':type==='Merchandise'?'Merchandise / service':'Release announcement',theme:'Midnight blue',brand:clip(brand,100),headline:clip(c.name,120),subhead:clip(c.genre||type,120),date:clip(c.date,30),cta:'Find out more',accent:'#6cb4ff',shade:65,align:'Left',brief:'Abstract underground electronic music artwork, atmospheric lighting, dynamic textures, high contrast, dark background with negative space for typography.'};}
+function clean(d){d=d||{};return {format:Object.hasOwn(formats,d.format)?d.format:'Square post',layout:layouts.includes(d.layout)?d.layout:layouts[0],theme:Object.hasOwn(themes,d.theme)?d.theme:'Midnight blue',brand:clip(d.brand,100),headline:clip(d.headline,120),subhead:clip(d.subhead,120),date:clip(d.date,30),cta:clip(d.cta,100),accent:color(d.accent,'#6cb4ff'),shade:Math.max(0,Math.min(90,Number.isFinite(Number(d.shade))?Number(d.shade):65)),align:d.align==='Centre'?'Centre':'Left',brief:clip(d.brief,1000)};}
+function wrap(ctx,text,max){const lines=[];for(const paragraph of String(text).split('\n')){let line='';for(const word of paragraph.split(/\s+/).filter(Boolean)){let next=line?line+' '+word:word;if(ctx.measureText(next).width<=max){line=next;continue;}if(line){lines.push(line);line='';}for(const ch of word){if(ctx.measureText(line+ch).width>max&&line){lines.push(line);line=ch;}else line+=ch;}}if(line)lines.push(line);}return lines;}
+function textBlock(ctx,text,x,y,width,height,start,min,weight,fill,align){if(!text)return;let size=start,lines=[];for(;size>=min;size-=Math.max(1,Math.ceil(start/40))){ctx.font=weight+' '+size+'px Arial, sans-serif';lines=wrap(ctx,text,width);if(lines.length*size*1.16<=height)break;}size=Math.max(min,size);ctx.font=weight+' '+size+'px Arial, sans-serif';lines=wrap(ctx,text,width);const maxLines=Math.max(1,Math.floor(height/(size*1.16)));if(lines.length>maxLines){lines=lines.slice(0,maxLines);let last=lines[maxLines-1];while(last&&ctx.measureText(last+'…').width>width)last=last.slice(0,-1);lines[maxLines-1]=last+'…';}ctx.textAlign=align;ctx.textBaseline='top';ctx.fillStyle=fill;lines.forEach((line,i)=>ctx.fillText(line,x,y+i*size*1.16,width));}
+function cover(ctx,img,w,h){const scale=Math.max(w/img.naturalWidth,h/img.naturalHeight),sw=img.naturalWidth*scale,sh=img.naturalHeight*scale;ctx.drawImage(img,(w-sw)/2,(h-sh)/2,sw,sh);}
+function draw(canvas,raw,background,logo){const d=clean(raw),[w,h]=formats[d.format];canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d'),unit=Math.min(w,h),margin=Math.round(unit*.085),[dark,accent]=themes[d.theme];
+const grad=ctx.createLinearGradient(0,0,w,h);grad.addColorStop(0,dark);grad.addColorStop(1,accent);ctx.fillStyle=grad;ctx.fillRect(0,0,w,h);
+if(background)cover(ctx,background,w,h);else{ctx.save();ctx.globalAlpha=.16;ctx.strokeStyle='#ffffff';ctx.lineWidth=unit*.009;for(let i=0;i<7;i++){ctx.beginPath();ctx.arc(w*.85,h*.24,unit*(.15+i*.09),0,Math.PI*2);ctx.stroke();}ctx.restore();}
+const overlay=ctx.createLinearGradient(0,0,0,h);overlay.addColorStop(0,'rgba(0,0,0,'+Math.min(.92,d.shade/100+.12)+')');overlay.addColorStop(.45,'rgba(0,0,0,'+d.shade/100*.50+')');overlay.addColorStop(1,'rgba(0,0,0,'+Math.min(.95,d.shade/100+.16)+')');ctx.fillStyle=overlay;ctx.fillRect(0,0,w,h);
+const align=d.align==='Centre'?'center':'left',x=align==='center'?w/2:margin,usable=w-2*margin,white='#ffffff';let top=margin;
+if(logo){const ratio=Math.min(unit*.18/logo.naturalWidth,unit*.105/logo.naturalHeight),lw=logo.naturalWidth*ratio,lh=logo.naturalHeight*ratio;ctx.drawImage(logo,align==='center'?(w-lw)/2:margin,top,lw,lh);top+=lh+unit*.025;}
+textBlock(ctx,d.brand,x,top,usable,unit*.12,unit*.043,unit*.024,'700',white,align);
+const minimal=d.layout==='Minimal cover',radio=d.layout==='Radio show',countdown=d.layout==='Countdown',service=d.layout==='Merchandise / service',tag=minimal?'':radio?'ON AIR':countdown?'COUNTDOWN':service?'DISCOVER MORE':'NEW RELEASE';
+const headlineY=Math.max(h*.30,top+unit*.13),footerY=h-margin-unit*.24;
+if(tag)textBlock(ctx,tag,x,headlineY-unit*.085,usable,unit*.055,unit*.037,unit*.025,'700',d.accent,align);
+textBlock(ctx,d.headline,x,headlineY,usable,Math.max(unit*.18,footerY-headlineY-unit*.15),unit*(countdown?.135:.108),unit*.044,'800',white,align);
+textBlock(ctx,d.subhead,x,footerY-unit*.09,usable,unit*.10,unit*.046,unit*.027,'500',white,align);
+ctx.fillStyle=d.accent;ctx.fillRect(align==='center'?(w-unit*.14)/2:margin,footerY+unit*.035,unit*.14,unit*.009);
+textBlock(ctx,d.date,x,footerY+unit*.065,usable,unit*.075,unit*.045,unit*.027,'700',white,align);
+textBlock(ctx,d.cta,x,footerY+unit*.155,usable,unit*.105,unit*.041,unit*.025,'600',white,align);
+return d;}
+function imageFromData(data){return new Promise((resolve,reject)=>{if(typeof data!=='string'||data.length>8000000||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(data)){reject(Error('Choose a supported PNG, JPEG or WebP image.'));return;}const img=new Image();img.onload=()=>img.naturalWidth>0&&img.naturalHeight>0&&img.naturalWidth*img.naturalHeight<=16000000?resolve(img):reject(Error('Image is too large.'));img.onerror=()=>reject(Error('Image could not be opened.'));img.src=data;});}
+function readFile(file,max=5500000){return new Promise((resolve,reject)=>{if(!file||file.size>max){reject(Error('File exceeds the size limit.'));return;}const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('File could not be read.'));r.readAsDataURL(file);});}
+function saveFile(name,blob){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+window.DTRMSArt={formats,themes,layouts,defaults,clean,draw,imageFromData,readFile,saveFile};
+})();
