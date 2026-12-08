@@ -9,6 +9,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.package.outputs.version }}
     steps:
       - uses: actions/checkout@v5
       - name: PHP and JavaScript checks
@@ -44,3 +46,59 @@ jobs:
           name: dtr-marketing-studio-${{ steps.package.outputs.version }}
           path: build/dtr-marketing-studio-*.zip
           if-no-files-found: error
+
+  publish:
+    name: Publish installable WordPress ZIP
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: dtrms-release-${{ needs.build.outputs.version }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dtr-marketing-studio-${{ needs.build.outputs.version }}
+          path: package
+      - name: Validate the actual plugin archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          FILE="package/dtr-marketing-studio-$VERSION.zip"
+          unzip -t "$FILE"
+          python3 - "$FILE" "$VERSION" <<'PY'
+          import re, sys, zipfile
+          path, version = sys.argv[1:]
+          with zipfile.ZipFile(path) as z:
+              names = z.namelist()
+              assert names and all(n.startswith("dtr-marketing-studio/") and ".." not in n.split("/") for n in names), "Unexpected plugin archive layout"
+              assert not any(n.lower().endswith(".zip") for n in names), "Nested ZIP detected"
+              main = z.read("dtr-marketing-studio/dtr-marketing-studio.php").decode("utf-8")
+              assert re.search(r"^ \* Plugin Name: DTR Marketing Studio\s*$", main, re.M), "Missing plugin header"
+              assert re.search(r"^ \* Version: " + re.escape(version) + r"\s*$", main, re.M), "Version mismatch"
+          PY
+          cp "$FILE" package/dtr-marketing-studio.zip
+      - name: Publish direct download
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="v$VERSION"
+          if gh release view "$TAG" --json tagName >/dev/null 2>&1; then
+            TAG_SHA=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.sha')
+            if [[ "$TAG_SHA" != "$GITHUB_SHA" ]]; then
+              echo "::error::Release $TAG already points to another commit. Bump the plugin version before publishing."
+              exit 1
+            fi
+            gh release upload "$TAG" package/dtr-marketing-studio.zip --clobber
+          else
+            gh release create "$TAG" package/dtr-marketing-studio.zip --target "$GITHUB_SHA" --title "DTR Marketing Studio $VERSION" --notes "Download dtr-marketing-studio.zip directly and upload it to WordPress. No extraction is needed. Automated build and browser checks passed."
+          fi
+          echo "### Direct WordPress installer" >> "$GITHUB_STEP_SUMMARY"
+          echo "[Download dtr-marketing-studio.zip](https://github.com/$GH_REPO/releases/download/$TAG/dtr-marketing-studio.zip)" >> "$GITHUB_STEP_SUMMARY"
