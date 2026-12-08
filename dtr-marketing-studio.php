@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.11.0
+ * Version: 0.12.0
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -14,12 +14,13 @@ require_once __DIR__.'/includes/assistant.php';
 require_once __DIR__.'/includes/research.php';
 require_once __DIR__.'/includes/artwork.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.11.0';
+    const VERSION = '0.12.0';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('admin_menu', [__CLASS__, 'menu']);
         add_action('admin_enqueue_scripts', [__CLASS__, 'assets']);
         add_action('wp_ajax_dtrms_save', [__CLASS__, 'save']);
+        add_action('wp_ajax_dtrms_diagnostics', [__CLASS__, 'diagnostics']);
         add_action('wp_ajax_dtrms_ai', ['DTRMS_Assistant','respond']);
         add_action('wp_ajax_dtrms_research', ['DTRMS_Research','search']);
         add_action('wp_ajax_dtrms_artwork', ['DTRMS_Artwork','generate']);
@@ -41,13 +42,20 @@ final class DTR_Marketing_Studio {
         if (!current_user_can('manage_options')) wp_die('Access denied.');
         echo '<div class="wrap dtrms-wrap"><div id="dtrms-app"><h1>Marketing Studio</h1><p>Opening your private workspace…</p></div><noscript>Please enable JavaScript to use Marketing Studio.</noscript></div>';
     }
+    public static function diagnostics() {
+        if (!current_user_can('manage_options')) wp_send_json_error(['message'=>'Access denied.'],403);
+        check_ajax_referer('dtrms_save','nonce');
+        $state=get_user_meta(get_current_user_id(),self::META,true);
+        wp_send_json_success(['version'=>self::VERSION,'wordpress'=>get_bloginfo('version'),'php'=>PHP_VERSION,'revision'=>is_array($state)?(int)($state['revision']??0):0,'https'=>is_ssl(),'imageValidation'=>function_exists('getimagesizefromstring'),'providers'=>DTRMS_Providers::status()]);
+    }
     private static function clean($value, $depth=0) {
-        if ($depth > 9) return null;
-        if (is_string($value)) return wp_check_invalid_utf8(substr($value,0,64000));
+        if ($depth > 9) throw new InvalidArgumentException('Workspace nesting exceeds the supported limit.');
+        if (is_string($value)) {if (strlen($value)>64000) throw new InvalidArgumentException('A workspace field exceeds the supported size.'); return wp_check_invalid_utf8($value);}
         if (is_bool($value) || is_int($value) || is_float($value) || is_null($value)) return $value;
         if (!is_array($value)) return null;
         $out=[];
-        foreach (array_slice($value,0,500,true) as $k=>$v) {
+        if (count($value)>500) throw new InvalidArgumentException('A workspace section contains too many items.');
+        foreach ($value as $k=>$v) {
             if (is_string($k) && !preg_match('/^[A-Za-z0-9_-]{1,80}$/D',$k)) continue;
             $out[$k]=self::clean($v,$depth+1);
         }
@@ -63,7 +71,8 @@ final class DTR_Marketing_Studio {
         $uid=get_current_user_id(); $old=get_user_meta($uid,self::META,true);
         $rev=is_array($old)?(int)($old['revision']??0):0;
         if ((int)($incoming['revision']??-1)!==$rev) wp_send_json_error(['message'=>'A newer version exists. Export your current changes, then reload this page.'],409);
-        $clean=self::clean($incoming); $clean['revision']=$rev+1;
+        try {$clean=self::clean($incoming);} catch (InvalidArgumentException $e) {wp_send_json_error(['message'=>$e->getMessage().' Your previous saved workspace is unchanged. Export your work before reducing its size.'],413);}
+        $clean['revision']=$rev+1;
         $ok=is_array($old)?update_user_meta($uid,self::META,wp_slash($clean),$old):add_user_meta($uid,self::META,wp_slash($clean),true);
         if (!$ok) wp_send_json_error(['message'=>'Could not save. Export your work and retry.'],409);
         wp_send_json_success(['revision'=>$clean['revision']]);
