@@ -1,6 +1,6 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.5.0 is a development release for staging, not a production-certified build.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.6.0 is a development release for staging, not a production-certified build.
 
 ## Install
 Download the ZIP artifact from Actions, upload it in WordPress Plugins > Add New > Upload Plugin, then open Marketing Studio. Requires WordPress 6.4+ and PHP 7.4+. No WooCommerce, Elementor or Academy dependency. Existing 0.1.0 per-user campaign metadata and plugin slug are retained; back up before updating.
@@ -14,7 +14,7 @@ define('DTRMS_GEMINI_MODEL', 'YOUR_AVAILABLE_MODEL_ID');
 define('DTRMS_GEMINI_FREE_CONFIRMED', true);
 ```
 
-Use the exact model ID available to your Gemini account (without models/). Never commit a real key or customer information to this public repository. The key is not exposed to the browser. Each AI call requires confirmation; provider charges may apply. A per-account cap of 20 requests per UTC day is not a monetary spending limit. Configure provider-side quotas/billing separately. No auto retry or background AI. The AI receives only campaign name, type, date, genre, audience, goal, budget, public link and brand; review these before sharing. It does not receive contact records or notes. Writing models have no live grounding. Tavily provides separate source discovery.
+Use the exact model ID available to your Gemini account (without models/). Never commit a real key or customer information to this public repository. The key is not exposed to the browser. Each AI call requires confirmation; provider charges may apply. A per-account cap of 20 requests per UTC day is not a monetary spending limit. Configure provider-side quotas/billing separately. No background AI or retry after an ambiguous error. The AI receives only campaign name, type, date, genre, audience, goal, budget, public link and brand; review these before sharing. It does not receive contact records or notes. Writing models have no live grounding. Tavily provides separate source discovery.
 
 ## Other optional free-plan services
 Configure independent server-side credentials (the same provider accounts as Academy can be used, but keys are not read from Academy storage). Enable only after checking free-plan and billing settings:
@@ -27,7 +27,7 @@ define('DTRMS_CLOUDFLARE_FREE_CONFIRMED', true);
 define('DTRMS_TAVILY_KEY', 'YOUR_KEY');
 define('DTRMS_TAVILY_FREE_CONFIRMED', true);
 ```
-Defaults: Groq openai/gpt-oss-20b; Cloudflare @cf/meta/llama-3.1-8b-instruct (model can be overridden using DTRMS_GROQ_MODEL or DTRMS_CLOUDFLARE_MODEL). Site-wide attempt caps are 20 per day per writing provider and 100 per month for Tavily; optional DTRMS_GEMINI_LIMIT, DTRMS_GROQ_LIMIT, DTRMS_CLOUDFLARE_LIMIT, DTRMS_TAVILY_LIMIT can lower them. Failed requests count. These caps are separate from Academy and are NOT billing limits or shared account quotas. Choose a provider explicitly; no silent fallback or retries. Check provider plan and usage before enabling. Live search sends only the entered query to Tavily using basic search; links/snippets are not verified creator profiles. Review original sources before adding contacts. No automated outreach. Image generation is not yet implemented.
+Defaults: Groq openai/gpt-oss-20b; Cloudflare @cf/meta/llama-3.1-8b-instruct (model can be overridden using DTRMS_GROQ_MODEL or DTRMS_CLOUDFLARE_MODEL). Site-wide attempt caps are 20 per day per writing provider and 100 per month for Tavily; optional DTRMS_GEMINI_LIMIT, DTRMS_GROQ_LIMIT, DTRMS_CLOUDFLARE_LIMIT, DTRMS_TAVILY_LIMIT can lower them. Failed requests count. These caps are separate from Academy and are NOT billing limits or shared account quotas. Choose a provider explicitly or save a preference. One different configured backup may be attempted only after explicit per-request approval and an eligible primary failure. No silent fallback or repeat retries. Check provider plan and usage before enabling. Live search sends only the entered query to Tavily using basic search; links/snippets are not verified creator profiles. Review original sources before adding contacts. No automated outreach. Image generation is not yet implemented.
 
 ## Workflow
 Create a campaign, review the free plan (or request AI advice), save guidance if wanted, then proceed through audience research, promotional drafts, outreach, and results. Templates and AI suggestions are editable; drafts remain unapproved until explicitly checked. Advice is stored in each campaign. Creator searches open public sites or return optional Tavily source matches; manual verification is required. No publishing, sending or spending is automatic. Admin-only, per-user private data; no shared workspace, auto reminders or live analytics yet. Export JSON backups; restore/import not yet implemented.
@@ -38,8 +38,11 @@ The build workflow lints PHP and JS, runs model assertions and browser smoke tes
 ## Roadmap
 Live verified research, creator fit scoring, guided training, scheduling, approved analytics integrations, and accessibility/security refinement.
 
-## Creator suitability (0.5.0)
+## Creator suitability (0.6.0)
 Five locally calculated, evidence-based checks: topic 30, audience 30, recent activity 15, relevant interactions 15, format 10. Unknown is not evidence. Only a complete dated review, with genre and audience fit and at least 70 points, permits shortlisting. Do-not-contact and not-proceeding records are excluded. Points indicate manual suitability, not statistical probabilities or verified audience metrics. URL duplicate checks are advisory and work within a campaign. No additional API requests are needed.
 
-## Discover opportunities (0.5.0)
+## Discover opportunities (0.6.0)
 Four guided categories: content formats, communities, collaborations and recent trends. Optional basic Tavily results and free external search; no claim that a result is trending or recently published. Save manually reviewed source, evidence and optional publication date. Convert to editable dated promotion task; completing it updates the campaign checklist. Adding or editing a task reopens the promotion stage. No automatic sending or publishing. No extra writing AI needed.
+
+## AI routing (0.6.0)
+Per-user preferred writing provider and optional backup in Help & settings. Explicit per-request confirmation names both. At most one backup is attempted for a rejected HTTP 429/503 or a local cap/unavailable reservation, within 15 seconds of starting. No backup on timeout, authentication errors, malformed/empty responses or unknown errors. Both attempts count toward site-wide provider limits; the per-user cap counts user actions. Existing advice remains unchanged on failure; the local guide is always available. Provider counters refresh from AI responses, not from other plugins or provider billing APIs. CI uses mocks, not live AI accounts.

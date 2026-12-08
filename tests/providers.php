@@ -15,3 +15,20 @@ check(DTRMS_Providers::configured('tavily'),'Tavily opt-in failed');
 check(DTRMS_Providers::cap('tavily')===12,'Tavily cap override failed');
 check(DTRMS_Providers::cap('groq')===20,'Groq cap changed');
 echo "Provider configuration checks passed\n";
+
+class WP_Error {private $code; public function __construct($code,$message=''){$this->code=$code;}public function get_error_code(){return $this->code;}}
+function is_wp_error($v){return $v instanceof WP_Error;}
+function route_fixture($code,$backup='groq',$late=false,$secondError=false){
+    $calls=[];$ticks=0;
+    $result=DTRMS_Providers::route('gemini',$backup,'system','prompt',function($provider)use(&$calls,$code,$secondError){
+        $calls[]=$provider;return count($calls)===1?($code?new WP_Error($code):'primary answer'):($secondError?new WP_Error('provider_busy'):'backup answer');
+    },function($unused)use(&$ticks,$late){return $ticks++===0?0:($late?16:1);});
+    return [$result,$calls];
+}
+foreach(['provider_cap','provider_busy'] as $code){[$r,$calls]=route_fixture($code);check($calls===['gemini','groq']&&$r['provider']==='groq'&&$r['result']==='backup answer','Approved fallback failed');}
+foreach(['transport','provider_empty','provider_http','provider_invalid'] as $code){[$r,$calls]=route_fixture($code);check($calls===['gemini']&&is_wp_error($r['result']),'Unsafe fallback attempted');}
+foreach(['','gemini'] as $backup){[$r,$calls]=route_fixture('provider_busy',$backup);check(count($calls)===1,'Unapproved or duplicate fallback');}
+[$r,$calls]=route_fixture('provider_busy','groq',true);check(count($calls)===1,'Late fallback attempted');
+[$r,$calls]=route_fixture('provider_busy','groq',false,true);check(count($calls)===2&&is_wp_error($r['result']),'Repeated retry after backup failure');
+[$r,$calls]=route_fixture('');check(count($calls)===1&&$r['result']==='primary answer','Unnecessary fallback');
+echo "AI routing checks passed\n";
