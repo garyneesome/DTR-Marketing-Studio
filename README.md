@@ -1,6 +1,6 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.4.0 is a development release for staging, not a production-certified build.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.4.1 is a development release for staging, not a production-certified build.
 
 ## Install
 Download the ZIP artifact from Actions, upload it in WordPress Plugins > Add New > Upload Plugin, then open Marketing Studio. Requires WordPress 6.4+ and PHP 7.4+. No WooCommerce, Elementor or Academy dependency. Existing 0.1.0 per-user campaign metadata and plugin slug are retained; back up before updating.
@@ -38,5 +38,5 @@ The build workflow lints PHP and JS, runs model assertions and browser smoke tes
 ## Roadmap
 Live verified research, creator fit scoring, guided training, scheduling, approved analytics integrations, and accessibility/security refinement.
 
-## Creator suitability (0.4.0)
+## Creator suitability (0.4.1)
 Five locally calculated, evidence-based checks: topic 30, audience 30, recent activity 15, relevant interactions 15, format 10. Unknown is not evidence. Only a complete dated review, with genre and audience fit and at least 70 points, permits shortlisting. Do-not-contact and not-proceeding records are excluded. Points indicate manual suitability, not statistical probabilities or verified audience metrics. URL duplicate checks are advisory and work within a campaign. No additional API requests are needed.

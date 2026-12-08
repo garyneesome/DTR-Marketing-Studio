@@ -7,7 +7,7 @@ const page=await browser.newPage({viewport:{width,height:900}});const errors=[];
 await page.route('https://studio.test/save',async route=>{const p=new URLSearchParams(route.request().postData());const action=p.get('action');const data=action==='dtrms_ai'?{text:'AI sample suggestion for verification',provider:JSON.parse(p.get('context')).provider}:action==='dtrms_research'?{results:[{title:'Example test creator',url:'https://example.com/creator',snippet:'Fictional fixture',date:'2027-01-01'}]}:{revision:JSON.parse(p.get('state')).revision+1};await route.fulfill({json:{success:true,data}});});
 await page.route('https://studio.test/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head></head><body><div class="dtrms-wrap"><div id="dtrms-app"></div></div></body></html>'}));
 await page.goto('https://studio.test/');
-await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(()=>{window.DTRMS={ajax:'https://studio.test/save',nonce:'test',aiReady:true,providers:{gemini:{ready:true},groq:{ready:true},cloudflare:{ready:true},tavily:{ready:true}},version:'0.4.0'};});
+await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(()=>{window.DTRMS={ajax:'https://studio.test/save',nonce:'test',aiReady:true,providers:{gemini:{ready:true},groq:{ready:true},cloudflare:{ready:true},tavily:{ready:true}},version:'0.4.1'};});
 await page.addScriptTag({path:path.resolve('assets/model.js')});await page.addScriptTag({path:path.resolve('assets/studio.js')});
 await page.getByRole('button',{name:'Start my first campaign'}).click();
 await page.getByRole('button',{name:'Fill example'}).click();await page.getByRole('button',{name:'Create my campaign'}).click();
