@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.28.0
+Stable tag: 0.35.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -99,3 +99,5 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 0.33.1: Correct calendar test fixture variable name.
 
 0.34.0: Guided promotional package, suggested publishing days, goal-aware channel order and duplicate prevention. Optional AI refinement remains in individual editors.
+
+0.35.0: Integrated suggested dates, daily publishing tasks, manual Story completion records, and clearer help.

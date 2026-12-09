@@ -85,7 +85,7 @@ function collaborationTotals(c){const rows=(c.contacts||[]).flatMap(p=>Array.isA
 function nextOutreach(p){if(assess(p).blocked)return 'Do not contact';if(!canOutreach(p))return 'Check contact preferences and source';if(p.stage==='Published')return 'Review results';if(p.stage==='Agreed')return 'Check agreed deliverables';if(p.stage==='Replied')return 'Review their reply and discuss next steps';if(sentCount(p)>0)return p.followup?'Review your scheduled follow-up':'Review previous conversation before contacting again';return 'Prepare a personalised introduction';}
 
 
-function dailyQueue(campaigns,day=today()){
+function dailyQueue(campaigns,day=today(),publishing=[]){
  const items=[],launches=[];const end=offsetDate(day,7);
  for(const c of campaigns||[]){
   if(!c||!c.id||!c.checked||!c.done)continue;
@@ -102,7 +102,12 @@ function dailyQueue(campaigns,day=today()){
   if(nextStep&&!tasksForCampaign.some(t=>!t.done&&t.step===nextStep.id))items.push({id:c.id+':step:'+nextStep.id,campaignId:c.id,campaign:c.name,step:nextStep.id,text:'Review and finish '+nextStep.title,date:day,kind:'step'});
   if(nextStep&&offsetDate(c.date,0)&&c.date>=day&&c.date<=end)launches.push({id:c.id,name:c.name,date:c.date});
  }
- const priority={collaboration:0,followup:1,task:2,opportunity:2,step:3};
+ for(const r of publishing){
+  if(!r.exists||!offsetDate(r.suggested,0)||['published','marked','manualDone'].includes(r.status))continue;
+  const action=publicationAction(r,day);if(!action)continue;
+  items.push({id:r.campaign+':promotion:'+r.draft+':'+(r.key||'local'),campaignId:r.campaign,campaign:r.campaignName,draftId:r.draft,receiptKey:r.key||'',step:'content',text:action.text+' — '+r.kind,date:action.date,kind:'promotion'});
+ }
+ const priority={collaboration:0,followup:1,promotion:2,task:2,opportunity:2,step:3};
  const sorted=items.sort((a,b)=>a.date.localeCompare(b.date)||(priority[a.kind]-priority[b.kind])||String(a.campaign).localeCompare(String(b.campaign))||a.id.localeCompare(b.id));
  const overdue=sorted.filter(t=>t.date<day),due=sorted.filter(t=>t.date===day),upcoming=sorted.filter(t=>t.date>day&&t.date<=end),later=sorted.filter(t=>t.date>end);
  return {overdue,due,upcoming,later,launches:launches.sort((a,b)=>a.date.localeCompare(b.date)),recommended:overdue[0]||due[0]||upcoming[0]||later[0]||null,total:sorted.length};
@@ -297,11 +302,19 @@ function usablePromotion(text){return typeof text==='string'&&text.trim().length
 
 
 function publicationStatus(r){if(!r||r.state==='pending')return 'uncertain';if(r.status==='error')return 'error';if(['draft','needs_approval'].includes(r.status))return 'approval';if(r.status==='sent')return r.delivery==='notification'?(r.notificationStatus==='markedAsPublished'?'marked':'reminder'):r.delivery==='automatic'?'published':'uncertain';if(['scheduled','sending'].includes(r.status))return r.status;return 'uncertain';}
+function localDay(value){const d=new Date(value);return value&&Number.isFinite(+d)?d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'):'';}
+function publicationAction(r,day=today()){
+ if(['published','marked','manualDone'].includes(r.status))return null;
+ if(['error','uncertain','reminder','approval'].includes(r.status))return {text:r.status==='reminder'?'Finish mobile reminder':'Check previous publishing attempt',date:day};
+ if(['scheduled','sending'].includes(r.status)){const date=localDay(r.due);return {text:'Check publishing status',date:date||day};}
+ if(!offsetDate(r.suggested,0))return null;
+ return {text:r.status==='draft'?'Review wording and media':r.status==='manual'?'Publish manually and record completion':'Choose publishing account and time',date:r.status==='draft'?offsetDate(r.suggested,-2):r.status==='ready'?offsetDate(r.suggested,-1):r.suggested};
+}
 function publishingRows(campaigns,records){
  const rows=[],seen=new Set(),byId=new Map(campaigns.map(c=>[c.id,c]));
- for(const rec of records){const c=byId.get(rec.campaign),d=c?.drafts?.find(d=>d.id===rec.draft);seen.add(rec.campaign+'|'+rec.draft);rows.push({...rec,campaignName:c?.name||'Previous campaign',kind:d?.kind||rec.kind||'Social post',status:publicationStatus(rec.receipt),due:rec.receipt?.dueAt||'',exists:!!d});}
- for(const c of campaigns)for(const d of c.drafts||[]){if(!['Facebook post','Instagram post','TikTok video','Short video idea'].includes(d.kind)||seen.has(c.id+'|'+d.id))continue;const video=['TikTok video','Short video idea'].includes(d.kind),ready=d.approved&&(!video||(d.videoId&&d.videoApproved&&d.videoCaption));rows.push({campaign:c.id,draft:d.id,campaignName:c.name,kind:d.kind,status:ready?'ready':'draft',due:'',exists:true});}
- const priorities={error:0,uncertain:1,reminder:2,approval:3,ready:4,draft:5,sending:6,scheduled:7,published:8,marked:9};return rows.sort((a,b)=>priorities[a.status]-priorities[b.status]||String(a.due||'9999').localeCompare(String(b.due||'9999')));
+ for(const rec of records){const c=byId.get(rec.campaign),d=c?.drafts?.find(d=>d.id===rec.draft);seen.add(rec.campaign+'|'+rec.draft);rows.push({...rec,campaignName:c?.name||'Previous campaign',kind:d?.kind||rec.kind||'Social post',status:publicationStatus(rec.receipt),due:rec.receipt?.dueAt||'',suggested:offsetDate(d?.packageDate||'',0),exists:!!d});}
+ for(const c of campaigns)for(const d of c.drafts||[]){if(!['Facebook post','Instagram post','TikTok video','Short video idea','Instagram / Facebook Story'].includes(d.kind)||seen.has(c.id+'|'+d.id))continue;const manual=d.kind==='Instagram / Facebook Story',video=['TikTok video','Short video idea'].includes(d.kind),ready=d.approved&&(!video||(d.videoId&&d.videoApproved&&d.videoCaption));rows.push({campaign:c.id,draft:d.id,campaignName:c.name,kind:d.kind,status:manual&&d.manualPublishedOn?'manualDone':ready?(manual?'manual':'ready'):'draft',due:'',suggested:offsetDate(d.packageDate||'',0),manualPublishedOn:manual?offsetDate(d.manualPublishedOn||'',0):'',exists:true});}
+ const priorities={error:0,uncertain:1,reminder:2,approval:3,ready:4,manual:4,draft:5,sending:6,scheduled:7,published:8,marked:9,manualDone:9};return rows.sort((a,b)=>priorities[a.status]-priorities[b.status]||String(a.due||a.suggested||'9999').localeCompare(String(b.due||b.suggested||'9999')));
 }
 
 function promotionalPackage(c,day=today()){
@@ -322,5 +335,5 @@ function promotionalPackage(c,day=today()){
  return rows;
 }
 function packageDraft(c,brand,row){const post=promotionOptions(c,{post:{postPhase:row.phase}},row.kind);return {id:id(),kind:row.kind,text:promotionText(c,brand,row.kind,post),approved:false,post,packageDate:row.date};}
-return {promotionalPackage,packageDraft,publicationStatus,publishingRows,promotionProfile,promotionOptions,promotionCTA,promotionText,usablePromotion,instagramLink,instagramTones,instagramPhases,instagramOptions,instagramCTA,instagramCaption,usableInstagram,searchPurpose,submissionRoute,researchDecision,refinementAvailable,researchSuggestions,suggestedResearch,recoveryPlan,parseRecoveryPlan,marketingLesson,campaignLesson,leadType,leadNextSearch,leadRisk,targetedSearch,leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
+return {localDay,publicationAction,promotionalPackage,packageDraft,publicationStatus,publishingRows,promotionProfile,promotionOptions,promotionCTA,promotionText,usablePromotion,instagramLink,instagramTones,instagramPhases,instagramOptions,instagramCTA,instagramCaption,usableInstagram,searchPurpose,submissionRoute,researchDecision,refinementAvailable,researchSuggestions,suggestedResearch,recoveryPlan,parseRecoveryPlan,marketingLesson,campaignLesson,leadType,leadNextSearch,leadRisk,targetedSearch,leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
 });
