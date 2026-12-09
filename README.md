@@ -1,6 +1,6 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.27.0 is a development release for staging, not a production-certified build.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.27.1 is a development release for staging, not a production-certified build.
 
 ## Install
 Download the ZIP artifact from Actions, upload it in WordPress Plugins > Add New > Upload Plugin, then open Marketing Studio. Requires WordPress 6.4+ and PHP 7.4+. No WooCommerce, Elementor or Academy dependency. Existing 0.1.0 per-user campaign metadata and plugin slug are retained; back up before updating.
@@ -97,49 +97,51 @@ The writing sequence additionally enforces an 18-second browser request deadline
 ## Contextual campaign guidance (0.17.1)
 The campaign stage summary identifies the next unfinished checklist action and opens the appropriate tool. Guided actions include real creator discovery, source review, promotional drafts, briefs, relationships, launch checklist, results and saved opportunities. Explicit completion confirmation advances the next-action guide; finishing a stage opens the next stage and its contextual popup. Guided contact saves and shortlisting return to the relevant guide. Advice saving offers a direct next-action choice, but does not mark practical tasks done. Manual navigation remains available. No automatic contact, publication, or completion based solely on AI output. Browser and model regression coverage; real WordPress testing remains required.
 
-## 0.27.0 — Easier creator research
+## 0.27.1 — Easier creator research
 
 Search results are deduplicated, displayed as compact source cards with a short cleaned excerpt and expandable original text. Recognisable platform profile/channel URLs are shown first; no unverified ranking or metrics. Select multiple leads to review later, or open and review one immediately. Batch selections are saved as provisional unreviewed contacts, not shortlisted or authorised for outreach. Review the source and confirm the actual name and evidence before contacting. No extra provider calls.
 
-0.27.0: Correct the browser regression selector for multiple opportunity results; verify the four-result fixture and select the intended first result explicitly.
+0.27.1: Correct the browser regression selector for multiple opportunity results; verify the four-result fixture and select the intended first result explicitly.
 
-0.27.0: Wait for the asynchronous opportunity results dialog and its fourth result before asserting the count. Retain the exact four-result assertion and explicit first-result selector; no fixed delays or disabled tests.
+0.27.1: Wait for the asynchronous opportunity results dialog and its fourth result before asserting the count. Retain the exact four-result assertion and explicit first-result selector; no fixed delays or disabled tests.
 
-## Ranked research guidance (0.27.0)
+## Ranked research guidance (0.27.1)
 Public creator search results are automatically ordered by local heuristic relevance (campaign term overlap, profile/source type, excerpt availability and historical wording). Review priority is not a suitability score. Optional AI review sends campaign context and public titles, site names, source type and short excerpts using the existing approved bounded provider sequence. Strict JSON result validation requires every input ID exactly once, an integer score, bounded reason and an exact excerpt quote; invalid reviews fall back to the next provider or keep local ranking. AI reasons may still be inaccurate. No page fetching, verified audience/engagement or automatic shortlist/outreach. Existing selected leads survive reranking. Select top 3 selects unsaved candidates for review only. No extra AI request until approved.
 
-## Guided lead review (0.27.0)
+## Guided lead review (0.27.1)
 Saving selected search leads records discovery and opens a one-at-a-time review queue ordered by saved provisional priority. Existing saved leads also take precedence over repeated discovery. Keep as background, reject, defer, or assess a potential contact; incomplete assessment cannot count as approved. Decisions persist and can be reopened. Review summary explicitly confirms completion before the next stage. Additional research tools collapse when contacts exist. No automatic shortlist or outreach. Existing provisional scores may be absent for leads saved before this version. Browser regression covers saving leads, background/deferred decisions and advancing into promotion.
 
-0.27.0: A recorded research decision prevents outreach and shortlist eligibility until explicitly reopened. Existing do-not-contact restrictions remain independent.
+0.27.1: A recorded research decision prevents outreach and shortlist eligibility until explicitly reopened. Existing do-not-contact restrictions remain independent.
 
-0.27.0: Browser regression follows the actual saved-lead queue for all three fixtures, verifies the shortlist summary after assessment, pauses the modal before navigating to relationships, checks the do-not-contact transition, and explicitly returns to the research tools after guided stage completion. No production guidance or tests removed.
+0.27.1: Browser regression follows the actual saved-lead queue for all three fixtures, verifies the shortlist summary after assessment, pauses the modal before navigating to relationships, checks the do-not-contact transition, and explicitly returns to the research tools after guided stage completion. No production guidance or tests removed.
 
-## AI-first guided decisions (0.27.0)
+## AI-first guided decisions (0.27.1)
 A saved public lead can be investigated with one approved targeted Tavily search and bounded writing-provider fallback. The assistant recommends a planning decision, with five provisional evidence findings and linked sources; non-unknown findings require an exact source quote. Potential contacts are distinct from the verified shortlist and cannot be used for outreach until reopened and verified. AI does not establish identity, engagement, permission or verified audience. Manual verification remains available. Drafts, messages, proposed collaboration terms and results improvements offer context-aware AI assistance; the user accepts generated text before it replaces the form. Proposals have editable local defaults, costs remain unknown, measurable campaign targets are carried into results. Actual agreements, metrics, approval and consent remain manual. No private notes or correspondence are sent. AI analysis is based on public search excerpts, not full source pages. Existing provider limits apply.
 
-0.27.0: Reduce initial lead review to one primary investigation button, manual alternatives and pause. Reopen cached assessments; offer explicit evidence-suggestion insertion for detailed verification after the user checks the sources, without inventing a review date or contact permission. Move optional relationship fields into a disclosure section.
+0.27.1: Reduce initial lead review to one primary investigation button, manual alternatives and pause. Reopen cached assessments; offer explicit evidence-suggestion insertion for detailed verification after the user checks the sources, without inventing a review date or contact permission. Move optional relationship fields into a disclosure section.
 
-0.27.0: Correct live fit-preview refresh after inserting evidence; browser regression checks that unknown activity and review date are not populated automatically.
+0.27.1: Correct live fit-preview refresh after inserting evidence; browser regression checks that unknown activity and review date are not populated automatically.
 
-## Connection and research quality (0.27.0)
+## Connection and research quality (0.27.1)
 Gemini generation and generation-test network timeout 25 seconds, browser deadline 35 seconds; other writing providers unchanged. Gemini 3.8 Flash uses LOW thinking, test output budget 512, JSON MIME for structured assessments, larger structured output limits and truncation detection. Handled provider failures return JSON success:false with HTTP 200 for writing/test errors to avoid proxy error-page replacement; actual gateway failures remain possible. Ranking displays per-provider failure reasons. Historical titles and directories receive review-priority caps, official profiles gain priority; these are heuristics, not verified activity. Targeted search variants seek active profiles, radio/playlist contacts or social creators; unsuccessful research summary recommends a different search. No automatic spending or verified contact claims. Real hosting and provider tests remain required.
 
-## Actionable lead research (0.27.0)
+## Actionable lead research (0.27.1)
 Fix conflicting JSON shape instructions (assessment object, ranking array). Distinguish directories and historical resources from potential direct profiles, including curator databases. Local recommendations explain the next practical step; failure details are retained and local assessments can be retried. Find better contacts performs one approved targeted public search followed by optional approved automatic ranking across enabled writing providers; existing contacts are excluded and the original lead remains saved. Top-three selection excludes low-scoring directory/historical results, and may select fewer than three. No individual creator or submission route is invented; actual source contents, suitability and contact permission still need verification. Targeted search is not directory scraping or guaranteed discovery.
 
-## Beginner teaching layer (0.27.0)
+## Beginner teaching layer (0.27.1)
 A shared lesson library covers planning, discovery, suitability review, research decisions, content, briefs, outreach, follow-up, publication, engagement, results and opportunity tasks. Stage guides show purpose, rationale, assistant responsibilities, user responsibilities, sequential steps, completion criteria and examples, with compact expandable teaching in relevant dialogs and stage panels. Stage position and next stage are visible. Search and investigation progress explain the work being performed. Launch and engagement guidance opens a practical instruction popup before the checklist. When no verified shortlist exists, the user can explicitly record outreach/follow-up as not required rather than falsely recording a message; skipped actions are labelled. No automatic sending, publishing, factual verification or spending. Existing manual navigation remains available. Tests cover lesson completeness and guide rendering; real provider/WordPress operation remains to be tested.
 
-## Styled confirmations and search recovery (0.27.0)
+## Styled confirmations and search recovery (0.27.1)
 Replace application confirm/alert calls with accessible themed native HTML dialog elements, retaining underlying form edits and explicit consent. Browser-controlled page-leaving warnings remain native. Empty or unsuccessful creator research explains whether results were absent, already saved or unsuitable, and offers a focused alternative. Optional AI search planning uses campaign details and previous public search phrases; validated structured query/reason output must differ from recent attempts. A local alternative remains available. User approves each external search and any writing-provider sequence; no unbounded retries or invented contacts. Free browser search and content-only promotion remain available. Tests cover cancelling a styled confirmation, empty result recovery, AI query planning and renewed search.
 
-0.27.0: Update browser regressions for asynchronous themed confirmation dialogs. Wait for completed task state, test cancellation and approval of unsaved edits through the actual Studio dialog, wait for evidence insertion and message drafting, and verify no native app dialogs throughout desktop and mobile tests. No checks or application features removed.
+0.27.1: Update browser regressions for asynchronous themed confirmation dialogs. Wait for completed task state, test cancellation and approval of unsaved edits through the actual Studio dialog, wait for evidence insertion and message drafting, and verify no native app dialogs throughout desktop and mobile tests. No checks or application features removed.
 
-## Bounded beginner research journey (0.27.0)
+## Bounded beginner research journey (0.27.1)
 One automatically ranked search, a compact initial three-result view (other sources and technical detail expandable), suggested selections and a grouped review of up to five saved leads. Reuses existing AI evidence when available, rather than automatically investigating every result again; individual investigation remains optional. One guided follow-up search per campaign is recorded, including across reloads. The follow-up resolves the originating lead as background/deferred and keeps prior findings. An explicit finish option defers undecided leads without approving outreach. Possible music submission pages are distinguished from direct contacts and carried into promotion; eligibility, costs, terms and placement are unverified. Manual advanced searching remains available. No automatic messaging, payment or submission.
 
-0.27.0: Show a plain-English search purpose, keep selected recommendations visible, handle submission pages consistently in individual review, and test the default grouped journey into promotion without additional search or writing calls.
+0.27.1: Show a plain-English search purpose, keep selected recommendations visible, handle submission pages consistently in individual review, and test the default grouped journey into promotion without additional search or writing calls.
 
-## Instagram post creator (0.27.0)
+## Instagram post creator (0.27.1)
 A guided caption and graphic editor provides a destination URL, link-in-bio guidance, optional tone/launch phase/verified details, platform-specific local caption and AI writing, preview, portrait or square artwork, visible upload and optional Cloudflare image generation, PNG export and editable image project export/import. WordPress retains caption, URL and design settings; actual custom images remain local downloads, with explicit warnings before discarding them. No Instagram account connection, automatic publishing or link verification. AI writing accepts suitable shorter captions, reports attempted providers and handles transport errors and provider-specific failures with bounded fallback. Shared authentication, request counter and cap errors still stop the sequence. Tests use mocked providers, not real hosting or live accounts.
+
+0.27.1: Uploaded artwork can be used as an image-only post (cropped to selected size), or with campaign typography; AI backgrounds use the editable text design. Link changes update the standard call to action without rewriting custom text. Regression covers actual PNG upload, mocked image generation, caption fallback, export and saved link.
