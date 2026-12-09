@@ -167,3 +167,5 @@ Optional second still visual in TikTok/short video projects, upload or generate 
 
 ## Publishing calendar (0.33.0)
 A central work list and weekly calendar combines saved approved/draft social content and indexed publishing receipts. Each new attempt is indexed before sending; earlier receipts are indexed when reopened for the same draft/channel. Read-only Buffer post refresh checks exact owned post/channel and records actual status, date, delivery method and notification status. Notification sent is not publication; marked published is explicitly labelled. Missing or failed responses retain last known state and recommend checking Buffer, never retry publication. Schedule/reschedule/cancel remain in Buffer. Latest 250 indexed attempts are shown; no background polling. Buffer analytics are experimental; verified performance entry remains separate. Tests cover receipt status semantics and mocked read-only refresh.
+
+0.33.1: Resolve duplicate test fixture variable declaration; retain all calendar regression assertions.
