@@ -85,3 +85,5 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 0.28.0: Platform-specific integrated promotional editors, vertical storyboard/teaser tools and private persistent artwork storage.
 
 0.29.0: Guided free Buffer connection and approved Facebook/Instagram scheduling.
+
+0.30.0: Local guided music video creation with audio-reactive visuals, suggested clips, preview and export.

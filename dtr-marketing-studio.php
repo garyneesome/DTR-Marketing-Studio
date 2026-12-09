@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.29.0
+ * Version: 0.30.0
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -17,7 +17,7 @@ require_once __DIR__.'/includes/artwork.php';
 require_once __DIR__.'/includes/media.php';
 require_once __DIR__.'/includes/publishing.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.29.0';
+    const VERSION = '0.30.0';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('admin_menu', [__CLASS__, 'menu']);
@@ -44,8 +44,9 @@ final class DTR_Marketing_Studio {
         wp_enqueue_style('dtrms', plugins_url('assets/studio.css', __FILE__), [], self::VERSION);
         wp_enqueue_script('dtrms-model', plugins_url('assets/model.js', __FILE__), [], self::VERSION, true);
         wp_enqueue_script('dtrms-artwork', plugins_url('assets/artwork.js', __FILE__), [], self::VERSION, true);
+        wp_enqueue_script('dtrms-music', plugins_url('assets/music.js', __FILE__), [], self::VERSION, true);
         wp_enqueue_script('dtrms-training', plugins_url('assets/training.js', __FILE__), [], self::VERSION, true);
-        wp_enqueue_script('dtrms', plugins_url('assets/studio.js', __FILE__), ['dtrms-model','dtrms-artwork','dtrms-training'], self::VERSION, true);
+        wp_enqueue_script('dtrms', plugins_url('assets/studio.js', __FILE__), ['dtrms-model','dtrms-artwork','dtrms-training','dtrms-music'], self::VERSION, true);
         $state = get_user_meta(get_current_user_id(), self::META, true);
         wp_localize_script('dtrms', 'DTRMS', ['ajax'=>admin_url('admin-ajax.php'), 'nonce'=>wp_create_nonce('dtrms_save'), 'state'=>is_array($state)?$state:null, 'name'=>wp_get_current_user()->display_name, 'aiReady'=>DTRMS_Assistant::ready(), 'providers'=>DTRMS_Providers::status(), 'version'=>self::VERSION]);
     }
