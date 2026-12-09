@@ -190,3 +190,6 @@ One primary next action uses saved publishing issues, overdue/due/upcoming tasks
 
 ## Consistent campaign screens (0.40.0)
 The stage header presents one primary action with explanatory guidance available on demand. Finished stages offer continuation rather than repeated completion. Content shows the recommended package and saved drafts first; individual creation, artwork, submission and publishing setup are grouped in expandable tools. Existing unapproved manual drafts and creator briefs reopen rather than creating duplicates. Launch and engagement guides lead directly to the publishing calendar; results open the actual figures first. Checklist confirmations remain explicit. Browser tests open the relevant optional tools when needed. No automatic publishing or task completion.
+
+## Accessibility and visual polish (0.41.0)
+Corrects the artwork browser test to expand optional tools first. Keeps expanded tool groups open during same-view saves, identifies the current navigation area, exposes progress to assistive technology, and fixes dialog focus wrapping to include visible enabled controls and summaries. Larger mobile controls, responsive navigation, scrollable dialogs and more readable status text. Desktop/mobile browser tests include keyboard wrapping. Not a formal WCAG audit; verify on live WordPress and physical devices.
