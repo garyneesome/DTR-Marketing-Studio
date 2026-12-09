@@ -72,7 +72,7 @@ final class DTRMS_Media {
     public static function referenced($state) {
         $ids=[];
         foreach (($state['campaigns']??[]) as $c) {
-            foreach (($c['drafts']??[]) as $d) if (is_string($d['imageId']??null)) $ids[]=$d['imageId'];
+            foreach (($c['drafts']??[]) as $d) foreach(['imageId','sceneId'] as $k) if (is_string($d[$k]??null)) $ids[]=$d[$k];
             foreach (($c['artworks']??[]) as $a) foreach (['backgroundId','logoId'] as $k) if (is_string($a[$k]??null)) $ids[]=$a[$k];
         }
         return array_values(array_unique(array_filter($ids,function($id){return preg_match('/^[a-f0-9]{64}$/D',$id);})));

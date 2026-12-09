@@ -12,3 +12,5 @@ check_media(!DTRMS_Media::validate('data:image/png;base64,'.str_repeat('A',74000
 $id=$img['id'];
 check_media(DTRMS_Media::referenced(['campaigns'=>[['drafts'=>[['imageId'=>$id]],'artworks'=>[['backgroundId'=>$id,'logoId'=>'bad']]]]])===[$id],'reference scan');
 echo "Media validation checks passed\n";
+
+check_media(DTRMS_Media::referenced(['campaigns'=>[['drafts'=>[['sceneId'=>$id]]]]])===[$id],'scene reference protected');

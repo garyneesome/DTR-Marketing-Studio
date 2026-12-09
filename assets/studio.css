@@ -66,3 +66,5 @@
 .ms-music-tools{border:1px solid #cdddec;border-radius:10px;background:#f4f8fd;padding:16px;margin:16px 0}.ms-music-tools audio{width:100%;max-width:560px;display:block;margin:8px 0}.ms-music-tools video{width:min(100%,300px);max-height:480px;display:block;background:#10141b;margin:10px 0;border-radius:8px}.ms-music-tools progress{width:100%;margin-top:10px}.ms-music-tools [hidden]{display:none!important}
 
 video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music-tools textarea{width:100%}
+
+.ms-music-scene{margin:10px 0;padding:10px;border:1px solid #d4e0ed;border-radius:8px;background:#fff}.ms-music-scene img{display:block;max-width:180px;max-height:220px;object-fit:contain;margin:10px 0;border-radius:6px}.ms-music-scene img[hidden]{display:none}
