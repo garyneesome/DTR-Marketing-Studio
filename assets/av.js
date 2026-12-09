@@ -3,18 +3,19 @@
 function mimeFor(blob,kind){if(kind==='audio'){const t=blob.type.toLowerCase();return /wav|wave/.test(t)||/\.wav$/i.test(blob.name||'')?'audio/wav':/mpeg|mp3/.test(t)||/\.mp3$/i.test(blob.name||'')?'audio/mpeg':'';}return blob.type.startsWith('video/mp4')?'video/mp4':blob.type.startsWith('video/webm')?'video/webm':'';}
 function to64(bytes){let text='';for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(text);}
 async function hash(blob){if(!globalThis.crypto?.subtle)throw Error('Secure HTTPS is required to save private audio/video.');return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');}
+async function transfer(request,action,data){try{return await request(action,data);}catch(ex){if(ex.retryTransfer!==true)throw ex;return request(action,data);}}
 async function store(request,blob,kind,progress){
  const mime=mimeFor(blob,kind),limit=kind==='audio'?40000000:16000000;if(!mime||blob.size<12||blob.size>limit)throw Error('Unsupported media or file exceeds the private storage limit.');
- const id=await hash(blob),start=await request('dtrms_av_begin',{id,mime,bytes:String(blob.size)});
+ const id=await hash(blob),start=await transfer(request,'dtrms_av_begin',{id,mime,bytes:String(blob.size)});
  if(start.ready)return id;
- for(let p=0,offset=0;offset<blob.size;p++,offset+=CHUNK){const payload=to64(new Uint8Array(await blob.slice(offset,offset+CHUNK).arrayBuffer()));await request('dtrms_av_put',{id,part:String(p),payload});progress?.(Math.min(1,(offset+CHUNK)/blob.size));}
- const done=await request('dtrms_av_finish',{id});if(done.id!==id)throw Error('Media verification failed.');return id;
+ for(let p=0,offset=0;offset<blob.size;p++,offset+=CHUNK){const payload=to64(new Uint8Array(await blob.slice(offset,offset+CHUNK).arrayBuffer()));await transfer(request,'dtrms_av_put',{id,part:String(p),payload});progress?.(Math.min(1,(offset+CHUNK)/blob.size));}
+ const done=await transfer(request,'dtrms_av_finish',{id});if(done.id!==id)throw Error('Media verification failed.');return id;
 }
 async function load(request,id,progress){
  if(!/^[a-f0-9]{64}$/.test(id))throw Error('Invalid saved media reference.');
- const r=await request('dtrms_av_info',{id}),limit=r.mime==='audio/mpeg'||r.mime==='audio/wav'?40000000:r.mime==='video/mp4'||r.mime==='video/webm'?16000000:0;
+ const r=await transfer(request,'dtrms_av_info',{id}),limit=r.mime==='audio/mpeg'||r.mime==='audio/wav'?40000000:r.mime==='video/mp4'||r.mime==='video/webm'?16000000:0;
  if(!Number.isInteger(r.bytes)||r.bytes<12||r.bytes>limit||r.chunk!==CHUNK)throw Error('Invalid saved media information.');
- const chunks=[];for(let p=0,offset=0;offset<r.bytes;p++,offset+=CHUNK){const res=await request('dtrms_av_read',{id,part:String(p)}),bin=atob(res.payload),bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));if(bytes.length!==Math.min(CHUNK,r.bytes-offset))throw Error('Incomplete saved media.');chunks.push(bytes);progress?.(Math.min(1,(offset+CHUNK)/r.bytes));}
+ const chunks=[];for(let p=0,offset=0;offset<r.bytes;p++,offset+=CHUNK){const res=await transfer(request,'dtrms_av_read',{id,part:String(p)}),bin=atob(res.payload),bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));if(bytes.length!==Math.min(CHUNK,r.bytes-offset))throw Error('Incomplete saved media.');chunks.push(bytes);progress?.(Math.min(1,(offset+CHUNK)/r.bytes));}
  const blob=new Blob(chunks,{type:r.mime});if(await hash(blob)!==id)throw Error('Saved media verification failed.');return blob;
 }
 return {mimeFor,store,load,hash,CHUNK};
