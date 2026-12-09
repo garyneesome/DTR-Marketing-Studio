@@ -60,8 +60,62 @@ final class DTRMS_Publishing {
         return null;
     }
     private static function receipt_key($campaign,$draft,$channel) {return 'dtrms_pub_'.hash('sha256',get_current_user_id().'|'.$campaign.'|'.$draft.'|'.$channel);}
+
+    private static function index_prefix(){return 'dtrms_calendar_'.get_current_user_id().'_';}
+    private static function index($campaign,$draft,$channel,$kind='',$name=''){
+        $key=self::receipt_key($campaign,$draft,$channel);
+        $index=self::index_prefix().substr($key,10);
+        $row=['key'=>$key,'campaign'=>$campaign,'draft'=>$draft,'channelId'=>$channel,'kind'=>$kind,'channel'=>$name];
+        $old=get_option($index,null);if(is_array($old))return true;
+        return add_option($index,$row,'',false)||is_array(get_option($index,null));
+    }
+    public static function calendar(){
+        self::guard();global $wpdb;
+        $prefix=self::index_prefix();
+        $rows=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id DESC LIMIT 251",$wpdb->esc_like($prefix).'%'));
+        $items=[];foreach(array_slice($rows,0,250) as $name){
+            $entry=get_option($name,null);if(!is_array($entry)||empty($entry['key']))continue;
+            $r=get_option($entry['key'],null);if(is_array($r))$items[]=array_merge($entry,['receipt'=>$r]);
+        }
+        wp_send_json_success(['items'=>$items,'limited'=>count($rows)>250]);
+    }
+    public static function status_label($r){
+        if(($r['state']??'')==='pending')return 'uncertain';
+        $s=$r['status']??'';
+        if($s==='error')return 'error';
+        if($s==='needs_approval'||$s==='draft')return 'approval';
+        if($s==='sent'){
+            if(($r['delivery']??'')==='notification')return ($r['notificationStatus']??'')==='markedAsPublished'?'marked':'reminder';
+            return ($r['delivery']??'')==='automatic'?'published':'uncertain';
+        }
+        if($s==='scheduled')return 'scheduled';
+        if($s==='sending')return 'sending';
+        return 'uncertain';
+    }
+    private static function owned_entry($key){
+        if(!preg_match('/^dtrms_pub_[a-f0-9]{64}$/D',$key))return null;
+        $r=get_option(self::index_prefix().substr($key,10),null);
+        return is_array($r)&&($r['key']??'')===$key&&hash_equals(self::receipt_key($r['campaign'],$r['draft'],$r['channelId']),$key)?$r:null;
+    }
+    public static function refresh(){
+        self::guard();$key=self::input('key');$entry=self::owned_entry($key);
+        if(!$entry)wp_send_json_error(['message'=>'Publishing record unavailable.']);
+        $r=get_option($key,null);$id=$r['id']??'';
+        if(!is_string($id)||!preg_match('/^[A-Za-z0-9_-]{1,120}$/D',$id))wp_send_json_error(['message'=>'No confirmed Buffer post ID. Check the Buffer queue before scheduling again.']);
+        $data=self::graph('query { post(input: { id: '.wp_json_encode($id).' }) { id channelId status dueAt sentAt schedulingType notificationStatus } }');
+        if(is_wp_error($data))wp_send_json_error(['message'=>$data->get_error_message().' Previous status retained.']);
+        $post=$data['post']??null;
+        if(!is_array($post)||($post['id']??'')!==$id||($post['channelId']??'')!==$entry['channelId'])wp_send_json_error(['message'=>'Buffer did not return this post. It may have been removed or access changed. Previous status retained; check Buffer.']);
+        if(!in_array($post['status']??'',['draft','error','needs_approval','scheduled','sending','sent'],true))wp_send_json_error(['message'=>'Unrecognised Buffer status. Check Buffer.']);
+        foreach(['status','dueAt','sentAt','notificationStatus'] as $field)$r[$field]=sanitize_text_field($post[$field]??'');
+        $r['delivery']=in_array($post['schedulingType']??'',['automatic','notification'],true)?$post['schedulingType']:'unknown';
+        $r['checkedAt']=gmdate('c');update_option($key,$r,false);
+        wp_send_json_success(['receipt'=>$r]);
+    }
+
     public static function receipt() {
         self::guard();$r=get_option(self::receipt_key(self::input('campaign'),self::input('draft'),self::input('channel')),null);
+        if(is_array($r)){ $d=self::draft(self::input('campaign'),self::input('draft'));self::index(self::input('campaign'),self::input('draft'),self::input('channel'),$d['kind']??'',$r['channel']??''); }
         wp_send_json_success(['receipt'=>is_array($r)?$r:null]);
     }
     public static function schedule() {
@@ -83,6 +137,7 @@ final class DTRMS_Publishing {
         $when=self::input('due');if($when!==''&&(!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/D',$when)||strtotime($when)<time()+60))wp_send_json_error(['message'=>'Choose a future publishing time.']);
         $lock=self::receipt_key($campaign,$draft,$channel);
         if(!add_option($lock,['state'=>'pending','at'=>gmdate('c')],'',false)) wp_send_json_error(['message'=>'This draft already has a publishing attempt for this channel. Check Buffer to avoid duplicate posts. Create a new draft for a different post.']);
+        if(!self::index($campaign,$draft,$channel,$d['kind']??'',$target['name']??'')){delete_option($lock);wp_send_json_error(['message'=>'Could not record the publishing attempt. Nothing was sent.']);}
         $ext=['image/png'=>'png','image/jpeg'=>'jpg','image/webp'=>'webp','video/mp4'=>'mp4','video/webm'=>'webm'][$image['mime']];$assetType=$video?'video':'image';
         $r=wp_remote_post('https://uploads.buffer.com/uploads',['timeout'=>$video?60:30,'redirection'=>0,'headers'=>['Authorization'=>'Bearer '.self::key(),'Tus-Resumable'=>'1.0.0','Content-Type'=>'application/offset+octet-stream','Upload-Length'=>(string)$image['bytes'],'Upload-Metadata'=>'filename '.base64_encode('promotion.'.$ext).',organizationId '.base64_encode($org)],'body'=>$video?$image['raw']:base64_decode($image['payload']),'limit_response_size'=>65536]);
         $asset=is_wp_error($r)?null:json_decode(wp_remote_retrieve_body($r),true);
@@ -102,7 +157,7 @@ final class DTRMS_Publishing {
         $action=$result['createPost']??[];
         if(!empty($action['message'])&&empty($action['post']['id'])) {delete_option($lock);wp_send_json_error(['message'=>'Buffer declined the post. Check the channel, format, free queue allowance and permissions in Buffer.']);}
         if(empty($action['post']['id'])) wp_send_json_error(['message'=>'No post reference was returned. Check Buffer before creating another post.']);
-        $receipt=['state'=>'queued','id'=>sanitize_text_field($action['post']['id']),'dueAt'=>sanitize_text_field($action['post']['dueAt']??''),'status'=>sanitize_text_field($action['post']['status']??''),'delivery'=>$delivery,'channel'=>sanitize_text_field($target['name']??''),'at'=>gmdate('c')];
+        $receipt=['state'=>'queued','id'=>sanitize_text_field($action['post']['id']),'dueAt'=>sanitize_text_field($action['post']['dueAt']??''),'status'=>sanitize_text_field($action['post']['status']??''),'delivery'=>$delivery,'checkedAt'=>gmdate('c'),'channel'=>sanitize_text_field($target['name']??''),'at'=>gmdate('c')];
         update_option($lock,$receipt,false);wp_send_json_success(['receipt'=>$receipt]);
     }
 }

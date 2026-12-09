@@ -13,3 +13,8 @@ pubcheck(DTRMS_Publishing::matches('TikTok video','tiktok'));
 pubcheck(DTRMS_Publishing::matches('Facebook post','facebook'));
 pubcheck(!DTRMS_Publishing::matches('Instagram post','facebook'));
 echo "Publishing validation checks passed\n";
+
+pubcheck(DTRMS_Publishing::status_label(['state'=>'queued','status'=>'sent','delivery'=>'notification','notificationStatus'=>'notified'])==='reminder');
+pubcheck(DTRMS_Publishing::status_label(['state'=>'queued','status'=>'sent','delivery'=>'notification','notificationStatus'=>'markedAsPublished'])==='marked');
+pubcheck(DTRMS_Publishing::status_label(['state'=>'queued','status'=>'sent','delivery'=>'automatic'])==='published');
+pubcheck(DTRMS_Publishing::status_label(['state'=>'pending'])==='uncertain');

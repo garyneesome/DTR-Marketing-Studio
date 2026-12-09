@@ -93,3 +93,5 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 0.31.1: Audio/video round-trip and video publishing browser regression.
 
 0.32.0: Optional cinematic second scene with AI still imagery, crossfade transitions and persistent scene artwork.
+
+0.33.0: Central weekly publishing calendar, recommended next action, saved receipt history and read-only Buffer status refresh.
