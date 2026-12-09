@@ -141,6 +141,33 @@ const goal=metric(r.target),actual=metric(r[r.targetMetric]);if(goal!==null&&act
 if(r.improve?.trim())out.push('Your recorded next experiment: '+r.improve.trim());
 else out.push('Choose one small, measurable experiment for the next campaign, changing one factor at a time.');
 return out;}
+function learningBaseline(c,day=today()){
+ const r=c.results||{};if(!comparable(c)||!offsetDate(c.date,0)||r.to>day)return null;
+ const k=r.clickKind==='Outbound link clicks'&&metric(r.clicks)!==null?'clicks':r.viewKind==='Impressions'&&metric(r.views)!==null?'views':'';
+ if(!k)return null;
+ const delta=(a,b)=>Math.round((Date.parse(a+'T12:00:00Z')-Date.parse(b+'T12:00:00Z'))/86400000);
+ return {campaignId:c.id,campaignName:c.name,metric:k,value:metric(r[k]),from:r.from,to:r.to,source:r.source.trim(),startOffset:delta(r.from,c.date),endOffset:delta(r.to,c.date),spend:metric(r.spend)};
+}
+function learningSuggestions(c,campaigns,day=today()){
+ const topics=String(c.genre||'').toLowerCase().split(';').map(s=>s.trim()).filter(Boolean);
+ return (campaigns||[]).filter(p=>p.id!==c.id&&p.type===c.type&&p.date<c.date).map(p=>{
+  const baseline=learningBaseline(p,day);if(!baseline)return null;
+  const similar=String(p.genre||'').toLowerCase().split(';').some(t=>topics.includes(t.trim()));
+  const note=String(p.results.improve||'').trim().slice(0,1000);
+  const action=note||(baseline.metric==='clicks'?'Test one clearer call to action while keeping the other promotional elements similar.':'Test one different opening visual or headline while keeping the other promotional elements similar.');
+  return {baseline,similar,action,origin:note?'Your recorded next experiment':'Suggested local experiment'};
+ }).filter(Boolean).sort((a,b)=>Number(b.similar)-Number(a.similar)||b.baseline.to.localeCompare(a.baseline.to)).slice(0,5);
+}
+function experimentResult(c,day=today()){
+ const x=c.experiment,b=x?.baseline;if(!b)return null;
+ const r=c.results||{},label=b.metric==='clicks'?'Outbound link clicks':'Impressions';
+ if(!comparable(c)||!offsetDate(c.date,0)||r.to>day)return {state:'waiting',label,reason:'Record actual results, reporting dates and confirmed scope first.'};
+ if((b.metric==='clicks'&&r.clickKind!=='Outbound link clicks')||(b.metric==='views'&&r.viewKind!=='Impressions')||metric(r[b.metric])===null)return {state:'different',label,reason:'Record the same metric and definition as the baseline.'};
+ if(r.from!==offsetDate(c.date,b.startOffset)||r.to!==offsetDate(c.date,b.endOffset))return {state:'different',label,reason:'Use the same reporting window relative to the launch date.'};
+ if(r.source.trim().toLowerCase()!==b.source.trim().toLowerCase())return {state:'different',label,reason:'Source descriptions differ. Confirm and record a consistent reporting source before comparing.'};
+ const actual=metric(r[b.metric]),spend=metric(r.spend);
+ return {state:'recorded',label,actual,baseline:b.value,difference:actual-b.value,percent:b.value>0?100*(actual-b.value)/b.value:null,spend,baselineSpend:b.spend};
+}
 function breakdownRows(c){return (c.measurements||[]).filter(r=>r&&r.id&&typeof r.label==='string').map(r=>({...r,metrics:metrics(r)}));}
 
 function aiOrder(available){return ['gemini','groq','cloudflare'].filter(p=>available.includes(p));}
@@ -335,5 +362,5 @@ function promotionalPackage(c,day=today()){
  return rows;
 }
 function packageDraft(c,brand,row){const post=promotionOptions(c,{post:{postPhase:row.phase}},row.kind);return {id:id(),kind:row.kind,text:promotionText(c,brand,row.kind,post),approved:false,post,packageDate:row.date};}
-return {localDay,publicationAction,promotionalPackage,packageDraft,publicationStatus,publishingRows,promotionProfile,promotionOptions,promotionCTA,promotionText,usablePromotion,instagramLink,instagramTones,instagramPhases,instagramOptions,instagramCTA,instagramCaption,usableInstagram,searchPurpose,submissionRoute,researchDecision,refinementAvailable,researchSuggestions,suggestedResearch,recoveryPlan,parseRecoveryPlan,marketingLesson,campaignLesson,leadType,leadNextSearch,leadRisk,targetedSearch,leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
+return {learningBaseline,learningSuggestions,experimentResult,localDay,publicationAction,promotionalPackage,packageDraft,publicationStatus,publishingRows,promotionProfile,promotionOptions,promotionCTA,promotionText,usablePromotion,instagramLink,instagramTones,instagramPhases,instagramOptions,instagramCTA,instagramCaption,usableInstagram,searchPurpose,submissionRoute,researchDecision,refinementAvailable,researchSuggestions,suggestedResearch,recoveryPlan,parseRecoveryPlan,marketingLesson,campaignLesson,leadType,leadNextSearch,leadRisk,targetedSearch,leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
 });
