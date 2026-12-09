@@ -97,3 +97,5 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 0.33.0: Central weekly publishing calendar, recommended next action, saved receipt history and read-only Buffer status refresh.
 
 0.33.1: Correct calendar test fixture variable name.
+
+0.34.0: Guided promotional package, suggested publishing days, goal-aware channel order and duplicate prevention. Optional AI refinement remains in individual editors.

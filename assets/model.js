@@ -304,5 +304,23 @@ function publishingRows(campaigns,records){
  const priorities={error:0,uncertain:1,reminder:2,approval:3,ready:4,draft:5,sending:6,scheduled:7,published:8,marked:9};return rows.sort((a,b)=>priorities[a.status]-priorities[b.status]||String(a.due||'9999').localeCompare(String(b.due||'9999')));
 }
 
-return {publicationStatus,publishingRows,promotionProfile,promotionOptions,promotionCTA,promotionText,usablePromotion,instagramLink,instagramTones,instagramPhases,instagramOptions,instagramCTA,instagramCaption,usableInstagram,searchPurpose,submissionRoute,researchDecision,refinementAvailable,researchSuggestions,suggestedResearch,recoveryPlan,parseRecoveryPlan,marketingLesson,campaignLesson,leadType,leadNextSearch,leadRisk,targetedSearch,leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
+function promotionalPackage(c,day=today()){
+ if(!offsetDate(day,0)||!offsetDate(c.date,0))return [];
+ const before=instagramPhases[0],launch=instagramPhases[1],after=instagramPhases[2],past=c.date<day;
+ const music=/music|release|radio|drum|jungle|dnb|bass|dj|producer/i.test([c.type,c.genre].join(' '));
+ const goal=String(c.goal||'');
+ const traffic=/click|sales|orders|traffic|conversion|sign.?up|website/i.test(goal);
+ const rows=[];
+ const add=(kind,phase,date,why)=>{const existing=(c.drafts||[]).find(d=>d.kind===kind&&(d.post?.postPhase||promotionOptions(c,d,kind).postPhase)===phase);rows.push({kind,phase,date,why,existingId:existing?.id||''});};
+ if(c.date>day)add('Instagram post',before,[day,offsetDate(c.date,-7)].sort().at(-1),'Introduce the campaign with artwork and a verified destination.');
+ const mainDate=past?day:c.date,mainPhase=past?after:launch;
+ if(traffic)add('Facebook post',mainPhase,mainDate,'Lead with a clear destination link and invite interested people to visit.');
+ add('Instagram post',mainPhase,mainDate,'Show the main campaign artwork and a clear next action.');
+ if(!traffic)add('Facebook post',mainPhase,mainDate,'Give your audience more context and a direct link.');
+ add('Instagram / Facebook Story',mainPhase,mainDate,'Use a short visual reminder and a link sticker if supported.');
+ add(music?'TikTok video':'Short video idea',after,past?offsetDate(day,2):offsetDate(c.date,3),'Make a short preview using your own cleared media, then review the finished video.');
+ return rows;
+}
+function packageDraft(c,brand,row){const post=promotionOptions(c,{post:{postPhase:row.phase}},row.kind);return {id:id(),kind:row.kind,text:promotionText(c,brand,row.kind,post),approved:false,post,packageDate:row.date};}
+return {promotionalPackage,packageDraft,publicationStatus,publishingRows,promotionProfile,promotionOptions,promotionCTA,promotionText,usablePromotion,instagramLink,instagramTones,instagramPhases,instagramOptions,instagramCTA,instagramCaption,usableInstagram,searchPurpose,submissionRoute,researchDecision,refinementAvailable,researchSuggestions,suggestedResearch,recoveryPlan,parseRecoveryPlan,marketingLesson,campaignLesson,leadType,leadNextSearch,leadRisk,targetedSearch,leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
 });

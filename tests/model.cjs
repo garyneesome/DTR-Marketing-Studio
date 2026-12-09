@@ -2,6 +2,7 @@
 const assert=require('node:assert/strict'),M=require('../assets/model.js');
 const c=M.newCampaign({name:'Test EP',type:'Music release',date:'2027-02-01',genre:'DnB',audience:'UK fans',goal:'100 clicks',budget:'100',notes:'PRIVATE'});
 assert.equal(M.progress(c),20);assert.equal(M.next(c).id,'research');assert.equal(M.offsetDate('2027-02-01',-21),'2027-01-11');assert.equal(M.offsetDate('2027-02-30',0),'');
+const pack=M.promotionalPackage(c,'2027-01-20');assert.equal(pack.length,5);assert.equal(pack[0].date,'2027-01-25');assert.equal(pack[1].kind,'Facebook post');assert.equal(pack[1].date,'2027-02-01');const prepared=M.packageDraft(c,'DTR',pack[0]);assert.equal(prepared.approved,false);assert.equal(prepared.packageDate,pack[0].date);assert.equal(prepared.post.postPhase,M.instagramPhases[0]);assert.ok(M.promotionalPackage({...c,drafts:[prepared]},'2027-01-20')[0].existingId===prepared.id);assert.ok(M.promotionalPackage(c,'2027-02-10').every(r=>r.date>='2027-02-10'&&r.phase===M.instagramPhases[2]));assert.deepEqual(M.promotionalPackage({...c,date:'invalid'},'2027-01-20'),[]);
 assert.equal(M.taskList(c).length,9);assert.deepEqual(M.budget(c),{content:25,creators:45,test:20,reserve:10});
 for(const budget of ['0','0.01','1.23','99.99']){const b=M.budget({...c,budget});assert.equal(Math.round(Object.values(b).reduce((a,v)=>a+v,0)*100),Math.round(Number(budget)*100));}
 assert.ok(M.freeAdvice(c,'DTR','plan').includes('£45.00'));assert.ok(M.freeAdvice({...c,budget:0},'DTR','plan').includes('Zero-budget'));
