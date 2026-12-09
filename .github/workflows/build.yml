@@ -26,6 +26,7 @@ jobs:
           php tests/providers.php
           php tests/config.php
           php tests/media.php
+          php tests/publishing.php
       - name: Browser smoke checks
         run: |
           npm install --no-save --no-package-lock playwright

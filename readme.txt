@@ -83,3 +83,5 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 0.28.0: Correct image provider status in browser regression fixtures.
 
 0.28.0: Platform-specific integrated promotional editors, vertical storyboard/teaser tools and private persistent artwork storage.
+
+0.29.0: Guided free Buffer connection and approved Facebook/Instagram scheduling.
