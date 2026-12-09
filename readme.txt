@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.27.2
+Stable tag: 0.28.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -42,42 +42,44 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 
 0.17.1: Contextual next-action campaign tutor, guided completion and stage transitions.
 
-0.27.2: Compact public research cards, collapsed original excerpts, source-type guidance and multi-select save to unreviewed leads. No automatic outreach or extra AI calls.
+0.28.0: Compact public research cards, collapsed original excerpts, source-type guidance and multi-select save to unreviewed leads. No automatic outreach or extra AI calls.
 
-0.27.2: Multiple-result opportunity browser test correction.
+0.28.0: Multiple-result opportunity browser test correction.
 
-0.27.2: Wait for opportunity search results before checking result count in browser regression.
+0.28.0: Wait for opportunity search results before checking result count in browser regression.
 
-0.27.2: Ranked creator research recommendations with local reasons and optional AI review, evidence checks and top-three selection.
+0.28.0: Ranked creator research recommendations with local reasons and optional AI review, evidence checks and top-three selection.
 
-0.27.2: Continuous ranked lead review queue, saved decisions, research summary and simplified research navigation.
+0.28.0: Continuous ranked lead review queue, saved decisions, research summary and simplified research navigation.
 
-0.27.2: Enforce deferred and background lead restrictions in the shared suitability and outreach logic.
+0.28.0: Enforce deferred and background lead restrictions in the shared suitability and outreach logic.
 
-0.27.2: Correct end-to-end browser navigation for guided review and stage transitions.
+0.28.0: Correct end-to-end browser navigation for guided review and stage transitions.
 
-0.27.2: AI-assisted lead decisions, evidence findings, potential-contact planning, draft and results assistance and proposal defaults.
+0.28.0: AI-assisted lead decisions, evidence findings, potential-contact planning, draft and results assistance and proposal defaults.
 
-0.27.2: Simplified lead review and assisted evidence insertion for verified contacts.
+0.28.0: Simplified lead review and assisted evidence insertion for verified contacts.
 
-0.27.2: Evidence insertion preview correction and unknown-field regression.
+0.28.0: Evidence insertion preview correction and unknown-field regression.
 
-0.27.2: Gemini timeout and low-thinking configuration, structured AI output, per-provider error reporting and targeted research improvements.
+0.28.0: Gemini timeout and low-thinking configuration, structured AI output, per-provider error reporting and targeted research improvements.
 
-0.27.2: Actionable research guidance, directory classification, targeted follow-on discovery and corrected AI assessment format.
+0.28.0: Actionable research guidance, directory classification, targeted follow-on discovery and corrected AI assessment format.
 
-0.27.2: Contextual beginner teaching throughout campaign stages, progress explanations, examples and explicit content-only outreach decisions.
+0.28.0: Contextual beginner teaching throughout campaign stages, progress explanations, examples and explicit content-only outreach decisions.
 
-0.27.2: Styled confirmations and alerts, beginner-friendly empty-search recovery and AI-assisted alternative search planning.
+0.28.0: Styled confirmations and alerts, beginner-friendly empty-search recovery and AI-assisted alternative search planning.
 
-0.27.2: Correct browser regressions for asynchronous Studio confirmation dialogs.
+0.28.0: Correct browser regressions for asynchronous Studio confirmation dialogs.
 
-0.27.2: Compact research results, grouped recommendations, bounded follow-up and separate submission-page planning.
+0.28.0: Compact research results, grouped recommendations, bounded follow-up and separate submission-page planning.
 
-0.27.2: Clear search purpose and end-to-end grouped research regression.
+0.28.0: Clear search purpose and end-to-end grouped research regression.
 
-0.27.2: Guided Instagram caption and artwork creator, destination link, visible image options, writing fallback diagnostics and preview.
+0.28.0: Guided Instagram caption and artwork creator, destination link, visible image options, writing fallback diagnostics and preview.
 
-0.27.2: Image-only cover option, automatic standard CTA updates and image workflow regression.
+0.28.0: Image-only cover option, automatic standard CTA updates and image workflow regression.
 
-0.27.2: Correct image provider status in browser regression fixtures.
+0.28.0: Correct image provider status in browser regression fixtures.
+
+0.28.0: Platform-specific integrated promotional editors, vertical storyboard/teaser tools and private persistent artwork storage.

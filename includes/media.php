@@ -1,0 +1,95 @@
+<?php
+if (!defined('ABSPATH')) exit;
+/** Private, per-user, content-addressed artwork; never exposes a public URL. */
+final class DTRMS_Media {
+    const MAX_IMAGE=5500000;
+    const MAX_TOTAL=30000000;
+    const MAX_COUNT=100;
+    public static function validate($data) {
+        if (!is_string($data)||strlen($data)>7400000||!preg_match('#^data:(image/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$#D',$data,$m)) return false;
+        $raw=base64_decode($m[2],true);
+        if (!$raw||strlen($raw)>self::MAX_IMAGE) return false;
+        $info=@getimagesizefromstring($raw);
+        if (!$info||$info['mime']!==$m[1]||$info[0]<1||$info[1]<1||$info[0]*$info[1]>16000000) return false;
+        return ['id'=>hash('sha256',$raw),'mime'=>$m[1],'bytes'=>strlen($raw),'payload'=>base64_encode($raw)];
+    }
+    private static function guard() {
+        if (!current_user_can('manage_options')) wp_send_json_error(['message'=>'Access denied.'],403);
+        check_ajax_referer('dtrms_save','nonce');
+    }
+    private static function table() {
+        global $wpdb;
+        $table=$wpdb->prefix.'dtrms_media';
+        if (get_option('dtrms_media_schema')!=='1') {
+            require_once ABSPATH.'wp-admin/includes/upgrade.php';
+            $charset=$wpdb->get_charset_collate();
+            dbDelta("CREATE TABLE $table (
+                user_id bigint(20) unsigned NOT NULL,
+                id char(64) NOT NULL,
+                mime varchar(32) NOT NULL,
+                bytes int unsigned NOT NULL,
+                payload longtext NOT NULL,
+                created_at datetime NOT NULL,
+                PRIMARY KEY  (user_id,id)
+            ) $charset;");
+            if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table)))!==$table) wp_send_json_error(['message'=>'Private artwork storage could not be created. Your previous draft is unchanged. Check database permissions.']);
+            update_option('dtrms_media_schema','1',false);
+        }
+        return $table;
+    }
+    public static function store() {
+        self::guard();global $wpdb;
+        $data=isset($_POST['image'])&&is_string($_POST['image'])?wp_unslash($_POST['image']):'';
+        $image=self::validate($data);
+        if (!$image) wp_send_json_error(['message'=>'Invalid image or image too large (maximum 5.5 MB and 16 million pixels).']);
+        $table=self::table();$uid=get_current_user_id();$id=$image['id'];
+        // A site/user-specific advisory lock prevents simultaneous uploads bypassing the quota.
+        $lock='dtrms_media_'.substr(hash('sha256',$table.':'.$uid),0,40);
+        if ((string)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 3)',$lock))!=='1') wp_send_json_error(['message'=>'Artwork storage is busy. Please try saving again.']);
+        $error='';$ok=false;
+        try {
+            $found=$wpdb->get_var($wpdb->prepare("SELECT id FROM $table WHERE user_id=%d AND id=%s",$uid,$id));
+            if ($found===$id) $ok=true;
+            else {
+                $totals=$wpdb->get_row($wpdb->prepare("SELECT COUNT(*) AS n, COALESCE(SUM(bytes),0) AS total FROM $table WHERE user_id=%d",$uid),ARRAY_A);
+                if (!is_array($totals)) $error='Could not check storage capacity.';
+                elseif ((int)$totals['n']>=self::MAX_COUNT||(int)$totals['total']+$image['bytes']>self::MAX_TOTAL) $error='Private artwork library is full. Use Help & settings to remove unused images, or export and remove older drafts.';
+                else $ok=(bool)$wpdb->insert($table,['user_id'=>$uid,'id'=>$id,'mime'=>$image['mime'],'bytes'=>$image['bytes'],'payload'=>$image['payload'],'created_at'=>gmdate('Y-m-d H:i:s')],['%d','%s','%s','%d','%s','%s']);
+            }
+        } finally { $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock)); }
+        if (!$ok) wp_send_json_error(['message'=>$error?:'Could not save the artwork. Your previous draft is unchanged.']);
+        wp_send_json_success(['id'=>$id]);
+    }
+    public static function read() {
+        self::guard();global $wpdb;
+        $id=isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'';
+        if (!preg_match('/^[a-f0-9]{64}$/D',$id)) wp_send_json_error(['message'=>'Invalid image reference.'],400);
+        $table=self::table();
+        $row=$wpdb->get_row($wpdb->prepare("SELECT mime,payload FROM $table WHERE user_id=%d AND id=%s",get_current_user_id(),$id),ARRAY_A);
+        if (!$row) wp_send_json_error(['message'=>'Saved artwork could not be found. Restore a project file or upload the image again.'],404);
+        wp_send_json_success(['data'=>'data:'.$row['mime'].';base64,'.$row['payload']]);
+    }
+    public static function referenced($state) {
+        $ids=[];
+        foreach (($state['campaigns']??[]) as $c) {
+            foreach (($c['drafts']??[]) as $d) if (is_string($d['imageId']??null)) $ids[]=$d['imageId'];
+            foreach (($c['artworks']??[]) as $a) foreach (['backgroundId','logoId'] as $k) if (is_string($a[$k]??null)) $ids[]=$a[$k];
+        }
+        return array_values(array_unique(array_filter($ids,function($id){return preg_match('/^[a-f0-9]{64}$/D',$id);})));
+    }
+    public static function cleanup() {
+        self::guard();global $wpdb;
+        $table=self::table();$uid=get_current_user_id();
+        $lock='dtrms_media_'.substr(hash('sha256',$table.':'.$uid),0,40);
+        if ((string)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 3)',$lock))!=='1') wp_send_json_error(['message'=>'Artwork storage is busy. Try again.']);
+        $removed=0;
+        try {
+            $state=get_user_meta($uid,DTR_Marketing_Studio::META,true);
+            $refs=self::referenced(is_array($state)?$state:[]);
+            // Grace period protects recently uploaded assets and partially completed saves.
+            $rows=$wpdb->get_col($wpdb->prepare("SELECT id FROM $table WHERE user_id=%d AND created_at < %s",$uid,gmdate('Y-m-d H:i:s',time()-86400)));
+            foreach ($rows as $id) if (!in_array($id,$refs,true)) $removed+=(int)$wpdb->delete($table,['user_id'=>$uid,'id'=>$id],['%d','%s']);
+        } finally {$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock));}
+        wp_send_json_success(['removed'=>$removed]);
+    }
+}

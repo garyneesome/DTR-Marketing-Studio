@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.27.2
+ * Version: 0.28.0
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -14,8 +14,9 @@ require_once __DIR__.'/includes/providers.php';
 require_once __DIR__.'/includes/assistant.php';
 require_once __DIR__.'/includes/research.php';
 require_once __DIR__.'/includes/artwork.php';
+require_once __DIR__.'/includes/media.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.27.2';
+    const VERSION = '0.28.0';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('admin_menu', [__CLASS__, 'menu']);
@@ -29,6 +30,9 @@ final class DTR_Marketing_Studio {
         add_action('wp_ajax_dtrms_ai', ['DTRMS_Assistant','respond']);
         add_action('wp_ajax_dtrms_research', ['DTRMS_Research','search']);
         add_action('wp_ajax_dtrms_artwork', ['DTRMS_Artwork','generate']);
+        add_action('wp_ajax_dtrms_media_store', ['DTRMS_Media','store']);
+        add_action('wp_ajax_dtrms_media_read', ['DTRMS_Media','read']);
+        add_action('wp_ajax_dtrms_media_cleanup', ['DTRMS_Media','cleanup']);
     }
     public static function menu() {
         add_menu_page('DTR Marketing Studio', 'Marketing Studio', 'manage_options', 'dtr-marketing-studio', [__CLASS__, 'page'], 'dashicons-megaphone', 58);
