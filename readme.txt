@@ -87,3 +87,5 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 0.29.0: Guided free Buffer connection and approved Facebook/Instagram scheduling.
 
 0.30.0: Local guided music video creation with audio-reactive visuals, suggested clips, preview and export.
+
+0.31.0: Private persistent audio/video projects and guided TikTok/Reels scheduling with separate approved public captions.

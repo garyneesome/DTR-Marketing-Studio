@@ -6,7 +6,10 @@ pubcheck(DTRMS_Publishing::delivery(['service'=>'instagram','type'=>'profile'])=
 pubcheck(DTRMS_Publishing::delivery(['service'=>'facebook','type'=>'group'])==='notification');
 pubcheck(DTRMS_Publishing::delivery(['service'=>'instagram','type'=>'business'])==='automatic');
 pubcheck(DTRMS_Publishing::delivery(['service'=>'instagram','metadata'=>['defaultToReminders'=>true]])==='notification');
-pubcheck(DTRMS_Publishing::delivery(['service'=>'tiktok'])==='');
+pubcheck(DTRMS_Publishing::delivery(['service'=>'tiktok'])==='automatic');
+pubcheck(DTRMS_Publishing::delivery(['service'=>'tiktok','metadata'=>['defaultToReminders'=>true]])==='notification');
+pubcheck(DTRMS_Publishing::matches('Short video idea','instagram'));
+pubcheck(DTRMS_Publishing::matches('TikTok video','tiktok'));
 pubcheck(DTRMS_Publishing::matches('Facebook post','facebook'));
 pubcheck(!DTRMS_Publishing::matches('Instagram post','facebook'));
 echo "Publishing validation checks passed\n";

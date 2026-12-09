@@ -22,6 +22,8 @@ jobs:
           node --check assets/artwork.js
           node --check assets/training.js
           node --check assets/music.js
+          node --check assets/av.js
+          php tests/av.php
           node tests/music.cjs
           node tests/training.cjs
           node tests/model.cjs

@@ -38,7 +38,7 @@ final class DTRMS_Publishing {
     }
     private static function channel_rows($org) {
         if (!preg_match('/^[A-Za-z0-9_-]{1,100}$/D',$org)) return new WP_Error('invalid','Select a Buffer workspace.');
-        return self::graph('query { channels(input: { organizationId: '.wp_json_encode($org).' }) { id name service type hasActiveMemberDevice metadata { ... on InstagramMetadata { defaultToReminders } } } }');
+        return self::graph('query { channels(input: { organizationId: '.wp_json_encode($org).' }) { id name service type hasActiveMemberDevice metadata { ... on InstagramMetadata { defaultToReminders } ... on TiktokMetadata { defaultToReminders } } } }');
     }
     public static function channels() {
         self::guard();$r=self::channel_rows(self::input('org'));
@@ -47,12 +47,12 @@ final class DTRMS_Publishing {
     }
     public static function delivery($channel) {
         $service=$channel['service']??'';$type=$channel['type']??'';
-        if (!in_array($service,['facebook','instagram'],true)) return '';
-        if (($service==='instagram'&&$type==='profile')||($service==='facebook'&&$type==='group')||($service==='instagram'&&!empty($channel['metadata']['defaultToReminders']))) return 'notification';
+        if (!in_array($service,['facebook','instagram','tiktok'],true)) return '';
+        if (($service==='instagram'&&$type==='profile')||($service==='facebook'&&$type==='group')||(in_array($service,['instagram','tiktok'],true)&&!empty($channel['metadata']['defaultToReminders']))) return 'notification';
         return 'automatic';
     }
     public static function matches($kind,$service) {
-        return ($kind==='Instagram post'&&$service==='instagram')||($kind==='Facebook post'&&$service==='facebook');
+        return ($kind==='Instagram post'&&$service==='instagram')||($kind==='Facebook post'&&$service==='facebook')||($kind==='TikTok video'&&$service==='tiktok')||($kind==='Short video idea'&&in_array($service,['instagram','tiktok'],true));
     }
     private static function draft($campaign,$draft) {
         $state=get_user_meta(get_current_user_id(),DTR_Marketing_Studio::META,true);
@@ -69,27 +69,30 @@ final class DTRMS_Publishing {
         if(self::input('approved')!=='yes') wp_send_json_error(['message'=>'Review the exact content and confirm before scheduling.']);
         $campaign=self::input('campaign');$draft=self::input('draft');$channel=self::input('channel');$org=self::input('org');
         $d=self::draft($campaign,$draft);
-        if(!$d||empty($d['approved'])||!is_string($d['text']??null)||trim($d['text'])===''||strlen($d['text'])>8800||!hash_equals($d['text'],self::input('text'))) wp_send_json_error(['message'=>'Save the reviewed and approved draft before scheduling.']);
+        $video=in_array($d['kind']??'',['TikTok video','Short video idea'],true);$text=$video?($d['videoCaption']??''):($d['text']??'');
+        if(!$d||empty($d['approved'])||!is_string($text)||trim($text)===''||strlen($text)>8800||!hash_equals(trim($text),self::input('text'))) wp_send_json_error(['message'=>'Save the reviewed and approved draft before scheduling.']);
         $rows=self::channel_rows($org);
         if(is_wp_error($rows)) wp_send_json_error(['message'=>$rows->get_error_message()]);
         $target=null;foreach(($rows['channels']??[]) as $row) if(($row['id']??null)===$channel) {$target=$row;break;}
         $delivery=self::delivery($target??[]);
         if(!$target||!self::matches($d['kind']??'',$target['service']??'')||!$delivery||$delivery!==self::input('delivery')) wp_send_json_error(['message'=>'The selected channel or publishing method changed. Reopen publishing and check the channel.']);
         if($delivery==='notification'&&empty($target['hasActiveMemberDevice'])) wp_send_json_error(['message'=>'Set up the Buffer mobile app for reminders before scheduling this channel.']);
-        $image=DTRMS_Media::validate(self::input('image'));
-        if(!$image) wp_send_json_error(['message'=>'The reviewed artwork could not be read. Try a smaller image.']);
+        $image=$video?DTRMS_AV::video($d['videoId']??''):DTRMS_Media::validate(self::input('image'));
+        if(!$image) wp_send_json_error(['message'=>$video?'Save and approve a finished video before scheduling.':'The reviewed artwork could not be read. Try a smaller image.']);
+        if($video&&(!hash_equals($d['videoId'],self::input('videoId'))||empty($d['videoApproved'])))wp_send_json_error(['message'=>'Review and save this exact video before scheduling.']);
+        $when=self::input('due');if($when!==''&&(!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/D',$when)||strtotime($when)<time()+60))wp_send_json_error(['message'=>'Choose a future publishing time.']);
         $lock=self::receipt_key($campaign,$draft,$channel);
         if(!add_option($lock,['state'=>'pending','at'=>gmdate('c')],'',false)) wp_send_json_error(['message'=>'This draft already has a publishing attempt for this channel. Check Buffer to avoid duplicate posts. Create a new draft for a different post.']);
-        $ext=['image/png'=>'png','image/jpeg'=>'jpg','image/webp'=>'webp'][$image['mime']];
-        $r=wp_remote_post('https://uploads.buffer.com/uploads',['timeout'=>30,'redirection'=>0,'headers'=>['Authorization'=>'Bearer '.self::key(),'Tus-Resumable'=>'1.0.0','Content-Type'=>'application/offset+octet-stream','Upload-Length'=>(string)$image['bytes'],'Upload-Metadata'=>'filename '.base64_encode('promotion.'.$ext).',organizationId '.base64_encode($org)],'body'=>base64_decode($image['payload']),'limit_response_size'=>65536]);
+        $ext=['image/png'=>'png','image/jpeg'=>'jpg','image/webp'=>'webp','video/mp4'=>'mp4','video/webm'=>'webm'][$image['mime']];$assetType=$video?'video':'image';
+        $r=wp_remote_post('https://uploads.buffer.com/uploads',['timeout'=>$video?60:30,'redirection'=>0,'headers'=>['Authorization'=>'Bearer '.self::key(),'Tus-Resumable'=>'1.0.0','Content-Type'=>'application/offset+octet-stream','Upload-Length'=>(string)$image['bytes'],'Upload-Metadata'=>'filename '.base64_encode('promotion.'.$ext).',organizationId '.base64_encode($org)],'body'=>$video?$image['raw']:base64_decode($image['payload']),'limit_response_size'=>65536]);
         $asset=is_wp_error($r)?null:json_decode(wp_remote_retrieve_body($r),true);
-        if(is_wp_error($r)||wp_remote_retrieve_response_code($r)!==201||($asset['status']??'')!=='ready'||($asset['type']??'')!=='image'||!preg_match('/^[A-Za-z0-9_-]{1,120}$/D',$asset['id']??'')) {
+        if(is_wp_error($r)||wp_remote_retrieve_response_code($r)!==201||($asset['status']??'')!=='ready'||($asset['type']??'')!==$assetType||!preg_match('/^[A-Za-z0-9_-]{1,120}$/D',$asset['id']??'')) {
             delete_option($lock);
-            wp_send_json_error(['message'=>'Buffer did not confirm an uploaded image. No post creation was attempted. Check asset permissions and upload limits.']);
+            wp_send_json_error(['message'=>'Buffer did not confirm ready media. No post creation was attempted. Check asset permissions, format and upload limits.']);
         }
-        $input=['text'=>$d['text'],'channelId'=>$channel,'schedulingType'=>$delivery,'mode'=>'addToQueue','assets'=>[['image'=>['id'=>$asset['id']]]]];
-        if($target['service']==='instagram') $input['metadata']=['instagram'=>['type'=>'post','shouldShareToFeed'=>true]];
-        $when=self::input('due');
+        $input=['text'=>$text,'channelId'=>$channel,'schedulingType'=>$delivery,'mode'=>'addToQueue','assets'=>[[$assetType=>['id'=>$asset['id']]]]];
+        if($target['service']==='instagram') $input['metadata']=['instagram'=>['type'=>$video?'reel':'post','shouldShareToFeed'=>true]];
+        if($target['service']==='tiktok')$input['metadata']=['tiktok'=>['isAiGenerated'=>self::input('aiGenerated')==='yes','isBrandOrganic'=>self::input('brandOrganic')==='yes','isBrandedContent'=>self::input('brandedContent')==='yes']];
         if($when!=='') {
             if(!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/D',$when)||strtotime($when)<time()+60) {delete_option($lock);wp_send_json_error(['message'=>'Choose a future publishing time.']);}
             $input['dueAt']=$when;$input['mode']='customScheduled';
