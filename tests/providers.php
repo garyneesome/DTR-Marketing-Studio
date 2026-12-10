@@ -34,3 +34,11 @@ foreach(['','gemini'] as $backup){[$r,$calls]=route_fixture('provider_busy',$bac
 echo "AI routing checks passed\n";
 
 check(DTRMS_Providers::timeout('gemini',true)===25,'Gemini test timeout');check(DTRMS_Providers::timeout('groq',true)===8,'Groq test timeout');check(DTRMS_Providers::gemini_generation('gemini-3.8-flash',true)['thinkingConfig']['thinkingLevel']==='LOW','Gemini low thinking');check(DTRMS_Providers::gemini_generation('gemini-3.8-flash',false,true)['responseMimeType']==='application/json','Structured response mode');
+
+check(DTRMS_Providers::cap('cloudflare_image')===3,'Image default cap changed');
+define('DTRMS_CLOUDFLARE_IMAGE_LIMIT',12);
+check(DTRMS_Providers::cap('cloudflare_image')===12,'Explicit image cap override failed');
+check(DTRMS_Providers::image_reason(false,true,0,3)==='disabled','Image opt-in reason');
+check(DTRMS_Providers::image_reason(true,false,0,3)==='credentials','Image credential reason');
+check(DTRMS_Providers::image_reason(true,true,3,3)==='local_cap','Image cap reason');
+check(DTRMS_Providers::image_reason(true,true,2,3)==='ready','Image ready reason');

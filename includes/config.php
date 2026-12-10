@@ -88,7 +88,7 @@ final class DTRMS_Config {
             $data[$fields['model']]=$v;
         }
         if (!defined($fields['limit'])) {
-            $max=$p==='tavily'?100:($p==='cloudflare_image'?3:20);$v=self::input('limit');
+            $max=$p==='tavily'?100:20;$v=self::input('limit');
             if (!ctype_digit($v)||(int)$v<1||(int)$v>$max) wp_send_json_error(['message'=>'Choose a request limit from 1 to '.$max.'.'],400);
             $data[$fields['limit']]=(int)$v;
         }

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.75.1
+ * Version: 0.75.2
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -23,7 +23,7 @@ require_once __DIR__.'/includes/av.php';
 require_once __DIR__.'/includes/stock.php';
 require_once __DIR__.'/includes/publishing.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.75.1';
+    const VERSION = '0.75.2';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('init', ['DTRMS_Access','register_role']);
@@ -44,6 +44,7 @@ final class DTR_Marketing_Studio {
         add_action('wp_ajax_dtrms_research', ['DTRMS_Research','search']);
         add_action('wp_ajax_dtrms_stock_search',['DTRMS_Stock','search']);
         add_action('wp_ajax_dtrms_artwork', ['DTRMS_Artwork','generate']);
+        add_action('wp_ajax_dtrms_provider_status',[__CLASS__,'provider_status']);
         add_action('wp_ajax_dtrms_media_store', ['DTRMS_Media','store']);
         add_action('wp_ajax_dtrms_media_read', ['DTRMS_Media','read']);
         add_action('wp_ajax_dtrms_media_cleanup', ['DTRMS_Media','cleanup']);
@@ -128,6 +129,11 @@ final class DTR_Marketing_Studio {
             $out[$k]=self::clean($v,$depth+1);
         }
         return $out;
+    }
+    public static function provider_status() {
+        if(!DTRMS_Access::allowed())wp_send_json_error(['message'=>'Access denied.'],403);
+        check_ajax_referer('dtrms_save','nonce');
+        nocache_headers();wp_send_json_success(['providers'=>DTRMS_Providers::status()]);
     }
     public static function session() {
         nocache_headers();header('Cache-Control: private, no-store, max-age=0',true);

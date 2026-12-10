@@ -30,7 +30,7 @@ final class DTRMS_Providers {
         $default=$p==='tavily'?100:($p==='cloudflare_image'?3:20);
         $name='DTRMS_'.strtoupper($p).'_LIMIT';
         $value=defined($name)?constant($name):(class_exists('DTRMS_Config')?DTRMS_Config::value($name):null);
-        return $value!==null?max(1,min($default,(int)$value)):$default;
+        return $value!==null?max(1,min($p==='cloudflare_image'?20:$default,(int)$value)):$default;
     }
     private static function counter($p,$time=null) {
         return '_dtrms_attempt_'.$p.'_'.gmdate($p==='tavily'?'Ym':'Ymd',$time??time());
@@ -45,12 +45,18 @@ final class DTRMS_Providers {
         delete_option(self::counter($p,time()-($p==='tavily'?90:7)*DAY_IN_SECONDS));
         return $ok===1;
     }
+    public static function image_reason($enabled,$credentials,$used,$cap) {
+        if (!$enabled) return 'disabled';
+        if (!$credentials) return 'credentials';
+        return $used >= $cap ? 'local_cap' : 'ready';
+    }
     public static function status() {
         $out=[];
         foreach (['gemini','groq','cloudflare','tavily','cloudflare_image'] as $p) {
             $configured=self::configured($p);
             $used=self::usage($p);$cap=self::cap($p);
             $out[$p]=['configured'=>(bool)$configured,'ready'=>$configured&&$used<$cap,'used'=>$used,'limit'=>$cap,'period'=>$p==='tavily'?'month':'day'];
+            if($p==='cloudflare_image'){$out[$p]['reason']=self::image_reason(self::enabled($p),self::val('DTRMS_CLOUDFLARE_TOKEN')!==''&&preg_match('/^[a-f0-9]{32}$/iD',self::val('DTRMS_CLOUDFLARE_ACCOUNT_ID')),$used,$cap);$out[$p]['resetUtc']=gmdate('Y-m-d\TH:i:s\Z',strtotime('tomorrow 00:00 UTC'));}
         }
         return $out;
     }
