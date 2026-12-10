@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.51.0
+ * Version: 0.52.0
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -10,6 +10,7 @@
  */
 if (!defined('ABSPATH')) exit;
 require_once __DIR__.'/includes/access.php';
+require_once __DIR__.'/includes/pwa.php';
 require_once __DIR__.'/includes/config.php';
 require_once __DIR__.'/includes/providers.php';
 require_once __DIR__.'/includes/assistant.php';
@@ -19,7 +20,7 @@ require_once __DIR__.'/includes/media.php';
 require_once __DIR__.'/includes/av.php';
 require_once __DIR__.'/includes/publishing.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.51.0';
+    const VERSION = '0.52.0';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('init', ['DTRMS_Access','register_role']);
@@ -44,11 +45,29 @@ final class DTR_Marketing_Studio {
     public static function studio_url() {
         return get_option('permalink_structure')&&!get_page_by_path('studio')?home_url('/studio/'):add_query_arg('dtrms_studio','1',home_url('/'));
     }
+    private static function pwa_scope() {
+        return get_option('permalink_structure')&&!get_page_by_path('studio')?home_url('/studio/'):home_url('/');
+    }
+    private static function pwa_worker_url() {
+        return self::pwa_scope()===home_url('/studio/')?add_query_arg(['dtrms_pwa'=>'worker','v'=>self::VERSION],self::pwa_scope()):'';
+    }
+    private static function pwa_request($wp) {
+        $kind=isset($_GET['dtrms_pwa'])&&is_string($_GET['dtrms_pwa'])?wp_unslash($_GET['dtrms_pwa']):'';
+        if(!in_array($kind,['manifest','worker','icon-180','icon-192','icon-512'],true))return;
+        $path=trim((string)$wp->request,'/');
+        if($kind==='worker'?($path!=='studio'||!self::pwa_worker_url()):$path!=='')return;
+        if(!is_ssl())wp_die('Secure connection required.','HTTPS required',['response'=>403]);
+        nocache_headers();header('X-Content-Type-Options: nosniff');header('X-Robots-Tag: noindex, nofollow');
+        if($kind==='manifest'){header('Content-Type: application/manifest+json; charset=UTF-8');echo wp_json_encode(DTRMS_PWA::manifest(self::studio_url(),self::pwa_scope()));}
+        elseif($kind==='worker'){header('Content-Type: application/javascript; charset=UTF-8');echo DTRMS_PWA::worker(wp_parse_url(self::pwa_scope(),PHP_URL_PATH));}
+        else{header('Content-Type: image/png');echo DTRMS_PWA::icon((int)substr($kind,5));}exit;
+    }
     private static function configuration($front=false) {
         $state=get_user_meta(get_current_user_id(),self::META,true);
-        return ['ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('dtrms_save'),'state'=>is_array($state)?$state:null,'name'=>wp_get_current_user()->display_name,'aiReady'=>DTRMS_Assistant::ready(),'providers'=>DTRMS_Providers::status(),'version'=>self::VERSION,'front'=>$front,'canConfigure'=>DTRMS_Access::can_configure(),'studioUrl'=>self::studio_url(),'logoutUrl'=>wp_specialchars_decode(wp_logout_url(self::studio_url()),ENT_QUOTES)];
+        return ['ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('dtrms_save'),'state'=>is_array($state)?$state:null,'name'=>wp_get_current_user()->display_name,'aiReady'=>DTRMS_Assistant::ready(),'providers'=>DTRMS_Providers::status(),'version'=>self::VERSION,'front'=>$front,'canConfigure'=>DTRMS_Access::can_configure(),'studioUrl'=>self::studio_url(),'pwaWorker'=>$front?self::pwa_worker_url():'','pwaIcon'=>DTRMS_PWA::endpoint('icon-192'),'logoutUrl'=>wp_specialchars_decode(wp_logout_url(self::studio_url()),ENT_QUOTES)];
     }
     public static function front_request($wp) {
+        self::pwa_request($wp);
         $query=isset($_GET['dtrms_studio'])&&is_string($_GET['dtrms_studio'])?wp_unslash($_GET['dtrms_studio']):'';
         $path=trim((string)$wp->request,'/');
         if($query!=='1'&&$path!=='studio')return;
@@ -61,7 +80,7 @@ final class DTR_Marketing_Studio {
         status_header(200);header('Content-Type: text/html; charset=UTF-8');
         $config=wp_json_encode(self::configuration(true),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT);
         if(!is_string($config))wp_die('The private workspace could not be opened.','Workspace unavailable',['response'=>500]);
-        echo '<!doctype html><html '.get_language_attributes().'><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="#14263d"><title>DTR Marketing Studio</title><link rel="stylesheet" href="'.esc_url(add_query_arg('ver',self::VERSION,plugins_url('assets/studio.css',__FILE__))).'"></head><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"><h1>Marketing Studio</h1><p>Opening your private workspace…</p></div><noscript>Please enable JavaScript to use Marketing Studio.</noscript></main><script>window.DTRMS='.$config.';</script>';
+        echo '<!doctype html><html '.get_language_attributes().'><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="#14263d"><title>DTR Marketing Studio</title><link rel="manifest" href="'.esc_url(DTRMS_PWA::endpoint('manifest')).'"><link rel="apple-touch-icon" sizes="180x180" href="'.esc_url(DTRMS_PWA::endpoint('icon-180')).'"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="DTR Studio"><link rel="stylesheet" href="'.esc_url(add_query_arg('ver',self::VERSION,plugins_url('assets/studio.css',__FILE__))).'"></head><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"><h1>Marketing Studio</h1><p>Opening your private workspace…</p></div><noscript>Please enable JavaScript to use Marketing Studio.</noscript></main><script>window.DTRMS='.$config.';</script>';
         foreach(['model','artwork','av','music','training','studio'] as $file) echo '<script defer src="'.esc_url(add_query_arg('ver',self::VERSION,plugins_url('assets/'.$file.'.js',__FILE__))).'"></script>';
         echo '</body></html>';exit;
     }
