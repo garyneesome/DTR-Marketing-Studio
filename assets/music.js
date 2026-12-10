@@ -32,9 +32,26 @@ function analyseClip(samples,rate,start,length){
  energy.forEach((v,i)=>{avg=i?avg*.88+v*.12:v;if(i>2&&v>Math.max(.015,avg*1.28)&&v-previous>Math.max(.008,avg*.18)&&(!peaks.length||i*.04-peaks[peaks.length-1]>.25))peaks.push(i*.04);previous=v;});
  const max=Math.max(.01,...energy);return {energy:energy.map(v=>clamp(v/max)),peaks};
 }
-function scenePlan(length,peaks=[]){
+const directorPacings=['Balanced','Fast opening','Extended music'];
+const directorScenes=['opening','motion','reveal','ending'];
+function validateDirection(value){
+ if(!value||typeof value!=='object'||Array.isArray(value)||!intensities.includes(value.intensity)||!directorPacings.includes(value.pacing)||!Array.isArray(value.styles)||value.styles.length!==4||!value.styles.every(cinematicStyle)||new Set(value.styles).size<2)return null;
+ return {styles:value.styles.slice(),intensity:value.intensity,pacing:value.pacing};
+}
+function parseDirection(text){if(typeof text!=='string'||text.length>2000)return null;try{return validateDirection(JSON.parse(text.trim()));}catch{return null;}}
+function audioSummary(analysis,length){
+ const e=analysis.energy||[],avg=e.reduce((a,b)=>a+b,0)/Math.max(1,e.length),spread=Math.sqrt(e.reduce((a,b)=>a+(b-avg)**2,0)/Math.max(1,e.length));
+ return {seconds:Math.round(length*10)/10,relativeEnergy:Math.round(avg*100)/100,variation:Math.round(spread*100)/100,onsetsPerSecond:Math.round((analysis.peaks||[]).length/Math.max(1,length)*10)/10};
+}
+function localDirection(genre,summary={}){
+ const g=String(genre||'').toLowerCase(),busy=summary.onsetsPerSecond>=1.2||summary.variation>=.25;
+ if(/ambient|liquid|chill|downtempo|acoustic/.test(g))return {styles:['Neon Dream','Neon Dream','Release showcase','Underground cinematic'],intensity:'Subtle',pacing:'Extended music'};
+ if(/jungle|drum\s*(?:&|and|n)\s*bass|dnb|breakbeat|rave/.test(g))return {styles:['Psychedelic Rave',busy?'Fractal Energy':'Acid Jungle','Release showcase','Neon Dream'],intensity:busy?'High':'Balanced',pacing:busy?'Fast opening':'Balanced'};
+ return {styles:['Underground cinematic',busy?'High energy':'Neon Dream','Release showcase','Neon Dream'],intensity:'Balanced',pacing:'Balanced'};
+}
+function scenePlan(length,peaks=[],direction=null){
  const d=Math.max(.1,Number(length)||15),near=(fraction)=>{const target=d*fraction,tolerance=Math.min(.65,d*.06);const best=peaks.filter(p=>Math.abs(p-target)<=tolerance).sort((a,b)=>Math.abs(a-target)-Math.abs(b-target))[0];return best??target;};
- return [{kind:'opening',start:0},{kind:'motion',start:near(.22)},{kind:'reveal',start:near(.50)},{kind:'ending',start:near(.80)}];
+ const fractions=direction?.pacing==='Fast opening'?[.15,.53,.80]:direction?.pacing==='Extended music'?[.19,.64,.84]:[.22,.50,.80];return [{kind:'opening',start:0},{kind:'motion',start:near(fractions[0])},{kind:'reveal',start:near(fractions[1])},{kind:'ending',start:near(fractions[2])}];
 }
 function sceneAt(plan,t){let i=0;while(i<plan.length-1&&t>=plan[i+1].start)i++;return i;}
 function fitImage(ctx,img,x,y,w,h,zoom=1,contain=false){
@@ -124,7 +141,7 @@ function cinematicFrame(ctx,cover,frequency,time,duration,style,scene,settings={
  let bass=0;for(let i=1;i<20;i++)bass+=frequency[i]||0;bass/=19*255;
  const measured=settings.analysis?.energy[Math.min((settings.analysis?.energy.length||1)-1,Math.max(0,Math.floor(time/.04)))]||0;
  const drive=clamp(.55*bass+.45*measured),seed=Number(settings.seed)||0,meta=settings.meta||{},art=settings.artwork;
- const psychedelic=psychedelicStyles.includes(style),bands=soundBands(frequency),{dark,accent,light}=psychedelic?raveScene(ctx,time,style,clamp(measured*.7+bands.bass*.3),seed,stage,bands,settings.intensity):motionScene(ctx,time,style,drive,seed);
+ style=settings.direction?.styles?.[idx]||style;const psychedelic=psychedelicStyles.includes(style),bands=soundBands(frequency),{dark,accent,light}=psychedelic?raveScene(ctx,time,style,clamp(measured*.7+bands.bass*.3),seed,stage,bands,settings.intensity):motionScene(ctx,time,style,drive,seed);
  const fade=smooth(local/Math.max(.08,Math.min(.32,until*.25)));
  const gradient=(top,bottom)=>{const g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,top);g.addColorStop(1,bottom);ctx.fillStyle=g;ctx.fillRect(0,0,w,h);};
  const text=(str,y,size,color='#fff',lines=3,align='left')=>{
@@ -164,7 +181,7 @@ function cinematicFrame(ctx,cover,frequency,time,duration,style,scene,settings={
  if(idx>0&&fade<1){ctx.fillStyle='rgba(3,7,13,'+((1-fade)*.30)+')';ctx.fillRect(0,0,w,h);}
 }
 function frame(ctx,cover,frequency,time,duration,style,scene=null,settings={}){
- if(cinematicStyle(style))return cinematicFrame(ctx,cover,frequency,time,duration,style,scene,settings);
+ if(settings.direction||cinematicStyle(style))return cinematicFrame(ctx,cover,frequency,time,duration,style,scene,settings);
  const w=ctx.canvas.width,h=ctx.canvas.height;ctx.fillStyle='#0a0e17';ctx.fillRect(0,0,w,h);
  let energy=0;for(let i=0;i<32;i++)energy+=frequency[i]||0;energy/=32*255;
  const scale=Math.max(w/cover.width,h/cover.height)*(style==='Artwork pulse'?1+energy*.035:1+time/duration*.055),dw=cover.width*scale,dh=cover.height*scale;
@@ -174,12 +191,12 @@ function frame(ctx,cover,frequency,time,duration,style,scene=null,settings={}){
  const count=48,bar=w*.84/count;for(let i=0;i<count;i++){const v=(frequency[Math.min(frequency.length-1,Math.floor(Math.pow(i/(count-1),1.7)*180))]||0)/255,bh=3+Math.pow(v,1.4)*h*.095;ctx.fillStyle='rgba(255,255,255,'+(.45+v*.55)+')';ctx.fillRect(w*.08+i*bar,h*.89-bh,bar*.66,bh);}
  ctx.fillStyle='rgba(255,255,255,.25)';ctx.fillRect(w*.08,h*.92,w*.84,3);ctx.fillStyle='#fff';ctx.fillRect(w*.08,h*.92,w*.84*Math.min(1,time/duration),3);
 }
-async function render({audio,cover,start,length,style,scene,artwork,meta,intensity='Balanced',seed=0,signal,onProgress}){
+async function render({audio,cover,start,length,style,scene,artwork,meta,intensity='Balanced',direction=null,seed=0,signal,onProgress}){
  const mime=supportedMime(),AC=globalThis.AudioContext||globalThis.webkitAudioContext;
  if(!mime||!AC||!cover.captureStream)throw Error('Your browser cannot create an audio video. Try a current desktop Chrome or Edge browser.');
  const clip=clampClip(audio.duration,start,length);if(!clip.length)throw Error('No audio clip selected.');
  if(signal?.aborted)throw Error('Video creation cancelled.');
- const analysis=analyseClip(audio.getChannelData(0),audio.sampleRate,clip.start,clip.length),plan=scenePlan(clip.length,analysis.peaks),settings={analysis,plan,meta,seed,artwork,intensity};
+ direction=validateDirection(direction);const analysis=analyseClip(audio.getChannelData(0),audio.sampleRate,clip.start,clip.length),plan=scenePlan(clip.length,analysis.peaks,direction),settings={analysis,plan,meta,seed,artwork,intensity:direction?.intensity||intensity,direction};
  const ctx=new AC(),cv=document.createElement('canvas');cv.width=720;cv.height=1280;const g=cv.getContext('2d'),frequency=new Uint8Array(512);let source,rec,stream,frameId,visibility,abort,timeout,started=false;
  try{
   await ctx.resume();if(signal?.aborted)throw Error('Video creation cancelled.');
@@ -195,5 +212,5 @@ async function render({audio,cover,start,length,style,scene,artwork,meta,intensi
   const blob=await done;if(!blob.size)throw Error('No video was recorded.');return {blob,mime:blob.type,clip};
  }finally{clearTimeout(timeout);cancelAnimationFrame(frameId);signal?.removeEventListener('abort',abort);if(visibility)document.removeEventListener('visibilitychange',visibility);if(rec?.state==='recording')rec.stop();if(started)try{source.stop();}catch{}stream?.getTracks().forEach(t=>t.stop());await ctx.close();}
 }
-return {chooseClip,clampClip,supportedMime,decode,render,sceneMix,styles,psychedelicStyles,intensities,intensityValue,raveHue,soundBands,cinematicStyle,analyseClip,scenePlan,sceneAt,frame};
+return {validateDirection,parseDirection,audioSummary,localDirection,directorPacings,directorScenes,chooseClip,clampClip,supportedMime,decode,render,sceneMix,styles,psychedelicStyles,intensities,intensityValue,raveHue,soundBands,cinematicStyle,analyseClip,scenePlan,sceneAt,frame};
 });

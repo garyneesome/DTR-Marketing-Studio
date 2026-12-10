@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.61.0
+Stable tag: 0.62.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -179,3 +179,5 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 0.60.1: Dedicated cinematic composition without repeated poster text, full-screen motion and actual scene previews.
 
 0.61.0: Four psychedelic rave styles, evolving colours, visual intensity and silent animated scene preview.
+
+0.62.0: AI and free local creative direction, mixed scene styles and adaptive pacing.
