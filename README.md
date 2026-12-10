@@ -213,3 +213,5 @@ The campaign guide has a compact primary action with an action-specific label, a
 0.46.0: Adapt an approved feed post into untouched suggested drafts or explicitly selected additional same-phase versions. Reuse private artwork references, link and style; different phases use fresh wording. Stories and videos retain platform-specific preparation and approval. Draft library groups by phase and date, with lazy hover/click artwork and wording preview. Buffer setup is accessible from Publishing and links directly to personal API key settings. No automatic publication. Tests cover adaptation and edited draft exclusion; live WordPress and Buffer verification required.
 
 0.46.1: Updated the browser media-restoration regression to locate TikTok in the new grouped draft library. Existing restoration and publication assertions are retained.
+
+0.46.2: The cross-platform browser regression now targets the active modal rather than an identically labelled workspace action. Save-for-later and no-publication assertions are retained.
