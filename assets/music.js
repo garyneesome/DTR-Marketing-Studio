@@ -55,6 +55,12 @@ function scenePlan(length,peaks=[],direction=null){
 }
 // Small, deterministic local footage montage. Keep source soundtrack out of the mix.
 const footageLimits={count:3,bytes:16000000,totalBytes:36000000,seconds:60,renderSeconds:6,fps:12,width:360,height:640};
+const renderModes=['Auto','High quality','Lightweight'];
+function renderProfile(mode='Auto',device={}){
+ const small=mode==='Lightweight'||mode!=='High quality'&&(device.mobile===true||(Number(device.memory)>0&&Number(device.memory)<=4)||(Number(device.cores)>0&&Number(device.cores)<=4));
+ return small?{name:'Lightweight',fps:18,width:720,height:1280,videoBitsPerSecond:1800000,footage:{fps:8,width:240,height:426}}:{name:'High quality',fps:24,width:720,height:1280,videoBitsPerSecond:2500000,footage:{fps:12,width:360,height:640}};
+}
+function releaseFootage(slots){for(const slot of slots||[]){for(const frame of slot.frames||[]){if(frame&&typeof frame.getContext==='function'){frame.width=1;frame.height=1;}}slot.frames=[];}}
 function stockSuggestions(genre,style){
  const all=['Abstract neon lights','Psychedelic liquid patterns','Night city motion','Vinyl record spinning','Underground club lighting','Space nebula','Ocean waves'];
  const g=String(genre||'').toLowerCase(),s=String(style||'');
@@ -112,10 +118,9 @@ async function inspectFootage(file,signal){
  if(mime==='video/mp4'&&String.fromCharCode(...bytes.slice(4,8))!=='ftyp'||mime==='video/webm'&&(bytes[0]!==26||bytes[1]!==69||bytes[2]!==223||bytes[3]!==163||!new TextDecoder().decode(bytes).includes('webm')))throw Error('The footage file does not match its selected format.');
  const {video,dispose}=await footageVideo(blob,signal);try{const duration=video.duration;await seekFootage(video,duration*.35,signal);return {blob,duration,thumbnail:captureFootage(video,120,214)};}finally{dispose();}
 }
-async function prepareFootage(clips,plan,peaks=[],signal,onProgress){
- const slots=footagePlan(clips,plan,peaks),total=slots.reduce((n,s)=>n+Math.max(1,Math.ceil(s.length*footageLimits.fps)),0);let done=0;const result=[];
- for(const slot of slots){const {video,dispose}=await footageVideo(clips[slot.index].blob,signal);try{const frames=[],count=Math.max(1,Math.ceil(slot.length*footageLimits.fps));for(let i=0;i<count;i++){await seekFootage(video,slot.inPoint+Math.min(slot.length*.999,i/footageLimits.fps),signal);frames.push(captureFootage(video));onProgress?.(++done/Math.max(1,total));}result.push({...slot,fps:footageLimits.fps,frames});}finally{dispose();}}
- return result;
+async function prepareFootage(clips,plan,peaks=[],signal,onProgress,profile=footageLimits){
+ const fps=profile.fps,width=profile.width,height=profile.height,slots=footagePlan(clips,plan,peaks),total=slots.reduce((n,s)=>n+Math.max(1,Math.ceil(s.length*fps)),0);let done=0;const result=[];
+ try{for(const slot of slots){const {video,dispose}=await footageVideo(clips[slot.index].blob,signal);try{const frames=[],count=Math.max(1,Math.ceil(slot.length*fps));result.push({...slot,fps,frames});for(let i=0;i<count;i++){await seekFootage(video,slot.inPoint+Math.min(slot.length*.999,i/fps),signal);if(signal?.aborted||document.hidden)throw Error('Footage preparation interrupted. Keep Studio visible and retry.');frames.push(captureFootage(video,width,height));onProgress?.(++done/Math.max(1,total));}}finally{dispose();}}return result;}catch(ex){releaseFootage(result);throw ex;}
 }
 function sceneAt(plan,t){let i=0;while(i<plan.length-1&&t>=plan[i+1].start)i++;return i;}
 function fitImage(ctx,img,x,y,w,h,zoom=1,contain=false){
@@ -309,26 +314,35 @@ function frame(ctx,cover,frequency,time,duration,style,scene=null,settings={}){
  const count=48,bar=w*.84/count;for(let i=0;i<count;i++){const v=(frequency[Math.min(frequency.length-1,Math.floor(Math.pow(i/(count-1),1.7)*180))]||0)/255,bh=3+Math.pow(v,1.4)*h*.095;ctx.fillStyle='rgba(255,255,255,'+(.45+v*.55)+')';ctx.fillRect(w*.08+i*bar,h*.89-bh,bar*.66,bh);}
  ctx.fillStyle='rgba(255,255,255,.25)';ctx.fillRect(w*.08,h*.92,w*.84,3);ctx.fillStyle='#fff';ctx.fillRect(w*.08,h*.92,w*.84*Math.min(1,time/duration),3);
 }
-async function render({audio,cover,start,length,style,scene,artwork,meta,intensity='Balanced',direction=null,footageClips=[],seed=0,signal,onProgress,onPrepare}){
+async function render(options){
+ const controller=new AbortController(),external=options.signal,abort=()=>controller.abort(),visibility=()=>{if(document.hidden)abort();};let awake=null,finished=false;
+ if(external?.aborted||document.hidden)throw Error('Video creation interrupted. Keep Studio visible and retry.');
+ external?.addEventListener('abort',abort,{once:true});document.addEventListener('visibilitychange',visibility);
+ // Optional screen wake lock; never require permission or delay rendering for it.
+ try{globalThis.navigator?.wakeLock?.request('screen').then(lock=>{if(finished||controller.signal.aborted)lock.release().catch(()=>{});else awake=lock;}).catch(()=>{});}catch{}
+ try{return await renderInternal({...options,signal:controller.signal});}finally{finished=true;external?.removeEventListener('abort',abort);document.removeEventListener('visibilitychange',visibility);if(awake)await awake.release().catch(()=>{});}
+}
+async function renderInternal({audio,cover,start,length,style,scene,artwork,meta,intensity='Balanced',direction=null,footageClips=[],seed=0,signal,onProgress,onPrepare,profile=renderProfile('High quality')}){
  const mime=supportedMime(),AC=globalThis.AudioContext||globalThis.webkitAudioContext;
  if(!mime||!AC||!cover.captureStream)throw Error('Your browser cannot create an audio video. Try a current desktop Chrome or Edge browser.');
  const clip=clampClip(audio.duration,start,length);if(!clip.length)throw Error('No audio clip selected.');
  if(signal?.aborted)throw Error('Video creation cancelled.');
- direction=validateDirection(direction);const analysis=analyseClip(audio.getChannelData(0),audio.sampleRate,clip.start,clip.length),plan=scenePlan(clip.length,analysis.peaks,direction),settings={analysis,plan,meta,seed,artwork,intensity:direction?.intensity||intensity,direction};if(footageClips.length){if(!cinematicStyle(style)&&!direction)throw Error('Choose a cinematic style for real footage.');settings.footage=await prepareFootage(footageClips,plan,analysis.peaks,signal,onPrepare);if(!settings.footage.length)throw Error('The music excerpt is too short for the selected footage.');if(signal?.aborted)throw Error('Video creation cancelled.');}
- const ctx=new AC(),cv=document.createElement('canvas');cv.width=720;cv.height=1280;const g=cv.getContext('2d'),frequency=new Uint8Array(512);let source,rec,stream,frameId,visibility,abort,timeout,started=false;
+ direction=validateDirection(direction);const analysis=analyseClip(audio.getChannelData(0),audio.sampleRate,clip.start,clip.length),plan=scenePlan(clip.length,analysis.peaks,direction),settings={analysis,plan,meta,seed,artwork,intensity:direction?.intensity||intensity,direction};if(footageClips.length){if(!cinematicStyle(style)&&!direction)throw Error('Choose a cinematic style for real footage.');settings.footage=await prepareFootage(footageClips,plan,analysis.peaks,signal,onPrepare,profile.footage);if(!settings.footage.length)throw Error('The music excerpt is too short for the selected footage.');if(signal?.aborted){releaseFootage(settings.footage);throw Error('Video creation cancelled.');}}
+ let ctx,cv,g,source,rec,stream,frameId,abort,timeout,resumeTimer,started=false,complete=false,problem=null;const frequency=new Uint8Array(512);
  try{
-  await ctx.resume();if(signal?.aborted)throw Error('Video creation cancelled.');
+  ctx=new AC();cv=document.createElement('canvas');cv.width=profile.width;cv.height=profile.height;g=cv.getContext('2d');if(!g)throw Error('The browser could not allocate video memory.');
+  await Promise.race([ctx.resume(),new Promise((_,reject)=>{resumeTimer=setTimeout(()=>reject(Error('Audio could not start. Keep Studio visible and retry.')),8000);})]);clearTimeout(resumeTimer);if(signal?.aborted||document.hidden)throw Error('Video creation cancelled. Keep Studio visible while rendering.');
   const dest=ctx.createMediaStreamDestination(),analyser=ctx.createAnalyser();analyser.fftSize=1024;analyser.smoothingTimeConstant=.85;source=ctx.createBufferSource();source.buffer=audio;source.connect(analyser);analyser.connect(dest);
   frame(g,cover,frequency,0,clip.length,style,scene,settings);
-  stream=cv.captureStream(24);for(const track of dest.stream.getAudioTracks())stream.addTrack(track);
-  rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2500000,audioBitsPerSecond:128000});const chunks=[];
-  const done=new Promise((resolve,reject)=>{rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};rec.onerror=()=>reject(Error('The browser could not render the video.'));rec.onstop=()=>{if(signal?.aborted||document.hidden)reject(Error('Video creation cancelled. Keep the editor visible while creating the video.'));else resolve(new Blob(chunks,{type:rec.mimeType||mime}));};});
-  const stop=()=>{if(rec.state==='recording')rec.stop();};abort=stop;signal?.addEventListener('abort',abort,{once:true});visibility=()=>{if(document.hidden)stop();};document.addEventListener('visibilitychange',visibility);
-  const t0=ctx.currentTime+.05;rec.start(250);started=true;source.onended=stop;source.start(t0,clip.start,clip.length);
-  let lastFrame=-1;const draw=()=>{if(rec.state!=='recording')return;const t=Math.max(0,ctx.currentTime-t0);if(t-lastFrame>=1/25){lastFrame=t;analyser.getByteFrequencyData(frequency);frame(g,cover,frequency,t,clip.length,style,scene,settings);}onProgress?.(Math.min(1,t/clip.length));frameId=requestAnimationFrame(draw);};draw();
-  timeout=setTimeout(stop,(clip.length+3)*1000);
-  const blob=await done;if(!blob.size)throw Error('No video was recorded.');return {blob,mime:blob.type,clip};
- }finally{clearTimeout(timeout);cancelAnimationFrame(frameId);signal?.removeEventListener('abort',abort);if(visibility)document.removeEventListener('visibilitychange',visibility);if(rec?.state==='recording')rec.stop();if(started)try{source.stop();}catch{}stream?.getTracks().forEach(t=>t.stop());await ctx.close();}
+  stream=cv.captureStream(profile.fps);for(const track of dest.stream.getAudioTracks())stream.addTrack(track);
+  rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:profile.videoBitsPerSecond,audioBitsPerSecond:128000});const chunks=[];
+  const done=new Promise((resolve,reject)=>{rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};rec.onerror=()=>reject(Error('The browser could not render the video.'));rec.onstop=()=>{if(problem)reject(problem);else if(signal?.aborted||document.hidden)reject(Error('Video creation cancelled. Keep the editor visible while creating the video.'));else if(!complete)reject(Error('Video stopped before the complete music excerpt was recorded.'));else resolve(new Blob(chunks,{type:rec.mimeType||mime}));};});
+  const stop=()=>{if(rec.state==='recording')rec.stop();};abort=()=>{problem=Error('Video creation cancelled. Keep Studio visible and retry.');stop();};signal?.addEventListener('abort',abort,{once:true});
+  const t0=ctx.currentTime+.05;rec.start(250);started=true;source.onended=()=>{complete=ctx.currentTime>=t0+clip.length-.12;stop();};source.start(t0,clip.start,clip.length);
+  let lastFrame=-1;const draw=()=>{if(rec.state!=='recording')return;try{const t=Math.max(0,ctx.currentTime-t0);if(t-lastFrame>=1/(profile.fps+1)){lastFrame=t;analyser.getByteFrequencyData(frequency);frame(g,cover,frequency,t,clip.length,style,scene,settings);}onProgress?.(Math.min(1,t/clip.length));frameId=requestAnimationFrame(draw);}catch(ex){problem=Error('Video rendering interrupted: '+ex.message);stop();}};draw();
+  timeout=setTimeout(()=>{problem=Error('Video rendering timed out before the full excerpt completed. Try Lightweight mode.');stop();},(clip.length+8)*1000);
+  const blob=await done;if(!blob.size||blob.size>16000000)throw Error('The recorded video is empty or exceeds 16 MB. Try Lightweight mode or a shorter excerpt.');return {blob,mime:blob.type,clip,profile:profile.name};
+ }finally{clearTimeout(timeout);clearTimeout(resumeTimer);cancelAnimationFrame(frameId);signal?.removeEventListener('abort',abort);if(rec?.state==='recording')rec.stop();if(started)try{source.stop();}catch{}stream?.getTracks().forEach(t=>t.stop());if(ctx&&ctx.state!=='closed')await ctx.close().catch(()=>{});releaseFootage(settings.footage);if(cv){const layer=transitionCanvases.get(cv);if(layer){layer.width=1;layer.height=1;}cv.width=1;cv.height=1;}}
 }
-return {sceneTransition,energyAccent,artRevealLayout,stockSuggestions,stockSource,rankStock,autoDirection,footageLimits,footagePlan,footageFrame,inspectFootage,prepareFootage,validateDirection,parseDirection,audioSummary,localDirection,directorPacings,directorScenes,chooseClip,clampClip,supportedMime,decode,render,sceneMix,styles,psychedelicStyles,intensities,intensityValue,raveHue,soundBands,cinematicStyle,analyseClip,scenePlan,sceneAt,frame};
+return {renderModes,renderProfile,releaseFootage,sceneTransition,energyAccent,artRevealLayout,stockSuggestions,stockSource,rankStock,autoDirection,footageLimits,footagePlan,footageFrame,inspectFootage,prepareFootage,validateDirection,parseDirection,audioSummary,localDirection,directorPacings,directorScenes,chooseClip,clampClip,supportedMime,decode,render,sceneMix,styles,psychedelicStyles,intensities,intensityValue,raveHue,soundBands,cinematicStyle,analyseClip,scenePlan,sceneAt,frame};
 });
