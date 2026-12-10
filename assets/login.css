@@ -1,0 +1,57 @@
+/* Private Studio login only. Core WordPress form, validation and plugins remain intact. */
+body.login.dtrms-studio-login {
+  --studio-navy:#14263d;--studio-ink:#172b43;--studio-blue:#185da7;
+  box-sizing:border-box;min-height:100vh;min-height:100dvh;height:auto;margin:0;
+  padding:clamp(22px,6vh,64px) 16px 24px;
+  background:radial-gradient(ellipse at 50% 0%,#2c557a 0%,transparent 60%),linear-gradient(145deg,#101e31,#14263d 65%,#203e60);
+  color:#dce8f4;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+.dtrms-studio-login *, .dtrms-studio-login *::before,.dtrms-studio-login *::after{box-sizing:border-box}
+.dtrms-studio-login #login {width:min(100%,440px);margin:0 auto;padding:0;}
+.dtrms-studio-login #login h1{margin:0 0 17px}
+.dtrms-studio-login #login h1 a {
+  display:block;width:82px;height:82px;margin:0 auto;background:url("login-mark.svg") center/contain no-repeat;
+  border-radius:22px;box-shadow:0 12px 34px #08162455;
+}
+.dtrms-studio-login .dtrms-login-intro{text-align:center;margin:0 0 22px;color:#fff}
+.dtrms-studio-login .dtrms-login-kicker{display:block;letter-spacing:.17em;font-size:10px;font-weight:750;color:#9fd5ee;margin-bottom:10px}
+.dtrms-studio-login .dtrms-login-intro h2{font-size:clamp(24px,6vw,30px);line-height:1.2;margin:0 0 8px;color:#fff;font-weight:720;letter-spacing:-.025em}
+.dtrms-studio-login .dtrms-login-intro p{font-size:14px;line-height:1.5;margin:0;color:#c9daec}
+.dtrms-studio-login #login form {
+  margin-top:0;padding:26px;border:1px solid #d6e2ef;border-radius:18px;
+  background:#fff;color:var(--studio-ink);box-shadow:0 16px 44px #07172a50;
+  overflow:visible;
+}
+.dtrms-studio-login #login form label{color:var(--studio-ink);font-size:14px;font-weight:600;line-height:1.5}
+.dtrms-studio-login #login form input.input,
+.dtrms-studio-login #login form input[type=email],
+.dtrms-studio-login #login form input[type=text],
+.dtrms-studio-login #login form input[type=password]{
+  width:100%;max-width:100%;font-size:16px;min-height:48px;padding:9px 12px;
+  border:1px solid #aabed1;border-radius:8px;background:#f7faff;color:var(--studio-ink);
+  margin:7px 0 18px;box-shadow:none;
+}
+.dtrms-studio-login #login .wp-pwd{position:relative}
+.dtrms-studio-login #login .wp-pwd input{padding-right:54px}
+.dtrms-studio-login #login .button.wp-hide-pw{min-width:44px;min-height:44px;right:3px;top:9px;color:#315778}
+.dtrms-studio-login #login form .forgetmenot{float:none;margin:0 0 18px;display:flex;align-items:center;gap:8px}
+.dtrms-studio-login #login form .forgetmenot input{width:20px;height:20px;margin:0}
+.dtrms-studio-login #login form p.submit{float:none;margin:12px 0 0;padding:0}
+.dtrms-studio-login #login form .button-primary{
+  float:none;width:100%;min-height:49px;white-space:normal;padding:9px 14px;
+  font-size:15px;font-weight:650;background:var(--studio-blue);border:1px solid var(--studio-blue);border-radius:9px;color:#fff;box-shadow:none;
+}
+.dtrms-studio-login #login form .button-primary:hover{background:#124a89;border-color:#124a89}
+.dtrms-studio-login #login .notice,.dtrms-studio-login #login .message,.dtrms-studio-login #login #login_error{
+  color:var(--studio-ink);background:#fff;border-radius:8px;padding:12px 14px;margin:0 0 14px;line-height:1.5;overflow-wrap:anywhere
+}
+.dtrms-studio-login #login #nav,.dtrms-studio-login #login #backtoblog,.dtrms-studio-login #login .privacy-policy-page-link{
+  text-align:center;margin:13px 0 0;padding:0;color:#c9daec;font-size:13px;line-height:1.6
+}
+.dtrms-studio-login #login #nav a,.dtrms-studio-login #login #backtoblog a,.dtrms-studio-login #login .privacy-policy-link{color:#dce8f4;text-decoration:underline;text-underline-offset:3px}
+.dtrms-studio-login #login #nav a:hover,.dtrms-studio-login #login #backtoblog a:hover{color:#fff}
+.dtrms-studio-login .language-switcher{margin:20px auto 0;max-width:440px;color:#dce8f4;text-align:center}
+.dtrms-studio-login .language-switcher label{color:#dce8f4}
+.dtrms-studio-login :is(a,button,input,select):focus-visible{outline:3px solid #53b9f0;outline-offset:3px}
+@media(max-width:360px){body.login.dtrms-studio-login{padding-left:12px;padding-right:12px}.dtrms-studio-login #login form{padding:19px}.dtrms-studio-login #login h1 a{width:72px;height:72px}}
+@media(prefers-reduced-motion:reduce){.dtrms-studio-login *{scroll-behavior:auto!important;transition:none!important}}

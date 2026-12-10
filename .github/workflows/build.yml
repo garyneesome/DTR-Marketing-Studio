@@ -26,6 +26,7 @@ jobs:
           node --check assets/studio-worker.js
           php tests/pwa.php
           php tests/access.php
+          php tests/login.php
           php tests/recovery.php
           php tests/av.php
           node tests/music.cjs
@@ -40,6 +41,7 @@ jobs:
           npm install --no-save --no-package-lock playwright
           npx playwright install --with-deps chromium
           node tests/browser.cjs
+          node tests/login-browser.cjs
       - name: Package
         id: package
         run: |
