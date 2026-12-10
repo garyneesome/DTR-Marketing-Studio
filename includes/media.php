@@ -76,6 +76,7 @@ final class DTRMS_Media {
             foreach (($c['drafts']??[]) as $d) foreach(['imageId','sceneId'] as $k) if (is_string($d[$k]??null)) $ids[]=$d[$k];
             foreach (($c['artworks']??[]) as $a) foreach (['backgroundId','logoId'] as $k) if (is_string($a[$k]??null)) $ids[]=$a[$k];
         }
+        foreach((is_array($state['mediaFavourites']??null)?$state['mediaFavourites']:[]) as $asset)if(is_array($asset)&&in_array($asset['kind']??null,['Artwork','Logo','Scene image'],true)&&is_string($asset['id']??null))$ids[]=$asset['id'];
         return array_values(array_unique(array_filter($ids,function($id){return preg_match('/^[a-f0-9]{64}$/D',$id);})));
     }
     public static function cleanup() {

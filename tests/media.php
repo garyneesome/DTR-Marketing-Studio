@@ -14,3 +14,5 @@ check_media(DTRMS_Media::referenced(['campaigns'=>[['drafts'=>[['imageId'=>$id]]
 echo "Media validation checks passed\n";
 
 check_media(DTRMS_Media::referenced(['campaigns'=>[['drafts'=>[['sceneId'=>$id]]]]])===[$id],'scene reference protected');
+
+check_media(DTRMS_Media::referenced(['mediaFavourites'=>[['kind'=>'Logo','id'=>$id],['kind'=>'Music track','id'=>str_repeat('c',64)]]])===[$id],'pinned logo protected');
