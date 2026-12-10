@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.52.0
+ * Version: 0.53.0
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -11,6 +11,7 @@
 if (!defined('ABSPATH')) exit;
 require_once __DIR__.'/includes/access.php';
 require_once __DIR__.'/includes/pwa.php';
+require_once __DIR__.'/includes/recovery.php';
 require_once __DIR__.'/includes/config.php';
 require_once __DIR__.'/includes/providers.php';
 require_once __DIR__.'/includes/assistant.php';
@@ -20,7 +21,7 @@ require_once __DIR__.'/includes/media.php';
 require_once __DIR__.'/includes/av.php';
 require_once __DIR__.'/includes/publishing.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.52.0';
+    const VERSION = '0.53.0';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('init', ['DTRMS_Access','register_role']);
@@ -28,6 +29,8 @@ final class DTR_Marketing_Studio {
         add_action('admin_menu', [__CLASS__, 'menu']);
         add_action('admin_enqueue_scripts', [__CLASS__, 'assets']);
         add_action('wp_ajax_dtrms_save', [__CLASS__, 'save']);
+        add_action('wp_ajax_dtrms_session', [__CLASS__, 'session']);
+        add_action('wp_ajax_nopriv_dtrms_session', [__CLASS__, 'session']);
         add_action('wp_ajax_dtrms_diagnostics', [__CLASS__, 'diagnostics']);
         add_action('wp_ajax_dtrms_config_read', ['DTRMS_Config','read']);
         add_action('wp_ajax_dtrms_config_save', ['DTRMS_Config','save']);
@@ -64,7 +67,7 @@ final class DTR_Marketing_Studio {
     }
     private static function configuration($front=false) {
         $state=get_user_meta(get_current_user_id(),self::META,true);
-        return ['ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('dtrms_save'),'state'=>is_array($state)?$state:null,'name'=>wp_get_current_user()->display_name,'aiReady'=>DTRMS_Assistant::ready(),'providers'=>DTRMS_Providers::status(),'version'=>self::VERSION,'front'=>$front,'canConfigure'=>DTRMS_Access::can_configure(),'studioUrl'=>self::studio_url(),'pwaWorker'=>$front?self::pwa_worker_url():'','pwaIcon'=>DTRMS_PWA::endpoint('icon-192'),'logoutUrl'=>wp_specialchars_decode(wp_logout_url(self::studio_url()),ENT_QUOTES)];
+        return ['ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('dtrms_save'),'state'=>is_array($state)?$state:null,'name'=>wp_get_current_user()->display_name,'aiReady'=>DTRMS_Assistant::ready(),'providers'=>DTRMS_Providers::status(),'version'=>self::VERSION,'front'=>$front,'canConfigure'=>DTRMS_Access::can_configure(),'studioUrl'=>self::studio_url(),'sessionUser'=>get_current_user_id(),'loginUrl'=>wp_login_url(self::studio_url()),'pwaWorker'=>$front?self::pwa_worker_url():'','pwaIcon'=>DTRMS_PWA::endpoint('icon-192'),'logoutUrl'=>wp_specialchars_decode(wp_logout_url(self::studio_url()),ENT_QUOTES)];
     }
     public static function front_request($wp) {
         self::pwa_request($wp);
@@ -121,6 +124,13 @@ final class DTR_Marketing_Studio {
         }
         return $out;
     }
+    public static function session() {
+        nocache_headers();header('Cache-Control: private, no-store, max-age=0',true);
+        if(!is_ssl()||!is_user_logged_in())wp_send_json_error(['message'=>'Sign in again to continue.'],401);
+        if(!DTRMS_Access::allowed())wp_send_json_error(['message'=>'Studio access is no longer available.'],403);
+        // Read-only renewal; WordPress authentication cookie is required. No CORS opt-in.
+        wp_send_json_success(['user'=>get_current_user_id(),'nonce'=>wp_create_nonce('dtrms_save')]);
+    }
     public static function save() {
         if (!DTRMS_Access::allowed()) wp_send_json_error(['message'=>'Access denied.'],403);
         check_ajax_referer('dtrms_save','nonce');
@@ -130,8 +140,9 @@ final class DTR_Marketing_Studio {
         if (!is_array($incoming) || !isset($incoming['campaigns']) || !is_array($incoming['campaigns']) || count($incoming['campaigns'])>100) wp_send_json_error(['message'=>'Invalid workspace or campaign limit reached.'],400);
         $uid=get_current_user_id(); $old=get_user_meta($uid,self::META,true);
         $rev=is_array($old)?(int)($old['revision']??0):0;
-        if ((int)($incoming['revision']??-1)!==$rev) wp_send_json_error(['message'=>'A newer version exists. Export your current changes, then reload this page.'],409);
+        $requested=(int)($incoming['revision']??-1);
         try {$clean=self::clean($incoming);} catch (InvalidArgumentException $e) {wp_send_json_error(['message'=>$e->getMessage().' Your previous saved workspace is unchanged. Export your work before reducing its size.'],413);}
+        if($requested!==$rev){if(DTRMS_Recovery::replay($old,$clean,$requested))wp_send_json_success(['revision'=>$rev,'replayed'=>true]);wp_send_json_error(['message'=>'A newer version exists. Export your current changes, then reload this page.'],409);}
         $clean['revision']=$rev+1;
         $ok=is_array($old)?update_user_meta($uid,self::META,wp_slash($clean),$old):add_user_meta($uid,self::META,wp_slash($clean),true);
         if (!$ok) wp_send_json_error(['message'=>'Could not save. Export your work and retry.'],409);
