@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.47.0
+Stable tag: 0.47.1
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -133,3 +133,5 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 0.46.2: Scope cross-platform review regression to the active dialog.
 
 0.47.0: Central content studio, quick post reuse and calendar preview snapshots.
+
+0.47.1: Correct calendar snapshot regression and recover failed preview requests.
