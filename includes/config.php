@@ -9,13 +9,14 @@ final class DTRMS_Config {
             'groq'=>['key'=>'DTRMS_GROQ_KEY','model'=>'DTRMS_GROQ_MODEL','free'=>'DTRMS_GROQ_FREE_CONFIRMED','limit'=>'DTRMS_GROQ_LIMIT'],
             'cloudflare'=>['key'=>'DTRMS_CLOUDFLARE_TOKEN','account'=>'DTRMS_CLOUDFLARE_ACCOUNT_ID','model'=>'DTRMS_CLOUDFLARE_MODEL','free'=>'DTRMS_CLOUDFLARE_FREE_CONFIRMED','limit'=>'DTRMS_CLOUDFLARE_LIMIT'],
             'cloudflare_image'=>['key'=>'DTRMS_CLOUDFLARE_TOKEN','account'=>'DTRMS_CLOUDFLARE_ACCOUNT_ID','free'=>'DTRMS_CLOUDFLARE_IMAGE_FREE_CONFIRMED','limit'=>'DTRMS_CLOUDFLARE_IMAGE_LIMIT'],
+            'pollinations_image'=>['key'=>'DTRMS_POLLINATIONS_IMAGE_KEY','free'=>'DTRMS_POLLINATIONS_IMAGE_FREE_CONFIRMED','limit'=>'DTRMS_POLLINATIONS_IMAGE_LIMIT'],
             'tavily'=>['key'=>'DTRMS_TAVILY_KEY','free'=>'DTRMS_TAVILY_FREE_CONFIRMED','limit'=>'DTRMS_TAVILY_LIMIT']
         ];
     }
     public static function crypto_ready() {
         return function_exists('openssl_encrypt')&&function_exists('openssl_decrypt')&&function_exists('openssl_get_cipher_methods')&&in_array('aes-256-gcm',openssl_get_cipher_methods(),true)&&function_exists('wp_salt');
     }
-    private static function secret($name) {return in_array($name,['DTRMS_GEMINI_KEY','DTRMS_GROQ_KEY','DTRMS_CLOUDFLARE_TOKEN','DTRMS_TAVILY_KEY'],true);}
+    private static function secret($name) {return in_array($name,['DTRMS_GEMINI_KEY','DTRMS_GROQ_KEY','DTRMS_CLOUDFLARE_TOKEN','DTRMS_TAVILY_KEY','DTRMS_POLLINATIONS_IMAGE_KEY'],true);}
     private static function encryption_key() {return hash_hmac('sha256','dtrms-provider-v1|'.get_current_blog_id(),wp_salt('auth').wp_salt('secure_auth'),true);}
     public static function encrypt($value,$name) {
         if (!self::crypto_ready()) return false;

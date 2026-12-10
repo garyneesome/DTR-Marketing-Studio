@@ -23,14 +23,15 @@ final class DTRMS_Providers {
         if ($p==='groq') return self::val('DTRMS_GROQ_KEY')!=='' && self::model($p)!=='';
         if ($p==='cloudflare') return self::val('DTRMS_CLOUDFLARE_TOKEN')!=='' && preg_match('/^[a-f0-9]{32}$/iD',self::val('DTRMS_CLOUDFLARE_ACCOUNT_ID')) && strpos(self::model($p),'@cf/')===0;
         if ($p==='cloudflare_image') return self::val('DTRMS_CLOUDFLARE_TOKEN')!=='' && preg_match('/^[a-f0-9]{32}$/iD',self::val('DTRMS_CLOUDFLARE_ACCOUNT_ID'));
+        if ($p==='pollinations_image') return preg_match('/^sk_[A-Za-z0-9_.-]+$/D',self::val('DTRMS_POLLINATIONS_IMAGE_KEY'));
         if ($p==='tavily') return self::val('DTRMS_TAVILY_KEY')!=='';
         return false;
     }
     public static function cap($p) {
-        $default=$p==='tavily'?100:($p==='cloudflare_image'?3:20);
+        $default=$p==='tavily'?100:(in_array($p,['cloudflare_image','pollinations_image'],true)?3:20);
         $name='DTRMS_'.strtoupper($p).'_LIMIT';
         $value=defined($name)?constant($name):(class_exists('DTRMS_Config')?DTRMS_Config::value($name):null);
-        return $value!==null?max(1,min($p==='cloudflare_image'?20:$default,(int)$value)):$default;
+        return $value!==null?max(1,min(in_array($p,['cloudflare_image','pollinations_image'],true)?20:$default,(int)$value)):$default;
     }
     private static function counter($p,$time=null) {
         return '_dtrms_attempt_'.$p.'_'.gmdate($p==='tavily'?'Ym':'Ymd',$time??time());
@@ -52,7 +53,7 @@ final class DTRMS_Providers {
     }
     public static function status() {
         $out=[];
-        foreach (['gemini','groq','cloudflare','tavily','cloudflare_image'] as $p) {
+        foreach (['gemini','groq','cloudflare','tavily','cloudflare_image','pollinations_image'] as $p) {
             $configured=self::configured($p);
             $used=self::usage($p);$cap=self::cap($p);
             $out[$p]=['configured'=>(bool)$configured,'ready'=>$configured&&$used<$cap,'used'=>$used,'limit'=>$cap,'period'=>$p==='tavily'?'month':'day'];

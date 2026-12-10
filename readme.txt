@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.75.2
+Stable tag: 0.76.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -213,3 +213,5 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 0.75.1: Clear free design status, feedback and safe artwork replacement.
 
 0.75.2: Visible AI image controls, fresh usage status and configurable image cap.
+
+0.76.0: Automatic AI artwork routing, creative presets, model attribution and optional earned-credit fallback.

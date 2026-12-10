@@ -34,6 +34,7 @@ jobs:
           node tests/training.cjs
           node tests/model.cjs
           php tests/providers.php
+          php tests/artwork-routing.php
           php tests/config.php
           php tests/media.php
           php tests/publishing.php
