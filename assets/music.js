@@ -200,12 +200,66 @@ function motionScene(ctx,time,style,drive,seed){
  if(style==='Old-school jungle'){ctx.fillStyle='rgba(0,0,0,.12)';for(let y=0;y<h;y+=8)ctx.fillRect(0,y,w,2);}
  return {dark,accent,light};
 }
+// Bounded scene overlap and localised energy accents. No full-screen flashes.
+function sceneTransition(plan,time,duration){
+ const idx=sceneAt(plan,time);
+ if(idx<1)return null;
+ const start=plan[idx].start,prev=plan[idx-1].start,next=plan[idx+1]?.start??duration,width=Math.min(.48,(start-prev)*.24,(next-start)*.24);
+ if(width<=0||time-start>=width)return null;
+ return {previous:idx-1,index:idx,mix:smooth((time-start)/width),width};
+}
+function energyAccent(peaks,time){
+ let best=0;for(const p of peaks||[]){const age=time-p;if(age>=0&&age<.36)best=Math.max(best,Math.sin(Math.PI*age/.36));}return clamp(best);
+}
+function artRevealLayout(w,h,art){
+ const iw=art?.naturalWidth||art?.width||1,ih=art?.naturalHeight||art?.height||1,scale=Math.min(w*.80/iw,h*.66/ih),aw=iw*scale,ah=ih*scale;
+ return {x:w*.46-aw/2,y:h*.44-ah/2,w:aw,h:ah};
+}
+function cinematicBackground(ctx,time,style,drive,seed,stage,bands,intensity,measured){
+ return psychedelicStyles.includes(style)?raveScene(ctx,time,style,clamp(measured*.7+bands.bass*.3),seed,stage,bands,intensity):motionScene(ctx,time,style,drive,seed);
+}
+const transitionCanvases=new WeakMap();
+function blendBackground(ctx,plan,time,duration,baseStyle,drive,seed,bands,settings,measured){
+ const idx=sceneAt(plan,time),style=settings.direction?.styles?.[idx]||baseStyle,stage=plan[idx].kind,look=cinematicBackground(ctx,time,style,drive,seed,stage,bands,settings.intensity,measured),transition=sceneTransition(plan,time,duration);
+ if(!transition)return look;
+ // A second canvas is allocated only during scene transitions and reused by this renderer.
+ const w=ctx.canvas.width,h=ctx.canvas.height;
+ let previous=transitionCanvases.get(ctx.canvas);if(!previous){previous=ctx.canvas.ownerDocument?.createElement('canvas');if(!previous)return look;transitionCanvases.set(ctx.canvas,previous);}
+ if(previous.width!==w||previous.height!==h){previous.width=w;previous.height=h;}
+ const old=previous.getContext('2d'),oldStyle=settings.direction?.styles?.[transition.previous]||baseStyle;
+ cinematicBackground(old,time,oldStyle,drive,seed,plan[transition.previous].kind,bands,settings.intensity,measured);
+ ctx.save();ctx.globalAlpha=1-transition.mix;ctx.drawImage(previous,0,0);ctx.restore();
+ return look;
+}
+function footageTreatment(ctx,shot,time,accent,light,drive,intensity,psychedelic){
+ const w=ctx.canvas.width,h=ctx.canvas.height,level=intensityValue(intensity),a=shot.opacity;
+ ctx.save();ctx.globalAlpha=a*.88;fitImage(ctx,shot.image,0,0,w,h,1.035+.035*Math.sin(time*.8)+drive*.035);ctx.restore();
+ // Colour grading and soft vignetting keep moving footage integrated with the background.
+ ctx.save();ctx.globalAlpha=a*(psychedelic?.18:.10);ctx.globalCompositeOperation='screen';
+ const wash=ctx.createLinearGradient(0,0,w,h);wash.addColorStop(0,accent);wash.addColorStop(.5,'transparent');wash.addColorStop(1,light);ctx.fillStyle=wash;ctx.fillRect(0,0,w,h);ctx.restore();
+ ctx.save();ctx.globalAlpha=a;const vignette=ctx.createRadialGradient(w*.48,h*.45,w*.22,w*.48,h*.45,h*.67);vignette.addColorStop(0,'transparent');vignette.addColorStop(1,'rgba(3,5,13,.60)');ctx.fillStyle=vignette;ctx.fillRect(0,0,w,h);ctx.restore();
+ if(psychedelic){ctx.save();ctx.globalAlpha=a*.20*level;ctx.strokeStyle=accent;ctx.lineWidth=w*.012;for(let i=0;i<3;i++){const x=w*(.05+i*.045),y=h*(.18+.25*Math.sin(time*.45+i));ctx.beginPath();ctx.moveTo(x,y);ctx.bezierCurveTo(w*.33,y-h*.12,w*.7,y+h*.18,w*1.1,y+h*.36);ctx.stroke();}ctx.restore();}
+}
+function accentTrails(ctx,time,accent,light,amount,seed){
+ if(amount<=0)return;const w=ctx.canvas.width,h=ctx.canvas.height;ctx.save();ctx.globalAlpha=amount*.35;
+ for(let i=0;i<12;i++){const a=i*2.399+seed*.3,r=w*(.55+.24*Math.sin(i*4.1+time)),x=w*.46+Math.cos(a)*r,y=h*.44+Math.sin(a)*r*1.5;ctx.strokeStyle=i%3?accent:light;ctx.lineWidth=w*.005;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a)*w*.14*amount,y+Math.sin(a)*w*.14*amount);ctx.stroke();}ctx.restore();
+}
+function revealArtwork(ctx,art,fade,accent,light,time,psychedelic){
+ const w=ctx.canvas.width,h=ctx.canvas.height,b=artRevealLayout(w,h,art),zoom=.86+.14*fade,aw=b.w*zoom,ah=b.h*zoom,x=b.x+(b.w-aw)/2,y=b.y+(b.h-ah)/2;
+ ctx.save();ctx.globalAlpha=fade;
+ const glow=ctx.createRadialGradient(w*.46,h*.44,w*.08,w*.46,h*.44,Math.max(w*.66,ah*.66));glow.addColorStop(0,accent);glow.addColorStop(1,'transparent');ctx.globalAlpha=fade*(psychedelic?.36:.24);ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
+ ctx.globalAlpha=fade*.8;ctx.fillStyle='rgba(3,6,14,.75)';ctx.fillRect(x-w*.014,y-w*.014,aw+w*.028,ah+w*.028);
+ ctx.globalAlpha=fade;ctx.strokeStyle=accent;ctx.lineWidth=Math.max(1,w*.004);ctx.strokeRect(x-w*.01,y-w*.01,aw+w*.02,ah+w*.02);fitImage(ctx,art,x,y,aw,ah,1,true);
+ // Restrained light sweep runs around the frame; the actual cover remains untouched.
+ const sweep=(time*.32)%1;ctx.globalAlpha=fade*.65;ctx.strokeStyle=light;ctx.lineWidth=w*.006;ctx.beginPath();ctx.moveTo(x+aw*sweep,y-w*.01);ctx.lineTo(x+Math.min(1,sweep+.16)*aw,y-w*.01);ctx.stroke();
+ ctx.restore();
+}
 function cinematicFrame(ctx,cover,frequency,time,duration,style,scene,settings={}){
  const w=ctx.canvas.width,h=ctx.canvas.height,plan=settings.plan||scenePlan(duration),idx=sceneAt(plan,time),stage=plan[idx].kind,local=time-plan[idx].start,until=(plan[idx+1]?.start??duration)-plan[idx].start;
  let bass=0;for(let i=1;i<20;i++)bass+=frequency[i]||0;bass/=19*255;
  const measured=settings.analysis?.energy[Math.min((settings.analysis?.energy.length||1)-1,Math.max(0,Math.floor(time/.04)))]||0;
  const drive=clamp(.55*bass+.45*measured),seed=Number(settings.seed)||0,meta=settings.meta||{},art=settings.artwork;
- style=settings.direction?.styles?.[idx]||style;const psychedelic=psychedelicStyles.includes(style),bands=soundBands(frequency),{dark,accent,light}=psychedelic?raveScene(ctx,time,style,clamp(measured*.7+bands.bass*.3),seed,stage,bands,settings.intensity):motionScene(ctx,time,style,drive,seed);
+ const baseStyle=style;style=settings.direction?.styles?.[idx]||style;const psychedelic=psychedelicStyles.includes(style),bands=soundBands(frequency),{dark,accent,light}=blendBackground(ctx,plan,time,duration,baseStyle,drive,seed,bands,settings,measured),pulse=energyAccent(settings.analysis?.peaks,time);
  const fade=smooth(local/Math.max(.08,Math.min(.32,until*.25)));
  const gradient=(top,bottom)=>{const g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,top);g.addColorStop(1,bottom);ctx.fillStyle=g;ctx.fillRect(0,0,w,h);};
  const text=(str,y,size,color='#fff',lines=3,align='left')=>{
@@ -214,7 +268,7 @@ function cinematicFrame(ctx,cover,frequency,time,duration,style,scene,settings={
  const label=(str,y)=>text(str,y,w*.037,light,1);
  const panel=(y,height)=>{ctx.fillStyle='rgba(4,8,13,.84)';ctx.fillRect(0,y,w,height);ctx.fillStyle=accent;ctx.fillRect(w*.075,y+w*.038,w*.16,w*.006);};
  const title=String(meta.title||'').slice(0,120),brand=String(meta.brand||'').slice(0,90),genre=String(meta.genre||'').slice(0,80),cta=String(meta.cta||'Discover more').slice(0,80),date=String(meta.date||'').slice(0,40);
- if(stage==='opening'||stage==='motion'){const shot=footageFrame(settings.footage,time);if(shot){ctx.save();ctx.globalAlpha=shot.opacity*.86;fitImage(ctx,shot.image,0,0,w,h);ctx.restore();}}
+ if(stage==='opening'||stage==='motion'){const shot=footageFrame(settings.footage,time);if(shot)footageTreatment(ctx,shot,time,accent,light,drive,settings.intensity,psychedelic);accentTrails(ctx,time,accent,light,pulse,seed);}
  if(stage==='opening'){
   // Full-screen moving visual, one short hook, no poster or duplicate release title.
   gradient('rgba(0,0,0,.12)','rgba(0,0,0,.58)');
@@ -227,7 +281,7 @@ function cinematicFrame(ctx,cover,frequency,time,duration,style,scene,settings={
  }else if(stage==='reveal'){
   if(art){
    // Raw artwork is displayed intact, without rendering the title on top of it again.
-   ctx.save();ctx.globalAlpha=fade;if(psychedelic){const glow=ctx.createRadialGradient(w*.46,h*.43,w*.08,w*.46,h*.43,w*.66);glow.addColorStop(0,accent);glow.addColorStop(1,'transparent');ctx.globalAlpha=.35*fade;ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);ctx.globalAlpha=fade;}fitImage(ctx,art,w*.06,h*.075,w*.80,h*.74,(psychedelic?.78:.96)+(psychedelic?.22:.04)*fade,true);ctx.restore();
+   revealArtwork(ctx,art,fade,accent,light,time,psychedelic);
   }else{
    // A deliberately composed release card, not the flattened social-media canvas.
    if(psychedelic){gradient('rgba(3,7,15,.18)','rgba(3,7,15,.80)');}else panel(h*.35,h*.45);ctx.save();ctx.globalAlpha=fade;ctx.translate(0,(1-fade)*w*.055);label(brand,h*.40);text(title,h*.49,w*.085,'#fff',4);ctx.restore();
@@ -235,15 +289,14 @@ function cinematicFrame(ctx,cover,frequency,time,duration,style,scene,settings={
  }else{
   // Clean end card: no miniature artwork, ghosted poster or equaliser.
   if(psychedelic){const shade=ctx.createRadialGradient(w*.40,h*.48,0,w*.40,h*.48,h*.64);shade.addColorStop(0,'rgba(3,8,14,.88)');shade.addColorStop(.53,'rgba(3,8,14,.72)');shade.addColorStop(1,'rgba(3,8,14,.14)');ctx.fillStyle=shade;}else ctx.fillStyle='rgba(3,8,14,.66)';ctx.fillRect(0,0,w,h);
-  ctx.fillStyle=accent;ctx.fillRect(w*.075,h*.28,w*.22,w*.008);
+  ctx.fillStyle=accent;ctx.fillRect(w*.075,h*.28,w*.22*fade,w*.008);
   ctx.save();ctx.globalAlpha=.75+.25*fade;
   label(brand,h*.32);text(cta,h*.43,w*.108,'#fff',2);
   if(date)text(date,h*.65,w*.055,light,1);
   if(art&&meta.artworkMode==='background')text(title,h*.18,w*.055,'#fff',2);
   ctx.restore();
  }
- // A short dark edge transition rather than brightness flashes or strobing.
- if(idx>0&&fade<1){ctx.fillStyle='rgba(3,7,13,'+((1-fade)*.30)+')';ctx.fillRect(0,0,w,h);}
+ // Backgrounds cross-dissolve; text and artwork enter independently without a full-screen flash.
 }
 function frame(ctx,cover,frequency,time,duration,style,scene=null,settings={}){
  if(settings.direction||settings.footage?.length||cinematicStyle(style))return cinematicFrame(ctx,cover,frequency,time,duration,style,scene,settings);
@@ -277,5 +330,5 @@ async function render({audio,cover,start,length,style,scene,artwork,meta,intensi
   const blob=await done;if(!blob.size)throw Error('No video was recorded.');return {blob,mime:blob.type,clip};
  }finally{clearTimeout(timeout);cancelAnimationFrame(frameId);signal?.removeEventListener('abort',abort);if(visibility)document.removeEventListener('visibilitychange',visibility);if(rec?.state==='recording')rec.stop();if(started)try{source.stop();}catch{}stream?.getTracks().forEach(t=>t.stop());await ctx.close();}
 }
-return {stockSuggestions,stockSource,rankStock,autoDirection,footageLimits,footagePlan,footageFrame,inspectFootage,prepareFootage,validateDirection,parseDirection,audioSummary,localDirection,directorPacings,directorScenes,chooseClip,clampClip,supportedMime,decode,render,sceneMix,styles,psychedelicStyles,intensities,intensityValue,raveHue,soundBands,cinematicStyle,analyseClip,scenePlan,sceneAt,frame};
+return {sceneTransition,energyAccent,artRevealLayout,stockSuggestions,stockSource,rankStock,autoDirection,footageLimits,footagePlan,footageFrame,inspectFootage,prepareFootage,validateDirection,parseDirection,audioSummary,localDirection,directorPacings,directorScenes,chooseClip,clampClip,supportedMime,decode,render,sceneMix,styles,psychedelicStyles,intensities,intensityValue,raveHue,soundBands,cinematicStyle,analyseClip,scenePlan,sceneAt,frame};
 });
