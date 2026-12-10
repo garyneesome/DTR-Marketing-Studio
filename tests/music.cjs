@@ -9,3 +9,5 @@ assert.deepEqual(M.clampClip(5,-2,30),{start:0,length:5});
 console.log('Music clip selection tests passed');
 
 assert.equal(M.sceneMix(0,15),0);assert.equal(M.sceneMix(7,15),1);assert.equal(M.sceneMix(15,15),0);assert.ok(M.sceneMix(3.75,15)>.4&&M.sceneMix(3.75,15)<.6);
+
+assert.equal(M.styles.length,6);const plan=M.scenePlan(15,[3.4,7.6,12.1]);assert.deepEqual(plan.map(s=>s.kind),['opening','motion','reveal','ending']);assert.equal(plan[1].start,3.4);assert.equal(M.sceneAt(plan,8),2);const signal=new Float32Array(8000);signal.fill(.8,4000,4400);const analysis=M.analyseClip(signal,1000,0,8);assert.ok(analysis.peaks.some(t=>Math.abs(t-4)<.1));assert.ok(analysis.energy.every(v=>v>=0&&v<=1));assert.ok(M.scenePlan(2).every((s,i,a)=>!i||s.start>a[i-1].start));
