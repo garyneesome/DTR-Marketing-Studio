@@ -58,6 +58,7 @@ assert.equal(M.captionIssue('Discover new jungle music on Facebook and Instagram
 assert.equal(M.postReady({kind:'Facebook post',approved:true,text:mixed}),false);
 assert.equal(M.postReady({kind:'TikTok video',approved:true,videoApproved:true,videoId:'abc',text:'0–3 seconds • HOOK',videoCaption:'Discover our new music.'}),true);
 
-})();
 
 {const a='a'.repeat(64),b='b'.repeat(64),d='d'.repeat(64),state={mediaFavourites:[{kind:'Logo',id:b,name:'Brand logo'},{kind:'Footage',id:d,name:'Pinned clip'}],campaigns:[{id:'c1',name:'First',genre:'Jungle',drafts:[{imageId:a,footageClips:[{id:d,name:'Clip',source:{provider:'Pexels',page:'https://www.pexels.com/video/example-1/'}}]}]},{id:'c2',name:'Second',genre:'Jungle',drafts:[{imageId:a,audioId:b,audioName:'Track'}]}]};const rows=M.mediaCatalogue(state,'c2');assert.equal(rows.length,4);assert.equal(rows[0].related,true);const image=rows.find(r=>r.kind==='Artwork');assert.equal(image.references,2);assert.equal(image.campaignName,'Second');const clip=rows.find(r=>r.kind==='Footage');assert.equal(clip.pinned,true);assert.equal(clip.references,1);assert.equal(clip.source.provider,'Pexels');assert.equal(M.mediaCatalogue({mediaFavourites:state.mediaFavourites},'').length,2);assert.equal(M.mediaRecord({kind:'Artwork',id:'bad'}),null);}
+
+})();
