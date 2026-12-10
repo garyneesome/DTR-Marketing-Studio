@@ -29,6 +29,7 @@ jobs:
           php tests/login.php
           php tests/recovery.php
           php tests/av.php
+          php tests/stock.php
           node tests/music.cjs
           node tests/training.cjs
           node tests/model.cjs
