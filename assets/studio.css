@@ -115,3 +115,5 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 @media(max-width:360px){.dtrms-front .ms-shell{padding-left:10px;padding-right:10px}.dtrms-front .ms-top{margin-left:-10px;margin-right:-10px}.dtrms-front .ms-front-private{font-size:8px}.dtrms-front .ms-front-tabs button small{font-size:9px}.dtrms-front .ms-phone-thumb{width:62px;height:62px;flex-basis:62px}.dtrms-front .ms-titleline{gap:6px}.dtrms-front .ms-titleline h1{font-size:22px}}
 
 .ms-publish-choices{display:grid;gap:10px;margin:12px 0}.ms-publish-choices section{background:#f7f9fc;border:1px solid var(--line);border-radius:10px;padding:14px}.ms-publish-choices h3{margin:0 0 6px}.ms-publish-choices .ms-btn{width:100%;margin:6px 0 0;white-space:normal}.ms-publish-choices p{margin:6px 0}
+
+.ms-publish-manualPlanned{background:#eee7fa;color:#573b83}.ms-publish-choices section:has(.ms-btn.primary){border-color:#709ac6}.dtrms-front #ms-manual-plan input{max-width:100%;min-width:0}.dtrms-front #ms-publishing-preferences .ms-btn.primary{width:100%}
