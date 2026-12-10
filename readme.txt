@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.50.0
+Stable tag: 0.50.1
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -141,3 +141,5 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 0.49.0: Mobile Content Studio library, full-screen previews, filters and quick post reuse.
 
 0.50.0: Mobile publishing agenda, full-screen previews and direct scheduling review for approved feed posts.
+
+0.50.1: Mobile scheduling regression covers the unsaved-changes confirmation.
