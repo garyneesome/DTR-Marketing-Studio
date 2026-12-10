@@ -131,7 +131,7 @@ final class DTRMS_Publishing {
         $campaign=self::input('campaign');$draft=self::input('draft');$channel=self::input('channel');$org=self::input('org');
         $d=self::draft($campaign,$draft);
         $video=in_array($d['kind']??'',['TikTok video','Short video idea'],true);$text=$video?($d['videoCaption']??''):($d['text']??'');
-        if(!$d||empty($d['approved'])||!is_string($text)||trim($text)===''||strlen($text)>8800||!hash_equals(trim($text),self::input('text'))) wp_send_json_error(['message'=>'Save the reviewed and approved draft before scheduling.']);
+        if(!$d||!empty($d['manualPublishedOn'])||empty($d['approved'])||!is_string($text)||trim($text)===''||strlen($text)>8800||!hash_equals(trim($text),self::input('text'))) wp_send_json_error(['message'=>'Save the reviewed and approved draft before scheduling.']);
         $rows=self::channel_rows($org);
         if(is_wp_error($rows)) wp_send_json_error(['message'=>$rows->get_error_message()]);
         $target=null;foreach(($rows['channels']??[]) as $row) if(($row['id']??null)===$channel) {$target=$row;break;}
