@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.54.0
+Stable tag: 0.54.1
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -151,3 +151,5 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 0.53.0: Connection status, session renewal and safe save-response recovery.
 
 0.54.0: Simplified mobile dashboard, navigation and individual post save flow; expanded viewport and session recovery checks.
+
+0.54.1: Fix standalone new-post initialization for all promotion profiles.
