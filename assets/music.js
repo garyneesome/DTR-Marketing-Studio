@@ -34,7 +34,7 @@ function scenePlan(length,peaks=[]){
 }
 function sceneAt(plan,t){let i=0;while(i<plan.length-1&&t>=plan[i+1].start)i++;return i;}
 function fitImage(ctx,img,x,y,w,h,zoom=1,contain=false){
- const scale=(contain?Math.min(w/img.width,h/img.height):Math.max(w/img.width,h/img.height))*zoom,dw=img.width*scale,dh=img.height*scale;ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.drawImage(img,x+(w-dw)/2,y+(h-dh)/2,dw,dh);ctx.restore();
+ const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;if(!iw||!ih)return;const scale=(contain?Math.min(w/iw,h/ih):Math.max(w/iw,h/ih))*zoom,dw=iw*scale,dh=ih*scale;ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.drawImage(img,x+(w-dw)/2,y+(h-dh)/2,dw,dh);ctx.restore();
 }
 function titleLines(ctx,text,width,size,maxLines=3){
  ctx.font='700 '+size+'px system-ui,sans-serif';const words=String(text||'').trim().split(/\s+/),lines=[];let line='';
@@ -42,44 +42,82 @@ function titleLines(ctx,text,width,size,maxLines=3){
  if(line)lines.push(line);
  return lines.slice(0,maxLines).map((s,i)=>{if(ctx.measureText(s).width>width||i===maxLines-1&&lines.length>maxLines){while(s.length&&ctx.measureText(s+'…').width>width)s=s.slice(0,-1);return s+'…';}return s;});
 }
-function cinematicFrame(ctx,cover,frequency,time,duration,style,scene,settings={}){
- const w=ctx.canvas.width,h=ctx.canvas.height,t=clamp(time/Math.max(.1,duration)),plan=settings.plan||scenePlan(duration),idx=sceneAt(plan,time),stage=plan[idx].kind,local=time-plan[idx].start,until=(plan[idx+1]?.start??duration)-plan[idx].start;
- const profile={'Underground cinematic':['#10182e','#3988cf','#88dbe5',26],'High energy':['#160e35','#a058ec','#58d7df',42],'Release showcase':['#141b29','#c89859','#e9ce98',18],'Old-school jungle':['#111d1d','#56a87b','#d9bd62',32]}[style]||['#10182e','#3988cf','#88dbe5',26];
- const [dark,accent,light,count]=profile,seed=Number(settings.seed)||0;
- let bass=0;for(let i=1;i<20;i++)bass+=frequency[i]||0;bass/=19*255;
- const measured=settings.analysis?.energy[Math.min((settings.analysis?.energy.length||1)-1,Math.max(0,Math.floor(time/.04)))]||0;
- // Limit modulation: no full-screen flashing or abrupt brightness pulses.
- const drive=clamp(.5*bass+.5*measured),motion=(style==='High energy'?1.5:style==='Release showcase'?.65:1)*(.6+drive*.4);
+// A video composition is independent of the flattened social poster.
+// Uploaded artwork appears only in the reveal; supplied scene imagery only in the motion scene.
+function motionScene(ctx,time,style,drive,seed){
+ const w=ctx.canvas.width,h=ctx.canvas.height;
+ const palettes={'Underground cinematic':['#071019','#0c2938','#19b4c9','#9df3ee'],'High energy':['#100923','#32144d','#d45bff','#5de4ff'],'Release showcase':['#101318','#30271f','#c99b60','#ffe4af'],'Old-school jungle':['#071b17','#183d28','#85bb43','#f4c96b']};
+ const [dark,mid,accent,light]=palettes[style]||palettes['Underground cinematic'];
+ const pace=style==='High energy'?1.65:style==='Release showcase'?.65:1.12,phase=time*pace,ox=w*(.46+Math.sin(phase*.28+seed)*.10),oy=h*(.40+Math.cos(phase*.23)*.065);
  ctx.fillStyle=dark;ctx.fillRect(0,0,w,h);
- ctx.save();ctx.globalAlpha=.28;fitImage(ctx,scene&&stage==='motion'?scene:cover,0,0,w,h,1.15+t*.16);ctx.restore();
- const bg=ctx.createLinearGradient(0,0,w,h);bg.addColorStop(0,dark);bg.addColorStop(.52,'rgba(10,14,25,.3)');bg.addColorStop(1,dark);ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
- // Moving perspective lines and particles are drawn locally, even without a second image.
- ctx.save();ctx.translate(w*.43,h*.43);ctx.strokeStyle=accent;ctx.lineWidth=2;
- for(let i=0;i<9;i++){const p=((i/9+time*.12*motion+seed*.13)%1),r=w*(.12+p*1.2);ctx.globalAlpha=.04+.19*p;ctx.beginPath();if(style==='Old-school jungle')ctx.rect(-r*.7,-r*.9,r*1.4,r*1.8);else ctx.ellipse(0,0,r*.72,r*1.08,Math.sin(time*.18)*.2,0,Math.PI*2);ctx.stroke();}
- ctx.restore();
- for(let i=0;i<count;i++){const a=i*2.399+seed*.71,r=(.17+((i*17)%97)/100*.67),x=w*(.5+Math.cos(a+time*.10*motion)*r),y=h*((i*.137+seed*.071+time*(.025+(i%4)*.008)*motion)%1);ctx.globalAlpha=.13+(i%5)*.055;ctx.fillStyle=i%3?accent:light;ctx.beginPath();ctx.arc(x,y,1.7+(i%4)*1.2+drive*2,0,Math.PI*2);ctx.fill();}
- ctx.globalAlpha=1;
- if(style==='Old-school jungle'){ctx.fillStyle='rgba(4,12,12,.14)';for(let y=0;y<h;y+=9)ctx.fillRect(0,y,w,2);}
- // Four distinct compositions, with a slow reveal at each transition.
- const ease=smooth(local/Math.max(.06,Math.min(.45,until*.3))),meta=settings.meta||{};
- const brand=String(meta.brand||'').slice(0,90),title=String(meta.title||'').slice(0,120),cta=String(meta.cta||'Discover more').slice(0,80),date=String(meta.date||'').slice(0,40);
- const text=(str,y,size,color='#fff',lines=2)=>{ctx.fillStyle=color;ctx.textAlign='left';ctx.textBaseline='top';for(const [i,l] of titleLines(ctx,str,w*.72,size,lines).entries())ctx.fillText(l,w*.085,y+i*size*1.16);};
- ctx.save();ctx.globalAlpha=.65+.35*ease;
- if(stage==='opening'){
-  fitImage(ctx,cover,w*.20,h*.18,w*.55,h*.44,1,false);text(brand,h*.08,w*.036,light,1);text(title,h*.66,w*.066,'#fff',3);
- }else if(stage==='motion'){
-  if(scene){fitImage(ctx,scene,w*.07,h*.12,w*.78,h*.52,1+local*.015,true);}
-  else{ctx.save();ctx.translate(w*.45,h*.4);ctx.rotate(time*.16*motion);for(let i=0;i<12;i++){ctx.strokeStyle=i%2?accent:light;ctx.globalAlpha=.24+drive*.18;ctx.lineWidth=3;const a=i*Math.PI/6;ctx.beginPath();ctx.moveTo(Math.cos(a)*w*.12,Math.sin(a)*w*.12);ctx.lineTo(Math.cos(a)*w*.5,Math.sin(a)*w*.5);ctx.stroke();}ctx.restore();}
-  text(title,h*.69,w*.055,'#fff',2);
- }else if(stage==='reveal'){
-  fitImage(ctx,cover,w*.075,h*.09,w*.79,h*.72,1,true);
+ const glow=ctx.createRadialGradient(ox,oy,w*.015,ox,oy,h*.72);
+ glow.addColorStop(0,mid);glow.addColorStop(.45,dark);glow.addColorStop(1,'#05070d');ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
+ ctx.save();
+ // Each style has its own visual geometry, not just a different colour.
+ if(style==='Release showcase'){
+  for(let i=0;i<8;i++){const a=phase*.24+i*Math.PI/4;const x=ox+Math.cos(a)*w*.55,y=oy+Math.sin(a)*h*.32;const g=ctx.createLinearGradient(ox,oy,x,y);g.addColorStop(0,'transparent');g.addColorStop(.55,accent);g.addColorStop(1,'transparent');ctx.globalAlpha=.13+drive*.08;ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(ox-w*.10,oy);ctx.lineTo(x-w*.16,y);ctx.lineTo(x+w*.16,y);ctx.lineTo(ox+w*.10,oy);ctx.fill();}
+  for(let i=0;i<5;i++){ctx.globalAlpha=.12+i*.022;ctx.strokeStyle=light;ctx.lineWidth=w*.003;ctx.beginPath();ctx.ellipse(ox,oy,w*(.25+i*.14),h*(.14+i*.08),phase*.08,0,Math.PI*2);ctx.stroke();}
+ }else if(style==='High energy'){
+  for(let k=0;k<8;k++){ctx.beginPath();for(let i=0;i<=48;i++){const y=i*h/48,x=w*(k/7)+Math.sin(y/h*7+phase*1.4+k*.85)*w*(.12+drive*.045)+Math.cos(y/h*3-phase*.6)*w*.12;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
+   ctx.globalAlpha=.12;ctx.strokeStyle=k%2?accent:light;ctx.lineWidth=w*.05;ctx.stroke();ctx.globalAlpha=.64;ctx.lineWidth=w*.006;ctx.stroke();}
  }else{
-  fitImage(ctx,cover,w*.24,h*.08,w*.42,h*.43,1,true);text(title,h*.52,w*.056,'#fff',3);text(cta,h*.72,w*.048,light,1);text(date,h*.785,w*.034,'#fff',1);
+  // Perspective tunnel: moving ribs and rails give an actual impression of travelling forwards.
+  const sides=style==='Old-school jungle'?4:8,angle=phase*.13+(style==='Old-school jungle'?Math.PI/4:0),span=Math.max(w,h)*.78;
+  const polygon=(z)=>{const r=span*Math.pow(z,2.3);return Array.from({length:sides},(_,i)=>{const a=i*2*Math.PI/sides+angle;return [ox+Math.cos(a)*r,oy+Math.sin(a)*r*1.34];});};
+  const rings=Array.from({length:14},(_,i)=>((i/14+phase*.18)%1)).sort((a,b)=>a-b);
+  for(let k=0;k<rings.length;k++){const z=rings[k],p=polygon(z);ctx.beginPath();p.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.strokeStyle=accent;ctx.globalAlpha=.10+z*.20;ctx.lineWidth=w*(.004+z*.018);ctx.stroke();ctx.strokeStyle=light;ctx.globalAlpha=.18+z*.36;ctx.lineWidth=w*(.0015+z*.004);ctx.stroke();}
+  const outer=polygon(1.28);
+  for(const [x,y] of outer){const g=ctx.createLinearGradient(ox,oy,x,y);g.addColorStop(0,'transparent');g.addColorStop(1,accent);ctx.strokeStyle=g;ctx.globalAlpha=.55;ctx.lineWidth=w*.009;ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(x,y);ctx.stroke();}
  }
  ctx.restore();
- // A subtle compact spectrum within the platform-safe area, never covering title or CTA.
- ctx.fillStyle='rgba(0,0,0,.26)';ctx.fillRect(w*.08,h*.85,w*.72,h*.065);
- for(let i=0;i<32;i++){const v=(frequency[Math.floor(i*3)]||0)/255;ctx.fillStyle=i%3?accent:light;ctx.fillRect(w*.09+i*w*.70/32,h*.90-(3+v*h*.035),w*.013,3+v*h*.035);}
+ // Long moving light trails, with energy-modulated length; no full-screen flashing.
+ ctx.save();for(let i=0;i<26;i++){const a=i*2.399+seed*.73,depth=(i*.137+phase*.12)%1,r=Math.pow(depth,2)*h*.83,x=ox+Math.cos(a)*r,y=oy+Math.sin(a)*r;const l=w*(.013+depth*.075)*(1+drive*.8);ctx.strokeStyle=i%4===0?light:accent;ctx.globalAlpha=.12+depth*.42;ctx.lineWidth=1+depth*w*.004;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-Math.cos(a)*l,y-Math.sin(a)*l);ctx.stroke();}ctx.restore();
+ if(style==='Old-school jungle'){ctx.fillStyle='rgba(0,0,0,.12)';for(let y=0;y<h;y+=8)ctx.fillRect(0,y,w,2);}
+ return {dark,accent,light};
+}
+function cinematicFrame(ctx,cover,frequency,time,duration,style,scene,settings={}){
+ const w=ctx.canvas.width,h=ctx.canvas.height,plan=settings.plan||scenePlan(duration),idx=sceneAt(plan,time),stage=plan[idx].kind,local=time-plan[idx].start,until=(plan[idx+1]?.start??duration)-plan[idx].start;
+ let bass=0;for(let i=1;i<20;i++)bass+=frequency[i]||0;bass/=19*255;
+ const measured=settings.analysis?.energy[Math.min((settings.analysis?.energy.length||1)-1,Math.max(0,Math.floor(time/.04)))]||0;
+ const drive=clamp(.55*bass+.45*measured),seed=Number(settings.seed)||0,meta=settings.meta||{},art=settings.artwork;
+ const {dark,accent,light}=motionScene(ctx,time,style,drive,seed);
+ const fade=smooth(local/Math.max(.08,Math.min(.32,until*.25)));
+ const gradient=(top,bottom)=>{const g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,top);g.addColorStop(1,bottom);ctx.fillStyle=g;ctx.fillRect(0,0,w,h);};
+ const text=(str,y,size,color='#fff',lines=3,align='left')=>{
+  if(!str)return;ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='top';const x=align==='center'?w*.46:w*.075;for(const [i,l] of titleLines(ctx,String(str).slice(0,120),w*.76,size,lines).entries())ctx.fillText(l,x,y+i*size*1.13);
+ };
+ const label=(str,y)=>text(str,y,w*.037,light,1);
+ const panel=(y,height)=>{ctx.fillStyle='rgba(4,8,13,.84)';ctx.fillRect(0,y,w,height);ctx.fillStyle=accent;ctx.fillRect(w*.075,y+w*.038,w*.16,w*.006);};
+ const title=String(meta.title||'').slice(0,120),brand=String(meta.brand||'').slice(0,90),genre=String(meta.genre||'').slice(0,80),cta=String(meta.cta||'Discover more').slice(0,80),date=String(meta.date||'').slice(0,40);
+ if(stage==='opening'){
+  // Full-screen moving visual, one short hook, no poster or duplicate release title.
+  gradient('rgba(0,0,0,.12)','rgba(0,0,0,.58)');
+  ctx.save();ctx.globalAlpha=fade;ctx.translate(0,(1-fade)*w*.06);
+  label(brand,h*.10);text(genre||'New music',h*.57,w*.105,'#fff',3);ctx.fillStyle=accent;ctx.fillRect(w*.075,h*.81,w*.22,w*.008);ctx.restore();
+ }else if(stage==='motion'){
+  // Extra visual is a full-bleed moving shot rather than a small picture-in-picture.
+  if(scene){ctx.save();ctx.globalAlpha=fade;fitImage(ctx,scene,0,0,w,h,1+Math.min(.18,local*.026));ctx.restore();gradient('rgba(0,0,0,.06)','rgba(0,0,0,.28)');}
+  // No promotional text or equaliser during the musical section.
+ }else if(stage==='reveal'){
+  if(art){
+   // Raw artwork is displayed intact, without rendering the title on top of it again.
+   ctx.save();ctx.globalAlpha=fade;fitImage(ctx,art,w*.06,h*.075,w*.80,h*.74,.96+.04*fade,true);ctx.restore();
+  }else{
+   // A deliberately composed release card, not the flattened social-media canvas.
+   panel(h*.35,h*.45);ctx.save();ctx.globalAlpha=fade;ctx.translate(0,(1-fade)*w*.055);label(brand,h*.40);text(title,h*.49,w*.085,'#fff',4);ctx.restore();
+  }
+ }else{
+  // Clean end card: no miniature artwork, ghosted poster or equaliser.
+  ctx.fillStyle='rgba(3,8,14,.66)';ctx.fillRect(0,0,w,h);
+  ctx.fillStyle=accent;ctx.fillRect(w*.075,h*.28,w*.22,w*.008);
+  ctx.save();ctx.globalAlpha=.75+.25*fade;
+  label(brand,h*.32);text(cta,h*.43,w*.108,'#fff',2);
+  if(date)text(date,h*.65,w*.055,light,1);
+  if(art&&meta.artworkMode==='background')text(title,h*.18,w*.055,'#fff',2);
+  ctx.restore();
+ }
+ // A short dark edge transition rather than brightness flashes or strobing.
+ if(idx>0&&fade<1){ctx.fillStyle='rgba(3,7,13,'+((1-fade)*.30)+')';ctx.fillRect(0,0,w,h);}
 }
 function frame(ctx,cover,frequency,time,duration,style,scene=null,settings={}){
  if(styles.slice(0,4).includes(style))return cinematicFrame(ctx,cover,frequency,time,duration,style,scene,settings);
@@ -92,12 +130,12 @@ function frame(ctx,cover,frequency,time,duration,style,scene=null,settings={}){
  const count=48,bar=w*.84/count;for(let i=0;i<count;i++){const v=(frequency[Math.min(frequency.length-1,Math.floor(Math.pow(i/(count-1),1.7)*180))]||0)/255,bh=3+Math.pow(v,1.4)*h*.095;ctx.fillStyle='rgba(255,255,255,'+(.45+v*.55)+')';ctx.fillRect(w*.08+i*bar,h*.89-bh,bar*.66,bh);}
  ctx.fillStyle='rgba(255,255,255,.25)';ctx.fillRect(w*.08,h*.92,w*.84,3);ctx.fillStyle='#fff';ctx.fillRect(w*.08,h*.92,w*.84*Math.min(1,time/duration),3);
 }
-async function render({audio,cover,start,length,style,scene,meta,seed=0,signal,onProgress}){
+async function render({audio,cover,start,length,style,scene,artwork,meta,seed=0,signal,onProgress}){
  const mime=supportedMime(),AC=globalThis.AudioContext||globalThis.webkitAudioContext;
  if(!mime||!AC||!cover.captureStream)throw Error('Your browser cannot create an audio video. Try a current desktop Chrome or Edge browser.');
  const clip=clampClip(audio.duration,start,length);if(!clip.length)throw Error('No audio clip selected.');
  if(signal?.aborted)throw Error('Video creation cancelled.');
- const analysis=analyseClip(audio.getChannelData(0),audio.sampleRate,clip.start,clip.length),plan=scenePlan(clip.length,analysis.peaks),settings={analysis,plan,meta,seed};
+ const analysis=analyseClip(audio.getChannelData(0),audio.sampleRate,clip.start,clip.length),plan=scenePlan(clip.length,analysis.peaks),settings={analysis,plan,meta,seed,artwork};
  const ctx=new AC(),cv=document.createElement('canvas');cv.width=720;cv.height=1280;const g=cv.getContext('2d'),frequency=new Uint8Array(512);let source,rec,stream,frameId,visibility,abort,timeout,started=false;
  try{
   await ctx.resume();if(signal?.aborted)throw Error('Video creation cancelled.');
