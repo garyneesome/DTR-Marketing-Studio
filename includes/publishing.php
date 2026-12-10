@@ -145,6 +145,7 @@ final class DTRMS_Publishing {
         $d=self::draft($campaign,$draft);
         $video=in_array($d['kind']??'',['TikTok video','Short video idea'],true);$text=$video?($d['videoCaption']??''):($d['text']??'');
         if(!$d||!empty($d['manualPublishedOn'])||!empty($d['manualHandoffAt'])||!empty($d['manualReminderAt'])||empty($d['approved'])||!is_string($text)||trim($text)===''||strlen($text)>8800||!hash_equals(trim($text),self::input('text'))) wp_send_json_error(['message'=>'Save the reviewed and approved draft before scheduling.']);
+        if($video&&(!empty($d['musicSettings']['footageDirty'])||empty($d['videoApproved'])||empty($d['videoId'])))wp_send_json_error(['message'=>'Create and approve a current video before scheduling.'],400);
         $caption_issue=self::caption_issue($text,$d['post']['postPhase']??'');if($caption_issue!=='')wp_send_json_error(['message'=>$caption_issue],400);
         $rows=self::channel_rows($org);
         if(is_wp_error($rows)) wp_send_json_error(['message'=>$rows->get_error_message()]);
