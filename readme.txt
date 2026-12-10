@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.75.0
+Stable tag: 0.75.1
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -209,3 +209,5 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 0.74.0: Expanded integrated user and administrator documentation, topic filtering, downloadable guide and in-editor help.
 
 0.75.0: Release candidate acceptance safeguards and manual staging acceptance checklist.
+
+0.75.1: Clear free design status, feedback and safe artwork replacement.
