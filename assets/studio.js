@@ -32,7 +32,7 @@ function status(){connectionStatus();const el=root.querySelector('#ms-status'),m
 function mediaFormData(action,data){const f=new FormData();for(const [k,v] of Object.entries({action,nonce:cfg.nonce,...data}))f.append(k,v);return f;}
 async function storeMedia(data){if(!data)return '';const r=await request('dtrms_media_store',{image:data});if(!/^[a-f0-9]{64}$/.test(r.id||''))throw Error('The server did not return a valid artwork reference.');return r.id;}
 async function loadMedia(id){if(!id)return {data:'',image:null};const r=await request('dtrms_media_read',{id});const image=await window.DTRMSArt.imageFromData(r.data);return {data:r.data,image};}
-function lockMediaForm(f,locked){for(const el of f.querySelectorAll('button,input,select,textarea')){if(locked){el.dataset.mediaDisabled=el.disabled?'1':'0';el.disabled=true;}else if('mediaDisabled' in el.dataset){el.disabled=el.dataset.mediaDisabled==='1';delete el.dataset.mediaDisabled;}}}
+function lockMediaForm(f,locked){for(const el of f.querySelectorAll('button,input,select,textarea')){if(locked){if(!('mediaDisabled' in el.dataset))el.dataset.mediaDisabled=el.disabled?'1':'0';el.disabled=true;}else if('mediaDisabled' in el.dataset){el.disabled=el.dataset.mediaDisabled==='1';delete el.dataset.mediaDisabled;}}if(!locked&&f.isConnected&&f.id==='ms-draft-form')updateVideoReview();}
 let mediaSaving=false;
 async function savePostImage(ref,f){if(ref.igLoading||ref.igLoadError)throw Error('Restore the saved image or choose Use free design before saving.');if(!ref.igData)return '';if(ref.igStoredData===ref.igData&&ref.igStoredId)return ref.igStoredId;const data=ref.igData,id=await storeMedia(data);ref.igStoredData=data;ref.igStoredId=id;return id;}
 async function restorePostImage(ref,id){if(!id)return;const f=root.querySelector('#ms-draft-form'),s=root.querySelector('#ms-instagram-image-status');ref.igLoading=true;lockMediaForm(f,true);s.textContent='Opening your saved private artwork…';try{const r=await loadMedia(id);if(modal!==ref)return;ref.igData=r.data;ref.igImage=r.image;ref.igStoredData=r.data;ref.igStoredId=id;ref.igProjectSaved=true;instagramDraw();s.textContent='Saved artwork restored.';}catch(ex){if(modal===ref){ref.igLoadError=true;s.textContent=ex.message+' Your original saved image reference is protected until you choose a replacement.';}}finally{ref.igLoading=false;if(f.isConnected)lockMediaForm(f,false);}}
@@ -958,7 +958,7 @@ function updateVideoReview(ref=modal){
  const f=root.querySelector('#ms-draft-form'),note=f?.querySelector('#ms-video-review-status'),approval=f?.elements.videoApproved;
  if(!f||!isMusicKind(ref?.kind))return;
  const dirty=!!ref.music?.footageDirty,ready=!!ref.music?.blob&&!dirty;
- if(approval){approval.disabled=dirty;if(dirty)approval.checked=false;}
+ if(approval){if(!('mediaDisabled' in approval.dataset))approval.disabled=dirty;if(dirty)approval.checked=false;}
  if(note){note.hidden=!dirty;note.textContent=dirty?'Video needs updating. Your previous video is kept for reference, but cannot be approved or published until you create or import a replacement.':'';}
  const summary=f.querySelector('#ms-final-video-summary');if(summary){summary.querySelector('[data-final-caption]').textContent=f.elements.videoCaption.value;summary.querySelector('[data-final-link]').textContent=f.elements.postLink.value||'No destination link supplied';summary.querySelector('[data-final-video-status]').textContent=ready?'Review the finished video and public caption.':'Return to the video step to create or approve a current video.';}
 }
