@@ -23,6 +23,7 @@ jobs:
           node --check assets/training.js
           node --check assets/music.js
           node --check assets/av.js
+          php tests/access.php
           php tests/av.php
           node tests/music.cjs
           node tests/training.cjs

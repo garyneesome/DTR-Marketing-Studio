@@ -1,11 +1,12 @@
 <?php
 if (!defined('ABSPATH')) exit;
+require_once __DIR__.'/access.php';
 final class DTRMS_Assistant {
     public static function ready() {
         return (bool)array_filter(array_intersect_key(DTRMS_Providers::status(),array_flip(['gemini','groq','cloudflare'])),static function($s){return $s['ready'];});
     }
     public static function respond() {
-        if (!current_user_can('manage_options')) wp_send_json_error(['message'=>'Access denied.'],403);
+        if (!DTRMS_Access::allowed()) wp_send_json_error(['message'=>'Access denied.'],403);
         check_ajax_referer('dtrms_save','nonce');
         if (!self::ready()) wp_send_json_error(['message'=>'No AI writing provider is available. Use the free guide instead.','tryNext'=>false],503);
         $raw=isset($_POST['context']) && is_string($_POST['context']) ? wp_unslash($_POST['context']) : '';

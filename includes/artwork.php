@@ -1,5 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
+require_once __DIR__.'/access.php';
 final class DTRMS_Artwork {
     public static function decode($body) {
         if (!is_string($body)||strlen($body)>8000000) return false;
@@ -12,7 +13,7 @@ final class DTRMS_Artwork {
         return ['image'=>$encoded,'mime'=>$info['mime']];
     }
     public static function generate() {
-        if (!current_user_can('manage_options')) wp_send_json_error(['message'=>'Access denied.'],403);
+        if (!DTRMS_Access::allowed()) wp_send_json_error(['message'=>'Access denied.'],403);
         check_ajax_referer('dtrms_save','nonce');
         if (!DTRMS_Providers::configured('cloudflare_image')) wp_send_json_error(['message'=>'Optional image generation is not enabled. Use the free templates.'],503);
         $brief=isset($_POST['brief'])&&is_string($_POST['brief'])?trim(sanitize_textarea_field(wp_unslash($_POST['brief']))):'';

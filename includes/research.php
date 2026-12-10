@@ -1,8 +1,9 @@
 <?php
 if (!defined('ABSPATH')) exit;
+require_once __DIR__.'/access.php';
 final class DTRMS_Research {
     public static function search() {
-        if (!current_user_can('manage_options')) wp_send_json_error(['message'=>'Access denied.'],403);
+        if (!DTRMS_Access::allowed()) wp_send_json_error(['message'=>'Access denied.'],403);
         check_ajax_referer('dtrms_save','nonce');
         if (!DTRMS_Providers::configured('tavily')) wp_send_json_error(['message'=>'Live search is not enabled. Use the free search links.'],503);
         $query=isset($_POST['query'])&&is_string($_POST['query'])?trim(sanitize_text_field(wp_unslash($_POST['query']))):'';

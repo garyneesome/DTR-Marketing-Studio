@@ -1,5 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
+require_once __DIR__.'/access.php';
 /** Private chunked audio/video library. No public file URLs or executable uploads. */
 final class DTRMS_AV {
     const CHUNK=524288;
@@ -16,7 +17,7 @@ final class DTRMS_AV {
         if($mime==='video/webm') return substr($raw,0,4)==="\x1a\x45\xdf\xa3"&&strpos(substr($raw,0,4096),'webm')!==false;
         return false;
     }
-    private static function guard() {if(!current_user_can('manage_options'))wp_send_json_error(['message'=>'Access denied.'],403);check_ajax_referer('dtrms_save','nonce');}
+    private static function guard() {if(!DTRMS_Access::allowed())wp_send_json_error(['message'=>'Access denied.'],403);check_ajax_referer('dtrms_save','nonce');}
     private static function input($k) {return isset($_POST[$k])&&is_string($_POST[$k])?wp_unslash($_POST[$k]):'';}
     private static function id() {$id=self::input('id');if(!preg_match('/^[a-f0-9]{64}$/D',$id))wp_send_json_error(['message'=>'Invalid media reference.']);return $id;}
     private static function table() {

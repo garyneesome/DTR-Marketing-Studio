@@ -1,10 +1,11 @@
 <?php
 if (!defined('ABSPATH')) exit;
+require_once __DIR__.'/access.php';
 final class DTRMS_Publishing {
     const KEY='_dtrms_buffer_key';
     const AAD='DTRMS_BUFFER_KEY';
     private static function guard() {
-        if (!current_user_can('manage_options')) wp_send_json_error(['message'=>'Access denied.'],403);
+        if (!DTRMS_Access::allowed()) wp_send_json_error(['message'=>'Access denied.'],403);
         check_ajax_referer('dtrms_save','nonce');
         if (!is_ssl()) wp_send_json_error(['message'=>'Secure HTTPS is required for publishing.']);
     }

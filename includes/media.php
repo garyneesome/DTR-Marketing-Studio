@@ -1,5 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
+require_once __DIR__.'/access.php';
 /** Private, per-user, content-addressed artwork; never exposes a public URL. */
 final class DTRMS_Media {
     const MAX_IMAGE=5500000;
@@ -14,7 +15,7 @@ final class DTRMS_Media {
         return ['id'=>hash('sha256',$raw),'mime'=>$m[1],'bytes'=>strlen($raw),'payload'=>base64_encode($raw)];
     }
     private static function guard() {
-        if (!current_user_can('manage_options')) wp_send_json_error(['message'=>'Access denied.'],403);
+        if (!DTRMS_Access::allowed()) wp_send_json_error(['message'=>'Access denied.'],403);
         check_ajax_referer('dtrms_save','nonce');
     }
     private static function table() {

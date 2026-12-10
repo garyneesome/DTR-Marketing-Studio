@@ -2,13 +2,14 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.47.1
+ * Version: 0.48.0
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
  * License: GPL-2.0-or-later
  */
 if (!defined('ABSPATH')) exit;
+require_once __DIR__.'/includes/access.php';
 require_once __DIR__.'/includes/config.php';
 require_once __DIR__.'/includes/providers.php';
 require_once __DIR__.'/includes/assistant.php';
@@ -18,9 +19,11 @@ require_once __DIR__.'/includes/media.php';
 require_once __DIR__.'/includes/av.php';
 require_once __DIR__.'/includes/publishing.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.47.1';
+    const VERSION = '0.48.0';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
+        add_action('init', ['DTRMS_Access','register_role']);
+        add_action('parse_request', [__CLASS__,'front_request'],0);
         add_action('admin_menu', [__CLASS__, 'menu']);
         add_action('admin_enqueue_scripts', [__CLASS__, 'assets']);
         add_action('wp_ajax_dtrms_save', [__CLASS__, 'save']);
@@ -38,6 +41,30 @@ final class DTR_Marketing_Studio {
         foreach (['begin','put','finish','info','read','cleanup'] as $method) add_action('wp_ajax_dtrms_av_'.$method,['DTRMS_AV',$method]);
         foreach (['settings','organizations','channels','receipt','schedule','calendar','refresh','preview'] as $method) add_action('wp_ajax_dtrms_pub_'.($method==='organizations'?'orgs':$method), ['DTRMS_Publishing',$method]);
     }
+    public static function studio_url() {
+        return get_option('permalink_structure')&&!get_page_by_path('studio')?home_url('/studio/'):add_query_arg('dtrms_studio','1',home_url('/'));
+    }
+    private static function configuration($front=false) {
+        $state=get_user_meta(get_current_user_id(),self::META,true);
+        return ['ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('dtrms_save'),'state'=>is_array($state)?$state:null,'name'=>wp_get_current_user()->display_name,'aiReady'=>DTRMS_Assistant::ready(),'providers'=>DTRMS_Providers::status(),'version'=>self::VERSION,'front'=>$front,'canConfigure'=>DTRMS_Access::can_configure(),'studioUrl'=>self::studio_url(),'logoutUrl'=>wp_specialchars_decode(wp_logout_url(self::studio_url()),ENT_QUOTES)];
+    }
+    public static function front_request($wp) {
+        $query=isset($_GET['dtrms_studio'])&&is_string($_GET['dtrms_studio'])?wp_unslash($_GET['dtrms_studio']):'';
+        $path=trim((string)$wp->request,'/');
+        if($query!=='1'&&$path!=='studio')return;
+        if(!DTRMS_Access::matches_route($path,$query,$path==='studio'&&(bool)get_page_by_path('studio')))return;
+        if(!defined('DONOTCACHEPAGE'))define('DONOTCACHEPAGE',true);
+        nocache_headers();header('Cache-Control: private, no-store, max-age=0',true);header('X-Robots-Tag: noindex, nofollow, noarchive',true);header('X-Frame-Options: DENY',true);header('Referrer-Policy: same-origin',true);
+        if(!is_ssl())wp_die('Marketing Studio requires a secure HTTPS connection. Open the HTTPS version or ask your host to configure SSL.','Secure connection required',['response'=>403]);
+        if(!is_user_logged_in()){wp_safe_redirect(wp_login_url(self::studio_url()));exit;}
+        if(!DTRMS_Access::allowed())wp_die('This private workspace requires Marketing Studio Manager access. Ask the site administrator.','Access denied',['response'=>403]);
+        status_header(200);header('Content-Type: text/html; charset=UTF-8');
+        $config=wp_json_encode(self::configuration(true),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT);
+        if(!is_string($config))wp_die('The private workspace could not be opened.','Workspace unavailable',['response'=>500]);
+        echo '<!doctype html><html '.get_language_attributes().'><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="#14263d"><title>DTR Marketing Studio</title><link rel="stylesheet" href="'.esc_url(add_query_arg('ver',self::VERSION,plugins_url('assets/studio.css',__FILE__))).'"></head><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"><h1>Marketing Studio</h1><p>Opening your private workspace…</p></div><noscript>Please enable JavaScript to use Marketing Studio.</noscript></main><script>window.DTRMS='.$config.';</script>';
+        foreach(['model','artwork','av','music','training','studio'] as $file) echo '<script defer src="'.esc_url(add_query_arg('ver',self::VERSION,plugins_url('assets/'.$file.'.js',__FILE__))).'"></script>';
+        echo '</body></html>';exit;
+    }
     public static function menu() {
         add_menu_page('DTR Marketing Studio', 'Marketing Studio', 'manage_options', 'dtr-marketing-studio', [__CLASS__, 'page'], 'dashicons-megaphone', 58);
     }
@@ -50,8 +77,7 @@ final class DTR_Marketing_Studio {
         wp_enqueue_script('dtrms-music', plugins_url('assets/music.js', __FILE__), [], self::VERSION, true);
         wp_enqueue_script('dtrms-training', plugins_url('assets/training.js', __FILE__), [], self::VERSION, true);
         wp_enqueue_script('dtrms', plugins_url('assets/studio.js', __FILE__), ['dtrms-model','dtrms-artwork','dtrms-training','dtrms-music','dtrms-av'], self::VERSION, true);
-        $state = get_user_meta(get_current_user_id(), self::META, true);
-        wp_localize_script('dtrms', 'DTRMS', ['ajax'=>admin_url('admin-ajax.php'), 'nonce'=>wp_create_nonce('dtrms_save'), 'state'=>is_array($state)?$state:null, 'name'=>wp_get_current_user()->display_name, 'aiReady'=>DTRMS_Assistant::ready(), 'providers'=>DTRMS_Providers::status(), 'version'=>self::VERSION]);
+        wp_localize_script('dtrms','DTRMS',self::configuration(false));
     }
     public static function page() {
         if (!current_user_can('manage_options')) wp_die('Access denied.');
@@ -77,7 +103,7 @@ final class DTR_Marketing_Studio {
         return $out;
     }
     public static function save() {
-        if (!current_user_can('manage_options')) wp_send_json_error(['message'=>'Access denied.'],403);
+        if (!DTRMS_Access::allowed()) wp_send_json_error(['message'=>'Access denied.'],403);
         check_ajax_referer('dtrms_save','nonce');
         $raw=isset($_POST['state']) && is_string($_POST['state']) ? wp_unslash($_POST['state']) : '';
         if (strlen($raw)>1500000) wp_send_json_error(['message'=>'Workspace is too large. Export a backup before removing older items.'],413);
