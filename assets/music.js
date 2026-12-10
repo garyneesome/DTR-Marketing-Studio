@@ -61,6 +61,17 @@ function stockSuggestions(genre,style){
  const pick=/liquid|ambient|chill/.test(g)?[6,5,1]:/jungle|bass|breakbeat|rave|dnb/.test(g)||['Psychedelic Rave','Acid Jungle','Fractal Energy'].includes(s)?[1,0,2,3]:[0,2,5,3];
  return [...new Set([...pick.map(i=>all[i]),...all])];
 }
+// Rank candidates by available metadata, not claims about unseen video content.
+function rankStock(rows,theme){
+ const words=String(theme||'').toLowerCase().split(/\W+/).filter(w=>w.length>=4);
+ return (Array.isArray(rows)?rows:[]).map((row,index)=>{
+  const slug=String(row.page||'').toLowerCase().split('/').filter(Boolean).pop()||'',duration=Number(row.duration)||0,match=words.filter(w=>slug.includes(w)).length;
+  return {row,index,score:match*12+(row.download?5:0)+(duration>=3&&duration<=20?4:0)};
+ }).sort((a,b)=>b.score-a.score||a.index-b.index).map(x=>x.row);
+}
+function autoDirection(genre,summary,existing){
+ return validateDirection(existing)||localDirection(genre,summary);
+}
 function stockSource(value){
  if(!value||typeof value!=='object'||!['Pexels','Pixabay'].includes(value.provider))return null;
  try{const url=new URL(value.page),hosts=value.provider==='Pexels'?['pexels.com','www.pexels.com']:['pixabay.com','www.pixabay.com'];if(url.protocol!=='https:'||!hosts.includes(url.hostname)||url.port||url.username||url.password||!/^\/video(?:s)?\//.test(url.pathname))return null;
@@ -266,5 +277,5 @@ async function render({audio,cover,start,length,style,scene,artwork,meta,intensi
   const blob=await done;if(!blob.size)throw Error('No video was recorded.');return {blob,mime:blob.type,clip};
  }finally{clearTimeout(timeout);cancelAnimationFrame(frameId);signal?.removeEventListener('abort',abort);if(visibility)document.removeEventListener('visibilitychange',visibility);if(rec?.state==='recording')rec.stop();if(started)try{source.stop();}catch{}stream?.getTracks().forEach(t=>t.stop());await ctx.close();}
 }
-return {stockSuggestions,stockSource,footageLimits,footagePlan,footageFrame,inspectFootage,prepareFootage,validateDirection,parseDirection,audioSummary,localDirection,directorPacings,directorScenes,chooseClip,clampClip,supportedMime,decode,render,sceneMix,styles,psychedelicStyles,intensities,intensityValue,raveHue,soundBands,cinematicStyle,analyseClip,scenePlan,sceneAt,frame};
+return {stockSuggestions,stockSource,rankStock,autoDirection,footageLimits,footagePlan,footageFrame,inspectFootage,prepareFootage,validateDirection,parseDirection,audioSummary,localDirection,directorPacings,directorScenes,chooseClip,clampClip,supportedMime,decode,render,sceneMix,styles,psychedelicStyles,intensities,intensityValue,raveHue,soundBands,cinematicStyle,analyseClip,scenePlan,sceneAt,frame};
 });

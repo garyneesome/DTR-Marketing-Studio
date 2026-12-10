@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.64.0
+Stable tag: 0.65.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -185,3 +185,5 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 0.63.0: Optional local footage montage, guided clip selection, private source storage and preview.
 
 0.64.0: Stock footage recommendations, Pexels search, free browsing and source-recorded clip import.
+
+0.65.0: One-action guided automatic music video creation, optional AI planning, advanced controls and ranked stock suggestions.
