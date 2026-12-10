@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.58.1
+Stable tag: 0.59.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -163,3 +163,5 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 0.58.0: Branded mobile Studio sign-in using the existing WordPress login and password recovery.
 
 0.58.1: Correct default WordPress dashboard redirects for authorised Studio logins.
+
+0.59.0: Campaign-first guided publishing, grouped platform drafts, send now and organised contacts.

@@ -146,7 +146,7 @@ final class DTRMS_Publishing {
         $image=$video?DTRMS_AV::video($d['videoId']??''):DTRMS_Media::validate(self::input('image'));
         if(!$image) wp_send_json_error(['message'=>$video?'Save and approve a finished video before scheduling.':'The reviewed artwork could not be read. Try a smaller image.']);
         if($video&&(!hash_equals($d['videoId'],self::input('videoId'))||empty($d['videoApproved'])))wp_send_json_error(['message'=>'Review and save this exact video before scheduling.']);
-        $when=self::input('due');if($when!==''&&(!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/D',$when)||strtotime($when)<time()+60))wp_send_json_error(['message'=>'Choose a future publishing time.']);
+        $when=self::input('due');$send_now=self::input('sendNow')==='yes';if($send_now&&($when!==''||$delivery!=='automatic'))wp_send_json_error(['message'=>'Send now requires an automatic account and no scheduled time.']);if($when!==''&&(!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/D',$when)||strtotime($when)<time()+60))wp_send_json_error(['message'=>'Choose a future publishing time.']);
         $lock=self::receipt_key($campaign,$draft,$channel);
         if(!add_option($lock,['state'=>'pending','at'=>gmdate('c')],'',false)) wp_send_json_error(['message'=>'This draft already has a publishing attempt for this channel. Check Buffer to avoid duplicate posts. Create a new draft for a different post.']);
         if(!self::index($campaign,$draft,$channel,$d['kind']??'',$target['name']??'')){delete_option($lock);wp_send_json_error(['message'=>'Could not record the publishing attempt. Nothing was sent.']);}
@@ -159,7 +159,7 @@ final class DTRMS_Publishing {
         }
         $latest=self::draft($campaign,$draft);
         if($latest!==$d){delete_option($lock);wp_send_json_error(['message'=>'The saved draft changed during upload. No post creation was attempted. Reload and review the latest version.'],409);}
-        $input=['text'=>$text,'channelId'=>$channel,'schedulingType'=>$delivery,'mode'=>'addToQueue','assets'=>[[$assetType=>['id'=>$asset['id']]]]];
+        $input=['text'=>$text,'channelId'=>$channel,'schedulingType'=>$delivery,'mode'=>$send_now?'shareNow':'addToQueue','assets'=>[[$assetType=>['id'=>$asset['id']]]]];
         if($target['service']==='instagram') $input['metadata']=['instagram'=>['type'=>$video?'reel':'post','shouldShareToFeed'=>true]];
         if($target['service']==='tiktok')$input['metadata']=['tiktok'=>['isAiGenerated'=>self::input('aiGenerated')==='yes','isBrandOrganic'=>self::input('brandOrganic')==='yes','isBrandedContent'=>self::input('brandedContent')==='yes']];
         if($when!=='') {
