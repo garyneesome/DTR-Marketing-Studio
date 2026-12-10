@@ -4,6 +4,14 @@ require_once __DIR__.'/access.php';
 final class DTRMS_Publishing {
     const KEY='_dtrms_buffer_key';
     const AAD='DTRMS_BUFFER_KEY';
+    public static function caption_issue($text,$phase='') {
+        if(!is_string($text)||trim($text)==='')return 'Enter the public wording.';
+        if(preg_match('~(?:\*\*|__|```|^\s*#{1,6}\s|</?[a-z][^>]*>)~im',$text))return 'Remove formatting or AI headings from the public caption.';
+        if(preg_match('~^\s*(?:[-*]\s*)?(?:(?:facebook|instagram|tiktok(?:\s*/\s*short video)?|short video|general promotion|story(?:board)?|video script|caption|post wording|image prompt|visual prompt|prompt|creative brief|call to action|hashtags|hook|preview|end frame)(?:\s+(?:post|caption|storyboard|video|script))?\s*(?::|$|\(|—)|frame\s+\d+\b|\d+\s*[–—-]\s*\d+\s*(?:s\b|sec(?:onds?)?\b))~imu',$text)||preg_match('~\b(?:storyboard|text overlay|camera angle|voiceover|shot list|image prompt|link sticker)\s*:|\b(?:add|insert|show|use)\s+(?:a |your |the )?(?:cleared clip|link sticker|camera shot|text overlay)\b~i',$text))return 'Remove planning instructions or platform headings before publishing.';
+        if($phase==='Before launch'&&preg_match('~\b(?:out now|available now|drops today|released today|launches today|stream now|listen now|buy now|is now available)\b~i',$text))return 'Check the release timing: this caption claims current availability.';
+        if($phase==='Launch day / available now'&&preg_match('~\b(?:coming soon|drops tomorrow|coming tomorrow|not yet released)\b~i',$text))return 'Check the release timing: this caption says the release is still to come.';
+        return '';
+    }
     private static function guard() {
         if (!DTRMS_Access::allowed()) wp_send_json_error(['message'=>'Access denied.'],403);
         check_ajax_referer('dtrms_save','nonce');
@@ -137,6 +145,7 @@ final class DTRMS_Publishing {
         $d=self::draft($campaign,$draft);
         $video=in_array($d['kind']??'',['TikTok video','Short video idea'],true);$text=$video?($d['videoCaption']??''):($d['text']??'');
         if(!$d||!empty($d['manualPublishedOn'])||!empty($d['manualHandoffAt'])||!empty($d['manualReminderAt'])||empty($d['approved'])||!is_string($text)||trim($text)===''||strlen($text)>8800||!hash_equals(trim($text),self::input('text'))) wp_send_json_error(['message'=>'Save the reviewed and approved draft before scheduling.']);
+        $caption_issue=self::caption_issue($text,$d['post']['postPhase']??'');if($caption_issue!=='')wp_send_json_error(['message'=>$caption_issue],400);
         $rows=self::channel_rows($org);
         if(is_wp_error($rows)) wp_send_json_error(['message'=>$rows->get_error_message()]);
         $target=null;foreach(($rows['channels']??[]) as $row) if(($row['id']??null)===$channel) {$target=$row;break;}
