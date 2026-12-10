@@ -70,6 +70,26 @@ final class DTRMS_Publishing {
     }
     private static function receipt_key($campaign,$draft,$channel) {return 'dtrms_pub_'.hash('sha256',get_current_user_id().'|'.$campaign.'|'.$draft.'|'.$channel);}
 
+    // A draft represents one publishing attempt, even if its account is changed.
+    private static function draft_attempt_key($campaign,$draft){
+        return 'dtrms_attempt_'.hash('sha256',wp_json_encode([get_current_user_id(),$campaign,$draft]));
+    }
+    private static function claim_draft_attempt($campaign,$draft,$channel){
+        $key=self::draft_attempt_key($campaign,$draft);
+        // Atomic option creation prevents concurrent requests for different channels.
+        if(!add_option($key,['channel'=>$channel,'at'=>gmdate('c')],'',false))return false;
+        global $wpdb;
+        $prefix=self::index_prefix();
+        $rows=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id DESC LIMIT 251",$wpdb->esc_like($prefix).'%'));
+        // Older installations have per-channel receipts only; respect those as well.
+        if(!is_array($rows)||!empty($wpdb->last_error)||count($rows)>250){delete_option($key);return false;}
+        foreach($rows as $name){
+            $entry=get_option($name,null);
+            if(!is_array($entry)||($entry['campaign']??null)!==$campaign||($entry['draft']??null)!==$draft||empty($entry['key']))continue;
+            if(is_array(get_option($entry['key'],null))){delete_option($key);return false;}
+        }
+        return $key;
+    }
     private static function index_prefix(){return 'dtrms_calendar_'.get_current_user_id().'_';}
     private static function index($campaign,$draft,$channel,$kind='',$name=''){
         $key=self::receipt_key($campaign,$draft,$channel);
@@ -157,29 +177,31 @@ final class DTRMS_Publishing {
         if(!$image) wp_send_json_error(['message'=>$video?'Save and approve a finished video before scheduling.':'The reviewed artwork could not be read. Try a smaller image.']);
         if($video&&(!hash_equals($d['videoId'],self::input('videoId'))||empty($d['videoApproved'])))wp_send_json_error(['message'=>'Review and save this exact video before scheduling.']);
         $when=self::input('due');$send_now=self::input('sendNow')==='yes';if($send_now&&($when!==''||$delivery!=='automatic'))wp_send_json_error(['message'=>'Send now requires an automatic account and no scheduled time.']);if($when!==''&&(!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/D',$when)||strtotime($when)<time()+60))wp_send_json_error(['message'=>'Choose a future publishing time.']);
+        $attempt=self::claim_draft_attempt($campaign,$draft,$channel);
+        if(!$attempt)wp_send_json_error(['message'=>'An existing draft attempt or incomplete publishing history prevents another submission. Check Buffer and saved records. Create a separate draft for a different post.'],409);
         $lock=self::receipt_key($campaign,$draft,$channel);
-        if(!add_option($lock,['state'=>'pending','at'=>gmdate('c')],'',false)) wp_send_json_error(['message'=>'This draft already has a publishing attempt for this channel. Check Buffer to avoid duplicate posts. Create a new draft for a different post.']);
-        if(!self::index($campaign,$draft,$channel,$d['kind']??'',$target['name']??'')){delete_option($lock);wp_send_json_error(['message'=>'Could not record the publishing attempt. Nothing was sent.']);}
+        if(!add_option($lock,['state'=>'pending','at'=>gmdate('c')],'',false)){delete_option($attempt);wp_send_json_error(['message'=>'This draft already has a publishing attempt. Check Buffer to avoid duplicates.']);}
+        if(!self::index($campaign,$draft,$channel,$d['kind']??'',$target['name']??'')){delete_option($lock);delete_option($attempt);wp_send_json_error(['message'=>'Could not record the publishing attempt. Nothing was sent.']);}
         $ext=['image/png'=>'png','image/jpeg'=>'jpg','image/webp'=>'webp','video/mp4'=>'mp4','video/webm'=>'webm'][$image['mime']];$assetType=$video?'video':'image';
         $r=wp_remote_post('https://uploads.buffer.com/uploads',['timeout'=>$video?60:30,'redirection'=>0,'headers'=>['Authorization'=>'Bearer '.self::key(),'Tus-Resumable'=>'1.0.0','Content-Type'=>'application/offset+octet-stream','Upload-Length'=>(string)$image['bytes'],'Upload-Metadata'=>'filename '.base64_encode('promotion.'.$ext).',organizationId '.base64_encode($org)],'body'=>$video?$image['raw']:base64_decode($image['payload']),'limit_response_size'=>65536]);
         $asset=is_wp_error($r)?null:json_decode(wp_remote_retrieve_body($r),true);
         if(is_wp_error($r)||wp_remote_retrieve_response_code($r)!==201||($asset['status']??'')!=='ready'||($asset['type']??'')!==$assetType||!preg_match('/^[A-Za-z0-9_-]{1,120}$/D',$asset['id']??'')) {
-            delete_option($lock);
+            delete_option($lock);delete_option($attempt);
             wp_send_json_error(['message'=>'Buffer did not confirm ready media. No post creation was attempted. Check asset permissions, format and upload limits.']);
         }
         $latest=self::draft($campaign,$draft);
-        if($latest!==$d){delete_option($lock);wp_send_json_error(['message'=>'The saved draft changed during upload. No post creation was attempted. Reload and review the latest version.'],409);}
+        if($latest!==$d){delete_option($lock);delete_option($attempt);wp_send_json_error(['message'=>'The saved draft changed during upload. No post creation was attempted. Reload and review the latest version.'],409);}
         $input=['text'=>$text,'channelId'=>$channel,'schedulingType'=>$delivery,'mode'=>$send_now?'shareNow':'addToQueue','assets'=>[[$assetType=>['id'=>$asset['id']]]]];
         if($target['service']==='instagram') $input['metadata']=['instagram'=>['type'=>$video?'reel':'post','shouldShareToFeed'=>true]];
         if($target['service']==='tiktok')$input['metadata']=['tiktok'=>['isAiGenerated'=>self::input('aiGenerated')==='yes','isBrandOrganic'=>self::input('brandOrganic')==='yes','isBrandedContent'=>self::input('brandedContent')==='yes']];
         if($when!=='') {
-            if(!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/D',$when)||strtotime($when)<time()+60) {delete_option($lock);wp_send_json_error(['message'=>'Choose a future publishing time.']);}
+            if(!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/D',$when)||strtotime($when)<time()+60) {delete_option($lock);delete_option($attempt);wp_send_json_error(['message'=>'Choose a future publishing time.']);}
             $input['dueAt']=$when;$input['mode']='customScheduled';
         }
         $result=self::graph('mutation CreatePost($input: CreatePostInput!) { createPost(input: $input) { ... on PostActionSuccess { post { id dueAt status } } ... on MutationError { message } } }',['input'=>$input]);
         if(is_wp_error($result)) wp_send_json_error(['message'=>$result->get_error_message().' The publishing attempt is recorded to prevent duplicates.']);
         $action=$result['createPost']??[];
-        if(!empty($action['message'])&&empty($action['post']['id'])) {delete_option($lock);wp_send_json_error(['message'=>'Buffer declined the post. Check the channel, format, free queue allowance and permissions in Buffer.']);}
+        if(!empty($action['message'])&&empty($action['post']['id'])) {delete_option($lock);delete_option($attempt);wp_send_json_error(['message'=>'Buffer declined the post. Check the channel, format, free queue allowance and permissions in Buffer.']);}
         if(empty($action['post']['id'])) wp_send_json_error(['message'=>'No post reference was returned. Check Buffer before creating another post.']);
         $receipt=['state'=>'queued','id'=>sanitize_text_field($action['post']['id']),'dueAt'=>sanitize_text_field($action['post']['dueAt']??''),'status'=>sanitize_text_field($action['post']['status']??''),'delivery'=>$delivery,'checkedAt'=>gmdate('c'),'channel'=>sanitize_text_field($target['name']??''),'at'=>gmdate('c')];
         $preview=self::input('preview');$small=strlen($preview)<=140000?DTRMS_Media::validate($preview):false;if($small){$receipt['hasPreview']=true;$receipt['preview']=['image'=>$preview,'text'=>$text,'video'=>$video];}

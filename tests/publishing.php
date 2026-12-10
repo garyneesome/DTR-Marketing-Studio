@@ -23,3 +23,31 @@ pubcheck(DTRMS_Publishing::caption_issue("**Facebook**\nHey fans!\nTikTok / Shor
 pubcheck(DTRMS_Publishing::caption_issue("FRAME 1 — Introduce\nShow a cleared clip.")!=='');
 pubcheck(DTRMS_Publishing::caption_issue("The EP drops today.",'Before launch')!=='');
 pubcheck(DTRMS_Publishing::caption_issue("Discover the EP on 5 January.",'Before launch')==='');
+
+// Minimal WordPress option/index fixture: test atomic draft claims and legacy history without external services.
+$GLOBALS['fixture_options']=[];$GLOBALS['fixture_user']=7;
+function get_current_user_id(){return $GLOBALS['fixture_user'];}
+function wp_json_encode($v){return json_encode($v);}
+function add_option($key,$v,$deprecated='',$autoload=false){if(array_key_exists($key,$GLOBALS['fixture_options']))return false;$GLOBALS['fixture_options'][$key]=$v;return true;}
+function get_option($key,$default=false){return $GLOBALS['fixture_options'][$key]??$default;}
+function delete_option($key){unset($GLOBALS['fixture_options'][$key]);return true;}
+class DTRMS_PublishingFixtureDB {
+ public $options='options';public $last_error='';public $rows=[];
+ function esc_like($s){return $s;}
+ function prepare($sql,$prefix){return $sql;}
+ function get_col($sql){return $this->rows;}
+}
+$wpdb=new DTRMS_PublishingFixtureDB();
+$claim=new ReflectionMethod(DTRMS_Publishing::class,'claim_draft_attempt');$claim->setAccessible(true);
+$first=$claim->invoke(null,'campaign','draft','instagram-a');pubcheck(is_string($first));
+pubcheck($claim->invoke(null,'campaign','draft','instagram-b')===false);
+$GLOBALS['fixture_user']=8;pubcheck(is_string($claim->invoke(null,'campaign','draft','instagram-b')));$GLOBALS['fixture_user']=7;
+pubcheck(is_string($claim->invoke(null,'campaign','another-draft','instagram-b')));
+delete_option($first);pubcheck(is_string($claim->invoke(null,'campaign','draft','instagram-b')));
+$wpdb->rows=['legacy-index'];$GLOBALS['fixture_options']['legacy-index']=['campaign'=>'old','draft'=>'post','key'=>'legacy-receipt'];$GLOBALS['fixture_options']['legacy-receipt']=['state'=>'pending'];
+pubcheck($claim->invoke(null,'old','post','new-channel')===false);
+delete_option('legacy-receipt');pubcheck(is_string($claim->invoke(null,'old','post','new-channel')));
+$wpdb->rows=array_fill(0,251,'legacy-index');pubcheck($claim->invoke(null,'limited','draft','channel')===false);
+$wpdb->rows=[];$wpdb->last_error='fixture failure';pubcheck($claim->invoke(null,'db-error','draft','channel')===false);
+$wpdb->last_error='';pubcheck(is_string($claim->invoke(null,'db-error','draft','channel')));
+echo "Draft-wide publishing attempt checks passed\n";
