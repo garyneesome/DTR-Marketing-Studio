@@ -215,3 +215,5 @@ The campaign guide has a compact primary action with an action-specific label, a
 0.46.1: Updated the browser media-restoration regression to locate TikTok in the new grouped draft library. Existing restoration and publication assertions are retained.
 
 0.46.2: The cross-platform browser regression now targets the active modal rather than an identically labelled workspace action. Save-for-later and no-publication assertions are retained.
+
+0.47.0: Central Content Studio with campaign selector, review/approved filters and same-campaign quick post versions. Protected drafts are copied rather than modified; no publishing receipt is copied. Quick edits require fresh approval and do not change Buffer scheduling. Calendar thumbnails expand on hover/tap. New successful Buffer submissions save a private bounded JPEG preview and caption in the receipt, fetched only on demand via an owned-record endpoint; video snapshots are cover previews, not video frames. Older records show current draft only when available. No live Buffer edits are reflected. Tests cover copy and snapshot preview. Live WordPress/Buffer testing outstanding.
