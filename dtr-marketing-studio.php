@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.58.0
+ * Version: 0.58.1
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -22,11 +22,12 @@ require_once __DIR__.'/includes/media.php';
 require_once __DIR__.'/includes/av.php';
 require_once __DIR__.'/includes/publishing.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.58.0';
+    const VERSION = '0.58.1';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('init', ['DTRMS_Access','register_role']);
         add_action('login_init', ['DTRMS_Login','init']);
+        add_filter('login_redirect', ['DTRMS_Login','redirect'], PHP_INT_MAX, 3);
         add_action('parse_request', [__CLASS__,'front_request'],0);
         add_action('admin_menu', [__CLASS__, 'menu']);
         add_action('admin_enqueue_scripts', [__CLASS__, 'assets']);
@@ -69,7 +70,7 @@ final class DTR_Marketing_Studio {
     }
     private static function configuration($front=false) {
         $state=get_user_meta(get_current_user_id(),self::META,true);
-        return ['ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('dtrms_save'),'state'=>is_array($state)?$state:null,'name'=>wp_get_current_user()->display_name,'aiReady'=>DTRMS_Assistant::ready(),'providers'=>DTRMS_Providers::status(),'version'=>self::VERSION,'front'=>$front,'canConfigure'=>DTRMS_Access::can_configure(),'studioUrl'=>self::studio_url(),'sessionUser'=>get_current_user_id(),'loginUrl'=>wp_login_url(self::studio_url()),'pwaWorker'=>$front?self::pwa_worker_url():'','pwaIcon'=>DTRMS_PWA::endpoint('icon-192'),'logoutUrl'=>wp_specialchars_decode(wp_logout_url(self::studio_url()),ENT_QUOTES)];
+        return ['ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('dtrms_save'),'state'=>is_array($state)?$state:null,'name'=>wp_get_current_user()->display_name,'aiReady'=>DTRMS_Assistant::ready(),'providers'=>DTRMS_Providers::status(),'version'=>self::VERSION,'front'=>$front,'canConfigure'=>DTRMS_Access::can_configure(),'studioUrl'=>self::studio_url(),'sessionUser'=>get_current_user_id(),'loginUrl'=>DTRMS_Login::url(),'pwaWorker'=>$front?self::pwa_worker_url():'','pwaIcon'=>DTRMS_PWA::endpoint('icon-192'),'logoutUrl'=>wp_specialchars_decode(wp_logout_url(self::studio_url()),ENT_QUOTES)];
     }
     public static function front_request($wp) {
         self::pwa_request($wp);
@@ -80,7 +81,7 @@ final class DTR_Marketing_Studio {
         if(!defined('DONOTCACHEPAGE'))define('DONOTCACHEPAGE',true);
         nocache_headers();header('Cache-Control: private, no-store, max-age=0',true);header('X-Robots-Tag: noindex, nofollow, noarchive',true);header('X-Frame-Options: DENY',true);header('Referrer-Policy: same-origin',true);
         if(!is_ssl())wp_die('Marketing Studio requires a secure HTTPS connection. Open the HTTPS version or ask your host to configure SSL.','Secure connection required',['response'=>403]);
-        if(!is_user_logged_in()){wp_safe_redirect(wp_login_url(self::studio_url()));exit;}
+        if(!is_user_logged_in()){wp_safe_redirect(DTRMS_Login::url());exit;}
         if(!DTRMS_Access::allowed())wp_die('This private workspace requires Marketing Studio Manager access. Ask the site administrator.','Access denied',['response'=>403]);
         status_header(200);header('Content-Type: text/html; charset=UTF-8');
         $config=wp_json_encode(self::configuration(true),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT);

@@ -1,6 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
-/** Appearance only. WordPress retains all login and recovery behaviour. */
+/** Scoped Studio sign-in appearance and default dashboard redirect correction. */
 final class DTRMS_Login {
     private static $active=false;
     public static function matches($redirect,$studio,$marker,$action) {
@@ -11,8 +11,27 @@ final class DTRMS_Login {
         foreach ([$_POST,$_GET] as $source) if(isset($source[$name])&&is_string($source[$name]))return wp_unslash($source[$name]);
         return $fallback;
     }
+    public static function url() {
+        return add_query_arg('dtrms_studio_login','1',wp_login_url(DTR_Marketing_Studio::studio_url()));
+    }
+    private static function explicit_login() {
+        return self::param('action','login')==='login'&&self::param('dtrms_studio_login')==='1'&&self::param('interim-login')==='';
+    }
+    public static function redirect($redirect,$requested,$user) {
+        $studio=DTR_Marketing_Studio::studio_url();
+        if(self::param('interim-login')!==''||(!self::matches($requested,$studio,'','login')&&!self::explicit_login()))return $redirect;
+        if(!($user instanceof WP_User)||!$user->exists()||(!user_can($user,'manage_options')&&!user_can($user,DTRMS_Access::CAP)))return $redirect;
+        // Only correct an empty or ordinary dashboard destination. Preserve other destinations,
+        // such as a verification step, chosen by authentication/security plugins.
+        $dashboard=admin_url();$index=admin_url('index.php');
+        if($redirect===''||$redirect===$studio||rtrim((string)$redirect,'/')===rtrim($dashboard,'/')||$redirect===$index||$redirect===wp_parse_url($dashboard,PHP_URL_PATH)||$redirect===wp_parse_url($index,PHP_URL_PATH))return $studio;
+        return $redirect;
+    }
+    public static function login_field() {
+        echo '<input type="hidden" name="dtrms_studio_login" value="1">';
+    }
     public static function init() {
-        self::$active=self::matches(self::param('redirect_to'),DTR_Marketing_Studio::studio_url(),self::param('dtrms_login'),self::param('action','login'));
+        self::$active=self::explicit_login()||self::matches(self::param('redirect_to'),DTR_Marketing_Studio::studio_url(),self::param('dtrms_login'),self::param('action','login'));
         if(!self::$active)return;
         add_action('login_enqueue_scripts',[__CLASS__,'assets']);
         add_filter('login_body_class',[__CLASS__,'body_class']);
@@ -21,6 +40,7 @@ final class DTRMS_Login {
         add_filter('login_message',[__CLASS__,'message']);
         add_filter('lostpassword_url',[__CLASS__,'recovery_url']);
         add_action('lostpassword_form',[__CLASS__,'recovery_field']);
+        if(self::param('action','login')==='login')add_action('login_form',[__CLASS__,'login_field']);
     }
     public static function assets() {
         wp_enqueue_style('dtrms-login',plugins_url('assets/login.css',dirname(__DIR__).'/dtr-marketing-studio.php'),[],DTR_Marketing_Studio::VERSION);
