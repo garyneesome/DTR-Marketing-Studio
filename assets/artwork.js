@@ -28,6 +28,14 @@ textBlock(ctx,d.cta,x,footerY+unit*.155,usable,unit*.105,unit*.041,unit*.025,'60
 return d;}
 function imageFromData(data){return new Promise((resolve,reject)=>{if(typeof data!=='string'||data.length>8000000||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(data)){reject(Error('Choose a supported PNG, JPEG or WebP image.'));return;}const img=new Image();img.onload=()=>img.naturalWidth>0&&img.naturalHeight>0&&img.naturalWidth*img.naturalHeight<=16000000?resolve(img):reject(Error('Image is too large.'));img.onerror=()=>reject(Error('Image could not be opened.'));img.src=data;});}
 function readFile(file,max=5500000){return new Promise((resolve,reject)=>{if(!file||file.size>max){reject(Error('File exceeds the size limit.'));return;}const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('File could not be read.'));r.readAsDataURL(file);});}
+async function phonePhoto(file){
+ if(!file||file.size>24000000)throw Error('Choose a photo up to 24 MB.');
+ if(!/^image\/(png|jpeg|webp|heic|heif)$/i.test(file.type)&&!(/\.(heic|heif|jpg|jpeg|png|webp)$/i.test(file.name||'')&&!file.type))throw Error('Choose a PNG, JPEG, WebP or a phone photo your browser can open.');
+ if(file.size<=5500000&&/^image\/(png|jpeg|webp)$/.test(file.type)){const data=await readFile(file);try{await imageFromData(data);return {data,resized:false};}catch{}}
+ const url=URL.createObjectURL(file);
+ try{const img=await new Promise((resolve,reject)=>{const el=new Image();el.onload=()=>resolve(el);el.onerror=()=>reject(Error('This phone photo format cannot be opened here. Export it as JPEG or PNG using your photo app.'));el.src=url;});if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>64000000)throw Error('Choose a smaller photo or export a JPEG from your photo app.');
+ const scale=Math.min(1,2048/Math.max(img.naturalWidth,img.naturalHeight)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(img.naturalWidth*scale));cv.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=cv.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(img,0,0,cv.width,cv.height);const data=cv.toDataURL('image/jpeg',.85);await imageFromData(data);return {data,resized:true};}finally{URL.revokeObjectURL(url);}
+}
 function saveFile(name,blob){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-window.DTRMSArt={formats,themes,layouts,defaults,clean,draw,imageFromData,readFile,saveFile};
+window.DTRMSArt={formats,themes,layouts,defaults,clean,draw,imageFromData,readFile,phonePhoto,saveFile};
 })();
