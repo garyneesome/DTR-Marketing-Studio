@@ -111,7 +111,7 @@ final class DTRMS_AV {
         return ['mime'=>$r['mime'],'bytes'=>strlen($raw),'raw'=>$raw];
     }
     public static function referenced($state) {
-        $refs=[];foreach(($state['campaigns']??[]) as $c)foreach(($c['drafts']??[]) as $d)foreach(['audioId','videoId'] as $k)if(is_string($d[$k]??null)&&preg_match('/^[a-f0-9]{64}$/D',$d[$k]))$refs[]=$d[$k];return array_unique($refs);
+        $refs=[];foreach(($state['campaigns']??[]) as $c)foreach(($c['drafts']??[]) as $d){foreach(['audioId','videoId'] as $k)if(is_string($d[$k]??null)&&preg_match('/^[a-f0-9]{64}$/D',$d[$k]))$refs[]=$d[$k];foreach((is_array($d['footageClips']??null)?$d['footageClips']:[]) as $clip)if(is_array($clip)&&is_string($clip['id']??null)&&preg_match('/^[a-f0-9]{64}$/D',$clip['id']))$refs[]=$clip['id'];}return array_unique($refs);
     }
     public static function cleanup() {
         self::guard();global $wpdb;$uid=get_current_user_id();$t=self::table();$lock=self::lock();$removed=0;

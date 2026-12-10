@@ -8,3 +8,5 @@ avcheck(!DTRMS_AV::header_ok('video/mp4','<?php echo 1;'));
 avcheck(DTRMS_AV::limit('image/png')===0);
 $id=str_repeat('a',64);avcheck(DTRMS_AV::referenced(['campaigns'=>[['drafts'=>[['audioId'=>$id,'videoId'=>$id]]]]])===[$id]);
 echo "Private media checks passed\n";
+
+$clip=str_repeat('b',64);avcheck(array_values(DTRMS_AV::referenced(['campaigns'=>[['drafts'=>[['audioId'=>$id,'footageClips'=>[['id'=>$clip,'name'=>'Clip'],['id'=>'invalid']]]]]]]))===[$id,$clip]);
