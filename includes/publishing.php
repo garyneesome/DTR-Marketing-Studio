@@ -76,8 +76,13 @@ final class DTRMS_Publishing {
         $r=get_option($key,null);if(!is_array($r)||empty($r['preview']))wp_send_json_error(['message'=>'No saved submission preview.'],404);
         wp_send_json_success($r['preview']);
     }
+    private static function check_revision(){
+        $revision=self::input('revision');if($revision==='')return;
+        $state=get_user_meta(get_current_user_id(),DTR_Marketing_Studio::META,true);
+        if(!ctype_digit($revision)||(int)$revision!==(int)($state['revision']??0))wp_send_json_error(['message'=>'This workspace has changed in another tab or device. Reload the saved workspace before publishing.'],409);
+    }
     public static function calendar(){
-        self::guard();global $wpdb;
+        self::guard();self::check_revision();global $wpdb;
         $prefix=self::index_prefix();
         $rows=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id DESC LIMIT 251",$wpdb->esc_like($prefix).'%'));
         $items=[];foreach(array_slice($rows,0,250) as $name){
@@ -126,12 +131,12 @@ final class DTRMS_Publishing {
         wp_send_json_success(['receipt'=>is_array($r)?self::summary($r):null]);
     }
     public static function schedule() {
-        self::guard();
+        self::guard();self::check_revision();
         if(self::input('approved')!=='yes') wp_send_json_error(['message'=>'Review the exact content and confirm before scheduling.']);
         $campaign=self::input('campaign');$draft=self::input('draft');$channel=self::input('channel');$org=self::input('org');
         $d=self::draft($campaign,$draft);
         $video=in_array($d['kind']??'',['TikTok video','Short video idea'],true);$text=$video?($d['videoCaption']??''):($d['text']??'');
-        if(!$d||!empty($d['manualPublishedOn'])||!empty($d['manualReminderAt'])||empty($d['approved'])||!is_string($text)||trim($text)===''||strlen($text)>8800||!hash_equals(trim($text),self::input('text'))) wp_send_json_error(['message'=>'Save the reviewed and approved draft before scheduling.']);
+        if(!$d||!empty($d['manualPublishedOn'])||!empty($d['manualHandoffAt'])||!empty($d['manualReminderAt'])||empty($d['approved'])||!is_string($text)||trim($text)===''||strlen($text)>8800||!hash_equals(trim($text),self::input('text'))) wp_send_json_error(['message'=>'Save the reviewed and approved draft before scheduling.']);
         $rows=self::channel_rows($org);
         if(is_wp_error($rows)) wp_send_json_error(['message'=>$rows->get_error_message()]);
         $target=null;foreach(($rows['channels']??[]) as $row) if(($row['id']??null)===$channel) {$target=$row;break;}
@@ -152,6 +157,8 @@ final class DTRMS_Publishing {
             delete_option($lock);
             wp_send_json_error(['message'=>'Buffer did not confirm ready media. No post creation was attempted. Check asset permissions, format and upload limits.']);
         }
+        $latest=self::draft($campaign,$draft);
+        if($latest!==$d){delete_option($lock);wp_send_json_error(['message'=>'The saved draft changed during upload. No post creation was attempted. Reload and review the latest version.'],409);}
         $input=['text'=>$text,'channelId'=>$channel,'schedulingType'=>$delivery,'mode'=>'addToQueue','assets'=>[[$assetType=>['id'=>$asset['id']]]]];
         if($target['service']==='instagram') $input['metadata']=['instagram'=>['type'=>$video?'reel':'post','shouldShareToFeed'=>true]];
         if($target['service']==='tiktok')$input['metadata']=['tiktok'=>['isAiGenerated'=>self::input('aiGenerated')==='yes','isBrandOrganic'=>self::input('brandOrganic')==='yes','isBrandedContent'=>self::input('brandedContent')==='yes']];

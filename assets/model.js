@@ -352,13 +352,14 @@ function localDay(value){const d=new Date(value);return value&&Number.isFinite(+
 function publicationAction(r,day=today()){
  if(['published','marked','manualDone'].includes(r.status))return null;
  if(['error','uncertain','reminder','approval'].includes(r.status))return {text:r.status==='reminder'?'Finish mobile reminder':'Check previous publishing attempt',date:day};
+ if(r.status==='manualCheck')return {text:'Check whether your phone post is live',date:localDay(r.due)||day};
  if(r.status==='manualPlanned')return {text:'Publish using your phone',date:localDay(r.due)||day};
  if(['scheduled','sending'].includes(r.status)){const date=localDay(r.due);return {text:'Check publishing status',date:date||day};}
  if(!offsetDate(r.suggested,0))return null;
  return {text:r.status==='draft'?'Review wording and media':r.status==='manual'?'Publish manually and record completion':'Choose publishing account and time',date:r.status==='draft'?offsetDate(r.suggested,-2):r.status==='ready'?offsetDate(r.suggested,-1):r.suggested};
 }
 function publishingAgenda(rows,filter='all'){
- const groups=new Map(),allowed={all:null,attention:['error','uncertain','reminder','approval','draft'],ready:['ready','manual'],scheduled:['scheduled','sending'],manual:['manualPlanned'],published:['published','marked','manualDone']},statuses=allowed[filter]||null;
+ const groups=new Map(),allowed={all:null,attention:['error','uncertain','reminder','approval','draft','manualCheck'],ready:['ready','manual'],scheduled:['scheduled','sending'],manual:['manualPlanned','manualCheck'],published:['published','marked','manualDone']},statuses=allowed[filter]||null;
  for(const r of rows){if(statuses&&!statuses.includes(r.status))continue;const day=localDay(r.due)||offsetDate(r.manualPublishedOn||'',0)||offsetDate(r.suggested||'',0)||'';if(!groups.has(day))groups.set(day,[]);groups.get(day).push(r);}
  return [...groups].sort(([a],[b])=>(a||'9999').localeCompare(b||'9999')).map(([day,items])=>({day,items:items.slice().sort((a,b)=>String(a.due||'').localeCompare(String(b.due||'')))}));
 }
@@ -378,14 +379,15 @@ function publishingMethods(d,records,campaign,loaded=true,limited=false){
  if(!d||!postReady(d)||!loaded||limited)return {phone:false,server:false,reason:'Check saved publishing records and approve the post first.'};
  if(d.manualPublishedOn)return {phone:false,server:false,reason:'You have already recorded manual publication. Reuse the post as a new version if needed.'};
  if((records||[]).some(r=>r.campaign===campaign&&r.draft===d.id))return {phone:false,server:false,reason:'A Buffer publishing record already exists. Check it before creating another post.'};
- const server=['Instagram post','Facebook post','TikTok video','Short video idea'].includes(d.kind);
- return {phone:!!promotionProfile(d.kind),server:server&&!manualReminder(d),reason:manualReminder(d)?'Cancel the manual reminder before scheduling through Buffer.':''};
+ const supported=!!promotionProfile(d.kind),server=['Instagram post','Facebook post','TikTok video','Short video idea'].includes(d.kind);
+ if(d.manualHandoffAt)return {phone:false,server:false,record:supported,clear:supported,reason:'Check the earlier phone handover before publishing again.'};
+ return {phone:supported,record:supported,server:server&&!manualReminder(d),reason:manualReminder(d)?'Cancel the manual reminder before scheduling through Buffer.':''};
 }
 function publishingRows(campaigns,records){
  const rows=[],seen=new Set(),byId=new Map(campaigns.map(c=>[c.id,c]));
  for(const rec of records){const c=byId.get(rec.campaign),d=c?.drafts?.find(d=>d.id===rec.draft);seen.add(rec.campaign+'|'+rec.draft);rows.push({...rec,campaignName:c?.name||'Previous campaign',kind:d?.kind||rec.kind||'Social post',status:publicationStatus(rec.receipt),due:rec.receipt?.dueAt||'',suggested:offsetDate(d?.packageDate||'',0),exists:!!d});}
- for(const c of campaigns)for(const d of c.drafts||[]){if(!['Facebook post','Instagram post','TikTok video','Short video idea','Instagram / Facebook Story'].includes(d.kind)||seen.has(c.id+'|'+d.id))continue;const manual=d.kind==='Instagram / Facebook Story',video=['TikTok video','Short video idea'].includes(d.kind),ready=d.approved&&(!video||(d.videoId&&d.videoApproved&&d.videoCaption));rows.push({campaign:c.id,draft:d.id,campaignName:c.name,kind:d.kind,status:d.manualPublishedOn?'manualDone':ready?(manualReminder(d)?'manualPlanned':manual?'manual':'ready'):'draft',due:ready?manualReminder(d):'',suggested:offsetDate(d.packageDate||'',0),manualPublishedOn:offsetDate(d.manualPublishedOn||'',0),exists:true});}
- const priorities={error:0,uncertain:1,reminder:2,approval:3,ready:4,manual:4,manualPlanned:5,draft:5,sending:6,scheduled:7,published:8,marked:9,manualDone:9};return rows.sort((a,b)=>priorities[a.status]-priorities[b.status]||String(a.due||a.suggested||'9999').localeCompare(String(b.due||b.suggested||'9999')));
+ for(const c of campaigns)for(const d of c.drafts||[]){if(!['Facebook post','Instagram post','TikTok video','Short video idea','Instagram / Facebook Story'].includes(d.kind)||seen.has(c.id+'|'+d.id))continue;const manual=d.kind==='Instagram / Facebook Story',video=['TikTok video','Short video idea'].includes(d.kind),ready=d.approved&&(!video||(d.videoId&&d.videoApproved&&d.videoCaption));rows.push({campaign:c.id,draft:d.id,campaignName:c.name,kind:d.kind,status:d.manualPublishedOn?'manualDone':d.manualHandoffAt?'manualCheck':ready?(manualReminder(d)?'manualPlanned':manual?'manual':'ready'):'draft',due:d.manualHandoffAt&&!d.manualPublishedOn?d.manualHandoffAt:ready?manualReminder(d):'',suggested:offsetDate(d.packageDate||'',0),manualPublishedOn:offsetDate(d.manualPublishedOn||'',0),exists:true});}
+ const priorities={error:0,uncertain:1,reminder:2,approval:3,ready:4,manual:4,manualPlanned:5,manualCheck:1,draft:5,sending:6,scheduled:7,published:8,marked:9,manualDone:9};return rows.sort((a,b)=>priorities[a.status]-priorities[b.status]||String(a.due||a.suggested||'9999').localeCompare(String(b.due||b.suggested||'9999')));
 }
 
 function promotionalPackage(c,day=today()){
@@ -477,7 +479,7 @@ function weeklyReview(campaigns,records=[],day=today(),loaded=false){
 function homeRecommendation(campaigns,records=[],day=today(),loaded=false,weeklyNotes=[]){
  if(!campaigns.length)return {kind:'new',title:'Start your first campaign',detail:'Tell me what you want to promote. I will guide you through the plan, content and launch.'};
  const w=weeklyReview(campaigns,records,day,loaded),q=dailyQueue(campaigns,day,loaded?publishingRows(campaigns,records):[]);
- const hasSocial=campaigns.some(c=>(c.drafts||[]).some(d=>['Instagram post','Facebook post','TikTok video','Short video idea'].includes(d.kind)&&d.approved));
+ const hasSocial=campaigns.some(c=>(c.drafts||[]).some(d=>promotionProfile(d.kind)&&d.approved));
  if(loaded&&w.issues.length)return {kind:'publishing',title:'Check a publishing issue',detail:'Review the previous attempt before scheduling anything again.'};
  if(!loaded&&hasSocial)return {kind:'load',title:'Check your publishing records',detail:'Load the saved records so I can distinguish posts already scheduled from work still to do. No post will be sent.'};
  const task=q.overdue[0]||q.due[0]||q.upcoming[0];

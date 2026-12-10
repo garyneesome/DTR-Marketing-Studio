@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.56.0
+Stable tag: 0.57.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -157,3 +157,5 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 0.55.0: Unified phone and Buffer publishing choice and manual publication records.
 
 0.56.0: Publishing preferences, manual publishing reminders and optional phone calendar export.
+
+0.57.0: Phone handover recovery and stale workspace publishing checks.
