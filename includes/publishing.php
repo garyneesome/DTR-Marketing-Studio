@@ -94,10 +94,10 @@ final class DTRMS_Publishing {
     // is checked, so ordinary saves and unchanged historic manual records still work.
     public static function check_manual_transitions($old,$next) {
         $previous=[];$changed=[];
-        foreach(($old['campaigns']??[]) as $c)foreach(($c['drafts']??[]) as $d){
+        foreach((is_array($old['campaigns']??null)?$old['campaigns']:[]) as $c)foreach((is_array($c['drafts']??null)?$c['drafts']:[]) as $d){
             if(is_string($c['id']??null)&&is_string($d['id']??null))$previous[$c['id']][$d['id']]=$d;
         }
-        foreach(($next['campaigns']??[]) as $c)foreach(($c['drafts']??[]) as $d){
+        foreach((is_array($next['campaigns']??null)?$next['campaigns']:[]) as $c)foreach((is_array($c['drafts']??null)?$c['drafts']:[]) as $d){
             if(!is_string($c['id']??null)||!is_string($d['id']??null))continue;
             $before=$previous[$c['id']][$d['id']]??[];
             foreach(['manualHandoffAt','manualReminderAt','manualPublishedOn'] as $field){
@@ -231,6 +231,7 @@ final class DTRMS_Publishing {
             delete_option($lock);delete_option($attempt);
             wp_send_json_error(['message'=>'Buffer did not confirm ready media. No post creation was attempted. Check asset permissions, format and upload limits.']);
         }
+        wp_cache_delete(get_current_user_id(),'user_meta');
         $latest=self::draft($campaign,$draft);
         if($latest!==$d){delete_option($lock);delete_option($attempt);wp_send_json_error(['message'=>'The saved draft changed during upload. No post creation was attempted. Reload and review the latest version.'],409);}
         $input=['text'=>$text,'channelId'=>$channel,'schedulingType'=>$delivery,'mode'=>$send_now?'shareNow':'addToQueue','assets'=>[[$assetType=>['id'=>$asset['id']]]]];
