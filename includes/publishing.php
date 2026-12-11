@@ -90,6 +90,43 @@ final class DTRMS_Publishing {
         }
         return $key;
     }
+    // Called while the workspace lock is held. Only a new/changed manual action
+    // is checked, so ordinary saves and unchanged historic manual records still work.
+    public static function check_manual_transitions($old,$next) {
+        $previous=[];$changed=[];
+        foreach(($old['campaigns']??[]) as $c)foreach(($c['drafts']??[]) as $d){
+            if(is_string($c['id']??null)&&is_string($d['id']??null))$previous[$c['id']][$d['id']]=$d;
+        }
+        foreach(($next['campaigns']??[]) as $c)foreach(($c['drafts']??[]) as $d){
+            if(!is_string($c['id']??null)||!is_string($d['id']??null))continue;
+            $before=$previous[$c['id']][$d['id']]??[];
+            foreach(['manualHandoffAt','manualReminderAt','manualPublishedOn'] as $field){
+                if(!empty($d[$field])&&($before[$field]??null)!==$d[$field]){$changed[$c['id']][$d['id']]=true;break;}
+            }
+        }
+        if(!$changed)return;
+        global $wpdb;
+        $rows=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id DESC LIMIT 251",$wpdb->esc_like(self::index_prefix()).'%'));
+        if(!is_array($rows)||!empty($wpdb->last_error)||count($rows)>250)
+            wp_send_json_error(['message'=>'Publishing history could not be fully checked. No new phone handover or manual reminder was saved.'],503);
+        // Discard option caches potentially populated before acquiring the lock.
+        wp_cache_delete('notoptions','options');wp_cache_delete('alloptions','options');
+        foreach($changed as $campaign=>$drafts)foreach($drafts as $draft=>$_){
+            $key=self::draft_attempt_key((string)$campaign,(string)$draft);
+            wp_cache_delete($key,'options');
+            if(get_option($key,null)!==null)
+                wp_send_json_error(['message'=>'A Buffer publishing attempt already exists for this post. Reload Studio and check the calendar before using your phone.'],409);
+        }
+        foreach($rows as $name){
+            wp_cache_delete($name,'options');$entry=get_option($name,null);
+            if(!is_array($entry)||!is_string($entry['campaign']??null)||!is_string($entry['draft']??null)||!is_string($entry['key']??null))
+                wp_send_json_error(['message'=>'Publishing history could not be checked. No manual publishing action was saved.'],503);
+            if(empty($changed[$entry['campaign']][$entry['draft']]))continue;
+            wp_cache_delete($entry['key'],'options');
+            if(is_array(get_option($entry['key'],null)))
+                wp_send_json_error(['message'=>'A Buffer publishing record already exists for this post. Reload Studio and check the calendar before using your phone.'],409);
+        }
+    }
     private static function index_prefix(){return 'dtrms_calendar_'.get_current_user_id().'_';}
     private static function index($campaign,$draft,$channel,$kind='',$name=''){
         $key=self::receipt_key($campaign,$draft,$channel);
@@ -104,8 +141,8 @@ final class DTRMS_Publishing {
         $r=get_option($key,null);if(!is_array($r)||empty($r['preview']))wp_send_json_error(['message'=>'No saved submission preview.'],404);
         wp_send_json_success($r['preview']);
     }
-    private static function check_revision(){
-        $revision=self::input('revision');if($revision==='')return;
+    private static function check_revision($required=false){
+        $revision=self::input('revision');if($revision===''){if($required)wp_send_json_error(['message'=>'Reload and review the saved workspace before publishing.'],409);return;}
         $state=get_user_meta(get_current_user_id(),DTR_Marketing_Studio::META,true);
         if(!ctype_digit($revision)||(int)$revision!==(int)($state['revision']??0))wp_send_json_error(['message'=>'This workspace has changed in another tab or device. Reload the saved workspace before publishing.'],409);
     }
@@ -113,6 +150,7 @@ final class DTRMS_Publishing {
         self::guard();self::check_revision();global $wpdb;
         $prefix=self::index_prefix();
         $rows=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id DESC LIMIT 251",$wpdb->esc_like($prefix).'%'));
+        if(!is_array($rows)||!empty($wpdb->last_error))wp_send_json_error(['message'=>'Publishing history is unavailable. Check again before publishing.'],503);
         $items=[];foreach(array_slice($rows,0,250) as $name){
             $entry=get_option($name,null);if(!is_array($entry)||empty($entry['key']))continue;
             $r=get_option($entry['key'],null);if(is_array($r))$items[]=array_merge($entry,['receipt'=>self::summary($r)]);
@@ -159,7 +197,11 @@ final class DTRMS_Publishing {
         wp_send_json_success(['receipt'=>is_array($r)?self::summary($r):null]);
     }
     public static function schedule() {
-        self::guard();self::check_revision();
+        self::guard();$workspace_lock=DTRMS_Recovery::workspace_lock();
+        try {self::schedule_locked();} finally {DTRMS_Recovery::workspace_unlock($workspace_lock);}
+    }
+    private static function schedule_locked() {
+        self::check_revision(true);
         if(self::input('approved')!=='yes') wp_send_json_error(['message'=>'Review the exact content and confirm before scheduling.']);
         $campaign=self::input('campaign');$draft=self::input('draft');$channel=self::input('channel');$org=self::input('org');
         $d=self::draft($campaign,$draft);
