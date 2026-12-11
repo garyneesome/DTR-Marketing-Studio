@@ -1,6 +1,25 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.89.0 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.90.0 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
+
+## Current quick start (0.90.0)
+
+1. Install the latest successful release on staging, using the same plugin slug. Back up the WordPress database and media first.
+2. Assign the Marketing Studio Manager role to the intended user. Open the Studio link over HTTPS; shared provider configuration stays administrator-only.
+3. In Today, choose Create & publish. Select a campaign and platforms, check the suggested day and promotion timing, then prepare posts. Group name and audience are optional.
+4. Review and approve each post's caption, artwork and finished video where applicable. Save for later or resume from Today.
+5. Publish from an approved post: use a saved phone handover, a manual reminder, or optional Buffer scheduling. Verify the actual destination account before recording publication. Never resend an uncertain attempt.
+6. Use the built-in Help centre for current instructions. Its downloadable guide is role-specific and does not need AI. For an interrupted save, keep the original tab open and retry the same save.
+
+### Before a live deployment
+
+- Check WordPress HTTPS detection, PHP compatibility and manager permissions on the actual host.
+- Test existing campaign and media restoration after updating, and verify the backup/rollback procedure.
+- Test creation, saving, resuming, previewing and manual sharing on the intended physical phones and browsers.
+- Verify optional providers' actual free allowances and selected models independently; test real Buffer accounts and live social publication only with explicit permission.
+- Confirm no unexpected duplicate posts, costs or cross-account access. Record the installed version and test outcome.
+
+Automated fixture tests are not live-provider acceptance tests. Do not interpret a successful ZIP as production certification. Older notes below are historical; current workflow instructions are in the built-in Help centre.
 
 ## Install
 Download the ZIP artifact from Actions, upload it in WordPress Plugins > Add New > Upload Plugin, then open Marketing Studio. Requires WordPress 6.4+ and PHP 7.4+. No WooCommerce, Elementor or Academy dependency. Existing 0.1.0 per-user campaign metadata and plugin slug are retained; back up before updating.
@@ -345,3 +364,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.88.0: Mobile Content recommends previewing a ready standalone post when there is no outstanding group or draft review, while keeping new post creation available. Platform selection retains visible date and phase, collapses optional group name and audience, and enables Prepare only once a platform is selected. More is organised into marketing tools, help/settings and account. Dashboard counts remain unknown until complete publishing records are loaded, and finished promotion groups no longer suggest another publishing action. Automated browser checks cover the new hierarchy, option disclosure, selection gating and manager navigation. No new publishing operations or provider charges. Live device acceptance remains outstanding.
 
 0.89.0: A stale workspace discovered before publishing now displays a specific reload instruction instead of a generic retry. Reload is blocked while a save or publishing operation is outstanding. Recheck the publishing lock and session after confirmation. Browser regression exercises an out-of-date workspace, lost phone-handover save response with idempotent recovery, user cancellation of the native share sheet and explicit retry; no sharing is enabled until save confirmation. Test fixtures simulate external services; live social account and physical-device acceptance remain outstanding.
+
+0.90.0: Updated user and administrator Help articles, downloadable guide, current quick start and staging acceptance checklist. Documentation regression checks ensure current handover, recovery, optional promotion fields and role-specific instructions are searchable. No new external requests or publishing behaviour.
