@@ -1,0 +1,65 @@
+# DTR Marketing Studio — production acceptance checklist (0.99.0)
+
+This is the final release-candidate checklist, not a record of tests already performed on a live site. Automated tests must pass before installing the release. The site owner and intended operator must approve the checks below before 1.0.0 is promoted.
+
+## Record the test environment
+
+- Installed Studio version:
+- Site (staging or production):
+- WordPress and PHP versions:
+- Phone model, OS and browser:
+- Tested by / date:
+- Last verified backup and rollback ZIP:
+- Outcome: pending / passed / blocked (with notes)
+
+Keep this record private. Do not record passwords, API tokens, authentication salts, private contact details or full campaign contents.
+
+## 1. Administrator: deployment and recovery
+
+- [ ] Download the successful release's `dtr-marketing-studio.zip` (not GitHub's source-code archive). Optionally compare its SHA-256 digest with the release checksum.
+- [ ] Back up the complete database, including all Studio media tables, WordPress files and matching private configuration. Keep the previous working ZIP. Verify restore on staging.
+- [ ] Install using Plugins > Add New > Upload Plugin; replace the existing plugin, retaining its slug. Do not uninstall to update.
+- [ ] Open Marketing Studio > Help & settings > Backup & support > Run system check as an administrator. Confirm the version, HTTPS, image validation and saved revision. Use a maintained WordPress/PHP environment; compatibility tests of older PHP are not a recommendation to use unsupported PHP.
+- [ ] Check the actual Studio link and login redirect; if /studio/ is already a WordPress page, use the plugin-provided alternative link.
+- [ ] Exclude authenticated Studio pages and requests from page caching/CDN caching. Test with a logged-out browser and a separate manager account; private content must not appear.
+- [ ] Verify existing campaigns, artwork, music, video, account permissions and publishing receipts survived the update.
+
+## 2. Access and optional services
+
+- [ ] Give the intended operator the Marketing Studio Manager role on a separate WordPress account; administrator access is not required. Use appropriate account security and sign-in controls.
+- [ ] Verify the manager cannot configure shared AI credentials, access another manager's private workspace, or enter administrator-only tools.
+- [ ] Confirm the local guide works without AI. Enable only needed optional providers after independently checking account limits, billing and models. Test selected services with harmless sample content and explicit permission.
+- [ ] If Buffer is needed, connect only the intended account and channels. Verify free-plan restrictions. Do not treat local attempt caps as spending guarantees.
+
+## 3. Mike: everyday phone workflow
+
+Use a harmless test campaign, separate from genuine launch content. Repeat on each intended phone/browser combination. Do not publish a real post unless the destination and content have been explicitly approved.
+
+- [ ] Sign in from the Studio link, optionally add a home-screen shortcut, and open Today.
+- [ ] Choose Create & publish; create or select a test campaign, choose platforms and check suggested publishing dates.
+- [ ] Review the caption, create or upload artwork, and preview the result. Save for later, return to Today and resume the same promotion.
+- [ ] Test a short music/video draft with media you have permission to use; check that playback, audio and downloaded output work on the actual phone.
+- [ ] Review a post and approve it; ensure the selected platform, caption and media match the preview.
+- [ ] Start phone handover and check native sharing/download. Cancel before sending for a dry run; use the calendar to resolve the handover only after checking the actual social account. No post should be marked as published simply because a share sheet opens.
+- [ ] If a manual reminder is required, add it to the phone calendar and verify the time. Remove the test reminder afterwards.
+- [ ] Check the interface in portrait and landscape; back buttons, dialogs, save indicators and guidance should be usable without horizontal scrolling.
+
+## 4. Publishing acceptance (explicit owner permission required)
+
+- [ ] For a deliberately approved test post, confirm the intended social account and exact content before submitting via the chosen route.
+- [ ] For optional Buffer scheduling, verify the correct channel, actual queue and time; check the receipt in Studio. For notification-based channels, confirm the remaining phone action.
+- [ ] Verify a saved phone handover prevents simultaneous server-side scheduling for that draft. Never resend an uncertain attempt to see whether it worked.
+- [ ] Verify actual social account publication independently; manual confirmation is the operator's record, not proof from the social platform.
+- [ ] Reconcile test posts/reminders and records. Remove test content from the social platform only if authorised.
+
+## 5. Failure recovery and go/no-go
+
+- [ ] Test an interrupted save on staging: keep the original tab open, reconnect and retry the same save. Confirm the workspace is preserved.
+- [ ] Test an unavailable AI service and confirm local guidance remains usable, with no surprise charges or automatic publication.
+- [ ] Test a second browser tab with stale work; confirm an older revision cannot overwrite newer work.
+- [ ] Record any failures, severity, reproduction steps and exact version. Fix blocking failures and repeat affected checks.
+- [ ] Administrator and operator agree all required checks passed. Any optional feature not used is recorded as not applicable, not assumed tested.
+
+**Stop deployment** for lost data, cross-account access, unexpected costs, unintended publishing, inaccessible navigation or an unrecoverable failure. Prefer compatible plugin-file rollback for application problems. A database restore loses work after the snapshot and does not undo external posts; reconcile the actual social accounts before resuming publication. Do not restore compromised authentication keys.
+
+Automated CI verifies packaged plugin compatibility, browser fixtures, WordPress upgrade/recovery and server-side safeguards. It cannot certify the hosting configuration, live API plans, physical devices or real social accounts. Version 1.0.0 requires the recorded acceptance outcome; a successful build alone is not sign-off.
