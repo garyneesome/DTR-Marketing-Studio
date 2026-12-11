@@ -283,3 +283,13 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .ms-admin-shell .ms-grid .ms-tile:hover{background:#f8fbff;filter:none;transform:none;border-color:var(--tone)}
 @media(max-width:1100px){.ms-workspace-campaigns{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.ms-workspace-campaigns{grid-template-columns:1fr}.ms-admin-shell .ms-workspace-intro{padding:14px;gap:12px}.ms-workspace-tools{align-self:stretch}.ms-workspace-actions .ms-btn,.ms-workspace-tools .ms-btn{flex:1 1 140px;min-height:44px}.ms-workspace-main{flex-basis:100%}.ms-workspace-card>.ms-btn{min-height:44px}.ms-admin-shell .ms-grid .ms-tile{padding:12px;min-height:110px}}
+
+/* Predictable parent navigation and compact guide headings. */
+.ms-workspace-back{margin:0 0 10px}
+.ms-workspace-back .ms-btn{margin:0;min-height:40px;font-size:13px!important;padding:6px 12px}
+.ms-dialog-simple .ms-dialog-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:12px}
+.ms-dialog-simple .ms-dialog-head h2{color:var(--ink);flex:1;min-width:0;overflow-wrap:anywhere;margin:3px 0 0;font-size:clamp(19px,2.4vw,25px);line-height:1.25}
+.ms-dialog-simple .ms-dialog-head .ms-btn{flex:none;align-self:flex-start;margin:0}
+.ms-dialog-simple .ms-dialog-foot:empty{display:none}
+@media(max-width:740px){.ms-workspace-back{margin-bottom:6px}.ms-workspace-back .ms-btn{min-height:44px}.ms-dialog-simple .ms-dialog-head{gap:8px;margin-bottom:8px}.ms-dialog-simple .ms-dialog-head h2{font-size:20px}}
+@media(max-height:520px){.dtrms-front #ms-modal .ms-dialog-simple .ms-dialog-head h2{font-size:19px}}
