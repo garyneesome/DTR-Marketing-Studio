@@ -1,8 +1,8 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.98.0 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.99.0 is the final planned release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
 
-## Current quick start (0.98.0)
+## Current quick start (0.99.0)
 
 1. Install the latest successful release on staging, using the same plugin slug. Back up the WordPress database and media first.
 2. Assign the Marketing Studio Manager role to the intended user. Open the Studio link over HTTPS; shared provider configuration stays administrator-only.
@@ -12,6 +12,8 @@ Private, guided WordPress marketing workspace for independent music businesses. 
 6. Use the built-in Help centre for current instructions. Its downloadable guide is role-specific and does not need AI. For an interrupted save, keep the original tab open and retry the same save.
 
 ### Before a live deployment
+
+Complete the [deployment and acceptance checklist](DEPLOYMENT.md) with the intended operator. The release provides a SHA256SUMS.txt file for verifying the direct WordPress ZIP. Automated success is not an approval to publish live content.
 
 - Check WordPress HTTPS detection, PHP compatibility and manager permissions on the actual host.
 - Test existing campaign and media restoration after updating, and verify the backup/rollback procedure.
@@ -392,3 +394,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.97.0: Consistent WordPress admin workspace styling. Campaign progress cards, consolidated Content Studio campaign selection/actions, accessible content filters, coordinated daily/publishing status tiles, and collapsed optional publishing tools and date guidance. Unchecked or incomplete publishing counts are shown as unknown. Dedicated front-end phone layouts and backend publishing safeguards remain unchanged. Browser regression checks cover both admin viewport sizes; installed-site appearance still requires acceptance.
 
 0.98.0: Explicit workspace back buttons in admin and standalone Studio, compact guided popup headers, guarded campaign selection changes, contextual help return with publishing-record refresh, heading focus retention during background updates and clearer first-time practice guidance. Back routes go to the parent workspace rather than replaying browser history. Existing unsaved-work, save recovery and publishing safeguards remain in effect. Browser tests cover back navigation and cancelling an unsaved platform selection change.
+
+0.99.0: Final production-readiness release candidate. Added administrator/operator deployment acceptance checklist, strengthened packaged version and file validation, installer SHA-256 checksum and integrated administrator guidance. No new user workflow or provider features. Promotion to 1.0.0 requires actual-site, physical-phone and authorised account acceptance.
