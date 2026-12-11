@@ -1,10 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.89.0
+Stable tag: 0.90.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
-Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketing Studio. Version 0.17.1 adds a free rules-based marketing guide, optional Gemini API connection, budget suggestions, and saved campaign advice. Existing campaign storage is retained. Set DTRMS_GEMINI_KEY and DTRMS_GEMINI_MODEL in wp-config.php only if desired. No automatic sending, posting, or spending. Optional Tavily source discovery and Groq/Cloudflare writing alternatives. Free-plan confirmation required for each external service. No automated creator verification or live analytics. Test on staging first. See repository README for setup and privacy details.
+Release candidate for staging. Install via Plugins > Add New > Upload Plugin, using the latest successful release ZIP. Open Marketing Studio as administrator or use the private Studio link with the Marketing Studio Manager role over HTTPS. Includes guided campaign creation, local and optional AI content tools, artwork and video creation, manual phone handover and optional Buffer scheduling. The built-in Help centre provides searchable, role-specific instructions and a downloadable guide. External provider terms and allowances apply; no automatic retries of uncertain publishing requests. Back up before updating. Live phone, hosting and social account acceptance testing is required before production deployment. Historical release notes follow.
 
 0.17.1: Guided creator suitability checks, ranked review list, explicit shortlist, duplicate source check and opt-out exclusion. No extra AI usage.
 
@@ -243,3 +243,5 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 0.88.0: Simplified mobile next actions, platform selection, optional promotion details and grouped tools. Unknown publishing counts are not presented as confirmed. Existing approvals and publishing safeguards retained.
 
 0.89.0: Clear stale workspace publishing recovery and expanded interrupted phone-handover and cancelled sharing browser tests. No automatic publication retries.
+
+0.90.0: Updated role-specific user/administrator help and quick start for current publishing, saving, AI and installation workflows. Added staging acceptance checklist and documentation checks.
