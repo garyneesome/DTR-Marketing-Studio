@@ -62,6 +62,7 @@ jobs:
           node tests/music.cjs
           node tests/training.cjs
           node tests/model.cjs
+          node tests/preview.cjs
           php tests/providers.php
           php tests/artwork-routing.php
           php tests/config.php
