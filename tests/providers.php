@@ -42,3 +42,10 @@ check(DTRMS_Providers::image_reason(false,true,0,3)==='disabled','Image opt-in r
 check(DTRMS_Providers::image_reason(true,false,0,3)==='credentials','Image credential reason');
 check(DTRMS_Providers::image_reason(true,true,3,3)==='local_cap','Image cap reason');
 check(DTRMS_Providers::image_reason(true,true,2,3)==='ready','Image ready reason');
+
+check(DTRMS_Providers::resolve_cap('cloudflare_image',0,3)===0,'Provider managed limit');
+check(DTRMS_Providers::resolve_cap('gemini',0,20)===0,'Writing provider managed limit');
+check(DTRMS_Providers::resolve_cap('cloudflare_image',200,3)===200,'Expanded image cap');
+check(DTRMS_Providers::resolve_cap('tavily',0,100)===1,'Research retains local cap');
+check(DTRMS_Providers::within_cap(500,0),'Provider managed readiness');
+check(DTRMS_Providers::image_reason(true,true,500,0)==='ready','Provider managed image status');

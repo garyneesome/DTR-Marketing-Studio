@@ -21,3 +21,6 @@ check_image(strpos($spec['body'],"name=\"width\"\r\n\r\n576")!==false);
 check_image(strpos($spec['body'],"name=\"height\"\r\n\r\n1024")!==false);
 check_image(json_decode(DTRMS_Artwork::request_spec(DTRMS_Artwork::SCHNELL,'Neon','square')['body'],true)===['prompt'=>'Neon','steps'=>4]);
 echo "Image routing checks passed\n";
+
+check_image(DTRMS_Artwork::model_label(DTRMS_Artwork::KLEIN)===['provider'=>'Cloudflare','model'=>'FLUX.2 Klein 4B']);
+check_image(DTRMS_Artwork::model_label(DTRMS_Artwork::POLLI)['provider']==='Pollinations');

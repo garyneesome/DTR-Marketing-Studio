@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.76.0
+ * Version: 0.77.0
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -23,7 +23,7 @@ require_once __DIR__.'/includes/av.php';
 require_once __DIR__.'/includes/stock.php';
 require_once __DIR__.'/includes/publishing.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.76.0';
+    const VERSION = '0.77.0';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('init', ['DTRMS_Access','register_role']);
@@ -133,7 +133,9 @@ final class DTR_Marketing_Studio {
     public static function provider_status() {
         if(!DTRMS_Access::allowed())wp_send_json_error(['message'=>'Access denied.'],403);
         check_ajax_referer('dtrms_save','nonce');
-        nocache_headers();wp_send_json_success(['providers'=>DTRMS_Providers::status()]);
+        nocache_headers();
+        if(isset($_POST['job'])){$key=DTRMS_Artwork::progress_key($_POST['job']);wp_send_json_success(['imageProgress'=>$key?get_transient($key):false]);}
+        wp_send_json_success(['providers'=>DTRMS_Providers::status()]);
     }
     public static function session() {
         nocache_headers();header('Cache-Control: private, no-store, max-age=0',true);

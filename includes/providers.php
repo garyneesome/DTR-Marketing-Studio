@@ -31,8 +31,14 @@ final class DTRMS_Providers {
         $default=$p==='tavily'?100:(in_array($p,['cloudflare_image','pollinations_image'],true)?3:20);
         $name='DTRMS_'.strtoupper($p).'_LIMIT';
         $value=defined($name)?constant($name):(class_exists('DTRMS_Config')?DTRMS_Config::value($name):null);
-        return $value!==null?max(1,min(in_array($p,['cloudflare_image','pollinations_image'],true)?20:$default,(int)$value)):$default;
+        return self::resolve_cap($p,$value,$default);
     }
+    public static function resolve_cap($p,$value,$default) {
+        if($value===null)return $default;
+        // Zero is an explicit administrator opt-in to provider-managed limits, not a billing guarantee.
+        return max($p==='tavily'?1:0,min(in_array($p,['cloudflare_image','pollinations_image'],true)?200:$default,(int)$value));
+    }
+    public static function within_cap($used,$cap){return $cap===0||$used<$cap;}
     private static function counter($p,$time=null) {
         return '_dtrms_attempt_'.$p.'_'.gmdate($p==='tavily'?'Ym':'Ymd',$time??time());
     }
@@ -41,7 +47,9 @@ final class DTRMS_Providers {
         global $wpdb;
         $key=self::counter($p);
         add_option($key,'0','','no');
-        $ok=$wpdb->query($wpdb->prepare("UPDATE {$wpdb->options} SET option_value = CAST(option_value AS UNSIGNED) + 1 WHERE option_name = %s AND CAST(option_value AS UNSIGNED) < %d",$key,self::cap($p)));
+        $cap=self::cap($p);
+        $sql="UPDATE {$wpdb->options} SET option_value = CAST(option_value AS UNSIGNED) + 1 WHERE option_name = %s";
+        $ok=$wpdb->query($cap===0?$wpdb->prepare($sql,$key):$wpdb->prepare($sql." AND CAST(option_value AS UNSIGNED) < %d",$key,$cap));
         wp_cache_delete($key,'options');
         delete_option(self::counter($p,time()-($p==='tavily'?90:7)*DAY_IN_SECONDS));
         return $ok===1;
@@ -49,14 +57,15 @@ final class DTRMS_Providers {
     public static function image_reason($enabled,$credentials,$used,$cap) {
         if (!$enabled) return 'disabled';
         if (!$credentials) return 'credentials';
-        return $used >= $cap ? 'local_cap' : 'ready';
+        return self::within_cap($used,$cap)?'ready':'local_cap';
     }
     public static function status() {
         $out=[];
         foreach (['gemini','groq','cloudflare','tavily','cloudflare_image','pollinations_image'] as $p) {
             $configured=self::configured($p);
             $used=self::usage($p);$cap=self::cap($p);
-            $out[$p]=['configured'=>(bool)$configured,'ready'=>$configured&&$used<$cap,'used'=>$used,'limit'=>$cap,'period'=>$p==='tavily'?'month':'day'];
+            $out[$p]=['configured'=>(bool)$configured,'ready'=>$configured&&self::within_cap($used,$cap),'used'=>$used,'limit'=>$cap,'period'=>$p==='tavily'?'month':'day'];
+            if(in_array($p,['cloudflare_image','pollinations_image'],true)&&get_transient('dtrms_image_cooldown_'.$p)){$out[$p]['ready']=false;$out[$p]['cooldown']=true;}
             if($p==='cloudflare_image'){$out[$p]['reason']=self::image_reason(self::enabled($p),self::val('DTRMS_CLOUDFLARE_TOKEN')!==''&&preg_match('/^[a-f0-9]{32}$/iD',self::val('DTRMS_CLOUDFLARE_ACCOUNT_ID')),$used,$cap);$out[$p]['resetUtc']=gmdate('Y-m-d\TH:i:s\Z',strtotime('tomorrow 00:00 UTC'));}
         }
         return $out;

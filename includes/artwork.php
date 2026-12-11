@@ -21,6 +21,15 @@ final class DTRMS_Artwork {
         $rows=$cf?($klein?[self::KLEIN,self::SCHNELL]:[self::SCHNELL,self::KLEIN]):[];
         if($polli)$rows[]=self::POLLI;return $rows;
     }
+    public static function model_label($model){
+        return ['provider'=>$model===self::POLLI?'Pollinations':'Cloudflare','model'=>$model===self::KLEIN?'FLUX.2 Klein 4B':'FLUX.1 Schnell'];
+    }
+    public static function progress_key($job){
+        return is_string($job)&&preg_match('/^[a-f0-9]{32}$/D',$job)?'dtrms_art_progress_'.get_current_user_id().'_'.$job:'';
+    }
+    private static function progress($job,$model,$attempt){
+        $key=self::progress_key($job);if($key)set_transient($key,self::model_label($model)+['attempt'=>$attempt],180);
+    }
     public static function dimensions($format){return ['vertical'=>[576,1024],'portrait'=>[768,960],'landscape'=>[1024,576]][$format]??[1024,1024];}
     public static function credit_only($data){
         $a=$data['accountBalance']??null;
@@ -59,7 +68,8 @@ final class DTRMS_Artwork {
         }
         if(is_wp_error($res))return ['code'=>0,'message'=>'The image service did not confirm a response. No automatic retry was made.'];
         $code=(int)wp_remote_retrieve_response_code($res);
-        if($code!==200)return ['code'=>$code,'message'=>'Image service returned HTTP '.$code.'.'];
+        if($code===429)set_transient('dtrms_image_cooldown_'.$provider,1,60);
+        if($code!==200)return ['code'=>$code,'message'=>$code===429?'Image service reported a rate or quota limit.':'Image service returned HTTP '.$code.'.'];
         $image=self::decode(wp_remote_retrieve_body($res));
         return $image?['code'=>200,'image'=>$image,'provider'=>$polli?'Pollinations':'Cloudflare','model'=>$model===self::KLEIN?'FLUX.2 Klein 4B':'FLUX.1 Schnell']:['code'=>0,'message'=>'No valid image was returned.'];
     }
@@ -69,7 +79,7 @@ final class DTRMS_Artwork {
         $brief=isset($_POST['brief'])&&is_string($_POST['brief'])?trim(sanitize_textarea_field(wp_unslash($_POST['brief']))):'';
         $style=isset($_POST['style'])&&is_string($_POST['style'])?sanitize_text_field(wp_unslash($_POST['style'])):'Automatic';
         $format=isset($_POST['format'])&&is_string($_POST['format'])?sanitize_text_field(wp_unslash($_POST['format'])):'square';
-        $variant=isset($_POST['variant'])&&$_POST['variant']==='yes';
+        $variant=isset($_POST['variant'])&&$_POST['variant']==='yes';$job=isset($_POST['job'])&&is_string($_POST['job'])?$_POST['job']:'';
         $prompt=$brief."\nBackground artwork only. No letters, words, logos, watermarks or text. Leave negative space for an editable title and logo.";
         if (!$brief||strlen($prompt)>2048) wp_send_json_error(['message'=>'Enter a shorter visual description. No image was requested.'],400);
         $order=self::order(DTRMS_Providers::status(),$style,$format,$variant);
@@ -78,8 +88,8 @@ final class DTRMS_Artwork {
         if(!add_option($lock,time(),'','no')){if(time()-(int)get_option($lock)>180)delete_option($lock);wp_send_json_error(['message'=>'An image request is already active. Check again shortly.'],429);}
         $result=[];$attempts=0;
         try{
-            $first=array_shift($order);$result=self::call($first,$prompt,$format);$attempts++;
-            if($result['code']!==200){foreach($order as $next){if(self::next_allowed($first,$result['code'],$next)){$result=self::call($next,$prompt,$format);$attempts++;break;}}}
+            $first=array_shift($order);self::progress($job,$first,1);$result=self::call($first,$prompt,$format);$attempts++;
+            if($result['code']!==200){foreach($order as $next){if(self::next_allowed($first,$result['code'],$next)){self::progress($job,$next,2);$result=self::call($next,$prompt,$format);$attempts++;break;}}}
         }catch(Throwable $ex){$result=['code'=>0,'message'=>'WordPress could not complete image generation. Check the hosting error log.'];}
         finally{delete_option($lock);}
         $status=DTRMS_Providers::status();

@@ -89,8 +89,8 @@ final class DTRMS_Config {
             $data[$fields['model']]=$v;
         }
         if (!defined($fields['limit'])) {
-            $max=$p==='tavily'?100:20;$v=self::input('limit');
-            if (!ctype_digit($v)||(int)$v<1||(int)$v>$max) wp_send_json_error(['message'=>'Choose a request limit from 1 to '.$max.'.'],400);
+            $min=$p==='tavily'?1:0;$max=$p==='tavily'?100:(in_array($p,['cloudflare_image','pollinations_image'],true)?200:20);$v=self::input('limit');
+            if (!ctype_digit($v)||(int)$v<$min||(int)$v>$max) wp_send_json_error(['message'=>'Choose a request limit from '.$min.' to '.$max.'.'],400);
             $data[$fields['limit']]=(int)$v;
         }
         if (!defined($fields['free'])) $data[$fields['free']]=!$remove&&self::input('free')==='yes';
