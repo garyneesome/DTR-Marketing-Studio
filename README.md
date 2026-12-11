@@ -1,8 +1,8 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.94.0 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.95.0 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
 
-## Current quick start (0.94.0)
+## Current quick start (0.95.0)
 
 1. Install the latest successful release on staging, using the same plugin slug. Back up the WordPress database and media first.
 2. Assign the Marketing Studio Manager role to the intended user. Open the Studio link over HTTPS; shared provider configuration stays administrator-only.
@@ -20,6 +20,16 @@ Private, guided WordPress marketing workspace for independent music businesses. 
 - Confirm no unexpected duplicate posts, costs or cross-account access. Record the installed version and test outcome.
 
 Automated fixture tests are not live-provider acceptance tests. Do not interpret a successful ZIP as production certification. Older notes below are historical; current workflow instructions are in the built-in Help centre.
+
+## Recovery and rollback (administrator)
+
+- Before an update: quiesce Studio publishing and writes, back up the complete WordPress database (including the custom Studio artwork and audio/video tables), WordPress files, and matching private configuration including authentication keys/salts. Keep the previous successful ZIP. Protect the backups as sensitive data.
+- Prefer a compatible plugin-only rollback when the issue is confined to application files. Test it on staging first; this does not reverse database edits or external posts.
+- For database recovery, preserve the current state separately, restore the intended snapshot and matching configuration in staging, then check saved revisions, media, user access, provider credential readability and publishing history. A restored snapshot excludes changes made after it.
+- Before re-enabling publishing, reconcile all affected drafts with actual Buffer/social account activity since the snapshot. Do not resend uncertain posts. Restoration cannot cancel or undo external publishing. If authentication keys have been deliberately rotated for security, do not reinstate compromised keys; reconfigure the credentials instead.
+- The JSON workspace export is not a database/media backup.
+
+CI now rehearses this on disposable WordPress 6.4 and latest-stable installations: dump the complete seeded database, upgrade and save, roll back files and verify the newer revision, replace the test database with the dump, restore matching configuration, verify original media and encrypted settings, then upgrade again. Test credentials and backups remain in the temporary runner, not release artifacts. This is not a test of your hosting provider's backup software or a production restore.
 
 ## Install
 Download the ZIP artifact from Actions, upload it in WordPress Plugins > Add New > Upload Plugin, then open Marketing Studio. Requires WordPress 6.4+ and PHP 7.4+. No WooCommerce, Elementor or Academy dependency. Existing 0.1.0 per-user campaign metadata and plugin slug are retained; back up before updating.
@@ -374,3 +384,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.93.0: A per-user database advisory lock serializes workspace saves with Buffer submission. Busy requests retain the unsaved workspace and can be retried after checking publishing records. Server-side manual transition checks reject new handovers, reminders and manual publication confirmations when a Buffer attempt or legacy receipt exists, and fail closed when history is unavailable. Buffer scheduling requires a current revision and re-reads the draft after media upload. Existing receipt history and unchanged historic manual records remain intact. Regression fixtures cover busy locks, old receipts and pending claims, including real WordPress database tests. This is not a guarantee against duplicate posts made outside Studio or a comprehensive concurrency/penetration test; hosting/database behavior still requires acceptance testing. No new AI or publishing service calls.
 
 0.94.0: Background content and calendar previews share a two-job concurrency limit, skip disconnected elements before starting, and keep bounded 24-entry preview caches. Temporary thumbnail canvases release their backing buffers after encoding. Full-quality exports, saved media and video rendering are unchanged. Added deterministic queue tests for concurrency, navigation cancellation and failure recovery. Physical-device speed and memory gains have not been measured.
+
+0.95.0: Added automated complete database/configuration backup and restore, code-only rollback preservation, wrong-key credential protection and repeat-upgrade checks in the isolated WordPress integration environments. Updated administrator guidance. No new production database migration or publishing behavior.
