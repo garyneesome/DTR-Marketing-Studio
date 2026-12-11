@@ -293,3 +293,18 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .ms-dialog-simple .ms-dialog-foot:empty{display:none}
 @media(max-width:740px){.ms-workspace-back{margin-bottom:6px}.ms-workspace-back .ms-btn{min-height:44px}.ms-dialog-simple .ms-dialog-head{gap:8px;margin-bottom:8px}.ms-dialog-simple .ms-dialog-head h2{font-size:20px}}
 @media(max-height:520px){.dtrms-front #ms-modal .ms-dialog-simple .ms-dialog-head h2{font-size:19px}}
+
+/* Compact publishing choice and single caption/media handover. */
+.ms-publish-context{display:grid;gap:2px;padding:10px 12px;background:#eef3f8;border-radius:8px;margin-bottom:12px}
+.ms-publish-context small,.ms-publish-method small{display:block;color:var(--muted);font-size:13px;line-height:1.4}
+.ms-publish-methods{display:grid;gap:8px;margin-bottom:10px}
+.ms-publish-method{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid var(--line);border-radius:9px}
+.ms-publish-method>div{flex:1;min-width:0}
+.ms-publish-method .ms-btn{flex:none;margin:0}
+.ms-share-workflow .ms-share-caption{border:0;margin:0 0 12px}
+.ms-share-workflow textarea{min-height:104px;resize:vertical;white-space:pre-wrap}
+.ms-share-steps{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ms-share-steps .ms-btn{margin:0;min-height:44px}
+.ms-share-steps [data-action="phone-caption-manual"],.ms-share-steps [data-action="phone-share-download"]{grid-column:1/-1}
+.ms-share-workflow #ms-share-status{padding:10px 12px;background:#edf4fb;border-radius:7px;margin:10px 0}
+@media(max-width:540px){.ms-publish-method{align-items:stretch;flex-direction:column;gap:8px}.ms-publish-method .ms-btn{min-height:44px;width:100%}.ms-share-steps{grid-template-columns:1fr}}
