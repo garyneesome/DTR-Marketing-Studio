@@ -1,4 +1,4 @@
-# DTR Marketing Studio — production acceptance checklist (0.99.0)
+# DTR Marketing Studio — production acceptance checklist (0.100.0)
 
 This is the final release-candidate checklist, not a record of tests already performed on a live site. Automated tests must pass before installing the release. The site owner and intended operator must approve the checks below before 1.0.0 is promoted.
 
@@ -40,7 +40,7 @@ Use a harmless test campaign, separate from genuine launch content. Repeat on ea
 - [ ] Review the caption, create or upload artwork, and preview the result. Save for later, return to Today and resume the same promotion.
 - [ ] Test a short music/video draft with media you have permission to use; check that playback, audio and downloaded output work on the actual phone.
 - [ ] Review a post and approve it; ensure the selected platform, caption and media match the preview.
-- [ ] Start phone handover and check native sharing/download. Cancel before sending for a dry run; use the calendar to resolve the handover only after checking the actual social account. No post should be marked as published simply because a share sheet opens.
+- [ ] Choose Prepare for sharing; confirm the handover saves automatically. Copy the caption, check native sharing/download and paste if the receiving app leaves the caption blank. Check both caption and media for every supported platform. Cancel before sending for a dry run; use the calendar to resolve the handover only after checking the actual social account. No post should be marked as published simply because a share sheet opens.
 - [ ] If a manual reminder is required, add it to the phone calendar and verify the time. Remove the test reminder afterwards.
 - [ ] Check the interface in portrait and landscape; back buttons, dialogs, save indicators and guidance should be usable without horizontal scrolling.
 
