@@ -1,8 +1,8 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.95.0 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.96.0 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
 
-## Current quick start (0.95.0)
+## Current quick start (0.96.0)
 
 1. Install the latest successful release on staging, using the same plugin slug. Back up the WordPress database and media first.
 2. Assign the Marketing Studio Manager role to the intended user. Open the Studio link over HTTPS; shared provider configuration stays administrator-only.
@@ -386,3 +386,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.94.0: Background content and calendar previews share a two-job concurrency limit, skip disconnected elements before starting, and keep bounded 24-entry preview caches. Temporary thumbnail canvases release their backing buffers after encoding. Full-quality exports, saved media and video rendering are unchanged. Added deterministic queue tests for concurrency, navigation cancellation and failure recovery. Physical-device speed and memory gains have not been measured.
 
 0.95.0: Added automated complete database/configuration backup and restore, code-only rollback preservation, wrong-key credential protection and repeat-upgrade checks in the isolated WordPress integration environments. Updated administrator guidance. No new production database migration or publishing behavior.
+
+0.96.0: WordPress admin home redesigned around Create & publish / Resume promotion, four everyday action tiles, compact publishing status, recent campaign cards and secondary tools. Existing guided publishing checks are retained, and the dedicated phone Studio home is unchanged. Responsive dashboard checks added to the browser suite.
