@@ -164,7 +164,7 @@ function workspaceBack(){
  if(['weekly','performance','settings','training','help','daily'].includes(view))return [front?'More':'Home',front?'more':'home'];
  return null;
 }
-function workspaceBackMarkup(){const back=workspaceBack();if(!back||view==='help'&&helpReturn)return '';return '<div class="ms-workspace-back">'+btn('← Back to '+back[0],'nav:'+back[1],'quiet')+'</div>';}
+function workspaceBackMarkup(){const back=workspaceBack();if(!back||view==='help'&&helpReturn)return '';return '<div class="ms-workspace-back">'+btn(back[1]==='campaigns'?'← Campaign list':'← Back to '+back[0],'nav:'+back[1],'quiet')+'</div>';}
 function go(v){view=v;render();root.querySelector('#ms-main-title')?.focus();}
 function show(title,body,footer='',extra={}){if(!modal)returnFocus=document.activeElement;modal={title,body,footer,...extra};drawModal();}
 function lessonMarkup(kind,compact=false){
