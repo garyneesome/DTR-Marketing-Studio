@@ -1,0 +1,85 @@
+<?php
+// Run only through WP-CLI in the isolated CI WordPress installation.
+if(!defined('WP_CLI')||!WP_CLI||!defined('ABSPATH'))exit(1);
+function dtrms_ci_check($ok,$label){if(!$ok)throw new RuntimeException($label);}
+class DTRMS_CI_Response extends RuntimeException {}
+if(!defined('DOING_AJAX'))define('DOING_AJAX',true);
+add_filter('wp_die_ajax_handler',function(){return function($message='',$title='',$args=[]){if(is_scalar($message))echo $message;throw new DTRMS_CI_Response();};});
+add_filter('pre_http_request',function(){return new WP_Error('ci_external_disabled','External calls disabled during integration checks');},PHP_INT_MAX);
+function dtrms_ci_ajax($action,$fields=[],$success=true,$nonce=true){
+ $_SERVER['HTTPS']='on';$_SERVER['REQUEST_METHOD']='POST';
+ $_POST=wp_slash(array_merge($fields,['action'=>'dtrms_'.$action,'nonce'=>$nonce?wp_create_nonce('dtrms_save'):'invalid']));
+ $_REQUEST=$_POST;http_response_code(200);
+ ob_start();
+ try{do_action('wp_ajax_dtrms_'.$action);throw new RuntimeException('No response from '.$action);}
+ catch(DTRMS_CI_Response $e){$raw=ob_get_contents();}
+ finally{ob_end_clean();}
+ if(!$nonce){dtrms_ci_check(trim($raw)==='-1','Invalid nonce accepted');return null;}
+ $result=json_decode($raw,true);
+ dtrms_ci_check(is_array($result)&&($result['success']??null)===$success,'Unexpected response for '.$action.': '.substr($raw,0,300));
+ return $result['data'];
+}
+function dtrms_ci_user($login,$role){
+ $id=wp_insert_user(['user_login'=>$login,'user_pass'=>'ci-only-fixture-password','role'=>$role]);
+ dtrms_ci_check(!is_wp_error($id),'Could not create fixture user');return $id;
+}
+function dtrms_ci_existing($login){$user=get_user_by('login',$login);dtrms_ci_check($user instanceof WP_User,'Missing fixture user');return $user->ID;}
+function dtrms_ci_roles(){
+ dtrms_ci_check((bool)get_role('dtrms_manager'),'Manager role not registered');
+ wp_set_current_user(dtrms_ci_existing('studioadmin'));
+ dtrms_ci_check(DTRMS_Access::allowed()&&DTRMS_Access::can_configure(),'Administrator permissions missing');
+ wp_set_current_user(dtrms_ci_existing('studio-manager'));
+ dtrms_ci_check(DTRMS_Access::allowed()&&!DTRMS_Access::can_configure(),'Manager permissions incorrect');
+ dtrms_ci_ajax('config_read',[],false);
+ dtrms_ci_ajax('pub_calendar',[],false,false);
+ wp_set_current_user(dtrms_ci_existing('studio-customer'));
+ dtrms_ci_check(!DTRMS_Access::allowed(),'Customer allowed');
+ dtrms_ci_ajax('pub_calendar',[],false);
+}
+$mode=$args[0]??'';$version=$args[1]??'';
+dtrms_ci_check(DTR_Marketing_Studio::VERSION===$version,'Wrong installed plugin version');
+if($mode==='seed'){
+ dtrms_ci_user('studio-manager','dtrms_manager');dtrms_ci_user('studio-other','dtrms_manager');dtrms_ci_user('studio-customer','subscriber');
+ dtrms_ci_roles();$uid=dtrms_ci_existing('studio-manager');wp_set_current_user($uid);
+ $png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX9sAAAAASUVORK5CYII=';
+ $image=dtrms_ci_ajax('media_store',['image'=>$png])['id'];
+ $wav='RIFF'.pack('V',40).'WAVEfmt '.pack('VvvVVvv',16,1,1,8000,8000,1,8).'data'.pack('V',4).str_repeat(chr(128),4);
+ $audio=hash('sha256',$wav);
+ dtrms_ci_ajax('av_begin',['id'=>$audio,'mime'=>'audio/wav','bytes'=>(string)strlen($wav)]);
+ dtrms_ci_ajax('av_put',['id'=>$audio,'part'=>'0','payload'=>base64_encode($wav)]);
+ dtrms_ci_ajax('av_finish',['id'=>$audio]);
+ $state=['revision'=>0,'campaigns'=>[['id'=>'release','name'=>"Existing EP — Mike's release",'drafts'=>[['id'=>'post','kind'=>'Instagram post','text'=>'Original caption','approved'=>true,'imageId'=>$image,'manualHandoffAt'=>'2026-12-01T10:00:00Z'],['id'=>'audio','kind'=>'TikTok video','audioId'=>$audio]]]],'mediaFavourites'=>[['kind'=>'Logo','id'=>$image]]];
+ dtrms_ci_check(dtrms_ci_ajax('save',['state'=>wp_json_encode($state)])['revision']===1,'Initial save failed');
+ $state['revision']=1;dtrms_ci_check(get_user_meta($uid,DTR_Marketing_Studio::META,true)===$state,'Database state differs');
+ $receipt='dtrms_pub_'.hash('sha256',$uid.'|release|post|fixture-channel');
+ add_option($receipt,['state'=>'pending','channel'=>'Fixture channel'],'',false);
+ dtrms_ci_ajax('pub_receipt',['campaign'=>'release','draft'=>'post','channel'=>'fixture-channel']);
+ $provider=DTRMS_Config::encrypt('fixture-only-provider','DTRMS_GEMINI_KEY');
+ $buffer=DTRMS_Config::encrypt('fixture-only-buffer',DTRMS_Publishing::AAD);
+ dtrms_ci_check(is_string($provider)&&is_string($buffer),'Encryption unavailable');
+ update_option(DTRMS_Config::OPTION,['DTRMS_GEMINI_KEY'=>$provider],false);
+ update_user_meta($uid,DTRMS_Publishing::KEY,$buffer);
+ update_option('dtrms_ci_expected',['state'=>$state,'png'=>$png,'wav'=>base64_encode($wav),'receipt'=>$receipt,'provider'=>$provider,'buffer'=>$buffer],false);
+}elseif($mode==='verify'){
+ dtrms_ci_roles();$expected=get_option('dtrms_ci_expected');dtrms_ci_check(is_array($expected),'Missing pre-upgrade fixture');
+ $uid=dtrms_ci_existing('studio-manager');wp_set_current_user($uid);
+ $state=get_user_meta($uid,DTR_Marketing_Studio::META,true);
+ dtrms_ci_check($state===$expected['state'],'Upgrade changed saved workspace');
+ $image=$state['campaigns'][0]['drafts'][0]['imageId'];$audio=$state['campaigns'][0]['drafts'][1]['audioId'];
+ dtrms_ci_check(dtrms_ci_ajax('media_read',['id'=>$image])['data']===$expected['png'],'Artwork not preserved');
+ dtrms_ci_check(dtrms_ci_ajax('av_read',['id'=>$audio,'part'=>'0'])['payload']===$expected['wav'],'Audio not preserved');
+ $calendar=dtrms_ci_ajax('pub_calendar',['revision'=>'1']);
+ dtrms_ci_check(count($calendar['items'])===1&&$calendar['items'][0]['key']===$expected['receipt']&&$calendar['items'][0]['receipt']['state']==='pending','Publishing record not preserved');
+ dtrms_ci_check(get_option(DTRMS_Config::OPTION)['DTRMS_GEMINI_KEY']===$expected['provider']&&DTRMS_Config::decrypt($expected['provider'],'DTRMS_GEMINI_KEY')==='fixture-only-provider','Provider configuration not preserved');
+ dtrms_ci_check(get_user_meta($uid,DTRMS_Publishing::KEY,true)===$expected['buffer']&&DTRMS_Config::decrypt($expected['buffer'],DTRMS_Publishing::AAD)==='fixture-only-buffer','Buffer credentials not preserved');
+ wp_set_current_user(dtrms_ci_existing('studio-other'));
+ dtrms_ci_ajax('media_read',['id'=>$image],false);dtrms_ci_ajax('av_read',['id'=>$audio,'part'=>'0'],false);
+ dtrms_ci_check(dtrms_ci_ajax('pub_calendar',['revision'=>'0'])['items']===[],'Other user can see publishing records');
+ dtrms_ci_check(get_user_meta(get_current_user_id(),DTR_Marketing_Studio::META,true)==='','Other user can see workspace');
+ wp_set_current_user($uid);$state['campaigns'][0]['name']='Updated after upgrade';
+ dtrms_ci_check(dtrms_ci_ajax('save',['state'=>wp_json_encode($state)])['revision']===2,'Post-upgrade save failed');
+ dtrms_ci_check(!empty(dtrms_ci_ajax('save',['state'=>wp_json_encode($state)])['replayed']),'Identical retry failed');
+ $state['campaigns'][0]['name']='Conflicting change';dtrms_ci_ajax('save',['state'=>wp_json_encode($state)],false);
+ dtrms_ci_check(get_user_meta($uid,DTR_Marketing_Studio::META,true)['campaigns'][0]['name']==='Updated after upgrade','Stale edit overwrote workspace');
+}else{throw new RuntimeException('Unknown integration mode');}
+echo "WordPress integration ".$mode." passed on ".get_bloginfo('version')." / Studio ".$version.PHP_EOL;
