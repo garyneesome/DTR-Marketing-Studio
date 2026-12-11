@@ -103,9 +103,76 @@ jobs:
           path: build/dtr-marketing-studio-*.zip
           if-no-files-found: error
 
+  wordpress:
+    name: WordPress ${{ matrix.wordpress }} upgrade integration
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        wordpress: ['6.4', 'latest']
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.build.outputs.version }}
+      WP_VERSION: ${{ matrix.wordpress }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: dtr-marketing-studio-${{ needs.build.outputs.version }}
+          path: package
+      - name: Install previous release and upgrade the actual packaged plugin
+        shell: bash
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/dtrms-wordpress"
+          fixtures="$RUNNER_TEMP/dtrms-fixtures"
+          mkdir -p "$site" "$fixtures"
+          cp "package/dtr-marketing-studio-$VERSION.zip" "$fixtures/current.zip"
+          cp tests/integration/wordpress.php "$fixtures/integration.php"
+          gh release download v0.91.0 --pattern dtr-marketing-studio.zip --dir "$fixtures"
+          mv "$fixtures/dtr-marketing-studio.zip" "$fixtures/previous.zip"
+          docker pull wordpress:cli
+          docker pull mariadb:10.11
+          docker network create dtrms-ci
+          trap 'docker rm -f dtrms-db >/dev/null 2>&1 || true; docker network rm dtrms-ci >/dev/null 2>&1 || true' EXIT
+          docker run -d --name dtrms-db --network dtrms-ci \
+            -e MARIADB_ROOT_PASSWORD=ci-root-only -e MARIADB_DATABASE=studio \
+            -e MARIADB_USER=studio -e MARIADB_PASSWORD=ci-db-only mariadb:10.11
+          for i in $(seq 1 60); do
+            if docker exec dtrms-db mariadb -ustudio -pci-db-only studio -e 'SELECT 1' >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          docker exec dtrms-db mariadb -ustudio -pci-db-only studio -e 'SELECT 1'
+          wp() {
+            docker run --rm --user 0:0 --network dtrms-ci \
+              --mount "type=bind,src=$site,dst=/site" \
+              --mount "type=bind,src=$fixtures,dst=/fixtures,readonly" \
+              --entrypoint wp wordpress:cli --allow-root --path=/site "$@"
+          }
+          if [[ "$WP_VERSION" == latest ]]; then
+            wp core download
+          else
+            wp core download --version="$WP_VERSION"
+          fi
+          wp config create --dbname=studio --dbuser=studio --dbpass=ci-db-only --dbhost=dtrms-db --skip-check
+          wp core install --url=https://studio.test --title='Studio CI' --admin_user=studioadmin --admin_password=ci-admin-only --admin_email=studio@example.test --skip-email
+          wp config set WP_HTTP_BLOCK_EXTERNAL true --raw
+          wp plugin install /fixtures/previous.zip --activate
+          wp eval-file /fixtures/integration.php seed 0.91.0
+          wp plugin install /fixtures/current.zip --force --activate
+          wp eval-file /fixtures/integration.php verify "$VERSION"
+          wp plugin deactivate dtr-marketing-studio
+          wp plugin activate dtr-marketing-studio
+          wp eval 'if (!get_option("dtrms_ci_expected") || !get_role("dtrms_manager")) { exit(1); }'
+
   publish:
     name: Publish installable WordPress ZIP
-    needs: [build, compatibility]
+    needs: [build, compatibility, wordpress]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     permissions:
