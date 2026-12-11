@@ -76,7 +76,21 @@ if($mode==='seed'){
  dtrms_ci_ajax('media_read',['id'=>$image],false);dtrms_ci_ajax('av_read',['id'=>$audio,'part'=>'0'],false);
  dtrms_ci_check(dtrms_ci_ajax('pub_calendar',['revision'=>'0'])['items']===[],'Other user can see publishing records');
  dtrms_ci_check(get_user_meta(get_current_user_id(),DTR_Marketing_Studio::META,true)==='','Other user can see workspace');
- wp_set_current_user($uid);$state['campaigns'][0]['name']='Updated after upgrade';
+ wp_set_current_user($uid);
+ // Existing pre-0.93 receipt has no draft-wide claim. A new manual action must still be refused.
+ $conflict=$state;$conflict['campaigns'][0]['drafts'][0]['manualPublishedOn']='2026-12-02';
+ $blocked=dtrms_ci_ajax('save',['state'=>wp_json_encode($conflict)],false);
+ dtrms_ci_check(strpos($blocked['message'],'Buffer publishing record')!==false,'Legacy receipt did not block manual publication');
+ dtrms_ci_check(get_user_meta($uid,DTR_Marketing_Studio::META,true)===$state,'Rejected manual action changed the workspace');
+ // A newer attempt claim without a receipt must block a phone handover too.
+ $attempt='dtrms_attempt_'.hash('sha256',wp_json_encode([$uid,'release','audio']));
+ add_option($attempt,['channel'=>'fixture-channel'],'',false);
+ $conflict=$state;$conflict['campaigns'][0]['drafts'][1]['manualHandoffAt']='2026-12-02T12:00:00Z';
+ $blocked=dtrms_ci_ajax('save',['state'=>wp_json_encode($conflict)],false);
+ dtrms_ci_check(strpos($blocked['message'],'Buffer publishing attempt')!==false,'Pending claim did not block phone handover');
+ delete_option($attempt);
+ dtrms_ci_ajax('pub_schedule',[],false);
+ $state['campaigns'][0]['name']='Updated after upgrade';
  dtrms_ci_check(dtrms_ci_ajax('save',['state'=>wp_json_encode($state)])['revision']===2,'Post-upgrade save failed');
  dtrms_ci_check(!empty(dtrms_ci_ajax('save',['state'=>wp_json_encode($state)])['replayed']),'Identical retry failed');
  $state['campaigns'][0]['name']='Conflicting change';dtrms_ci_ajax('save',['state'=>wp_json_encode($state)],false);
