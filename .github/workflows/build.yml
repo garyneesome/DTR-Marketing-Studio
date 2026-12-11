@@ -7,6 +7,32 @@ on:
 permissions:
   contents: read
 jobs:
+  compatibility:
+    name: PHP ${{ matrix.php }} compatibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.4', '8.0', '8.2', '8.4']
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Run PHP lint and fixture tests in official PHP CLI
+        env:
+          PHP_IMAGE: php:${{ matrix.php }}-cli
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull "$PHP_IMAGE"
+          docker run --rm --network none --read-only \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/studio,readonly" \
+            -w /studio "$PHP_IMAGE" sh -ec '
+              php -v
+              for file in dtr-marketing-studio.php includes/*.php tests/*.php; do php -l "$file"; done
+              for file in tests/*.php; do php "$file"; done
+            '
   build:
     runs-on: ubuntu-24.04
     outputs:
@@ -30,6 +56,7 @@ jobs:
           php tests/access.php
           php tests/login.php
           php tests/recovery.php
+          php tests/upgrade.php
           php tests/av.php
           php tests/stock.php
           node tests/music.cjs
@@ -78,7 +105,7 @@ jobs:
 
   publish:
     name: Publish installable WordPress ZIP
-    needs: build
+    needs: [build, compatibility]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     permissions:
