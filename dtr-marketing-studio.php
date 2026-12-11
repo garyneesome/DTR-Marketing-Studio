@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.92.0
+ * Version: 0.93.0
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -23,7 +23,7 @@ require_once __DIR__.'/includes/av.php';
 require_once __DIR__.'/includes/stock.php';
 require_once __DIR__.'/includes/publishing.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.92.0';
+    const VERSION = '0.93.0';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('init', ['DTRMS_Access','register_role']);
@@ -161,15 +161,19 @@ final class DTR_Marketing_Studio {
         if (strlen($raw)>1500000) wp_send_json_error(['message'=>'Workspace is too large. Export a backup before removing older items.'],413);
         $incoming=json_decode($raw,true,16);
         if (!is_array($incoming) || !isset($incoming['campaigns']) || !is_array($incoming['campaigns']) || count($incoming['campaigns'])>100) wp_send_json_error(['message'=>'Invalid workspace or campaign limit reached.'],400);
+        $workspace_lock=DTRMS_Recovery::workspace_lock();
+        try {
         $uid=get_current_user_id(); $old=get_user_meta($uid,self::META,true);
         $rev=is_array($old)?(int)($old['revision']??0):0;
         $requested=(int)($incoming['revision']??-1);
         try {$clean=self::clean($incoming);} catch (InvalidArgumentException $e) {wp_send_json_error(['message'=>$e->getMessage().' Your previous saved workspace is unchanged. Export your work before reducing its size.'],413);}
         if($requested!==$rev){if(DTRMS_Recovery::replay($old,$clean,$requested))wp_send_json_success(['revision'=>$rev,'replayed'=>true]);wp_send_json_error(['message'=>'A newer version exists. Export your current changes, then reload this page.'],409);}
+        DTRMS_Publishing::check_manual_transitions($old,$clean);
         $clean['revision']=$rev+1;
         $ok=is_array($old)?update_user_meta($uid,self::META,wp_slash($clean),$old):add_user_meta($uid,self::META,wp_slash($clean),true);
         if (!$ok) wp_send_json_error(['message'=>'Could not save. Export your work and retry.'],409);
         wp_send_json_success(['revision'=>$clean['revision']]);
+        } finally {DTRMS_Recovery::workspace_unlock($workspace_lock);}
     }
 }
 DTR_Marketing_Studio::init();
