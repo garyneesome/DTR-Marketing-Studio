@@ -97,7 +97,7 @@ final class DTRMS_Assistant {
             $error=is_wp_error($result)?$result->get_error_message():'';
             $text=is_wp_error($result)?'':$result;
         } catch (Throwable $e) {$result=new WP_Error('server_exception','WordPress encountered an error while preparing AI guidance.');$error=$result->get_error_message();$text='';} finally { delete_option($lock); }
-        $meta=['provider'=>$provider,'attempts'=>[$provider],'providers'=>DTRMS_Providers::status()];
+        $meta=['provider'=>$provider,'model'=>DTRMS_Providers::model($provider),'attempts'=>[$provider],'providers'=>DTRMS_Providers::status()];
         if ($error) wp_send_json_error($meta+['message'=>$error,'tryNext'=>in_array($result->get_error_code(),['provider_cap','provider_busy','provider_http','transport','provider_empty','server_exception'],true)]);
         wp_send_json_success($meta+['text'=>$text]);
     }

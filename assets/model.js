@@ -502,13 +502,13 @@ function promotionGuidance(v={}){
   return hint('ready','Your wording is ready to review',v.link?'Read the caption and check the link opens the intended release page. Continue to artwork when happy.':'A link is optional. Check that the caption makes sense without one, then continue to artwork.','next');
  }
  if(step==='artwork'){
-  return hint('ready',v.hasImage?'Check your chosen artwork':'The free design is ready',video?'Check the title, image crop and release timing. You can keep this cover and create the animated video next.':'Check the crop, wording and rights. Upload a cover only if you prefer; the free design is usable.','next');
+  return hint('ready',v.hasImage?'Check your chosen artwork':'The free design is ready',video?'Check your cover, then continue to video.':'Check your artwork, then continue.','next');
  }
  if(step==='video'){
   if(!v.hasVideo||v.staleVideo){
    if(!v.hasAudio)return hint('attention',v.staleVideo?'Replace the previous video':'Choose your music or a finished video','Upload an MP3 or WAV to create a video, or choose an existing MP4 or WebM. Footage and AI are optional.','music');
    if(!v.rights)return hint('attention','Confirm your media rights','Listen to the suggested excerpt and confirm permission to use the music, artwork and footage. Then create the video automatically.','rights');
-   return hint('attention',v.staleVideo?'Create the updated video':'Create your video automatically','Studio chooses visual treatments and uses your selected assets. Keep this screen visible until it finishes.','create-video');
+   return hint('attention',v.staleVideo?'Create the updated video':'Create your video automatically','Keep Studio visible while the video is created.','create-video');
   }
   if(issue||caption.length>2200)return hint('attention','Check the public video caption',issue||'Shorten the caption to 2,200 characters or fewer.','caption');
   if(!v.videoApproved)return hint('attention','Watch and approve the finished video','Play the actual video with sound. Check the caption, release details and media rights before ticking the video approval.','video-approval');
@@ -517,7 +517,7 @@ function promotionGuidance(v={}){
  if(!validLink||issue||caption.length>2200)return hint('attention','Correct the wording or link before approving',!validLink?'Return to wording and correct the destination link.':issue||'Shorten the public caption to 2,200 characters or fewer.','wording-step');
  if(video&&(!v.hasVideo||v.staleVideo||!v.videoApproved))return hint('attention','Review the current video first','Return to the video step and finish the video approval.','video-step');
  if(!v.approved)return hint('attention','Confirm your final review','Check the actual content, link and rights, then tick the approval box.','approval');
- return hint('ready','Ready to approve and save','Save this approved draft. You will choose a publishing method separately; nothing is sent automatically.','save');
+ return hint('ready','Ready to approve and save','Save now. Publish separately.','save');
 }
 function resumePromotionStep(d,kind){const video=['TikTok video','Short video idea'].includes(kind),step=d?.resumeStep;if(step==='artwork')return 1;if(video&&['video','review'].includes(step))return 2;if(!video&&step==='review')return 2;return 0;}
 // Recovery advice is based on the failed operation, not inferred success.
