@@ -1,8 +1,8 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.99.0 is the final planned release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.100.0 is a revised release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
 
-## Current quick start (0.99.0)
+## Current quick start (0.100.0)
 
 1. Install the latest successful release on staging, using the same plugin slug. Back up the WordPress database and media first.
 2. Assign the Marketing Studio Manager role to the intended user. Open the Studio link over HTTPS; shared provider configuration stays administrator-only.
@@ -396,3 +396,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.98.0: Explicit workspace back buttons in admin and standalone Studio, compact guided popup headers, guarded campaign selection changes, contextual help return with publishing-record refresh, heading focus retention during background updates and clearer first-time practice guidance. Back routes go to the parent workspace rather than replaying browser history. Existing unsaved-work, save recovery and publishing safeguards remain in effect. Browser tests cover back navigation and cancelling an unsaved platform selection change.
 
 0.99.0: Final production-readiness release candidate. Added administrator/operator deployment acceptance checklist, strengthened packaged version and file validation, installer SHA-256 checksum and integrated administrator guidance. No new user workflow or provider features. Promotion to 1.0.0 requires actual-site, physical-phone and authorised account acceptance.
+
+0.100.0: Acceptance feedback — streamlined publishing. Direct Approve & publish saves once before choosing a route; preparing device sharing automatically reserves the draft after media preparation. Caption is visible, copied or manually confirmed, and sent with media when the Web Share API supports it. Receiving apps may omit captions: paste and verify before posting. Buffer skips a single workspace picker and uses one explicit final approval/submission screen, with the same timing options on desktop and mobile. Server-side duplicate safeguards and uncertain-outcome recovery are unchanged. Physical Facebook, Instagram, TikTok and Story acceptance remains required.
