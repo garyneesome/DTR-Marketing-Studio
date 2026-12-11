@@ -36,6 +36,7 @@ for(const viewport of [{width:320,height:400},{width:844,height:390}]){
  await mobile.setViewportSize(viewport);
  await tabs.getByRole('button',{name:'Campaigns',exact:true}).tap();
  const opener=mobile.getByRole('button',{name:'＋ New campaign',exact:true});
+ await opener.focus();
  await opener.tap();
  const guide=mobile.getByRole('dialog');
  await guide.waitFor();
