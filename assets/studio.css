@@ -198,3 +198,56 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 /* Keep campaign selection and optional promotion settings compact. */
 .dtrms-wrap .screen-reader-text{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0}
 .ms-flow-options{border-top:1px solid var(--line);margin:8px 0;padding:4px 0}.ms-flow-options>summary{cursor:pointer;font-weight:600;min-height:44px;box-sizing:border-box;padding:10px 0}.ms-flow-options[open]>summary{margin-bottom:8px}
+
+/* WordPress admin dashboard: short actions, clear hierarchy, responsive tiles. */
+.ms-admin-dashboard{display:grid;gap:18px;min-width:0}
+.ms-admin-dashboard .ms-dashboard-hero{margin:0;padding:24px 28px;gap:24px;background:linear-gradient(115deg,#142b46,#205b94)}
+.ms-dashboard-hero .ms-eyebrow{letter-spacing:.1em;margin-bottom:3px}
+.ms-admin-dashboard .ms-dashboard-hero h2{font-size:clamp(23px,2.4vw,32px);margin:6px 0 9px}
+.ms-dashboard-hero p{margin:0 0 12px;max-width:55ch}
+.ms-dashboard-current{flex:0 1 290px;min-width:0;max-width:100%;padding:14px 18px;border:1px solid #ffffff38;background:#ffffff12;border-radius:10px;overflow-wrap:anywhere}
+.ms-dashboard-current small,.ms-dashboard-current span{display:block;color:#e2edf8;font-size:12px}
+.ms-dashboard-current strong{display:block;font-size:16px;line-height:1.4;margin:5px 0}
+.ms-dashboard-current .ms-progress{max-width:none;background:#ffffff36}
+.ms-dashboard-current .ms-progress i{background:#8be1b5}
+.ms-dashboard-status{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;min-height:52px;background:#fff;border:1px solid var(--line);border-radius:9px;padding:8px 13px;color:var(--muted);font-size:13px}
+.ms-dashboard-status-dot{width:9px;height:9px;border-radius:50%;background:#8498ad;flex:none}
+.ms-dashboard-status.attention .ms-dashboard-status-dot{background:#b66516}
+.ms-dashboard-status.attention{border-color:#dfc5a1}
+.ms-dashboard-status .ms-btn{margin:0 0 0 auto;min-height:36px;font-size:12px!important;padding:6px 10px}
+.ms-dashboard-status details{flex-basis:100%;padding:0 12px}
+.ms-dashboard-status details p{font-size:13px;overflow-wrap:anywhere}
+.ms-dashboard-section{min-width:0}
+.ms-admin-dashboard .ms-dashboard-section h2{font-size:19px;margin:0 0 10px}
+.ms-dashboard-grid,.ms-dashboard-recent{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.ms-dashboard-tile{--tone:#205fa1;--tint:#eaf2fc;position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-height:142px;min-width:0;width:100%;text-align:left;padding:16px;color:var(--ink);background:white;border:1px solid var(--line);border-top:3px solid var(--tone);border-radius:11px;cursor:pointer;box-shadow:0 2px 8px #172c4909;transition:background .15s,border-color .15s,box-shadow .15s;overflow-wrap:anywhere}
+.ms-dashboard-tile.purple{--tone:#6846a2;--tint:#f1ebfa}
+.ms-dashboard-tile.teal{--tone:#146d79;--tint:#e7f5f5}
+.ms-dashboard-tile.green{--tone:#19764e;--tint:#e7f5ed}
+.ms-dashboard-tile.slate{--tone:#506784;--tint:#edf2f7}
+.ms-dashboard-tile:hover,.ms-dashboard-campaign:hover{background:#f8fbff;border-color:var(--tone,#7396ba);box-shadow:0 4px 14px #172c4912}
+.ms-dashboard-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:var(--tint);color:var(--tone);flex:none}
+.ms-dashboard-icon svg{width:23px;height:23px;display:block}
+.ms-dashboard-label{display:block;min-width:0;padding-right:12px}
+.ms-dashboard-label strong{display:block;font-size:15px;line-height:1.35;font-weight:700}
+.ms-dashboard-label small{display:block;margin-top:4px;font-size:12px;line-height:1.4;color:var(--muted)}
+.ms-dashboard-arrow{position:absolute;right:14px;bottom:15px;font-size:24px;color:var(--tone);line-height:1}
+.ms-dashboard-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.ms-admin-dashboard .ms-dashboard-heading h2{margin:0}
+.ms-dashboard-heading .ms-btn{margin:0;min-height:36px;font-size:12px!important}
+.ms-dashboard-recent{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ms-dashboard-campaign{display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:0;width:100%;text-align:left;padding:14px 16px;background:#fff;border:1px solid var(--line);border-radius:10px;cursor:pointer;color:var(--ink);overflow-wrap:anywhere}
+.ms-dashboard-campaign strong{font-size:15px;line-height:1.4}
+.ms-dashboard-campaign small,.ms-dashboard-campaign>span{color:var(--muted);font-size:12px}
+.ms-dashboard-campaign>span{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.ms-dashboard-campaign b{color:var(--green);flex:none}
+.ms-dashboard-campaign .ms-progress{max-width:none;margin-top:0}
+.ms-dashboard-secondary .ms-dashboard-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ms-dashboard-secondary .ms-dashboard-tile{min-height:76px;flex-direction:row;align-items:center;border-top:1px solid var(--line);padding:11px 13px;gap:10px}
+.ms-dashboard-secondary .ms-dashboard-icon{width:34px;height:34px;border-radius:8px}
+.ms-dashboard-secondary .ms-dashboard-icon svg{width:20px;height:20px}
+.ms-dashboard-secondary .ms-dashboard-arrow{bottom:auto;top:50%;transform:translateY(-50%)}
+@media(max-width:1100px){.ms-dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ms-dashboard-secondary .ms-dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ms-dashboard-recent{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.ms-admin-dashboard{gap:14px}.ms-admin-dashboard .ms-dashboard-hero{padding:18px;flex-direction:column;align-items:stretch;gap:12px}.ms-dashboard-current{flex:auto;max-width:none}.ms-dashboard-tile{min-height:125px;padding:12px;gap:8px}.ms-dashboard-tile strong{font-size:14px}.ms-dashboard-grid,.ms-dashboard-recent,.ms-dashboard-secondary .ms-dashboard-grid{gap:8px}.ms-dashboard-recent,.ms-dashboard-secondary .ms-dashboard-grid{grid-template-columns:1fr}.ms-dashboard-status .ms-btn,.ms-dashboard-heading .ms-btn{min-height:44px}.ms-dashboard-status .ms-btn{margin-left:0}.ms-dashboard-heading{flex-wrap:wrap}}
+@media(max-width:360px){.ms-dashboard-grid{grid-template-columns:1fr}.ms-dashboard-tile{min-height:72px;flex-direction:row;align-items:center;gap:10px}.ms-dashboard-arrow{bottom:auto;top:50%;transform:translateY(-50%)}}
+@media(prefers-reduced-motion:reduce){.ms-dashboard-tile{transition:none}}
