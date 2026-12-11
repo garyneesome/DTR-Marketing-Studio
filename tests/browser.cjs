@@ -52,6 +52,29 @@ for(const viewport of [{width:320,height:400},{width:844,height:390}]){
  assert.ok(await mobile.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Short viewport horizontal overflow');
 }
 await mobile.setViewportSize({width:390,height:844});
+// A private recovery copy must preserve unfinished campaign text without creating a campaign.
+await tabs.getByRole('button',{name:'Campaigns',exact:true}).tap();
+await mobile.getByRole('button',{name:'＋ New campaign',exact:true}).tap();
+await mobile.locator('#ms-campaign-form [name="name"]').fill('Unfinished campaign recovery test');
+assert.equal(await mobile.evaluate(()=>{const ev=new Event('beforeunload',{cancelable:true});window.dispatchEvent(ev);return ev.defaultPrevented;}),true);
+await mobile.getByRole('button',{name:'Close guide'}).tap();
+const backupDialog=mobile.locator('.ms-confirm-dialog');
+await backupDialog.getByRole('button',{name:'Download private backup',exact:true}).waitFor();
+const downloaded=mobile.waitForEvent('download');
+await backupDialog.getByRole('button',{name:'Download private backup',exact:true}).tap();
+const backup=await downloaded;
+const recovery=JSON.parse(fs.readFileSync(await backup.path(),'utf8')).recovery;
+assert.equal(recovery.form,'ms-campaign-form');
+assert.equal(recovery.values.name,'Unfinished campaign recovery test');
+assert.equal(await backupDialog.isVisible(),true);
+await backupDialog.getByRole('button',{name:'Cancel',exact:true}).tap();
+assert.equal(await mobile.locator('#ms-campaign-form [name="name"]').inputValue(),'Unfinished campaign recovery test');
+await mobile.getByRole('button',{name:'Close guide'}).tap();
+await backupDialog.locator('[data-confirm-yes]').tap();
+await mobile.locator('#ms-modal').waitFor({state:'hidden'});
+assert.equal(mobileRevision,7);
+assert.equal(mobilePublishes,0);
+assert.equal(await mobile.evaluate(()=>{const ev=new Event('beforeunload',{cancelable:true});window.dispatchEvent(ev);return ev.defaultPrevented;}),false);
 assert.deepEqual(frontErrors,[]);await mobile.goto('https://mobile.test/studio/');await mobile.addStyleTag({path:path.resolve('assets/studio.css')});await mobile.evaluate(({saved,revision})=>{const state=JSON.parse(saved);state.revision=revision;window.DTRMS={front:true,canConfigure:false,sessionUser:7,name:'Studio manager',ajax:'https://mobile.test/save',nonce:'renewed',providers:{},state};},{saved:mobileStored,revision:mobileRevision});for(const name of ['model','artwork','av','music','training','studio'])await mobile.addScriptTag({path:path.resolve('assets/'+name+'.js')});await mobile.getByRole('button',{name:'Resume my promotion',exact:true}).waitFor();await mobile.getByRole('button',{name:'Resume my promotion',exact:true}).tap();await mobile.getByRole('button',{name:'Review Instagram post',exact:true}).waitFor();assert.equal(await mobile.locator('.ms-flow-post').count(),2);assert.equal(mobileRevision,7);assert.equal(mobilePublishes,0);assert.deepEqual(frontErrors,[]);await mobile.close();
 console.log('Desktop, mobile and private front-end browser smoke checks passed');
 }finally{await browser.close();}
