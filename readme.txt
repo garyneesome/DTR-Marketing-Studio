@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.95.0
+Stable tag: 0.96.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -255,3 +255,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.94.0: Limit background thumbnail work and preview cache sizes, skip obsolete previews and release temporary canvas buffers. No changes to exported media quality.
 
 0.95.0: Backup, restore and rollback integration tests plus administrator recovery guidance. No production database migration.
+
+0.96.0: Streamlined WordPress admin home with responsive action tiles, recent campaign progress and compact publishing status.
