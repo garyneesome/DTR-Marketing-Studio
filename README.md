@@ -1,8 +1,8 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.90.0 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.91.0 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
 
-## Current quick start (0.90.0)
+## Current quick start (0.91.0)
 
 1. Install the latest successful release on staging, using the same plugin slug. Back up the WordPress database and media first.
 2. Assign the Marketing Studio Manager role to the intended user. Open the Studio link over HTTPS; shared provider configuration stays administrator-only.
@@ -366,3 +366,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.89.0: A stale workspace discovered before publishing now displays a specific reload instruction instead of a generic retry. Reload is blocked while a save or publishing operation is outstanding. Recheck the publishing lock and session after confirmation. Browser regression exercises an out-of-date workspace, lost phone-handover save response with idempotent recovery, user cancellation of the native share sheet and explicit retry; no sharing is enabled until save confirmation. Test fixtures simulate external services; live social account and physical-device acceptance remain outstanding.
 
 0.90.0: Updated user and administrator Help articles, downloadable guide, current quick start and staging acceptance checklist. Documentation regression checks ensure current handover, recovery, optional promotion fields and role-specific instructions are searchable. No new external requests or publishing behaviour.
+
+0.91.0: Release publication now requires a separate PHP 7.4, 8.0, 8.2 and 8.4 compatibility matrix in official PHP CLI containers, in addition to the existing browser and packaging checks. A new legacy workspace fixture loads the real plugin and exercises the real save handler, revision replay, conflicts, retained media references, phone handover flags and isolation of other accounts and stored credentials/receipts. No storage migration or change in minimum requirements. These are isolated PHP fixtures, not a live WordPress/database upgrade test. PHP 7.4 and 8.0 are obsolete and included for compatibility testing only, not as recommended production runtimes. Keep an actively supported PHP version on live hosting. Before updating, back up the database (including custom media tables), WordPress configuration, and files; retain the last working installer. Test the restored backup and rollback on staging. A plugin rollback is not a rollback of database changes or external publications.
