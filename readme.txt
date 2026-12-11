@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.85.0
+Stable tag: 0.86.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -235,3 +235,5 @@ Development preview. Install via Plugins > Add New > Upload Plugin. Open Marketi
 0.84.0: Faster planned post browsing using a bounded, temporary preview cache. No persistent media storage or publishing changes. Browser regression checks repeat preview reuse.
 
 0.85.0: Consistent compact AI progress for writing and research ranking, with explicit suggestion preview and keep/use controls. No additional automatic AI requests or publishing changes.
+
+0.86.0: Save a phone handover before enabling media sharing or download. Block repeat sharing after an uncertain or successful handoff until the user checks the destination. No automatic publication.
