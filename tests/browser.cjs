@@ -119,7 +119,16 @@ await mobile.locator('#ms-modal').waitFor({state:'hidden'});
 assert.equal(mobileRevision,7);
 assert.equal(mobilePublishes,0);
 assert.equal(await mobile.evaluate(()=>{const ev=new Event('beforeunload',{cancelable:true});window.dispatchEvent(ev);return ev.defaultPrevented;}),false);
-assert.deepEqual(frontErrors,[]);await mobile.goto('https://mobile.test/studio/');await mobile.addStyleTag({path:path.resolve('assets/studio.css')});await mobile.evaluate(({saved,revision})=>{const state=JSON.parse(saved);state.revision=revision;window.DTRMS={front:true,canConfigure:false,sessionUser:7,name:'Studio manager',ajax:'https://mobile.test/save',nonce:'renewed',providers:{},state};},{saved:mobileStored,revision:mobileRevision});for(const name of ['model','artwork','av','music','training','studio'])await mobile.addScriptTag({path:path.resolve('assets/'+name+'.js')});await mobile.getByRole('button',{name:'Resume my promotion',exact:true}).waitFor();await mobile.getByRole('button',{name:'Resume my promotion',exact:true}).tap();await mobile.getByRole('button',{name:'Review Instagram post',exact:true}).waitFor();assert.equal(await mobile.locator('.ms-flow-post').count(),2);assert.equal(mobileRevision,7);assert.equal(mobilePublishes,0);assert.deepEqual(frontErrors,[]);await mobile.close();
+assert.deepEqual(frontErrors,[]);await mobile.goto('https://mobile.test/studio/');await mobile.addStyleTag({path:path.resolve('assets/studio.css')});await mobile.evaluate(({saved,revision})=>{const state=JSON.parse(saved);state.revision=revision;window.DTRMS={front:true,canConfigure:false,sessionUser:7,name:'Studio manager',ajax:'https://mobile.test/save',nonce:'renewed',providers:{},state};},{saved:mobileStored,revision:mobileRevision});for(const name of ['model','artwork','av','music','training','studio'])await mobile.addScriptTag({path:path.resolve('assets/'+name+'.js')});await mobile.getByRole('button',{name:'Resume my promotion',exact:true}).waitFor();await mobile.getByRole('button',{name:'Resume my promotion',exact:true}).tap();await mobile.getByRole('button',{name:'Review Instagram post',exact:true}).waitFor();assert.equal(await mobile.locator('.ms-flow-post').count(),2);assert.equal(mobileRevision,7);assert.equal(mobilePublishes,0);
+await mobile.getByRole('button',{name:'Review Instagram post',exact:true}).tap();
+await mobile.locator('#ms-draft-form [name="text"]').fill('Listen to our latest release and discover the sound of underground music.');
+await mobile.getByRole('button',{name:'Continue to artwork',exact:true}).tap();
+await mobile.getByRole('button',{name:'Review my draft',exact:true}).tap();
+await mobile.locator('#ms-draft-form [name="approved"]').check();
+await mobile.getByRole('button',{name:'Approve & publish',exact:true}).tap();
+await mobile.getByRole('heading',{name:'Choose how to publish',exact:true}).waitFor();
+assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
+assert.deepEqual(frontErrors,[]);await mobile.close();
 console.log('Desktop, mobile and private front-end browser smoke checks passed');
 }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
