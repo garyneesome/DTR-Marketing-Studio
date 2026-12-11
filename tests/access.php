@@ -15,4 +15,37 @@ check(DTRMS_Access::matches_route('studio','',false),'Studio route missing');
 check(!DTRMS_Access::matches_route('studio','',true),'Existing studio page shadowed');
 check(!DTRMS_Access::matches_route('shop','',false),'Other route intercepted');
 check(DTRMS_Access::matches_route('','1',true),'Fallback route missing');
-echo "Studio access and route checks passed\n";
+// Exercise the actual registered AJAX entry points, without a live WordPress installation.
+$GLOBALS['hooks']=[];$GLOBALS['secure']=true;$GLOBALS['signed_in']=true;$GLOBALS['no_cache']=0;
+function add_action($name,$callback,$priority=10,$accepted_args=1){$GLOBALS['hooks'][$name][$priority][]=$callback;}
+function add_filter($name,$callback,$priority=10,$accepted_args=1){}
+function is_ssl(){return $GLOBALS['secure'];}
+function is_user_logged_in(){return $GLOBALS['signed_in'];}
+function nocache_headers(){$GLOBALS['no_cache']++;}
+class StudioAjaxDenied extends RuntimeException {}
+function wp_send_json_error($data,$status=400){throw new StudioAjaxDenied($data['message'],$status);}
+require __DIR__.'/../dtr-marketing-studio.php';
+function gate_status($hook){
+    $callbacks=$GLOBALS['hooks'][$hook][0]??[];
+    check(count($callbacks)===1,'Missing or duplicate entry gate: '.$hook);
+    try{$callbacks[0]();return 200;}catch(StudioAjaxDenied $e){return $e->getCode();}
+}
+$expected=['save','session','diagnostics','config_read','config_save','config_test','config_models','ai','research','stock_search','artwork','provider_status','media_store','media_read','media_cleanup','av_begin','av_put','av_finish','av_info','av_read','av_cleanup','pub_settings','pub_orgs','pub_channels','pub_receipt','pub_schedule','pub_calendar','pub_refresh','pub_preview'];
+$registered=array_values(array_filter(array_keys($GLOBALS['hooks']),function($name){return strpos($name,'wp_ajax_dtrms_')===0;}));
+check(count($registered)===count($expected),'Unexpected missing or additional AJAX action');
+$_SERVER['REQUEST_METHOD']='POST';
+foreach($expected as $name){
+    $hook='wp_ajax_dtrms_'.$name;$admin=$name==='diagnostics'||strpos($name,'config_')===0;
+    check(count($GLOBALS['hooks'][$hook][10]??[])===1&&is_callable($GLOBALS['hooks'][$hook][10][0]),'Missing handler: '.$name);
+    $GLOBALS['caps']=['read'];check(gate_status($hook)===403,'Customer could access '.$name);
+    $GLOBALS['caps']=['read',DTRMS_Access::CAP];check(gate_status($hook)===($admin?403:200),'Wrong manager permissions for '.$name);
+    $GLOBALS['caps']=['manage_options'];check(gate_status($hook)===200,'Admin rejected by '.$name);
+    $_SERVER['REQUEST_METHOD']='GET';check(gate_status($hook)===405,'GET accepted by '.$name);$_SERVER['REQUEST_METHOD']='POST';
+    $GLOBALS['secure']=false;check(gate_status($hook)===403,'HTTP accepted by '.$name);$GLOBALS['secure']=true;
+    $GLOBALS['signed_in']=false;check(gate_status($hook)===401,'Anonymous access allowed by '.$name);$GLOBALS['signed_in']=true;
+}
+$public=array_values(array_filter(array_keys($GLOBALS['hooks']),function($name){return strpos($name,'wp_ajax_nopriv_dtrms_')===0;}));
+check($public===['wp_ajax_nopriv_dtrms_session'],'Unexpected unauthenticated endpoint');
+$GLOBALS['signed_in']=false;check(gate_status($public[0])===401,'Anonymous session renewal allowed');
+check($GLOBALS['no_cache']>0,'No cache protection applied');
+echo "Studio access, AJAX security gate and route checks passed\n";
