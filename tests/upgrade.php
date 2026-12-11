@@ -13,6 +13,18 @@ function add_filter($name,$cb,$priority=10,$args=1){}
 function current_user_can($cap){return $cap==='dtrms_use_studio';}
 function check_ajax_referer($action,$field){if($action!=='dtrms_save'||$field!=='nonce')throw new RuntimeException('Wrong nonce contract');}
 function get_current_user_id(){return $GLOBALS['uid'];}
+function wp_cache_delete($key,$group=''){return true;}
+class DTRMS_UpgradeDB {
+ public $usermeta='fixture_usermeta';public $options='fixture_options';public $held=false;public $deny=false;
+ function prepare($sql,$key){return $sql;}
+ function get_var($sql){
+  if(strpos($sql,'GET_LOCK')!==false){if($this->deny||$this->held)return '0';$this->held=true;return '1';}
+  if(strpos($sql,'RELEASE_LOCK')!==false){$this->held=false;return '1';}
+  throw new RuntimeException('Unexpected database call');
+ }
+}
+$wpdb=new DTRMS_UpgradeDB();
+
 function get_user_meta($uid,$key,$single=true){return $GLOBALS['fixture_meta'][$uid][$key]??'';}
 function get_option($key,$default=false){return $GLOBALS['fixture_options'][$key]??$default;}
 function wp_unslash($value){return is_string($value)?stripslashes($value):array_map('wp_unslash',$value);}
@@ -39,6 +51,10 @@ function save_fixture($state){
  try{DTR_Marketing_Studio::save();throw new RuntimeException('No save response');}catch(StudioSaveResult $r){return [$r->getCode(),$r->data];}
 }
 $state=$before[7][DTR_Marketing_Studio::META];$state['campaigns'][0]['name']="Existing EP — updated";
+$wpdb->deny=true;[$code,$data]=save_fixture($state);
+check_upgrade($code===503&&$GLOBALS['writes']===0&&!$wpdb->held,'Busy workspace accepted save');
+$wpdb->deny=false;
+
 [$code,$data]=save_fixture($state);check_upgrade($code===200&&$data['revision']===12,'Existing workspace failed to save');
 $expected=$state;$expected['revision']=12;
 check_upgrade(get_user_meta(7,DTR_Marketing_Studio::META,true)===$expected,'Existing media references or publishing flags changed');
@@ -46,4 +62,5 @@ check_upgrade(get_user_meta(7,DTR_Marketing_Studio::META,true)===$expected,'Exis
 $state['campaigns'][0]['name']='Stale conflicting edit';
 [$code,$data]=save_fixture($state);check_upgrade($code===409&&get_user_meta(7,DTR_Marketing_Studio::META,true)===$expected,'Stale save overwrote data');
 check_upgrade($GLOBALS['fixture_meta'][8]===$before[8]&&$GLOBALS['fixture_meta'][7]['_dtrms_buffer_key']===$before[7]['_dtrms_buffer_key']&&$GLOBALS['fixture_options']===$options,'Another account, credential or receipt changed');
-echo "Legacy workspace bootstrap, save, replay and conflict preservation checks passed\n";
+check_upgrade(!$wpdb->held,'Workspace lock not released');
+echo "Legacy workspace bootstrap, busy lock, save, replay and conflict preservation checks passed\n";
