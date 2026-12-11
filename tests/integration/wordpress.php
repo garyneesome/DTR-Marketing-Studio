@@ -60,15 +60,16 @@ if($mode==='seed'){
  update_option(DTRMS_Config::OPTION,['DTRMS_GEMINI_KEY'=>$provider],false);
  update_user_meta($uid,DTRMS_Publishing::KEY,$buffer);
  update_option('dtrms_ci_expected',['state'=>$state,'png'=>$png,'wav'=>base64_encode($wav),'receipt'=>$receipt,'provider'=>$provider,'buffer'=>$buffer],false);
-}elseif($mode==='verify'){
+}elseif(in_array($mode,['verify','restored','rollback-code'],true)){
  dtrms_ci_roles();$expected=get_option('dtrms_ci_expected');dtrms_ci_check(is_array($expected),'Missing pre-upgrade fixture');
  $uid=dtrms_ci_existing('studio-manager');wp_set_current_user($uid);
  $state=get_user_meta($uid,DTR_Marketing_Studio::META,true);
- dtrms_ci_check($state===$expected['state'],'Upgrade changed saved workspace');
+ $wanted=$expected['state'];if($mode==='rollback-code'){$wanted['revision']=2;$wanted['campaigns'][0]['name']='Updated after upgrade';}
+ dtrms_ci_check($state===$wanted,'Upgrade or recovery changed saved workspace unexpectedly');
  $image=$state['campaigns'][0]['drafts'][0]['imageId'];$audio=$state['campaigns'][0]['drafts'][1]['audioId'];
  dtrms_ci_check(dtrms_ci_ajax('media_read',['id'=>$image])['data']===$expected['png'],'Artwork not preserved');
  dtrms_ci_check(dtrms_ci_ajax('av_read',['id'=>$audio,'part'=>'0'])['payload']===$expected['wav'],'Audio not preserved');
- $calendar=dtrms_ci_ajax('pub_calendar',['revision'=>'1']);
+ $calendar=dtrms_ci_ajax('pub_calendar',['revision'=>(string)$wanted['revision']]);
  dtrms_ci_check(count($calendar['items'])===1&&$calendar['items'][0]['key']===$expected['receipt']&&$calendar['items'][0]['receipt']['state']==='pending','Publishing record not preserved');
  dtrms_ci_check(get_option(DTRMS_Config::OPTION)['DTRMS_GEMINI_KEY']===$expected['provider']&&DTRMS_Config::decrypt($expected['provider'],'DTRMS_GEMINI_KEY')==='fixture-only-provider','Provider configuration not preserved');
  dtrms_ci_check(get_user_meta($uid,DTRMS_Publishing::KEY,true)===$expected['buffer']&&DTRMS_Config::decrypt($expected['buffer'],DTRMS_Publishing::AAD)==='fixture-only-buffer','Buffer credentials not preserved');
@@ -77,6 +78,12 @@ if($mode==='seed'){
  dtrms_ci_check(dtrms_ci_ajax('pub_calendar',['revision'=>'0'])['items']===[],'Other user can see publishing records');
  dtrms_ci_check(get_user_meta(get_current_user_id(),DTR_Marketing_Studio::META,true)==='','Other user can see workspace');
  wp_set_current_user($uid);
+ // A code-only rollback must preserve subsequent saves. A database restore must
+ // return exactly to the snapshot, including readable encrypted configuration.
+ if($mode!=='verify'){
+  echo 'WordPress integration '.$mode.' passed on '.get_bloginfo('version').' / Studio '.$version.PHP_EOL;
+  return;
+ }
  // Existing pre-0.93 receipt has no draft-wide claim. A new manual action must still be refused.
  $conflict=$state;$conflict['campaigns'][0]['drafts'][0]['manualPublishedOn']='2026-12-02';
  $blocked=dtrms_ci_ajax('save',['state'=>wp_json_encode($conflict)],false);
