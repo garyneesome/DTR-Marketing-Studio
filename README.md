@@ -1,8 +1,8 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.97.0 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.98.0 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
 
-## Current quick start (0.97.0)
+## Current quick start (0.98.0)
 
 1. Install the latest successful release on staging, using the same plugin slug. Back up the WordPress database and media first.
 2. Assign the Marketing Studio Manager role to the intended user. Open the Studio link over HTTPS; shared provider configuration stays administrator-only.
@@ -390,3 +390,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.96.0: WordPress admin home redesigned around Create & publish / Resume promotion, four everyday action tiles, compact publishing status, recent campaign cards and secondary tools. Existing guided publishing checks are retained, and the dedicated phone Studio home is unchanged. Responsive dashboard checks added to the browser suite.
 
 0.97.0: Consistent WordPress admin workspace styling. Campaign progress cards, consolidated Content Studio campaign selection/actions, accessible content filters, coordinated daily/publishing status tiles, and collapsed optional publishing tools and date guidance. Unchecked or incomplete publishing counts are shown as unknown. Dedicated front-end phone layouts and backend publishing safeguards remain unchanged. Browser regression checks cover both admin viewport sizes; installed-site appearance still requires acceptance.
+
+0.98.0: Explicit workspace back buttons in admin and standalone Studio, compact guided popup headers, guarded campaign selection changes, contextual help return with publishing-record refresh, heading focus retention during background updates and clearer first-time practice guidance. Back routes go to the parent workspace rather than replaying browser history. Existing unsaved-work, save recovery and publishing safeguards remain in effect. Browser tests cover back navigation and cancelling an unsaved platform selection change.
