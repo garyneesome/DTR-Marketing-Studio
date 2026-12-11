@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.86.0
+ * Version: 0.87.0
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -23,7 +23,7 @@ require_once __DIR__.'/includes/av.php';
 require_once __DIR__.'/includes/stock.php';
 require_once __DIR__.'/includes/publishing.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.86.0';
+    const VERSION = '0.87.0';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('init', ['DTRMS_Access','register_role']);
@@ -32,24 +32,34 @@ final class DTR_Marketing_Studio {
         add_action('parse_request', [__CLASS__,'front_request'],0);
         add_action('admin_menu', [__CLASS__, 'menu']);
         add_action('admin_enqueue_scripts', [__CLASS__, 'assets']);
-        add_action('wp_ajax_dtrms_save', [__CLASS__, 'save']);
-        add_action('wp_ajax_dtrms_session', [__CLASS__, 'session']);
-        add_action('wp_ajax_nopriv_dtrms_session', [__CLASS__, 'session']);
-        add_action('wp_ajax_dtrms_diagnostics', [__CLASS__, 'diagnostics']);
-        add_action('wp_ajax_dtrms_config_read', ['DTRMS_Config','read']);
-        add_action('wp_ajax_dtrms_config_save', ['DTRMS_Config','save']);
-        add_action('wp_ajax_dtrms_config_test', ['DTRMS_Config','test']);
-        add_action('wp_ajax_dtrms_config_models', ['DTRMS_Config','models']);
-        add_action('wp_ajax_dtrms_ai', ['DTRMS_Assistant','respond']);
-        add_action('wp_ajax_dtrms_research', ['DTRMS_Research','search']);
-        add_action('wp_ajax_dtrms_stock_search',['DTRMS_Stock','search']);
-        add_action('wp_ajax_dtrms_artwork', ['DTRMS_Artwork','generate']);
-        add_action('wp_ajax_dtrms_provider_status',[__CLASS__,'provider_status']);
-        add_action('wp_ajax_dtrms_media_store', ['DTRMS_Media','store']);
-        add_action('wp_ajax_dtrms_media_read', ['DTRMS_Media','read']);
-        add_action('wp_ajax_dtrms_media_cleanup', ['DTRMS_Media','cleanup']);
-        foreach (['begin','put','finish','info','read','cleanup'] as $method) add_action('wp_ajax_dtrms_av_'.$method,['DTRMS_AV',$method]);
-        foreach (['settings','organizations','channels','receipt','schedule','calendar','refresh','preview'] as $method) add_action('wp_ajax_dtrms_pub_'.($method==='organizations'?'orgs':$method), ['DTRMS_Publishing',$method]);
+        $actions=[
+            'save'=>[__CLASS__,'save'],
+            'session'=>[__CLASS__,'session'],
+            'diagnostics'=>[__CLASS__,'diagnostics'],
+            'config_read'=>['DTRMS_Config','read'],
+            'config_save'=>['DTRMS_Config','save'],
+            'config_test'=>['DTRMS_Config','test'],
+            'config_models'=>['DTRMS_Config','models'],
+            'ai'=>['DTRMS_Assistant','respond'],
+            'research'=>['DTRMS_Research','search'],
+            'stock_search'=>['DTRMS_Stock','search'],
+            'artwork'=>['DTRMS_Artwork','generate'],
+            'provider_status'=>[__CLASS__,'provider_status'],
+            'media_store'=>['DTRMS_Media','store'],
+            'media_read'=>['DTRMS_Media','read'],
+            'media_cleanup'=>['DTRMS_Media','cleanup'],
+        ];
+        foreach (['begin','put','finish','info','read','cleanup'] as $method)$actions['av_'.$method]=['DTRMS_AV',$method];
+        foreach (['settings','organizations','channels','receipt','schedule','calendar','refresh','preview'] as $method)$actions['pub_'.($method==='organizations'?'orgs':$method)]=['DTRMS_Publishing',$method];
+        foreach($actions as $name=>$handler) {
+            $admin=$name==='diagnostics'||strpos($name,'config_')===0;
+            self::register_ajax('wp_ajax_dtrms_'.$name,$handler,$admin);
+        }
+        self::register_ajax('wp_ajax_nopriv_dtrms_session',[__CLASS__,'session'],false);
+    }
+    private static function register_ajax($hook,$handler,$admin) {
+        add_action($hook,static function()use($admin){DTRMS_Access::guard_ajax($admin);},0);
+        add_action($hook,$handler);
     }
     public static function studio_url() {
         return get_option('permalink_structure')&&!get_page_by_path('studio')?home_url('/studio/'):add_query_arg('dtrms_studio','1',home_url('/'));
