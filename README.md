@@ -1,8 +1,8 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.93.0 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.94.0 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
 
-## Current quick start (0.93.0)
+## Current quick start (0.94.0)
 
 1. Install the latest successful release on staging, using the same plugin slug. Back up the WordPress database and media first.
 2. Assign the Marketing Studio Manager role to the intended user. Open the Studio link over HTTPS; shared provider configuration stays administrator-only.
@@ -372,3 +372,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.92.0: Release publication now also requires isolated WordPress 6.4 and latest-stable WordPress integration jobs with a disposable MariaDB database. CI installs the known-good 0.91.0 ZIP, creates fictional manager/customer accounts and saved campaign/media/receipt/credential data via real WordPress APIs and AJAX handlers, upgrades to the actual candidate ZIP, and checks persistence, nonce/role restrictions, cross-user media isolation, save replay, stale edits and deactivate/reactivate. All provider requests are blocked in the integration script; no real social account is contacted. The baseline release is deliberately fixed at 0.91.0 for repeatable upgrades. These are WP-CLI/database integration checks, not HTTP browser authentication tests or production-host acceptance. Real-device, real-provider and hosting/backup restoration checks remain required.
 
 0.93.0: A per-user database advisory lock serializes workspace saves with Buffer submission. Busy requests retain the unsaved workspace and can be retried after checking publishing records. Server-side manual transition checks reject new handovers, reminders and manual publication confirmations when a Buffer attempt or legacy receipt exists, and fail closed when history is unavailable. Buffer scheduling requires a current revision and re-reads the draft after media upload. Existing receipt history and unchanged historic manual records remain intact. Regression fixtures cover busy locks, old receipts and pending claims, including real WordPress database tests. This is not a guarantee against duplicate posts made outside Studio or a comprehensive concurrency/penetration test; hosting/database behavior still requires acceptance testing. No new AI or publishing service calls.
+
+0.94.0: Background content and calendar previews share a two-job concurrency limit, skip disconnected elements before starting, and keep bounded 24-entry preview caches. Temporary thumbnail canvases release their backing buffers after encoding. Full-quality exports, saved media and video rendering are unchanged. Added deterministic queue tests for concurrency, navigation cancellation and failure recovery. Physical-device speed and memory gains have not been measured.
