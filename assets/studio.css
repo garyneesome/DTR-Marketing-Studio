@@ -251,3 +251,35 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 @media(max-width:650px){.ms-admin-dashboard{gap:14px}.ms-admin-dashboard .ms-dashboard-hero{padding:18px;flex-direction:column;align-items:stretch;gap:12px}.ms-dashboard-current{flex:auto;max-width:none}.ms-dashboard-tile{min-height:125px;padding:12px;gap:8px}.ms-dashboard-tile strong{font-size:14px}.ms-dashboard-grid,.ms-dashboard-recent,.ms-dashboard-secondary .ms-dashboard-grid{gap:8px}.ms-dashboard-recent,.ms-dashboard-secondary .ms-dashboard-grid{grid-template-columns:1fr}.ms-dashboard-status .ms-btn,.ms-dashboard-heading .ms-btn{min-height:44px}.ms-dashboard-status .ms-btn{margin-left:0}.ms-dashboard-heading{flex-wrap:wrap}}
 @media(max-width:360px){.ms-dashboard-grid{grid-template-columns:1fr}.ms-dashboard-tile{min-height:72px;flex-direction:row;align-items:center;gap:10px}.ms-dashboard-arrow{bottom:auto;top:50%;transform:translateY(-50%)}}
 @media(prefers-reduced-motion:reduce){.ms-dashboard-tile{transition:none}}
+
+/* Consistent admin workspaces. The standalone phone application keeps its layout. */
+.ms-admin-shell .ms-workspace-intro{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:18px 20px}
+.ms-admin-shell .ms-workspace-intro h3{margin:0 0 5px}
+.ms-admin-shell .ms-workspace-intro p{margin:0;color:var(--muted);font-size:13px}
+.ms-workspace-campaigns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.ms-admin-shell .ms-workspace-card{display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;background:#fff;border:1px solid var(--line);border-radius:11px;padding:16px;gap:12px;min-width:0}
+.ms-workspace-card>div>strong{display:block;margin:8px 0 2px;font-size:16px;line-height:1.4}
+.ms-workspace-state{display:inline-block;color:#205fa1;background:#eaf2fc;border-radius:6px;font-size:12px;font-weight:650;padding:4px 8px}
+.ms-workspace-state.complete{color:#146944;background:#e7f5ed}
+.ms-workspace-progress-label{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:12px;margin-top:14px}
+.ms-workspace-progress-label b{color:var(--green);flex:none}
+.ms-workspace-card .ms-progress{max-width:none;margin-top:6px}
+.ms-workspace-card>.ms-btn{align-self:flex-end;margin:0}
+.ms-workspace-main{flex:1 1 340px;min-width:0}
+.ms-workspace-main .ms-field{margin:0 0 8px;max-width:540px}
+.ms-workspace-actions,.ms-workspace-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.ms-workspace-actions .ms-btn,.ms-workspace-tools .ms-btn{margin:0}
+.ms-workspace-tools{align-self:flex-end}
+.ms-admin-shell .ms-workspace-groups .ms-flow-group{margin:8px 0}
+.ms-admin-shell .ms-workspace-library .ms-draft-card{border-radius:11px;border-color:var(--line);box-shadow:0 2px 8px #172c4909}
+.ms-admin-shell .ms-workspace-filters{margin:0 0 12px}
+.ms-admin-shell .ms-grid .ms-tile{--tone:#205fa1;--tint:#eaf2fc;background:#fff;color:var(--ink);border:1px solid var(--line);border-top:3px solid var(--tone);border-radius:11px;min-height:110px;box-shadow:0 2px 8px #172c4909;gap:6px;padding:14px 16px}
+.ms-admin-shell .ms-grid .ms-tile.purple{--tone:#6846a2;--tint:#f1ebfa}
+.ms-admin-shell .ms-grid .ms-tile.orange{--tone:#9c501b;--tint:#fff1e4}
+.ms-admin-shell .ms-grid .ms-tile.green{--tone:#19764e;--tint:#e7f5ed}
+.ms-admin-shell .ms-grid .ms-tile.teal{--tone:#146d79;--tint:#e7f5f5}
+.ms-admin-shell .ms-grid .ms-tile .ms-icon{background:var(--tint);color:var(--tone);display:grid;place-items:center;width:32px;height:32px;border-radius:8px;font-size:19px}
+.ms-admin-shell .ms-grid .ms-tile span:last-child{color:var(--muted);font-size:13px}
+.ms-admin-shell .ms-grid .ms-tile:hover{background:#f8fbff;filter:none;transform:none;border-color:var(--tone)}
+@media(max-width:1100px){.ms-workspace-campaigns{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.ms-workspace-campaigns{grid-template-columns:1fr}.ms-admin-shell .ms-workspace-intro{padding:14px;gap:12px}.ms-workspace-tools{align-self:stretch}.ms-workspace-actions .ms-btn,.ms-workspace-tools .ms-btn{flex:1 1 140px;min-height:44px}.ms-workspace-main{flex-basis:100%}.ms-workspace-card>.ms-btn{min-height:44px}.ms-admin-shell .ms-grid .ms-tile{padding:12px;min-height:110px}}
