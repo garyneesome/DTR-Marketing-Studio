@@ -105,10 +105,10 @@ jobs:
           if-no-files-found: error
 
   wordpress:
-    name: WordPress ${{ matrix.wordpress }} upgrade integration
+    name: WordPress ${{ matrix.wordpress }} upgrade and recovery integration
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -165,11 +165,36 @@ jobs:
           wp config set WP_HTTP_BLOCK_EXTERNAL true --raw
           wp plugin install /fixtures/previous.zip --activate
           wp eval-file /fixtures/integration.php seed 0.91.0
+          # Keep recovery fixtures private and local to this disposable runner.
+          # All plugin media tables are included in the complete database dump.
+          umask 077
+          docker exec dtrms-db mariadb-dump -ustudio -pci-db-only --single-transaction --quick --skip-lock-tables --no-tablespaces studio > "$fixtures/pre-upgrade.sql"
+          test -s "$fixtures/pre-upgrade.sql"
+          docker run --rm --user 0:0 --network none \
+            --mount "type=bind,src=$site,dst=/site,readonly" \
+            --mount "type=bind,src=$fixtures,dst=/fixtures" \
+            --entrypoint sh wordpress:cli -ec 'umask 077; cp /site/wp-config.php /fixtures/pre-upgrade-config.php'
           wp plugin install /fixtures/current.zip --force --activate
           wp eval-file /fixtures/integration.php verify "$VERSION"
           wp plugin deactivate dtr-marketing-studio
           wp plugin activate dtr-marketing-studio
           wp eval 'if (!get_option("dtrms_ci_expected") || !get_role("dtrms_manager")) { exit(1); }'
+          # Rolling back files alone must not discard work saved after an upgrade.
+          wp plugin install /fixtures/previous.zip --force --activate
+          wp eval-file /fixtures/integration.php rollback-code 0.91.0
+          # A genuine disaster recovery drill: replace the isolated test database,
+          # restore the original configuration/salts and read the backed-up data.
+          wp config shuffle-salts
+          docker exec dtrms-db mariadb -uroot -pci-root-only -e 'DROP DATABASE studio; CREATE DATABASE studio CHARACTER SET utf8mb4; '
+          docker exec -i dtrms-db mariadb -ustudio -pci-db-only studio < "$fixtures/pre-upgrade.sql"
+          docker run --rm --user 0:0 --network none \
+            --mount "type=bind,src=$site,dst=/site" \
+            --mount "type=bind,src=$fixtures,dst=/fixtures,readonly" \
+            --entrypoint sh wordpress:cli -ec 'cp /fixtures/pre-upgrade-config.php /site/wp-config.php'
+          wp eval-file /fixtures/integration.php restored 0.91.0
+          # Confirm the restored database can be upgraded again, not just read.
+          wp plugin install /fixtures/current.zip --force --activate
+          wp eval-file /fixtures/integration.php verify "$VERSION"
 
   publish:
     name: Publish installable WordPress ZIP
