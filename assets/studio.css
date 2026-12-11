@@ -173,3 +173,24 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 
 /* Settings and less frequently used studio tools. */
 .ms-settings-usage{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.ms-settings-usage small{color:var(--muted);text-align:right}.ms-panel>details>summary,.ms-training-outline>summary,.ms-training-help summary,.ms-art-exports summary,.ms-result-target summary{cursor:pointer;font-weight:600;min-height:40px;padding:9px 0}.ms-art-create{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:8px}.ms-art-create h3{margin:0 0 8px}.ms-art-preview .ms-art-exports{margin-top:8px}.ms-training-help{padding:8px 12px}.ms-training-help details{margin:0}.ms-training-help .ms-btn{min-height:44px}.ms-training-outline{margin-top:8px}.ms-support-tools>.ms-btn{min-height:44px}@media(max-width:520px){.ms-settings-usage{align-items:flex-start;flex-direction:column;gap:2px}.ms-settings-usage small{text-align:left}.ms-art-create{padding:10px}.ms-art-create .ms-btn{min-height:44px}.ms-art-preview .ms-btn{min-height:44px}.ms-art-exports,.ms-art-advanced,.ms-art-uploads{margin-top:6px}.ms-training-help .ms-btn{width:100%}}
+
+/* Final touch and short-window accessibility pass. */
+.dtrms-wrap summary:focus-visible{outline:3px solid #135cc4;outline-offset:2px;border-radius:3px}
+.dtrms-wrap :is(button,a,input,select,textarea,summary):focus-visible{scroll-margin-block:12px}
+@media(pointer:coarse),(max-width:740px){
+  .dtrms-wrap .ms-btn,.dtrms-wrap .ms-btn.text-link,.dtrms-wrap .ms-draft-card-actions .ms-btn.text-link{min-height:44px}
+  .dtrms-wrap summary{min-height:44px;padding-block:10px;box-sizing:border-box}
+  .dtrms-front .ms-dialog-body{scroll-padding-block:12px 100px}
+  .dtrms-front .ms-front-tabs button small{font-size:11px}
+}
+@media(max-height:520px){
+  /* A fixed header/footer can consume the whole viewport when the keyboard
+     opens or a phone rotates. Scroll the complete guide in this case. */
+  .dtrms-front #ms-modal .ms-dialog{display:block;overflow:auto;max-height:100dvh;scroll-padding-block:12px;overscroll-behavior:contain}
+  .dtrms-front #ms-modal .ms-dialog-body{overflow:visible;padding-bottom:8px}
+  .dtrms-front #ms-modal .ms-wizard-actions{position:static;box-shadow:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .dtrms-wrap *, .dtrms-wrap *::before, .dtrms-wrap *::after{scroll-behavior:auto!important}
+  .dtrms-wrap .ms-tile,.dtrms-wrap .ms-btn{transition:none}
+}
