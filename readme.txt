@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.90.0
+Stable tag: 0.91.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -245,3 +245,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.89.0: Clear stale workspace publishing recovery and expanded interrupted phone-handover and cancelled sharing browser tests. No automatic publication retries.
 
 0.90.0: Updated role-specific user/administrator help and quick start for current publishing, saving, AI and installation workflows. Added staging acceptance checklist and documentation checks.
+
+0.91.0: PHP 7.4/8.0/8.2/8.4 release checks and legacy workspace save preservation regression. No storage migration. Use supported PHP in production, and verify real upgrades and backups on staging.
