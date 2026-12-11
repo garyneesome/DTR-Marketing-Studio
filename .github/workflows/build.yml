@@ -24,6 +24,8 @@ jobs:
           node --check assets/music.js
           node --check assets/av.js
           node --check assets/studio-worker.js
+          node --check tests/browser.cjs
+          node --check tests/login-browser.cjs
           php tests/pwa.php
           php tests/access.php
           php tests/login.php
