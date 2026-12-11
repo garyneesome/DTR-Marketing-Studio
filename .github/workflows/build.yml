@@ -40,10 +40,23 @@ jobs:
           php tests/config.php
           php tests/media.php
           php tests/publishing.php
-      - name: Browser smoke checks
+      - name: Prepare browser dependencies
+        shell: bash
         run: |
+          set -euo pipefail
+          # The preinstalled Microsoft Ubuntu feed is unrelated to Chromium.
+          # A 403 from that feed must not prevent signed Ubuntu dependencies from installing.
+          shopt -s nullglob
+          for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            if grep -Fq 'https://packages.microsoft.com/ubuntu/24.04/prod' "$source"; then
+              echo "Disabling unrelated Microsoft package feed for this temporary runner: $source"
+              sudo mv "$source" "$source.disabled"
+            fi
+          done
           npm install --no-save --no-package-lock playwright
           npx playwright install --with-deps chromium
+      - name: Browser smoke checks
+        run: |
           node tests/browser.cjs
           node tests/login-browser.cjs
       - name: Package
