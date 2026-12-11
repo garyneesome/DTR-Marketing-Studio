@@ -184,8 +184,10 @@ jobs:
           wp eval-file /fixtures/integration.php rollback-code 0.91.0
           # A genuine disaster recovery drill: replace the isolated test database,
           # restore the original configuration/salts and read the backed-up data.
-          wp config shuffle-salts
-          docker exec dtrms-db mariadb -uroot -pci-root-only -e 'DROP DATABASE studio; CREATE DATABASE studio CHARACTER SET utf8mb4; '
+          wp config set AUTH_KEY 'ci-replacement-auth-key-not-production'
+          wp config set SECURE_AUTH_KEY 'ci-replacement-secure-auth-key-not-production'
+          wp eval 'if (DTRMS_Config::decrypt(get_option("dtrms_ci_expected")["provider"], "DTRMS_GEMINI_KEY") !== "") { exit(1); }'
+          docker exec dtrms-db mariadb -uroot -pci-root-only -e 'DROP DATABASE studio; CREATE DATABASE studio CHARACTER SET utf8mb4;'
           docker exec -i dtrms-db mariadb -ustudio -pci-db-only studio < "$fixtures/pre-upgrade.sql"
           docker run --rm --user 0:0 --network none \
             --mount "type=bind,src=$site,dst=/site" \
