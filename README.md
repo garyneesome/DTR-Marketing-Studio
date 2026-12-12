@@ -458,3 +458,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.119.0: Optional browser speech recognition for Ask Studio and follow-up instructions. Review editable text before sending, no automatic action, microphone stopped on close or hidden page, and typing/device dictation fallback. Speech availability and processing depend on the browser vendor. Browser tests use a simulated recognizer, not a real microphone.
 
 0.120.0: Ask Studio prepares a new campaign and editable teaser, launch and follow-up draft groups in one reviewed form. Explicit date suggestions, platform preferences, brand snapshots and no automatic scheduling or approval. Local generation; video rendering and review remain required.
+
+0.121.0: Smart scheduling summary for desktop and mobile, with separate saved bookings, reminders and draft plans; advisory overdue, crowded, undated and launch coverage checks; phase-aware alternatives. Requires complete loaded Studio records, does not automatically change dates or publish.

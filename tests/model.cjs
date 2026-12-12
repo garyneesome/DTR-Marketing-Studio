@@ -166,6 +166,11 @@ assert.equal(posts[0].kind,'Facebook post');assert.equal(posts[1].kind,'TikTok v
  assert.deepEqual(M.marketingCampaignPlatforms('Music release',['Facebook post'],{}),['Facebook post']);
  assert.equal(M.marketingCampaignPlan(c,[],{},day).length,0);
 }
+{const day='2026-12-12',c={id:'sc',name:'Release',date:'2026-12-16',drafts:[{id:'old',kind:'Facebook post',packageDate:'2026-12-10',post:{postPhase:M.instagramPhases[0]}},{id:'crowd',kind:'Facebook post',packageDate:'2026-12-14',post:{postPhase:M.instagramPhases[0]}},{id:'queued',kind:'Facebook post',packageDate:'2026-12-14'}]};
+ const records=[{campaign:'sc',draft:'queued',kind:'Facebook post',receipt:{state:'queued',status:'scheduled',dueAt:'2026-12-14T12:00:00'}}],before=JSON.stringify(c),p=M.schedulingInsights([c],records,day,true);
+ assert.equal(p.days.length,7);assert.equal(p.days[2].booked,1);assert.equal(p.days[2].planned,1);assert.equal(p.issues.find(i=>i.draftId==='old').alternative,day);assert.equal(p.issues.find(i=>i.draftId==='crowd').alternative,'2026-12-15');assert.ok(p.issues.some(i=>i.kind==='launch'));assert.ok(!p.issues.some(i=>i.draftId==='queued'));assert.equal(JSON.stringify(c),before);assert.equal(M.schedulingInsights([c],records,day,false).known,false);
+ const late={...c,date:day,drafts:[{id:'old',kind:'Facebook post',packageDate:'2026-12-10',post:{postPhase:M.instagramPhases[0]}}]};assert.equal(M.schedulingInsights([late],[],day,true).issues[0].alternative,'');
+}
 // Current release guidance must include the safety-critical labels used by the UI.
 assert.ok(M.helpSearch('start phone handover').some(a=>a.id==='phone-publish'));
 assert.ok(M.helpSearch('retry & continue').some(a=>a.id==='save'));
