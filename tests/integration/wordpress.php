@@ -96,6 +96,27 @@ if($mode==='seed'){
  $blocked=dtrms_ci_ajax('save',['state'=>wp_json_encode($conflict)],false);
  dtrms_ci_check(strpos($blocked['message'],'Buffer publishing attempt')!==false,'Pending claim did not block phone handover');
  delete_option($attempt);
+ // A real pending receipt must be recoverable only by its owner, after an
+ // explicit account check, and only once the grace period has passed.
+ $key='dtrms_pub_'.hash('sha256',$uid.'|release|audio|fixture-channel');
+ $at=gmdate('c',time()-300);
+ add_option($attempt,['channel'=>'fixture-channel','at'=>$at],'',false);
+ add_option($key,['state'=>'pending','at'=>$at,'channel'=>'Fixture channel'],'',false);
+ dtrms_ci_ajax('pub_receipt',['campaign'=>'release','draft'=>'audio','channel'=>'fixture-channel']);
+ $fields=['key'=>$key,'at'=>$at,'checked'=>'yes','absent'=>'yes'];
+ wp_set_current_user(dtrms_ci_existing('studio-other'));
+ dtrms_ci_ajax('pub_resolve',$fields,false);
+ wp_set_current_user($uid);
+ dtrms_ci_ajax('pub_resolve',array_merge($fields,['checked'=>'no']),false);
+ dtrms_ci_ajax('pub_resolve',array_merge($fields,['at'=>'stale']),false);
+ dtrms_ci_check(is_array(get_option($key))&&is_array(get_option($attempt)),'Invalid recovery removed a pending attempt');
+ $recent=gmdate('c');
+ update_option($key,['state'=>'pending','at'=>$recent,'channel'=>'Fixture channel'],false);
+ dtrms_ci_ajax('pub_resolve',array_merge($fields,['at'=>$recent]),false);
+ update_option($key,['state'=>'pending','at'=>$at,'channel'=>'Fixture channel'],false);
+ dtrms_ci_check(!empty(dtrms_ci_ajax('pub_resolve',$fields)['released']),'Valid recovery did not release');
+ dtrms_ci_check(get_option($key,false)===false&&get_option($attempt,false)===false,'Recovery did not clear both locks');
+ dtrms_ci_ajax('pub_resolve',$fields,false);
  dtrms_ci_ajax('pub_schedule',[],false);
  $state['campaigns'][0]['name']='Updated after upgrade';
  dtrms_ci_check(dtrms_ci_ajax('save',['state'=>wp_json_encode($state)])['revision']===2,'Post-upgrade save failed');

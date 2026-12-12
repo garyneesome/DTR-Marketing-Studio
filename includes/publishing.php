@@ -33,11 +33,24 @@ final class DTRMS_Publishing {
     }
     private static function graph($query,$variables=[]) {
         $key=self::key();
-        if (!$key) return new WP_Error('config','Connect your Buffer account first.');
+        if (!$key) return new WP_Error('rejected','Connect your Buffer account first.');
         $r=wp_remote_post('https://api.buffer.com',['timeout'=>20,'redirection'=>0,'headers'=>['Authorization'=>'Bearer '.$key,'Content-Type'=>'application/json'],'body'=>wp_json_encode(['query'=>$query,'variables'=>(object)$variables]),'limit_response_size'=>524288]);
         if (is_wp_error($r)) return new WP_Error('unknown','Buffer did not return a response. Check Buffer before attempting the same action again.');
         $code=wp_remote_retrieve_response_code($r);$data=json_decode(wp_remote_retrieve_body($r),true);
-        if ($code!==200||!is_array($data)||!empty($data['errors'])||!isset($data['data'])) return new WP_Error('unknown','Buffer could not confirm the request (HTTP '.$code.'). Check the key permissions, plan limits and Buffer dashboard.');
+        if ($code!==200||!is_array($data)||!empty($data['errors'])||!isset($data['data'])) {
+            // A missing response or execution error is NOT proof that a mutation failed.
+            $errors=is_array($data['errors']??null)?$data['errors']:[];
+            $known=['UNAUTHORIZED','FORBIDDEN','RATE_LIMIT_EXCEEDED','GRAPHQL_VALIDATION_FAILED','GRAPHQL_PARSE_FAILED'];
+            $rejected=in_array($code,[401,403,429],true)&&empty($data['data']);
+            if($errors&&!isset($data['data']['createPost'])){
+                $all=true;
+                foreach($errors as $error)if(!is_array($error)||!empty($error['path'])||!in_array($error['extensions']['code']??'',$known,true)){$all=false;break;}
+                $rejected=$rejected||$all;
+            }
+            $reason=$errors[0]['extensions']['code']??'';
+            $hint=in_array($reason,$known,true)?' '.$reason.'.':'';
+            return new WP_Error($rejected?'rejected':'unknown','Buffer could not confirm the request (HTTP '.$code.').'.$hint.' Check the key permissions, plan limits and Buffer dashboard.');
+        }
         return $data['data'];
     }
     public static function organizations() {
@@ -191,6 +204,47 @@ final class DTRMS_Publishing {
         wp_send_json_success(['receipt'=>self::summary($r)]);
     }
 
+    // A human-confirmed recovery only. Never resubmit from this action.
+    public static function resolve() {
+        self::guard();$workspace_lock=DTRMS_Recovery::workspace_lock();
+        try {
+            $key=self::input('key');$entry=self::owned_entry($key);$r=$entry?get_option($key,null):null;
+            if(!$entry||!is_array($r)||($r['state']??'')!=='pending'||!empty($r['id'])||!hash_equals((string)($r['at']??''),self::input('at')))
+                wp_send_json_error(['message'=>'This attempt has changed. Reload the publishing calendar.'],409);
+            $at=strtotime($r['at']??'');if(!$at||time()-$at<180)wp_send_json_error(['message'=>'The earlier request may still be running. Check Buffer again after three minutes.'],409);
+            if(self::input('checked')!=='yes')wp_send_json_error(['message'=>'Confirm you checked the correct Buffer account, queue, drafts, sent posts and social account.']);
+            $attempt=self::draft_attempt_key($entry['campaign'],$entry['draft']);
+            $claim=get_option($attempt,null);
+            if($claim!==null&&(!is_array($claim)||($claim['channel']??'')!==$entry['channelId']))wp_send_json_error(['message'=>'Another publishing attempt exists. No record was cleared.'],409);
+            // Optional exact Buffer post ID: attach a verified existing post instead of releasing it.
+            $id=self::input('postId');
+            if($id!==''){
+                if(!preg_match('/^[A-Za-z0-9_-]{1,120}$/D',$id))wp_send_json_error(['message'=>'Enter a valid Buffer post ID.']);
+                $data=self::graph('query { post(input: { id: '.wp_json_encode($id).' }) { id channelId text assets { id } status dueAt sentAt schedulingType notificationStatus } }');
+                if(is_wp_error($data))wp_send_json_error(['message'=>$data->get_error_message()]);
+                $post=$data['post']??null;
+                $draft=self::draft($entry['campaign'],$entry['draft']);
+                $text=in_array($draft['kind']??'',['TikTok video','Short video idea'],true)?($draft['videoCaption']??''):($draft['text']??'');
+                $hash=$r['captionHash']??hash('sha256',str_replace("\r\n","\n",trim($text)));
+                if(!is_array($post)||($post['id']??'')!==$id||($post['channelId']??'')!==$entry['channelId']||!is_string($post['text']??null)||!hash_equals($hash,hash('sha256',str_replace("\r\n","\n",trim($post['text']))))||(!empty($r['assetId'])&&!in_array($r['assetId'],array_column($post['assets']??[],'id'),true)))
+                    wp_send_json_error(['message'=>'That Buffer post does not match the saved account and content. Nothing was changed.']);
+                $receipt=['state'=>'queued','id'=>$id,'at'=>$r['at'],'channel'=>$entry['channel']??'','checkedAt'=>gmdate('c'),'delivery'=>$post['schedulingType']??'unknown','reconciled'=>true];
+                foreach(['status','dueAt','sentAt','notificationStatus'] as $field)$receipt[$field]=sanitize_text_field($post[$field]??'');
+                if(!update_option($key,$receipt,false))wp_send_json_error(['message'=>'Could not save the verified receipt. Nothing was sent.']);
+                wp_send_json_success(['receipt'=>self::summary($receipt)]);
+            }
+            if(self::input('absent')!=='yes')wp_send_json_error(['message'=>'Confirm the post is absent from Buffer and the social account.']);
+            // Keep an audit record without treating it as an active publishing receipt.
+            $audit='dtrms_resolved_'.hash('sha256',$key.'|'.$r['at']);
+            if(!add_option($audit,['key'=>$key,'at'=>$r['at'],'resolvedAt'=>gmdate('c'),'user'=>get_current_user_id()],'',false)&&!is_array(get_option($audit,null)))
+                wp_send_json_error(['message'=>'Could not record the recovery. Nothing was cleared.']);
+            // Delete the draft-wide claim first: the receipt still prevents a new send.
+            if($claim!==null&&!delete_option($attempt))wp_send_json_error(['message'=>'Could not release the draft lock. Try recovery again.']);
+            if(!delete_option($key))wp_send_json_error(['message'=>'Could not release the previous receipt. Try recovery again.']);
+            wp_send_json_success(['released'=>true]);
+        } finally {DTRMS_Recovery::workspace_unlock($workspace_lock);}
+    }
+
     public static function receipt() {
         self::guard();$r=get_option(self::receipt_key(self::input('campaign'),self::input('draft'),self::input('channel')),null);
         if(is_array($r)){ $d=self::draft(self::input('campaign'),self::input('draft'));self::index(self::input('campaign'),self::input('draft'),self::input('channel'),$d['kind']??'',$r['channel']??''); }
@@ -202,52 +256,61 @@ final class DTRMS_Publishing {
     }
     private static function schedule_locked() {
         self::check_revision(true);
-        if(self::input('approved')!=='yes') wp_send_json_error(['message'=>'Review the exact content and confirm before scheduling.']);
+        if(self::input('approved')!=='yes') wp_send_json_error(['retrySafe'=>true,'message'=>'Review the exact content and confirm before scheduling.']);
         $campaign=self::input('campaign');$draft=self::input('draft');$channel=self::input('channel');$org=self::input('org');
         $d=self::draft($campaign,$draft);
         $video=in_array($d['kind']??'',['TikTok video','Short video idea'],true);$text=$video?($d['videoCaption']??''):($d['text']??'');
-        if(!$d||!empty($d['manualPublishedOn'])||!empty($d['manualHandoffAt'])||!empty($d['manualReminderAt'])||empty($d['approved'])||!is_string($text)||trim($text)===''||strlen($text)>8800||!hash_equals(trim($text),self::input('text'))) wp_send_json_error(['message'=>'Save the reviewed and approved draft before scheduling.']);
-        if($video&&(!empty($d['musicSettings']['footageDirty'])||empty($d['videoApproved'])||empty($d['videoId'])))wp_send_json_error(['message'=>'Create and approve a current video before scheduling.'],400);
-        $caption_issue=self::caption_issue($text,$d['post']['postPhase']??'');if($caption_issue!=='')wp_send_json_error(['message'=>$caption_issue],400);
+        if(!$d||!empty($d['manualPublishedOn'])||!empty($d['manualHandoffAt'])||!empty($d['manualReminderAt'])||empty($d['approved'])||!is_string($text)||trim($text)===''||strlen($text)>8800||!hash_equals(trim($text),self::input('text'))) wp_send_json_error(['retrySafe'=>true,'message'=>'Save the reviewed and approved draft before scheduling.']);
+        if($video&&(!empty($d['musicSettings']['footageDirty'])||empty($d['videoApproved'])||empty($d['videoId'])))wp_send_json_error(['retrySafe'=>true,'message'=>'Create and approve a current video before scheduling.'],400);
+        $caption_issue=self::caption_issue($text,$d['post']['postPhase']??'');if($caption_issue!=='')wp_send_json_error(['retrySafe'=>true,'message'=>$caption_issue],400);
         $rows=self::channel_rows($org);
-        if(is_wp_error($rows)) wp_send_json_error(['message'=>$rows->get_error_message()]);
+        if(is_wp_error($rows)) wp_send_json_error(['retrySafe'=>true,'message'=>$rows->get_error_message()]);
         $target=null;foreach(($rows['channels']??[]) as $row) if(($row['id']??null)===$channel) {$target=$row;break;}
         $delivery=self::delivery($target??[]);
-        if(!$target||!self::matches($d['kind']??'',$target['service']??'')||!$delivery||$delivery!==self::input('delivery')) wp_send_json_error(['message'=>'The selected channel or publishing method changed. Reopen publishing and check the channel.']);
-        if($delivery==='notification'&&empty($target['hasActiveMemberDevice'])) wp_send_json_error(['message'=>'Set up the Buffer mobile app for reminders before scheduling this channel.']);
+        if(!$target||!self::matches($d['kind']??'',$target['service']??'')||!$delivery||$delivery!==self::input('delivery')) wp_send_json_error(['retrySafe'=>true,'message'=>'The selected channel or publishing method changed. Reopen publishing and check the channel.']);
+        if($delivery==='notification'&&empty($target['hasActiveMemberDevice'])) wp_send_json_error(['retrySafe'=>true,'message'=>'Set up the Buffer mobile app for reminders before scheduling this channel.']);
         $image=$video?DTRMS_AV::video($d['videoId']??''):DTRMS_Media::validate(self::input('image'));
-        if(!$image) wp_send_json_error(['message'=>$video?'Save and approve a finished video before scheduling.':'The reviewed artwork could not be read. Try a smaller image.']);
-        if($video&&(!hash_equals($d['videoId'],self::input('videoId'))||empty($d['videoApproved'])))wp_send_json_error(['message'=>'Review and save this exact video before scheduling.']);
-        $when=self::input('due');$send_now=self::input('sendNow')==='yes';if($send_now&&($when!==''||$delivery!=='automatic'))wp_send_json_error(['message'=>'Send now requires an automatic account and no scheduled time.']);if($when!==''&&(!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/D',$when)||strtotime($when)<time()+60))wp_send_json_error(['message'=>'Choose a future publishing time.']);
+        if(!$image) wp_send_json_error(['retrySafe'=>true,'message'=>$video?'Save and approve a finished video before scheduling.':'The reviewed artwork could not be read. Try a smaller image.']);
+        if($video&&(!hash_equals($d['videoId'],self::input('videoId'))||empty($d['videoApproved'])))wp_send_json_error(['retrySafe'=>true,'message'=>'Review and save this exact video before scheduling.']);
+        $when=self::input('due');$send_now=self::input('sendNow')==='yes';if($send_now&&($when!==''||$delivery!=='automatic'))wp_send_json_error(['retrySafe'=>true,'message'=>'Send now requires an automatic account and no scheduled time.']);if($when!==''&&(!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/D',$when)||strtotime($when)<time()+60))wp_send_json_error(['retrySafe'=>true,'message'=>'Choose a future publishing time.']);
         $attempt=self::claim_draft_attempt($campaign,$draft,$channel);
         if(!$attempt)wp_send_json_error(['message'=>'An existing draft attempt or incomplete publishing history prevents another submission. Check Buffer and saved records. Create a separate draft for a different post.'],409);
         $lock=self::receipt_key($campaign,$draft,$channel);
         if(!add_option($lock,['state'=>'pending','at'=>gmdate('c')],'',false)){delete_option($attempt);wp_send_json_error(['message'=>'This draft already has a publishing attempt. Check Buffer to avoid duplicates.']);}
-        if(!self::index($campaign,$draft,$channel,$d['kind']??'',$target['name']??'')){delete_option($lock);delete_option($attempt);wp_send_json_error(['message'=>'Could not record the publishing attempt. Nothing was sent.']);}
+        if(!self::index($campaign,$draft,$channel,$d['kind']??'',$target['name']??'')){delete_option($lock);delete_option($attempt);wp_send_json_error(['retrySafe'=>true,'message'=>'Could not record the publishing attempt. Nothing was sent.']);}
         $ext=['image/png'=>'png','image/jpeg'=>'jpg','image/webp'=>'webp','video/mp4'=>'mp4','video/webm'=>'webm'][$image['mime']];$assetType=$video?'video':'image';
         $r=wp_remote_post('https://uploads.buffer.com/uploads',['timeout'=>$video?60:30,'redirection'=>0,'headers'=>['Authorization'=>'Bearer '.self::key(),'Tus-Resumable'=>'1.0.0','Content-Type'=>'application/offset+octet-stream','Upload-Length'=>(string)$image['bytes'],'Upload-Metadata'=>'filename '.base64_encode('promotion.'.$ext).',organizationId '.base64_encode($org)],'body'=>$video?$image['raw']:base64_decode($image['payload']),'limit_response_size'=>65536]);
         $asset=is_wp_error($r)?null:json_decode(wp_remote_retrieve_body($r),true);
         if(is_wp_error($r)||wp_remote_retrieve_response_code($r)!==201||($asset['status']??'')!=='ready'||($asset['type']??'')!==$assetType||!preg_match('/^[A-Za-z0-9_-]{1,120}$/D',$asset['id']??'')) {
             delete_option($lock);delete_option($attempt);
-            wp_send_json_error(['message'=>'Buffer did not confirm ready media. No post creation was attempted. Check asset permissions, format and upload limits.']);
+            wp_send_json_error(['retrySafe'=>true,'message'=>'Buffer did not confirm ready media. No post creation was attempted. Check asset permissions, format and upload limits.']);
         }
         wp_cache_delete(get_current_user_id(),'user_meta');
         $latest=self::draft($campaign,$draft);
-        if($latest!==$d){delete_option($lock);delete_option($attempt);wp_send_json_error(['message'=>'The saved draft changed during upload. No post creation was attempted. Reload and review the latest version.'],409);}
+        if($latest!==$d){delete_option($lock);delete_option($attempt);wp_send_json_error(['retrySafe'=>true,'message'=>'The saved draft changed during upload. No post creation was attempted. Reload and review the latest version.'],409);}
         $input=['text'=>$text,'channelId'=>$channel,'schedulingType'=>$delivery,'mode'=>$send_now?'shareNow':'addToQueue','assets'=>[[$assetType=>['id'=>$asset['id']]]]];
         if($target['service']==='instagram') $input['metadata']=['instagram'=>['type'=>$video?'reel':'post','shouldShareToFeed'=>true]];
         if($target['service']==='tiktok')$input['metadata']=['tiktok'=>['isAiGenerated'=>self::input('aiGenerated')==='yes','isBrandOrganic'=>self::input('brandOrganic')==='yes','isBrandedContent'=>self::input('brandedContent')==='yes']];
         if($when!=='') {
-            if(!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/D',$when)||strtotime($when)<time()+60) {delete_option($lock);delete_option($attempt);wp_send_json_error(['message'=>'Choose a future publishing time.']);}
+            if(!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/D',$when)||strtotime($when)<time()+60) {delete_option($lock);delete_option($attempt);wp_send_json_error(['retrySafe'=>true,'message'=>'Choose a future publishing time.']);}
             $input['dueAt']=$when;$input['mode']='customScheduled';
         }
-        $result=self::graph('mutation CreatePost($input: CreatePostInput!) { createPost(input: $input) { ... on PostActionSuccess { post { id dueAt status } } ... on MutationError { message } } }',['input'=>$input]);
-        if(is_wp_error($result)) wp_send_json_error(['message'=>$result->get_error_message().' The publishing attempt is recorded to prevent duplicates.']);
+        // Persist the asset and caption fingerprint before the irreversible request.
+        $pending=['state'=>'pending','at'=>gmdate('c'),'channel'=>sanitize_text_field($target['name']??''),'assetId'=>$asset['id'],'captionHash'=>hash('sha256',str_replace("\r\n","\n",trim($text)))];
+        if(!update_option($lock,$pending,false)){delete_option($lock);delete_option($attempt);wp_send_json_error(['retrySafe'=>true,'message'=>'Could not save the submission record. Nothing was sent.']);}
+        $result=self::graph('mutation CreatePost($input: CreatePostInput!) { createPost(input: $input) { ... on PostActionSuccess { post { id channelId text dueAt status assets { id } } } ... on MutationError { message } } }',['input'=>$input]);
+        if(is_wp_error($result)){
+            if($result->get_error_code()==='rejected'){delete_option($lock);delete_option($attempt);wp_send_json_error(['retrySafe'=>true,'message'=>$result->get_error_message().' No post was created.']);}
+            wp_send_json_error(['message'=>$result->get_error_message().' The publishing attempt is recorded to prevent duplicates.']);
+        }
         $action=$result['createPost']??[];
-        if(!empty($action['message'])&&empty($action['post']['id'])) {delete_option($lock);delete_option($attempt);wp_send_json_error(['message'=>'Buffer declined the post. Check the channel, format, free queue allowance and permissions in Buffer.']);}
+        if(!empty($action['message'])&&empty($action['post']['id'])) {delete_option($lock);delete_option($attempt);wp_send_json_error(['retrySafe'=>true,'message'=>'Buffer declined the post: '.substr(sanitize_text_field($action['message']),0,500)]);}
         if(empty($action['post']['id'])) wp_send_json_error(['message'=>'No post reference was returned. Check Buffer before creating another post.']);
         $receipt=['state'=>'queued','id'=>sanitize_text_field($action['post']['id']),'dueAt'=>sanitize_text_field($action['post']['dueAt']??''),'status'=>sanitize_text_field($action['post']['status']??''),'delivery'=>$delivery,'checkedAt'=>gmdate('c'),'channel'=>sanitize_text_field($target['name']??''),'at'=>gmdate('c')];
+        $returned=$action['post'];
+        $returned_ids=array_column(is_array($returned['assets']??null)?$returned['assets']:[],'id');
+        $receipt['contentVerified']=($returned['channelId']??'')===$channel&&is_string($returned['text']??null)&&hash_equals($pending['captionHash'],hash('sha256',str_replace("\r\n","\n",trim($returned['text']))))&&in_array($asset['id'],$returned_ids,true);
         $preview=self::input('preview');$small=strlen($preview)<=140000?DTRMS_Media::validate($preview):false;if($small){$receipt['hasPreview']=true;$receipt['preview']=['image'=>$preview,'text'=>$text,'video'=>$video];}
-        update_option($lock,$receipt,false);wp_send_json_success(['receipt'=>self::summary($receipt)]);
+        if(!update_option($lock,$receipt,false))wp_send_json_error(['message'=>'Buffer returned a post ID but Studio could not save it. Check Buffer before trying again.']);wp_send_json_success(['receipt'=>self::summary($receipt)]);
     }
 }

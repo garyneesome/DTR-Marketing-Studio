@@ -27,3 +27,5 @@ This is a release candidate, not certification for production. Automated checks 
 
 ## Release sign-off
 Record date, plugin version, WordPress/PHP version, browser/device, test account type, each result (pass/fail/not tested), and defect references. Never include API keys, private contacts or production customer information. Resolve blocking issues before live rollout. Keep the prior installer and backups for recovery.
+
+- [ ] Verify definitive Buffer rejections allow corrected retry; verify unknown attempts require explicit recovery after checking the actual account. Verify both text and asset returned on success.

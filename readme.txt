@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.100.0
+Stable tag: 0.101.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -265,3 +265,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.99.0: Final planned release candidate with deployment and acceptance checklist, additional release archive checks and installer checksum. Live acceptance is required before 1.0.0.
 
 0.100.0: Streamlined approve-and-publish, automatic handover reservation, visible clipboard fallback and combined media/caption sharing, simplified Buffer account and timing selection. Receiving apps may still require pasting captions.
+
+0.101.0: Distinguish definitive Buffer rejections from uncertain outcomes; recover old pending attempts after an explicit account check; verify returned caption and media reference; preserve duplicate protection.

@@ -1,4 +1,4 @@
-# DTR Marketing Studio — production acceptance checklist (0.100.0)
+# DTR Marketing Studio — production acceptance checklist (0.101.0)
 
 This is the final release-candidate checklist, not a record of tests already performed on a live site. Automated tests must pass before installing the release. The site owner and intended operator must approve the checks below before 1.0.0 is promoted.
 
@@ -63,3 +63,5 @@ Use a harmless test campaign, separate from genuine launch content. Repeat on ea
 **Stop deployment** for lost data, cross-account access, unexpected costs, unintended publishing, inaccessible navigation or an unrecoverable failure. Prefer compatible plugin-file rollback for application problems. A database restore loses work after the snapshot and does not undo external posts; reconcile the actual social accounts before resuming publication. Do not restore compromised authentication keys.
 
 Automated CI verifies packaged plugin compatibility, browser fixtures, WordPress upgrade/recovery and server-side safeguards. It cannot certify the hosting configuration, live API plans, physical devices or real social accounts. Version 1.0.0 requires the recorded acceptance outcome; a successful build alone is not sign-off.
+
+- [ ] Simulate rejected Buffer request and an uncertain response. Verify a definite rejection allows retry; an uncertain receipt offers a recovery action, never an automatic resend. Verify an existing Buffer post can be linked and a user-confirmed absent post can be retried after the cooldown. Check returned text and media in Buffer before publishing genuine content.
