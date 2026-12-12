@@ -464,7 +464,10 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 
 /* 0.129: compact contextual help, consistent recovery and accessible mobile controls. */
 #dtrms-app .ms-title-actions,#dtrms-app .ms-dialog-head-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
-#dtrms-app .ms-title-actions .ms-btn,#dtrms-app .ms-dialog-head-actions .ms-btn{margin:0;min-height:40px;white-space:normal}
+#dtrms-app .ms-title-actions .ms-btn,#dtrms-app .ms-dialog-head-actions .ms-btn{margin:0;min-height:44px;white-space:normal}
+#dtrms-app .ms-dialog-head-actions [data-action="screen-help"]{width:auto;min-width:44px;padding:8px 10px}
+#dtrms-app .ms-dialog-head-actions [data-action="close"]{width:44px;min-width:44px;min-height:44px;flex:none}
+@media(max-width:360px){#dtrms-app .ms-dialog-head-actions [data-action="screen-help"]{width:44px;padding:4px;font-size:11px!important;line-height:1.15}}
 #dtrms-app .ms-title-actions .ms-status{overflow-wrap:anywhere;min-width:0}
 #dtrms-app .ms-screen-help{max-height:min(85vh,85dvh);overscroll-behavior:contain}
 #dtrms-app .ms-screen-help .ms-help-article summary{min-height:44px;padding-block:10px}
