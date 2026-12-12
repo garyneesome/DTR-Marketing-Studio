@@ -250,8 +250,9 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  await mobile.getByRole('heading',{name:'Manual publication recorded',exact:true}).waitFor();
  assert.equal(await mobile.locator('.ms-confirm-dialog').count(),0);
  assert.equal(mobileRevision,17);assert.equal(mobilePublishes,0);
- await mobile.getByRole('button',{name:'Review TikTok video',exact:true}).waitFor();
- await mobile.getByRole('button',{name:'Review TikTok video',exact:true}).tap();
+ const nextPlatformButton=mobile.getByRole('dialog').getByRole('button',{name:'Review TikTok video',exact:true});
+ await nextPlatformButton.waitFor();
+ await nextPlatformButton.tap();
  await mobile.locator('#ms-draft-form').waitFor();assert.equal(mobileRevision,17);assert.equal(mobilePublishes,0);
  await mobile.keyboard.press('Escape');await mobile.getByRole('dialog').waitFor({state:'hidden'});
  // Exercise the actual appearance controls on the installed-app layout.
