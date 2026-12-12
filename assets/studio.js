@@ -88,7 +88,7 @@ const submit=label=>`<button class="ms-btn primary" type="submit">${e(label)}</b
 let appUpdateVersion='',appUpdateChecked=0,appUpdateBusy=false,appUpdateMessage='',appUpdateReloading=false,appUpdateDetected=0,appUpdateActivity=Date.now();
 const appVersionValid=v=>typeof v==='string'&&/^\d+\.\d+\.\d+(?:[-.][a-zA-Z0-9.-]+)?$/.test(v)&&v.length<=64;
 function appUpdateSafe(){
- return !modal&&!busy&&!dirty&&!err&&!saveConflict&&!saveFlight&&!pendingSave&&!aiBusy&&!artBusy&&!mediaSaving&&!publishingBusy&&!publishingSession&&!calendarBusy&&!searchBusy&&!setupBusy&&!diagnosticBusy&&!sessionChecking&&!sessionMismatch&&!sessionIssue&&navigator.onLine!==false&&document.visibilityState==='visible'&&!root.querySelector('form[data-edited],dialog[open]')&&!adviceEdited();
+ return !modal&&!busy&&!dirty&&!err&&!saveConflict&&!saveFlight&&!pendingSave&&!aiBusy&&!artBusy&&!mediaSaving&&!publishingBusy&&!publishingSession&&!calendarBusy&&!searchBusy&&!setupBusy&&!diagnosticBusy&&!sessionChecking&&!sessionMismatch&&!sessionIssue&&navigator.onLine!==false&&document.visibilityState==='visible'&&!root.querySelector('form[data-edited],form[data-update-edited],dialog[open]')&&!adviceEdited();
 }
 function appUpdateGuardKey(){return 'dtrms-update-v1:'+location.pathname+':'+String(cfg.sessionUser)+':'+String(cfg.version)+'>'+appUpdateVersion;}
 function appUpdateAlreadyTried(){try{return sessionStorage.getItem(appUpdateGuardKey())==='1';}catch{return true;}}
@@ -98,8 +98,8 @@ function appUpdateMarkup(){
 }
 function appUpdateStatus(){
  const ready=!!appUpdateVersion&&!appUpdateReloading,safe=ready&&appUpdateSafe();
- for(const el of root.querySelectorAll('[data-app-update]')){el.hidden=!ready;const msg=el.querySelector('[data-app-update-text]');msg.textContent='Studio '+appUpdateVersion+' is available. '+(safe?'Update when ready.':'Your current work comes first. Finish and save before updating.');el.querySelector('button').disabled=!safe;}
- const status=root.querySelector('#ms-app-update-status');if(status)status.textContent=appUpdateBusy?'Checking for updates…':appUpdateVersion?'Update available: '+appUpdateVersion:appUpdateMessage||'Studio '+cfg.version+' · Automatically checks while open.';
+ for(const el of root.querySelectorAll('[data-app-update]')){el.hidden=!ready;const msg=el.querySelector('[data-app-update-text]');const message='Studio '+appUpdateVersion+' is available. '+(safe?'Update when ready.':'Your current work comes first. Finish and save before updating.');if(msg.textContent!==message)msg.textContent=message;el.querySelector('button').disabled=!safe;}
+ const status=root.querySelector('#ms-app-update-status');if(status){const message=appUpdateBusy?'Checking for updates…':appUpdateVersion?'Update available: '+appUpdateVersion:appUpdateMessage||'Studio '+cfg.version+' · Automatically checks while open.';if(status.textContent!==message)status.textContent=message;}
  const check=root.querySelector('[data-action="app-update-check"]');if(check)check.disabled=appUpdateBusy;
 }
 async function checkAppUpdate(manual=false){
@@ -126,7 +126,7 @@ function applyAppUpdate(automatic=false){
 }
 function startAppUpdates(){
  if(!front||!appVersionValid(cfg.version)||!cfg.sessionUser)return;
- for(const name of ['pointerdown','keydown','input','touchstart'])root.addEventListener(name,()=>{appUpdateActivity=Date.now();},{passive:true});
+ for(const name of ['pointerdown','keydown','input','touchstart','change'])root.addEventListener(name,ev=>{appUpdateActivity=Date.now();if(name==='input'||name==='change'){const f=ev.target.closest('form');if(f)f.dataset.updateEdited='1';appUpdateStatus();}},{passive:true});
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){appUpdateActivity=Date.now();checkAppUpdate();}});
  window.addEventListener('pageshow',()=>checkAppUpdate());
  window.addEventListener('online',()=>checkAppUpdate(true));

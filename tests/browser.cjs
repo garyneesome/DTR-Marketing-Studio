@@ -278,22 +278,22 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
 // Installed app update detection: authenticated same-site version check,
 // deferred while editing, no save or publish, manual update after closing editor.
 const updatePage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
-let updateVersion='0.112.0',updateChecks=0,updateWrites=0,updateNavigations=0;
+let updateVersion='0.112.1',updateChecks=0,updateWrites=0,updateNavigations=0,updateSaved=null;
 const updateErrors=[];updatePage.on('pageerror',e=>updateErrors.push(e.message));
 await updatePage.route('https://update.test/**',async route=>{
  if(route.request().method()==='GET'){updateNavigations++;return route.fulfill({contentType:'text/html',body:'<!doctype html><html><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'});}
  const p=new URLSearchParams(route.request().postData());if(p.get('action')==='dtrms_session'){updateChecks++;return route.fulfill({json:{success:true,data:{user:7,nonce:'renewed',version:updateVersion}}});}
- if(p.get('action')==='dtrms_save'||p.get('action')==='dtrms_pub_schedule')updateWrites++;
+ if(p.get('action')==='dtrms_save'){updateWrites++;updateSaved=JSON.parse(p.get('state'));return route.fulfill({json:{success:true,data:{revision:updateSaved.revision+1}}});}if(p.get('action')==='dtrms_pub_schedule')updateWrites++;
  return route.fulfill({json:{success:true,data:{items:[]}}});
 });
 await updatePage.goto('https://update.test/studio/');await updatePage.addStyleTag({path:path.resolve('assets/studio.css')});
-await updatePage.evaluate(()=>{window.DTRMS={front:true,canConfigure:false,sessionUser:7,version:'0.112.0',ajax:'https://update.test/save',nonce:'test',providers:{},state:{revision:0,campaigns:[{id:'update-campaign',name:'Update fixture',type:'Music release',date:'2027-01-05',drafts:[]}],brand:'DTR',welcome:true,onboarding:{stage:'complete'}}};});
+await updatePage.evaluate(()=>{window.DTRMS={front:true,canConfigure:false,sessionUser:7,version:'0.112.1',ajax:'https://update.test/save',nonce:'test',providers:{},state:{revision:0,campaigns:[{id:'update-campaign',name:'Update fixture',type:'Music release',date:'2027-01-05',drafts:[]}],brand:'DTR',welcome:true,onboarding:{stage:'complete'}}};});
 for(const name of ['model','artwork','av','music','training','studio'])await updatePage.addScriptTag({path:path.resolve('assets/'+name+'.js')});
 const updateTabs=updatePage.getByRole('navigation',{name:'Mobile navigation'});
 await updateTabs.getByRole('button',{name:'More',exact:true}).tap();
 await updatePage.getByRole('button',{name:'Help & settings',exact:true}).tap();
 await updatePage.getByRole('button',{name:'Check for updates',exact:true}).tap();
-await updatePage.getByText('Studio is up to date (v0.112.0).',{exact:true}).waitFor();
+await updatePage.getByText('Studio is up to date (v0.112.1).',{exact:true}).waitFor();
 updateVersion='0.113.0';
 await updatePage.locator('#ms-settings-form [name="brand"]').fill('Unsaved change');
 await updatePage.getByRole('button',{name:'Check for updates',exact:true}).tap();
@@ -301,11 +301,22 @@ await updatePage.locator('[data-app-update]').waitFor();
 assert.equal(await updatePage.getByRole('button',{name:'Update now',exact:true}).isDisabled(),true);
 assert.equal(await updatePage.locator('#ms-settings-form [name="brand"]').inputValue(),'Unsaved change');
 assert.equal(updateNavigations,1);assert.equal(updateWrites,0);
-await updateTabs.getByRole('button',{name:'Today',exact:true}).tap();
+await updatePage.getByRole('button',{name:'Save settings',exact:true}).tap();
+await updatePage.getByText('All changes saved',{exact:true}).waitFor();
+assert.equal(updateSaved.brand,'Unsaved change');assert.equal(updateWrites,1);
 await updatePage.getByRole('button',{name:'Update now',exact:true}).waitFor();
 assert.equal(await updatePage.getByRole('button',{name:'Update now',exact:true}).isEnabled(),true);
 await Promise.all([updatePage.waitForNavigation(),updatePage.getByRole('button',{name:'Update now',exact:true}).tap()]);
-assert.equal(updateNavigations,2);assert.equal(updateWrites,0);assert.ok(updateChecks>=2);assert.deepEqual(updateErrors,[]);
+assert.equal(updateNavigations,2);assert.equal(updateWrites,1);assert.ok(updateChecks>=2);
+// Simulate a successful refresh to the newly installed version, then a
+// further deployment while the user is idle on Today.
+await updatePage.addStyleTag({path:path.resolve('assets/studio.css')});
+await updatePage.evaluate(saved=>{saved.revision++;window.DTRMS={front:true,canConfigure:false,sessionUser:7,version:'0.113.0',ajax:'https://update.test/save',nonce:'renewed',providers:{},state:saved};},updateSaved);
+updateVersion='0.114.0';
+for(const name of ['model','artwork','av','music','training','studio'])await updatePage.addScriptTag({path:path.resolve('assets/'+name+'.js')});
+await updatePage.locator('[data-app-update]').waitFor();
+await updatePage.waitForNavigation({timeout:20000});
+assert.equal(updateNavigations,3);assert.equal(updateWrites,1);assert.deepEqual(updateErrors,[]);
 await updatePage.close();
 console.log('Desktop, mobile and private front-end browser smoke checks passed');
 }finally{await browser.close();}

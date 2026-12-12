@@ -436,3 +436,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.111.2: Fix browser regression setup after reload removes the native share mock. Exercise no-share fallback and verify the unused handover is released before testing file-only and media-plus-caption routes. Application behaviour unchanged.
 
 0.112.0: The installed web app checks its own WordPress site's authenticated session version on opening, foregrounding (throttled) and every minute while visible. Refresh automatically only after eight seconds of safe inactivity on Today; elsewhere offer Update now. Preserve drafts and media, defer while editing or working, prevent stale-cache reload loops. No private cache, background installation or GitHub requests from the app. The administrator still installs tested WordPress releases.
+
+0.112.1: Track unsaved input on all forms for update gating, including preferences. Avoid redundant live-status changes. Browser regression verifies saving before manual refresh and automatic idle Today refresh.
