@@ -1,4 +1,4 @@
-# DTR Marketing Studio — production acceptance checklist (0.103.0)
+# DTR Marketing Studio — production acceptance checklist (0.104.0)
 
 This is the final release-candidate checklist, not a record of tests already performed on a live site. Automated tests must pass before installing the release. The site owner and intended operator must approve the checks below before 1.0.0 is promoted.
 
@@ -69,3 +69,5 @@ Automated CI verifies packaged plugin compatibility, browser fixtures, WordPress
 - [ ] Publish a reviewed multi-paragraph caption with a URL and artwork; confirm all paragraphs and the asset appear in Buffer. Verify edited wording is rejected before upload.
 
 - [ ] Verify Facebook feed image publishing includes the required post type and that both the caption and image arrive on the selected test page. Confirm Instagram feed and Reel and TikTok video on their supported routes.
+
+- [ ] Check a live post from the campaign group; confirm progress appears, the returned status is shown, and the button becomes available again after success or failure.
