@@ -1,4 +1,4 @@
-# DTR Marketing Studio — production acceptance checklist (0.105.1)
+# DTR Marketing Studio — production acceptance checklist (0.106.0)
 
 This is the final release-candidate checklist, not a record of tests already performed on a live site. Automated tests must pass before installing the release. The site owner and intended operator must approve the checks below before 1.0.0 is promoted.
 
@@ -73,3 +73,5 @@ Automated CI verifies packaged plugin compatibility, browser fixtures, WordPress
 - [ ] Check a live post from the campaign group; confirm progress appears, the returned status is shown, and the button becomes available again after success or failure.
 
 - [ ] Change Studio colours, reload, and verify both admin and phone layouts. Reuse an approved image and video; verify original and receipts are unchanged, final account/time selected explicitly and no extra approval checkbox. Verify Modify and Send as is routes.
+
+- [ ] Generate music video in each new material with a real audio clip; watch for motion quality, colour, legible end card, sound sync, smoothness on phone and output size. Verify existing saved videos remain unchanged.
