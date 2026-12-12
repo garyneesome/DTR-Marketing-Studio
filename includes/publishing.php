@@ -18,6 +18,14 @@ final class DTRMS_Publishing {
         if (!is_ssl()) wp_send_json_error(['message'=>'Secure HTTPS is required for publishing.']);
     }
     private static function input($k) {return isset($_POST[$k])&&is_string($_POST[$k])?trim(wp_unslash($_POST[$k])):'';}
+    // Browser multipart form serialization changes LF to CRLF. Compare the
+    // actual wording and paragraph structure, not platform newline encoding.
+    private static function canonical_caption($text) {
+        return is_string($text)?trim(str_replace(["\r\n","\r"],"\n",$text)):'';
+    }
+    private static function caption_hash($text) {
+        return hash('sha256',self::canonical_caption($text));
+    }
     private static function key() {return DTRMS_Config::decrypt(get_user_meta(get_current_user_id(),self::KEY,true),self::AAD);}
     public static function settings() {
         self::guard();
@@ -225,8 +233,8 @@ final class DTRMS_Publishing {
                 $post=$data['post']??null;
                 $draft=self::draft($entry['campaign'],$entry['draft']);
                 $text=in_array($draft['kind']??'',['TikTok video','Short video idea'],true)?($draft['videoCaption']??''):($draft['text']??'');
-                $hash=$r['captionHash']??hash('sha256',str_replace("\r\n","\n",trim($text)));
-                if(!is_array($post)||($post['id']??'')!==$id||($post['channelId']??'')!==$entry['channelId']||!is_string($post['text']??null)||!hash_equals($hash,hash('sha256',str_replace("\r\n","\n",trim($post['text']))))||(!empty($r['assetId'])&&!in_array($r['assetId'],array_column($post['assets']??[],'id'),true)))
+                $hash=$r['captionHash']??self::caption_hash($text);
+                if(!is_array($post)||($post['id']??'')!==$id||($post['channelId']??'')!==$entry['channelId']||!is_string($post['text']??null)||!hash_equals($hash,self::caption_hash($post['text']))||(!empty($r['assetId'])&&!in_array($r['assetId'],array_column($post['assets']??[],'id'),true)))
                     wp_send_json_error(['message'=>'That Buffer post does not match the saved account and content. Nothing was changed.']);
                 $receipt=['state'=>'queued','id'=>$id,'at'=>$r['at'],'channel'=>$entry['channel']??'','checkedAt'=>gmdate('c'),'delivery'=>$post['schedulingType']??'unknown','reconciled'=>true];
                 foreach(['status','dueAt','sentAt','notificationStatus'] as $field)$receipt[$field]=sanitize_text_field($post[$field]??'');
@@ -260,7 +268,16 @@ final class DTRMS_Publishing {
         $campaign=self::input('campaign');$draft=self::input('draft');$channel=self::input('channel');$org=self::input('org');
         $d=self::draft($campaign,$draft);
         $video=in_array($d['kind']??'',['TikTok video','Short video idea'],true);$text=$video?($d['videoCaption']??''):($d['text']??'');
-        if(!$d||!empty($d['manualPublishedOn'])||!empty($d['manualHandoffAt'])||!empty($d['manualReminderAt'])||empty($d['approved'])||!is_string($text)||trim($text)===''||strlen($text)>8800||!hash_equals(trim($text),self::input('text'))) wp_send_json_error(['retrySafe'=>true,'message'=>'Save the reviewed and approved draft before scheduling.']);
+        if(!$d)wp_send_json_error(['retrySafe'=>true,'reason'=>'draft_missing','message'=>'The saved post could not be found. Return to Content Studio and reopen it.'],409);
+        if(!empty($d['manualPublishedOn']))wp_send_json_error(['retrySafe'=>true,'reason'=>'manual_published','message'=>'This post is already recorded as published. Check the publishing calendar.'],409);
+        if(!empty($d['manualHandoffAt']))wp_send_json_error(['retrySafe'=>true,'reason'=>'manual_handoff','message'=>'Resolve the previous phone handover in the publishing calendar before sending to Buffer.'],409);
+        if(!empty($d['manualReminderAt']))wp_send_json_error(['retrySafe'=>true,'reason'=>'manual_reminder','message'=>'Cancel the manual reminder before sending this post to Buffer.'],409);
+        if(empty($d['approved']))wp_send_json_error(['retrySafe'=>true,'reason'=>'draft_not_approved','message'=>'The saved post is not approved. Return to the editor and approve it.'],409);
+        if(!is_string($text)||self::canonical_caption($text)==='')wp_send_json_error(['retrySafe'=>true,'reason'=>'caption_empty','message'=>'The saved caption is empty. Add your public wording and approve the post.'],400);
+        if(strlen(self::canonical_caption($text))>8800)wp_send_json_error(['retrySafe'=>true,'reason'=>'caption_length','message'=>'The saved caption exceeds the supported length. Shorten it and approve again.'],400);
+        if(!hash_equals(self::canonical_caption($text),self::canonical_caption(self::input('text'))))wp_send_json_error(['retrySafe'=>true,'reason'=>'caption_mismatch','message'=>'The reviewed caption differs from the saved caption. Return to Content Studio and reopen the saved post. Nothing was sent to Buffer.'],409);
+        // Send the saved, approved wording, never the browser-supplied copy.
+        $text=self::canonical_caption($text);
         if($video&&(!empty($d['musicSettings']['footageDirty'])||empty($d['videoApproved'])||empty($d['videoId'])))wp_send_json_error(['retrySafe'=>true,'message'=>'Create and approve a current video before scheduling.'],400);
         $caption_issue=self::caption_issue($text,$d['post']['postPhase']??'');if($caption_issue!=='')wp_send_json_error(['retrySafe'=>true,'message'=>$caption_issue],400);
         $rows=self::channel_rows($org);
@@ -296,7 +313,7 @@ final class DTRMS_Publishing {
             $input['dueAt']=$when;$input['mode']='customScheduled';
         }
         // Persist the asset and caption fingerprint before the irreversible request.
-        $pending=['state'=>'pending','at'=>gmdate('c'),'channel'=>sanitize_text_field($target['name']??''),'assetId'=>$asset['id'],'captionHash'=>hash('sha256',str_replace("\r\n","\n",trim($text)))];
+        $pending=['state'=>'pending','at'=>gmdate('c'),'channel'=>sanitize_text_field($target['name']??''),'assetId'=>$asset['id'],'captionHash'=>self::caption_hash($text)];
         if(!update_option($lock,$pending,false)){delete_option($lock);delete_option($attempt);wp_send_json_error(['retrySafe'=>true,'message'=>'Could not save the submission record. Nothing was sent.']);}
         $result=self::graph('mutation CreatePost($input: CreatePostInput!) { createPost(input: $input) { ... on PostActionSuccess { post { id channelId text dueAt status assets { id } } } ... on MutationError { message } } }',['input'=>$input]);
         if(is_wp_error($result)){
@@ -309,7 +326,7 @@ final class DTRMS_Publishing {
         $receipt=['state'=>'queued','id'=>sanitize_text_field($action['post']['id']),'dueAt'=>sanitize_text_field($action['post']['dueAt']??''),'status'=>sanitize_text_field($action['post']['status']??''),'delivery'=>$delivery,'checkedAt'=>gmdate('c'),'channel'=>sanitize_text_field($target['name']??''),'at'=>gmdate('c')];
         $returned=$action['post'];
         $returned_ids=array_column(is_array($returned['assets']??null)?$returned['assets']:[],'id');
-        $receipt['contentVerified']=($returned['channelId']??'')===$channel&&is_string($returned['text']??null)&&hash_equals($pending['captionHash'],hash('sha256',str_replace("\r\n","\n",trim($returned['text']))))&&in_array($asset['id'],$returned_ids,true);
+        $receipt['contentVerified']=($returned['channelId']??'')===$channel&&is_string($returned['text']??null)&&hash_equals($pending['captionHash'],self::caption_hash($returned['text']))&&in_array($asset['id'],$returned_ids,true);
         $preview=self::input('preview');$small=strlen($preview)<=140000?DTRMS_Media::validate($preview):false;if($small){$receipt['hasPreview']=true;$receipt['preview']=['image'=>$preview,'text'=>$text,'video'=>$video];}
         if(!update_option($lock,$receipt,false))wp_send_json_error(['message'=>'Buffer returned a post ID but Studio could not save it. Check Buffer before trying again.']);wp_send_json_success(['receipt'=>self::summary($receipt)]);
     }

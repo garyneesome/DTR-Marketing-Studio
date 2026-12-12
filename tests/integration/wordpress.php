@@ -118,6 +118,48 @@ if($mode==='seed'){
  dtrms_ci_check(get_option($key,false)===false&&get_option($attempt,false)===false,'Recovery did not clear both locks');
  dtrms_ci_ajax('pub_resolve',$fields,false);
  dtrms_ci_ajax('pub_schedule',[],false);
+ // Complete isolated Buffer publishing regression: multipart FormData
+ // sends CRLF even though the saved JSON caption contains LF.
+ $other=dtrms_ci_existing('studio-other');wp_set_current_user($other);
+ $caption="Discover Underground Frequencies EP (example)\n\nComing soon — Mike's release.\n\nFind out more: https://darktrooperrecordings.co.uk/\n\nWhat are you listening to?";
+ $fixture=['revision'=>0,'campaigns'=>[['id'=>'buffer-ci','name'=>'Buffer CI','drafts'=>[['id'=>'multiline','kind'=>'Facebook post','approved'=>true,'text'=>$caption]]]]];
+ update_user_meta($other,DTRMS_Publishing::KEY,$expected['buffer']);
+ dtrms_ci_check(dtrms_ci_ajax('save',['state'=>wp_json_encode($fixture)])['revision']===1,'Buffer fixture save failed');
+ $calls=[];
+ $mock=function($pre,$args,$url)use(&$calls,$caption,$expected){
+     $calls[]=$url;
+     $http=function($code,$data){return ['headers'=>[],'body'=>wp_json_encode($data),'response'=>['code'=>$code,'message'=>'Fixture'],'cookies'=>[],'filename'=>null];};
+     if($url==='https://uploads.buffer.com/uploads'){
+         dtrms_ci_check($args['body']===base64_decode(substr($expected['png'],strpos($expected['png'],',')+1)),'Wrong artwork bytes sent to Buffer');
+         return $http(201,['status'=>'ready','type'=>'image','id'=>'fixture-asset']);
+     }
+     dtrms_ci_check($url==='https://api.buffer.com','Unexpected HTTP destination');
+     $request=json_decode($args['body'],true);
+     if(strpos($request['query'],'query { channels')===0)return $http(200,['data'=>['channels'=>[['id'=>'fixture-channel','name'=>'Test page','service'=>'facebook','type'=>'page']]]]);
+     dtrms_ci_check(strpos($request['query'],'mutation CreatePost')===0,'Unexpected Buffer query');
+     $input=$request['variables']['input'];
+     dtrms_ci_check($input['text']===$caption,'Approved caption or paragraph breaks changed');
+     dtrms_ci_check($input['channelId']==='fixture-channel'&&$input['mode']==='shareNow'&&$input['assets']===[['image'=>['id'=>'fixture-asset']]],'Wrong createPost payload');
+     return $http(200,['data'=>['createPost'=>['post'=>['id'=>'fixture-post','channelId'=>'fixture-channel','text'=>$caption,'dueAt'=>'','status'=>'sent','assets'=>[['id'=>'fixture-asset']]]]]]);
+ };
+ add_filter('pre_http_request',$mock,PHP_INT_MAX,3);
+ $fields=['campaign'=>'buffer-ci','draft'=>'multiline','org'=>'fixture-org','channel'=>'fixture-channel','delivery'=>'automatic','revision'=>'1','approved'=>'yes','sendNow'=>'yes','text'=>str_replace("\n","\r\n",$caption),'image'=>$expected['png']];
+ try{
+     $changed=dtrms_ci_ajax('pub_schedule',array_merge($fields,['text'=>$fields['text'].' changed']),false);
+     dtrms_ci_check(($changed['reason']??'')==='caption_mismatch'&&$calls===[],'Changed caption passed approval check or reached Buffer');
+     $receipt=dtrms_ci_ajax('pub_schedule',$fields)['receipt'];
+     dtrms_ci_check($receipt['id']==='fixture-post'&&$receipt['contentVerified']===true&&count($calls)===3,'Multiline caption did not complete verified Buffer publishing');
+     dtrms_ci_ajax('pub_schedule',$fields,false);
+     dtrms_ci_check(count($calls)===4,'Duplicate attempt reached upload or mutation');
+ }finally{
+     remove_filter('pre_http_request',$mock,PHP_INT_MAX);
+     $receiptKey='dtrms_pub_'.hash('sha256',$other.'|buffer-ci|multiline|fixture-channel');
+     delete_option($receiptKey);
+     delete_option('dtrms_calendar_'.$other.'_'.substr($receiptKey,10));
+     delete_option('dtrms_attempt_'.hash('sha256',wp_json_encode([$other,'buffer-ci','multiline'])));
+     delete_user_meta($other,DTR_Marketing_Studio::META);delete_user_meta($other,DTRMS_Publishing::KEY);
+     wp_set_current_user($uid);
+ }
  $state['campaigns'][0]['name']='Updated after upgrade';
  dtrms_ci_check(dtrms_ci_ajax('save',['state'=>wp_json_encode($state)])['revision']===2,'Post-upgrade save failed');
  dtrms_ci_check(!empty(dtrms_ci_ajax('save',['state'=>wp_json_encode($state)])['replayed']),'Identical retry failed');
