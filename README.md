@@ -430,3 +430,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.110.0: Quick Create uses the current (or most recent) campaign and saved platform choices; one compact setup form with optional timing, then opens the master editor after saving and checking publishing records. Creation defaults cover writing tone, artwork theme and video style; existing posts are not modified. No automatic publishing.
 
 0.111.0: Phone posting uses native media+caption sharing where available; copy/download remain fallbacks. Persist the handover before offering any share/download; native handoff is not proof of publication. One explicit user confirmation records publication after handoff; recovered handovers retain the separate verification dialog. Direct preferred methods and Story/reminder sharing. No auto-posting.
+
+0.111.1: Same-screen cancel/recovery, requiring account check once media may have been transferred. Preferred method applied after mobile Approve & publish. Browser coverage for file-only native sharing and unused handover release.
