@@ -405,3 +405,7 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-share-completion .ms-btn{width:100%}
 #dtrms-app .ms-share-completion .ms-btn:disabled{opacity:.55}
 @media(max-width:400px){#dtrms-app .ms-mobile-share .ms-share-steps .ms-btn{font-size:13px!important;padding:8px}}
+
+#dtrms-app .ms-app-update:not([hidden]){display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--studio-tint,#edf7f1);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 12px}
+#dtrms-app .ms-app-update p{flex:1 1 180px;margin:0;color:var(--ink)}
+#dtrms-app .ms-app-update .ms-btn{margin:0;min-height:44px}
