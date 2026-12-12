@@ -367,7 +367,13 @@ const originalDay=importedState.campaigns[0].drafts[0].packageDate,otherDays=imp
 importCollision=true;
 await importPage.getByRole('button',{name:'Close guide',exact:true}).tap();
 await importPage.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Calendar',exact:true}).tap();
-await importPage.getByRole('button',{name:'Review suggested day',exact:true}).tap();
+const smartPanel=importPage.locator('details[data-tool-group="smart-schedule"]');
+ await smartPanel.locator('summary').tap();assert.equal(await smartPanel.evaluate(el=>el.open),false);
+ await importPage.getByText('Connection and calendar settings',{exact:true}).tap();
+ await importPage.getByRole('button',{name:'Reload saved records',exact:true}).tap();
+ await importPage.getByText('Saved records loaded.',{exact:true}).waitFor();assert.equal(await smartPanel.evaluate(el=>el.open),false);
+ await smartPanel.locator('summary').tap();
+ await importPage.getByRole('button',{name:'Review suggested day',exact:true}).tap();
 await importPage.getByRole('heading',{name:'Change suggested publishing day',exact:true}).waitFor();
 await importPage.getByRole('button',{name:'Save suggested day',exact:true}).tap();
 await importPage.getByRole('heading',{name:'Suggested day saved',exact:true}).waitFor();

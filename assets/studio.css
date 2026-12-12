@@ -431,3 +431,31 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .ms-ask-entry .ms-home-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.ms-comparison-panel .ms-campaign-row small{display:block;overflow-wrap:anywhere}@media(max-width:600px){.ms-ask-entry .ms-home-actions{display:grid;grid-template-columns:1fr;justify-content:stretch}}
 
 .ms-caption-copy-state{font-size:.9em;margin:5px 0 10px;overflow-wrap:anywhere}.ms-share-workflow .ms-share-steps{align-items:stretch}
+
+/* Final shared controls and compact phone dashboard. Keep status and artwork colours independent. */
+#dtrms-app .ms-home-recommendation,#dtrms-app .ms-ask-entry{background:#fff;border-color:var(--line);color:var(--ink)}
+#dtrms-app .ms-home-recommendation .ms-eyebrow,#dtrms-app .ms-ask-entry .ms-eyebrow{color:var(--studio-accent,#137855);margin-bottom:0}
+#dtrms-app .ms-home-recommendation .ms-links{margin:0;justify-content:flex-end}
+#dtrms-app .ms-home-recommendation .ms-links .ms-btn,#dtrms-app .ms-ask-entry .ms-home-actions .ms-btn{margin:0}
+#dtrms-app .ms-home-more-recommendations{padding:0;margin:0}
+#dtrms-app .ms-home-more-recommendations summary{cursor:pointer;padding:12px 14px;font-weight:650;min-height:44px;color:var(--ink)}
+#dtrms-app .ms-recommendation-count{display:inline-block;min-width:24px;text-align:center;margin-left:5px;padding:1px 7px;border-radius:20px;background:var(--studio-tint,#edf7f1);color:var(--studio-deep,#173b63);font-size:12px}
+#dtrms-app .ms-home-more-recommendations>div{padding:0 10px 10px;display:grid;gap:8px}
+#dtrms-app .ms-schedule-strip>div{border-color:var(--line);background:#fff;color:var(--ink)}
+#dtrms-app .ms-schedule-strip>.has-plans{background:var(--studio-tint,#edf7f1)}
+#dtrms-app .ms-schedule-strip small{color:var(--muted)}
+#dtrms-app .ms-comparison-panel .ms-panel,#dtrms-app .ms-metrics-grid>div,#dtrms-app .ms-field-guide,#dtrms-app .ms-fit-panel,#dtrms-app .ms-choice [data-choice-custom]{background:var(--studio-tint,#edf7f1);border-color:var(--line)}
+#dtrms-app .ms-metrics-grid small,#dtrms-app .ms-field-guide,#dtrms-app .ms-field-guide .ms-field-example{color:var(--ink)}
+#dtrms-app .ms-metrics-grid strong{color:var(--studio-deep,#173b63)}
+#dtrms-app .ms-field input:not([type=checkbox]):not([type=radio]),#dtrms-app .ms-field textarea,#dtrms-app .ms-field select{min-width:0;max-width:100%;color:var(--ink);border-color:var(--line);border-radius:8px}
+#dtrms-app input[type=checkbox],#dtrms-app input[type=radio]{accent-color:var(--studio-accent,#137855)}
+#dtrms-app summary:focus-visible{outline:3px solid var(--studio-accent,#137855);outline-offset:3px}
+@media(max-width:600px){
+ #dtrms-app .ms-home-recommendation{padding:12px;gap:9px}
+ #dtrms-app .ms-home-recommendation .ms-links{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+ #dtrms-app .ms-schedule-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ #dtrms-app .ms-schedule-strip>div{padding:7px;gap:2px}
+ #dtrms-app .ms-field input:not([type=checkbox]):not([type=radio]),#dtrms-app .ms-field textarea,#dtrms-app .ms-field select{font-size:16px;min-height:44px}
+ #dtrms-app .ms-field textarea{min-height:85px}
+ #dtrms-app .ms-dialog-foot .ms-btn{overflow-wrap:anywhere}
+}

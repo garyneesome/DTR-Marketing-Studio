@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.126.1
+Stable tag: 0.127.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -345,3 +345,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.126.0: Direct next-platform continuation after recorded phone publication, prioritising existing approved companion drafts and rechecking publishing records before opening. Persistent caption-copy feedback, file-only sharing guidance and campaign identity reuse. No automatic publishing or changes to previous posts.
 
 0.126.1: Scope mobile next-platform regression to the completion dialog, distinguishing its action from the background promotion page. Retains navigation, revision and no-publishing assertions.
+
+0.127.0: Compact mobile recommendations (primary action stays visible, additional advice expands on demand), concise calendar counts, preserve expanded AND collapsed tools on same-screen refresh, shared theme tokens and mobile-friendly fields/focus states. Browser regression checks collapsed calendar survives receipt reload.
