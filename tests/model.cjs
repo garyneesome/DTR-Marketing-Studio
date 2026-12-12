@@ -144,6 +144,17 @@ assert.equal(posts[0].kind,'Facebook post');assert.equal(posts[1].kind,'TikTok v
  assert.equal(M.marketingIntent('Create a new event "Launch Night" on 2027-01-15').date,'2027-01-15');
  assert.equal(M.marketingIntent('Create posts for Underground EP and Radio Friday',campaigns).campaignId,'');
 }
+{const campaigns=[{id:'a',name:'Underground EP'},{id:'b',name:'Radio Friday'}],p=M.marketingIntent('Create a Facebook post');
+ assert.equal(M.marketingFollowup(p,'Underground EP',campaigns).campaignId,'a');
+ assert.deepEqual(M.marketingFollowup(p,'also TikTok',campaigns).platforms,['Facebook post','TikTok video']);
+ assert.deepEqual(M.marketingFollowup(p,'only Instagram',campaigns).platforms,['Instagram post']);
+ assert.equal(M.marketingFollowup(p,'delete it',campaigns).intent,'unknown');
+ assert.equal(M.marketingFollowup(p,'check publishing calendar',campaigns).intent,'publishing');
+ assert.equal(M.parseMarketingRoute('{"intent":"create","platforms":["Facebook post"]}','Give my release some exposure',campaigns).intent,'create');
+ assert.equal(M.parseMarketingRoute('{"intent":"publish","platforms":[]}','send it',campaigns),null);
+ assert.equal(M.parseMarketingRoute('{"intent":"create","platforms":[],"command":"delete"}','send it',campaigns),null);
+ assert.equal(M.parseMarketingRoute('{"intent":"create","platforms":[]}','delete it',campaigns),null);
+}
 // Current release guidance must include the safety-critical labels used by the UI.
 assert.ok(M.helpSearch('start phone handover').some(a=>a.id==='phone-publish'));
 assert.ok(M.helpSearch('retry & continue').some(a=>a.id==='save'));

@@ -452,3 +452,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.116.1: Correct browser regression fixture to verify the seven cinematic fluid materials explicitly, retaining motion, opacity and brightness checks for every style.
 
 0.117.0: Ask Studio local conversational workflow router, campaign selection, platform and new campaign form prefill, guided reuse, research, results and publishing status. No automatic publishing, external AI request or destructive action. Desktop/mobile entry and browser/model regression coverage.
+
+0.118.0: Ask Studio contextual campaign and platform replies, with optional AI interpretation of unsupported local wording. Existing provider fallback and usage caps, strict navigation-only JSON validation, no automatic external actions. Conversation stays in the current dialog.
