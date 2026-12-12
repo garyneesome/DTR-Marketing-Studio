@@ -429,3 +429,5 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .ms-schedule-strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;margin:14px 0}.ms-schedule-strip>div{display:grid;gap:4px;min-width:0;border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:9px;padding:8px;overflow-wrap:anywhere}.ms-schedule-strip small{font-size:.78em}.ms-smart-schedule .ms-home-recommendation{margin:8px 0}@media(max-width:720px){.ms-schedule-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .ms-ask-entry .ms-home-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.ms-comparison-panel .ms-campaign-row small{display:block;overflow-wrap:anywhere}@media(max-width:600px){.ms-ask-entry .ms-home-actions{display:grid;grid-template-columns:1fr;justify-content:stretch}}
+
+.ms-caption-copy-state{font-size:.9em;margin:5px 0 10px;overflow-wrap:anywhere}.ms-share-workflow .ms-share-steps{align-items:stretch}

@@ -191,6 +191,13 @@ assert.equal(posts[0].kind,'Facebook post');assert.equal(posts[1].kind,'TikTok v
  assert.equal(M.suggestedDayChange([{...c,drafts:[{...c.drafts[0],manualReminderAt:'2026-12-13T12:00:00Z'}]}],[],'s','old','2026-12-10',day,day,true),false);
  assert.equal(c.drafts[0].packageDate,'2026-12-10');
 }
+{const source={id:'a',batchId:'batch',kind:'Facebook post',approved:true,text:'A release announcement',manualPublishedOn:'2026-12-12'},ready={id:'b',batchId:'batch',kind:'Instagram post',approved:true,text:'Another release announcement'},review={id:'c',batchId:'batch',kind:'TikTok video',approved:false,text:'Video draft'},c={id:'c',drafts:[source,review,ready]};
+ assert.deepEqual(M.nextPlatformDraft(c,source,[],true),{draftId:'b',kind:'Instagram post',action:'publish'});
+ assert.deepEqual(M.nextPlatformDraft(c,source,[{campaign:'c',draft:'b',receipt:{state:'pending'}}],true),{draftId:'c',kind:'TikTok video',action:'review'});
+ assert.equal(M.nextPlatformDraft(c,source,[],false),null);assert.equal(M.nextPlatformDraft(c,source,[],true,true),null);
+ assert.equal(M.nextPlatformDraft({...c,drafts:[source,{...ready,manualHandoffAt:'2026-12-12T12:00:00Z'}]},source,[],true),null);
+ assert.equal(M.nextPlatformDraft(c,{...source,batchId:''},[],true),null);
+}
 // Current release guidance must include the safety-critical labels used by the UI.
 assert.ok(M.helpSearch('start phone handover').some(a=>a.id==='phone-publish'));
 assert.ok(M.helpSearch('retry & continue').some(a=>a.id==='save'));

@@ -483,3 +483,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.124.3: Preserve explicit artwork option values when applying friendly labels; correct mobile test context to enable touch and assert option labels and values.
 
 0.125.0: Review and accept a smart calendar date suggestion directly. Recheck complete publishing records and current plan before saving one unbooked draft date; preserve content, approval, reminders and all other dates. No publishing mutation. Added protected-date and mobile regression tests.
+
+0.126.0: Direct next-platform continuation after recorded phone publication, prioritising existing approved companion drafts and rechecking publishing records before opening. Persistent caption-copy feedback, file-only sharing guidance and campaign identity reuse. No automatic publishing or changes to previous posts.

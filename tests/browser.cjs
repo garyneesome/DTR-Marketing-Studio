@@ -71,7 +71,7 @@ await mobile.getByRole('button',{name:'Copy caption',exact:true}).tap();await mo
 assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).isEnabled(),true);
 assert.equal(await mobile.getByRole('button',{name:'I have published this post',exact:true}).isDisabled(),true);
 await mobile.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copiedCaption=text;}}}));
-await mobile.getByRole('button',{name:'Copy caption',exact:true}).tap();await mobile.getByText('Caption copied.',{exact:false}).waitFor();assert.equal(await mobile.evaluate(()=>window.copiedCaption),'Phone fixture caption');
+await mobile.getByRole('button',{name:'Copy caption',exact:true}).tap();await mobile.locator('#ms-share-status').filter({hasText:'Caption copied.'}).waitFor();assert.equal(await mobile.evaluate(()=>window.copiedCaption),'Phone fixture caption');
 await mobile.evaluate(()=>{const original=navigator.share;Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{if(!window.shareCancelledOnce){window.shareCancelledOnce=true;throw new DOMException('User cancelled','AbortError');}return original.call(navigator,data);}});});
 await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).tap();await mobile.getByText('Sharing cancelled.',{exact:false}).waitFor();assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).isEnabled(),true);assert.equal(await mobile.evaluate(()=>!!window.sharedFile),false);assert.equal(mobileRevision,4);
 await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).tap();
@@ -250,7 +250,10 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  await mobile.getByRole('heading',{name:'Manual publication recorded',exact:true}).waitFor();
  assert.equal(await mobile.locator('.ms-confirm-dialog').count(),0);
  assert.equal(mobileRevision,17);assert.equal(mobilePublishes,0);
- await mobile.getByRole('button',{name:'Continue promotion',exact:true}).tap();
+ await mobile.getByRole('button',{name:'Review TikTok video',exact:true}).waitFor();
+ await mobile.getByRole('button',{name:'Review TikTok video',exact:true}).tap();
+ await mobile.locator('#ms-draft-form').waitFor();assert.equal(mobileRevision,17);assert.equal(mobilePublishes,0);
+ await mobile.keyboard.press('Escape');await mobile.getByRole('dialog').waitFor({state:'hidden'});
  // Exercise the actual appearance controls on the installed-app layout.
  await tabs.getByRole('button',{name:'More',exact:true}).tap();
  await mobile.getByRole('button',{name:'Help & settings',exact:true}).tap();
