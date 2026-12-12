@@ -178,6 +178,19 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  assert.equal(await mobile.locator('#ms-publishing-post details').filter({hasText:'Preview approved post'}).evaluate(el=>el.open),false);
  assert.equal(mobileRevision,9);assert.equal(mobilePublishes,0);
  await mobile.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).tap();
+ // Exercise the actual appearance controls on the installed-app layout.
+ await tabs.getByRole('button',{name:'More',exact:true}).tap();
+ await mobile.getByRole('button',{name:'Help & settings',exact:true}).tap();
+ await mobile.locator('#ms-settings-form [name="accent"]').fill('#813bc4');
+ await mobile.locator('#ms-settings-form [name="textColour"]').fill('#303030');
+ assert.equal(await mobile.locator('#dtrms-app').evaluate(el=>el.style.getPropertyValue('--studio-accent')),'#813bc4');
+ assert.equal(await mobile.locator('#dtrms-app').evaluate(el=>el.style.getPropertyValue('--studio-ink')),'#303030');
+ await mobile.getByRole('button',{name:'Save settings',exact:true}).tap();
+ await mobile.getByText('All changes saved',{exact:true}).waitFor();
+ assert.equal(JSON.parse(mobileStored).studioTheme.accent,'#813bc4');
+ await tabs.getByRole('button',{name:'Today',exact:true}).tap();
+ assert.equal(await mobile.locator('.ms-front-tabs button[aria-current="page"]').evaluate(el=>getComputedStyle(el).color),'rgb(129, 59, 196)');
+ assert.equal(await mobile.locator('#ms-main-title').evaluate(el=>getComputedStyle(el).color),'rgb(48, 48, 48)');
  assert.deepEqual(frontErrors,[]);await mobile.close();
 console.log('Desktop, mobile and private front-end browser smoke checks passed');
 }finally{await browser.close();}

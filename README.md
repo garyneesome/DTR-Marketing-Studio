@@ -420,3 +420,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.106.2: Distinct palettes for legacy psychedelic presets; automated scene diversity checks cover all cinematic styles instead of a fixed count. Pixel regressions require distinct material signatures for every rich style.
 
 0.106.3: Mobile quick-reuse test identifies new draft by ID difference, validates its source, platform and approval, and compares all pre-existing drafts for equality. No application behaviour changes.
+
+0.107.0: Unified interface colours and live appearance preview, themed public PWA metadata (colour only), revised record/wave icon and branded initial loading screen. Installed native icon/splash updates depend on browser/OS; reinstall may be needed. Mobile dashboard loads local publishing records automatically. No automatic publishing or live Buffer polling.
