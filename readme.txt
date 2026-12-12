@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.104.0
+Stable tag: 0.104.1
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -273,3 +273,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.103.0: Include the required Facebook post type in Buffer createPost requests. Regression fixture enforces the platform-specific metadata and verifies the caption and image are submitted together. Existing manual Story workflow is unchanged.
 
 0.104.0: Shorter publishing confirmation; live Buffer status checks show progress, result or retryable error in all publishing views, with a browser timeout and refreshed campaign cards.
+
+0.104.1: Update desktop browser regression for the new status-result dialog and matching Buffer post IDs. No publishing behaviour changes.

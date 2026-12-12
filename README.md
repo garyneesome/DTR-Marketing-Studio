@@ -406,3 +406,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.103.0: Facebook image publishing now includes metadata.facebook.type=post. The mocked Buffer integration rejects requests without this metadata, reproducing the actual provider validation failure. Instagram and TikTok metadata checked against current API input reference; Stories remain manual.
 
 0.104.0: Concise publishing consent, read-only Buffer status check progress/result/error dialog, 30-second browser deadline, refresh and re-enable status controls on campaign and Content Studio screens, and show actual sent/scheduled dates rather than unlabeled planned dates. Mobile regression exercises successful and failed status checks from a campaign group; no publication on status check.
+
+0.104.1: Correct desktop browser status fixture to return the requested post ID; assert the new result dialog, then close it and check the updated calendar. Application behaviour unchanged.
