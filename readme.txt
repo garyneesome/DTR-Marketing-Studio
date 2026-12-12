@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.124.0
+Stable tag: 0.124.1
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -333,3 +333,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.123.0: Comparable channel, creator and format cost-per-outbound-click reports; reviewable preference learning from approved content across recent campaigns; proactive experiment suggestions; saved public website address and combined home assistant/import entry. No automatic preference changes or inferred engagement results.
 
 0.124.0: Public custom WordPress REST collections, editable suggested campaign types, and permission-confirmed source artwork import or local image upload. One private content-addressed image reference is reused across draft groups. Bounded browser requests; no server URL proxy or automatic approval. CORS and source permissions apply.
+
+0.124.1: Importer lifecycle hardening: lock search controls while retrieving, cancel abandoned searches and clear stale results on changed filters. Align regression expectation with release classification.
