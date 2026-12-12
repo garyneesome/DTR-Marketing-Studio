@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.112.1
+Stable tag: 0.112.2
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -305,3 +305,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.112.0: Installed Studio checks the authenticated WordPress version while open; safe idle refresh on Today, manual update and version status, no reload while editing or publishing. No plugin installation from the browser.
 
 0.112.1: Extend update safety to all edited forms, avoid repeated status announcements, and test saved changes and an automatic idle refresh.
+
+0.112.2: Allow read-only update checks without discarding unsaved settings; actual refresh retains the full safety gate.

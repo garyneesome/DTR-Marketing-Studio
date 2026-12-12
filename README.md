@@ -438,3 +438,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.112.0: The installed web app checks its own WordPress site's authenticated session version on opening, foregrounding (throttled) and every minute while visible. Refresh automatically only after eight seconds of safe inactivity on Today; elsewhere offer Update now. Preserve drafts and media, defer while editing or working, prevent stale-cache reload loops. No private cache, background installation or GitHub requests from the app. The administrator still installs tested WordPress releases.
 
 0.112.1: Track unsaved input on all forms for update gating, including preferences. Avoid redundant live-status changes. Browser regression verifies saving before manual refresh and automatic idle Today refresh.
+
+0.112.2: Exempt version check and guarded refresh from the generic navigation confirmation. Read-only checking preserves unsaved forms; applyAppUpdate independently checks all unsaved-work and operation guards. Regression verifies no discard dialog and disabled refresh until save completes.
