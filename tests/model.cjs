@@ -171,6 +171,13 @@ assert.equal(posts[0].kind,'Facebook post');assert.equal(posts[1].kind,'TikTok v
  assert.equal(p.days.length,7);assert.equal(p.days[2].booked,1);assert.equal(p.days[2].planned,1);assert.equal(p.issues.find(i=>i.draftId==='old').alternative,day);assert.equal(p.issues.find(i=>i.draftId==='crowd').alternative,'2026-12-15');assert.ok(p.issues.some(i=>i.kind==='launch'));assert.ok(!p.issues.some(i=>i.draftId==='queued'));assert.equal(JSON.stringify(c),before);assert.equal(M.schedulingInsights([c],records,day,false).known,false);
  const late={...c,date:day,drafts:[{id:'old',kind:'Facebook post',packageDate:'2026-12-10',post:{postPhase:M.instagramPhases[0]}}]};assert.equal(M.schedulingInsights([late],[],day,true).issues[0].alternative,'');
 }
+{const base='https://example.com/music/';
+ assert.equal(M.websiteBase(base),base);assert.equal(M.websiteBase('https://user:pass@example.com/'),'');assert.equal(M.websiteBase('https://127.0.0.1/'),'');assert.equal(M.websiteBase('https://example.local/'),'');assert.equal(M.websiteBase('http://example.com/'),'');
+ assert.ok(M.websiteEndpoint(base,'Posts','jungle').startsWith(base+'wp-json/wp/v2/posts?'));assert.ok(M.websiteEndpoint(base,'Products','').includes('wc/store/v1/products'));assert.equal(M.websiteEndpoint(base,'constructor',''),'');
+ const rows=M.websiteItems([{id:1,status:'publish',title:{rendered:'Jungle &amp; Bass'},excerpt:{rendered:'<p>New release</p>'},link:'https://example.com/music/release/'},{id:2,status:'private',title:{rendered:'Private'},link:'https://example.com/private'},{id:3,status:'publish',title:{rendered:'Wrong link'},link:'https://elsewhere.test/'}],'Posts',base);
+ assert.equal(rows.length,1);assert.equal(rows[0].title,'Jungle & Bass');assert.equal(rows[0].summary,'New release');assert.equal(rows[0].type,'Other');
+ const products=M.websiteItems([{id:2,name:'Hoodie',permalink:'https://example.com/product/hoodie/',short_description:'Cotton &amp; print',images:[{src:'https://cdn.example.com/hoodie.png'}]}],'Products',base);assert.equal(products[0].type,'Merchandise');assert.equal(products[0].image,'https://cdn.example.com/hoodie.png');
+}
 // Current release guidance must include the safety-critical labels used by the UI.
 assert.ok(M.helpSearch('start phone handover').some(a=>a.id==='phone-publish'));
 assert.ok(M.helpSearch('retry & continue').some(a=>a.id==='save'));
