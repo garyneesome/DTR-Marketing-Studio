@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.119.0
+Stable tag: 0.120.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -323,3 +323,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.118.0: Ask Studio contextual campaign and platform replies, with optional AI interpretation of unsupported local wording. Existing provider fallback and usage caps, strict navigation-only JSON validation, no automatic external actions. Conversation stays in the current dialog.
 
 0.119.0: Optional browser speech recognition for Ask Studio and follow-up instructions. Review editable text before sending, no automatic action, microphone stopped on close or hidden page, and typing/device dictation fallback. Speech availability and processing depend on the browser vendor. Browser tests use a simulated recognizer, not a real microphone.
+
+0.120.0: Ask Studio prepares a new campaign and editable teaser, launch and follow-up draft groups in one reviewed form. Explicit date suggestions, platform preferences, brand snapshots and no automatic scheduling or approval. Local generation; video rendering and review remain required.

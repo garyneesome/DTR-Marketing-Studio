@@ -155,6 +155,17 @@ assert.equal(posts[0].kind,'Facebook post');assert.equal(posts[1].kind,'TikTok v
  assert.equal(M.parseMarketingRoute('{"intent":"create","platforms":[],"command":"delete"}','send it',campaigns),null);
  assert.equal(M.parseMarketingRoute('{"intent":"create","platforms":[]}','delete it',campaigns),null);
 }
+{const day='2026-12-12',p=M.marketingIntent('Create a marketing campaign for my new drum and bass release "Test EP" next Friday',[],day);
+ assert.equal(p.intent,'new');assert.equal(p.date,'2026-12-18');assert.equal(p.genre,'Drum & bass');assert.equal(p.name,'Test EP');
+ assert.equal(M.marketingDate('next Friday','2026-12-18'),'2026-12-25');assert.equal(M.marketingDate('tomorrow',day),'2026-12-13');assert.equal(M.marketingDate('2026-02-30',day),'');
+ const c={name:'Test EP',date:p.date,type:'Music release',genre:p.genre,audience:'Jungle fans',drafts:[]},k=['Facebook post','TikTok video'],rows=M.marketingCampaignPlan(c,k,{},day);
+ assert.deepEqual(rows.map(r=>r.date),[day,p.date,'2026-12-21']);assert.deepEqual(rows.map(r=>r.label),['Teaser','Launch day','Follow-up']);
+ const drafts=M.marketingCampaignDrafts(c,'Label',k,{},day);
+ assert.equal(drafts.length,4);assert.ok(drafts.every(d=>!d.approved&&!d.manualPublishedOn));assert.equal(new Set(drafts.map(d=>d.id)).size,4);assert.equal(new Set(drafts.map(d=>d.batchId)).size,3);assert.equal(c.drafts.length,0);
+ assert.equal(M.marketingCampaignPlan({...c,date:'2026-12-01'},k,{},day)[0].date,day);
+ assert.deepEqual(M.marketingCampaignPlatforms('Music release',['Facebook post'],{}),['Facebook post']);
+ assert.equal(M.marketingCampaignPlan(c,[],{},day).length,0);
+}
 // Current release guidance must include the safety-critical labels used by the UI.
 assert.ok(M.helpSearch('start phone handover').some(a=>a.id==='phone-publish'));
 assert.ok(M.helpSearch('retry & continue').some(a=>a.id==='save'));
