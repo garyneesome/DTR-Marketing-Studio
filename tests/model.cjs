@@ -178,6 +178,11 @@ assert.equal(posts[0].kind,'Facebook post');assert.equal(posts[1].kind,'TikTok v
  assert.equal(rows.length,1);assert.equal(rows[0].title,'Jungle & Bass');assert.equal(rows[0].summary,'New release');assert.equal(rows[0].type,'Other');
  const products=M.websiteItems([{id:2,name:'Hoodie',permalink:'https://example.com/product/hoodie/',short_description:'Cotton &amp; print',images:[{src:'https://cdn.example.com/hoodie.png'}]}],'Products',base);assert.equal(products[0].type,'Merchandise');assert.equal(products[0].image,'https://cdn.example.com/hoodie.png');
 }
+{const day='2026-12-12',base={kind:'Channel',from:'2026-12-01',to:'2026-12-07',source:'Report',complete:'yes',clickKind:'Outbound link clicks',spend:'20',clicks:'10'},c={id:'x',name:'Test',measurements:[{...base,id:'a',label:'Facebook'},{...base,id:'b',label:'Instagram',clicks:'20'},{...base,id:'c',label:'Unknown',complete:''}]};
+ const groups=M.promotionalComparisons([c],day);assert.equal(groups.length,1);assert.equal(groups[0].rows[0].label,'Instagram');assert.equal(groups[0].rows[0].metrics.cpc,1);assert.equal(M.promotionalComparisons([{...c,measurements:[...c.measurements,{...base,id:'d',label:'Instagram'}]}],day).length,0);
+ const approved={kind:'Facebook post',approved:true,post:{postTone:'Friendly',postTheme:'Purple pulse'}},items=[{id:'a',date:'2026-12-01',drafts:[approved,approved]},{id:'b',date:'2026-12-05',drafts:[approved]}];const evidence=M.preferenceEvidence(items,day);assert.equal(evidence.sample,2);assert.deepEqual(evidence.platforms,['Facebook post']);assert.equal(evidence.tone,'Friendly');assert.equal(M.preferenceEvidence(items.slice(0,1),day).platforms.length,0);
+ assert.equal(M.proactiveLearning([],day),null);
+}
 // Current release guidance must include the safety-critical labels used by the UI.
 assert.ok(M.helpSearch('start phone handover').some(a=>a.id==='phone-publish'));
 assert.ok(M.helpSearch('retry & continue').some(a=>a.id==='save'));

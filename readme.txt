@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.122.0
+Stable tag: 0.123.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -329,3 +329,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.121.0: Smart scheduling summary for desktop and mobile, with separate saved bookings, reminders and draft plans; advisory overdue, crowded, undated and launch coverage checks; phase-aware alternatives. Requires complete loaded Studio records, does not automatically change dates or publish.
 
 0.122.0: Read-only public WordPress posts/pages and WooCommerce Store API product importer. Browser-only fetch without credentials or redirects, bounded JSON, plain-text metadata and reviewed campaign prefill. Source artwork links only; no automatic media download, publishing or schedule. Remote sites must permit public REST/CORS access.
+
+0.123.0: Comparable channel, creator and format cost-per-outbound-click reports; reviewable preference learning from approved content across recent campaigns; proactive experiment suggestions; saved public website address and combined home assistant/import entry. No automatic preference changes or inferred engagement results.
