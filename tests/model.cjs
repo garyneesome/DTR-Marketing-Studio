@@ -183,6 +183,14 @@ assert.equal(posts[0].kind,'Facebook post');assert.equal(posts[1].kind,'TikTok v
  const approved={kind:'Facebook post',approved:true,post:{postTone:'Friendly',postTheme:'Purple pulse'}},items=[{id:'a',date:'2026-12-01',drafts:[approved,approved]},{id:'b',date:'2026-12-05',drafts:[approved]}];const evidence=M.preferenceEvidence(items,day);assert.equal(evidence.sample,2);assert.deepEqual(evidence.platforms,['Facebook post']);assert.equal(evidence.tone,'Friendly');assert.equal(M.preferenceEvidence(items.slice(0,1),day).platforms.length,0);
  assert.equal(M.proactiveLearning([],day),null);
 }
+{const day='2026-12-12',c={id:'s',name:'Release',date:'2026-12-18',drafts:[{id:'old',kind:'Facebook post',packageDate:'2026-12-10',post:{postPhase:M.instagramPhases[0]}}]};
+ assert.equal(M.suggestedDayChange([c],[],'s','old','2026-12-10',day,day,true),true);
+ assert.equal(M.suggestedDayChange([c],[],'s','old','2026-12-10',day,day,false),false);
+ assert.equal(M.suggestedDayChange([c],[],'s','old','2026-12-11',day,day,true),false);
+ assert.equal(M.suggestedDayChange([c],[{campaign:'s',draft:'old',receipt:{state:'pending'}}],'s','old','2026-12-10',day,day,true),false);
+ assert.equal(M.suggestedDayChange([{...c,drafts:[{...c.drafts[0],manualReminderAt:'2026-12-13T12:00:00Z'}]}],[],'s','old','2026-12-10',day,day,true),false);
+ assert.equal(c.drafts[0].packageDate,'2026-12-10');
+}
 // Current release guidance must include the safety-critical labels used by the UI.
 assert.ok(M.helpSearch('start phone handover').some(a=>a.id==='phone-publish'));
 assert.ok(M.helpSearch('retry & continue').some(a=>a.id==='save'));

@@ -321,7 +321,7 @@ assert.equal(updateNavigations,3);assert.equal(updateWrites,1);assert.deepEqual(
 await updatePage.close();
 // End-to-end website import: confirm rights, store one private image and save
 // multiple unapproved drafts without invoking a publishing mutation.
-const importPage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});let importedState=null,importUploads=0,importPublishes=0;const importErrors=[];
+const importPage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});let importedState=null,importUploads=0,importPublishes=0,importCollision=false;const importErrors=[];
 importPage.on('pageerror',e=>importErrors.push(e.message));
 await importPage.route('https://import.test/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
 await importPage.route('https://import.test/wp-json/wp/v2/releases?**',route=>route.fulfill({json:[{id:5,status:'publish',title:{rendered:'Imported EP'},excerpt:{rendered:'<p>Independent release.</p>'},link:'https://import.test/releases/ep/',_embedded:{'wp:featuredmedia':[{source_url:'https://import.test/cover.png'}]}}]}));
@@ -334,6 +334,7 @@ await importPage.route('https://import.test/save',async route=>{
  if(action==='dtrms_media_store'){importUploads++;assert.match(p.get('image'),/^data:image\/png;base64,/);return route.fulfill({json:{success:true,data:{id:'a'.repeat(64)}}});}
  if(action==='dtrms_save'){importedState=JSON.parse(p.get('state'));return route.fulfill({json:{success:true,data:{revision:importedState.revision+1}}});}
  if(action==='dtrms_pub_schedule')importPublishes++;
+ if(action==='dtrms_pub_calendar'&&importCollision&&importedState){const teaser=importedState.campaigns[0].drafts[0];return route.fulfill({json:{success:true,data:{items:[{campaign:'outside',draft:'outside',key:'outside-receipt',kind:'Facebook post',receipt:{state:'queued',status:'scheduled',dueAt:teaser.packageDate+'T12:00:00'}}]}}});}
  return route.fulfill({json:{success:true,data:{items:[]}}});
 });
 await importPage.goto('https://import.test/');await importPage.addStyleTag({path:path.resolve('assets/studio.css')});
@@ -358,6 +359,17 @@ await importPage.getByRole('heading',{name:'Your campaign is ready',exact:true})
 assert.equal(importUploads,1);assert.equal(importPublishes,0);assert.equal(importedState.campaigns.length,1);
 assert.equal(importedState.campaigns[0].drafts.length,3);
 assert.ok(importedState.campaigns[0].drafts.every(d=>d.imageId==='a'.repeat(64)&&d.approved===false&&d.post.postImageMode==='Image only'));
+const originalDay=importedState.campaigns[0].drafts[0].packageDate,otherDays=importedState.campaigns[0].drafts.slice(1).map(d=>d.packageDate);
+importCollision=true;
+await importPage.getByRole('button',{name:'Close guide',exact:true}).tap();
+await importPage.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Calendar',exact:true}).tap();
+await importPage.getByRole('button',{name:'Review suggested day',exact:true}).tap();
+await importPage.getByRole('heading',{name:'Change suggested publishing day',exact:true}).waitFor();
+await importPage.getByRole('button',{name:'Save suggested day',exact:true}).tap();
+await importPage.getByRole('heading',{name:'Suggested day saved',exact:true}).waitFor();
+assert.notEqual(importedState.campaigns[0].drafts[0].packageDate,originalDay);
+assert.deepEqual(importedState.campaigns[0].drafts.slice(1).map(d=>d.packageDate),otherDays);
+assert.ok(importedState.campaigns[0].drafts.every(d=>d.approved===false));assert.equal(importUploads,1);assert.equal(importPublishes,0);
 assert.deepEqual(importErrors,[]);await importPage.close();
 console.log('Desktop, mobile and private front-end browser smoke checks passed');
 }finally{await browser.close();}

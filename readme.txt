@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.124.3
+Stable tag: 0.125.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -339,3 +339,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.124.2: Mobile importer regression covering rights confirmation, private artwork reuse, and unapproved drafts. Updated built-in guidance and documented live acceptance checks.
 
 0.124.3: Preserve explicit artwork option values when applying friendly labels; correct mobile test context to enable touch and assert option labels and values.
+
+0.125.0: Review and accept a smart calendar date suggestion directly. Recheck complete publishing records and current plan before saving one unbooked draft date; preserve content, approval, reminders and all other dates. No publishing mutation. Added protected-date and mobile regression tests.
