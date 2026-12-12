@@ -408,3 +408,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.104.0: Concise publishing consent, read-only Buffer status check progress/result/error dialog, 30-second browser deadline, refresh and re-enable status controls on campaign and Content Studio screens, and show actual sent/scheduled dates rather than unlabeled planned dates. Mobile regression exercises successful and failed status checks from a campaign group; no publication on status check.
 
 0.104.1: Correct desktop browser status fixture to return the requested post ID; assert the new result dialog, then close it and check the updated calendar. Application behaviour unchanged.
+
+0.105.0: Streamlined publishing chooser, green workspace accent and configurable colours (per user), single explicit Buffer submit instead of extra checkbox, quick reuse of approved media/caption into a separate draft with no old receipt or planned date, and direct Buffer review for eligible posts. Existing phone/manual routes remain available; no unattended sending.

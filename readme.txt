@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.104.1
+Stable tag: 0.105.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -275,3 +275,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.104.0: Shorter publishing confirmation; live Buffer status checks show progress, result or retryable error in all publishing views, with a browser timeout and refreshed campaign cards.
 
 0.104.1: Update desktop browser regression for the new status-result dialog and matching Buffer post IDs. No publishing behaviour changes.
+
+0.105.0: DTR green default and configurable workspace accent/background tint, uniform publishing cards, one explicit Buffer send action, and quick reuse with a preview, Modify or Send as is. New copies have fresh IDs and no publishing history. Existing content and phone safety checks retained.

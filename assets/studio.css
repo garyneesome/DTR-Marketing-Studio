@@ -308,3 +308,25 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .ms-share-steps [data-action="phone-caption-manual"],.ms-share-steps [data-action="phone-share-download"]{grid-column:1/-1}
 .ms-share-workflow #ms-share-status{padding:10px 12px;background:#edf4fb;border-radius:7px;margin:10px 0}
 @media(max-width:540px){.ms-publish-method{align-items:stretch;flex-direction:column;gap:8px}.ms-publish-method .ms-btn{min-height:44px;width:100%}.ms-share-steps{grid-template-columns:1fr}}
+
+/* Studio appearance and consistent publishing controls (workspace-local). */
+.dtrms-wrap #dtrms-app{--blue:var(--studio-accent,#137855);--bg:var(--studio-surface,#f1f5f9)}
+#dtrms-app .ms-btn.primary{background:var(--studio-accent,#137855);border-color:var(--studio-accent,#137855);color:#fff}
+#dtrms-app .ms-btn.quiet,#dtrms-app .ms-btn.text-link{color:var(--studio-accent,#137855)}
+#dtrms-app .ms-logo span,#dtrms-app .ms-guide .ms-eyebrow{color:var(--studio-accent,#137855)}
+#dtrms-app .ms-hero{background:linear-gradient(115deg,var(--studio-deep,#0b4833),var(--studio-accent,#137855))}
+#dtrms-app .ms-hero .ms-btn.white{color:var(--studio-accent,#137855)}
+#dtrms-app input[type=checkbox],#dtrms-app input[type=radio]{accent-color:var(--studio-accent,#137855)}
+#dtrms-app .ms-publish-context{background:var(--studio-tint,#eaf5ef)}
+#dtrms-app .ms-publish-methods{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#dtrms-app .ms-publish-method{display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:12px;padding:12px;min-width:0}
+#dtrms-app .ms-publish-method-heading{display:flex;align-items:flex-start;gap:8px;flex:1}
+#dtrms-app .ms-method-icon{display:grid;place-items:center;flex:0 0 32px;width:32px;height:32px;border-radius:8px;background:var(--studio-tint,#eaf5ef);color:var(--studio-accent,#137855);font-size:19px}
+#dtrms-app .ms-publish-method .ms-btn{width:100%;min-height:48px;margin:0;white-space:normal;border-radius:8px;line-height:1.25}
+#dtrms-app .ms-publish-method:has(.primary){border-color:var(--studio-accent,#137855)}
+#dtrms-app .ms-theme-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#dtrms-app .ms-theme-fields input[type=color]{padding:4px;min-height:48px}
+#dtrms-app .ms-reuse-preview .ms-pub-preview{display:block;max-height:300px;width:auto;max-width:100%;margin:0 auto 10px;object-fit:contain}
+#dtrms-app .ms-reuse-preview .ms-pub-caption{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:620px){#dtrms-app .ms-publish-methods{grid-template-columns:1fr}#dtrms-app .ms-publish-method{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:10px}}
+@media(max-width:400px){#dtrms-app .ms-publish-method{grid-template-columns:1fr}}
