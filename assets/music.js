@@ -19,7 +19,7 @@ async function decode(file){
 }
 function sceneMix(time,duration){const t=Math.max(0,Math.min(1,time/Math.max(.001,duration)));const alpha=t<.2?0:t<.3?(t-.2)/.1:t<.72?1:t<.86?1-(t-.72)/.14:0;return Math.max(0,Math.min(1,alpha));}
 const psychedelicStyles=['Psychedelic Rave','Acid Jungle','Neon Dream','Fractal Energy'];
-const fluidStyles=['Liquid Chrome','Prismatic Ink','Cosmic Bloom','Aurora Flow'];
+const fluidStyles=['Liquid Chrome','Prismatic Ink','Cosmic Bloom','Aurora Flow','Ocean Caustics','Liquid Marble','Solar Nebula'];
 const styles=[...fluidStyles,'Underground cinematic','High energy','Release showcase','Old-school jungle',...psychedelicStyles,'Audio spectrum','Artwork pulse'];
 const richStyles=[...fluidStyles,...psychedelicStyles];
 const intensities=['Subtle','Balanced','High'];
@@ -47,9 +47,9 @@ function audioSummary(analysis,length){
 }
 function localDirection(genre,summary={}){
  const g=String(genre||'').toLowerCase(),busy=summary.onsetsPerSecond>=1.2||summary.variation>=.25;
- if(/ambient|liquid|chill|downtempo|acoustic/.test(g))return {styles:['Liquid Chrome','Aurora Flow','Liquid Chrome','Cosmic Bloom'],intensity:'Subtle',pacing:'Extended music'};
- if(/jungle|drum\s*(?:&|and|n)\s*bass|dnb|breakbeat|rave/.test(g))return {styles:['Prismatic Ink',busy?'Liquid Chrome':'Cosmic Bloom','Cosmic Bloom','Aurora Flow'],intensity:busy?'High':'Balanced',pacing:'Extended music'};
- return {styles:['Cosmic Bloom',busy?'Prismatic Ink':'Aurora Flow','Liquid Chrome','Aurora Flow'],intensity:'Balanced',pacing:'Extended music'};
+ if(/ambient|liquid|chill|downtempo|acoustic/.test(g))return {styles:['Liquid Chrome','Ocean Caustics','Aurora Flow','Cosmic Bloom'],intensity:'Subtle',pacing:'Extended music'};
+ if(/jungle|drum\s*(?:&|and|n)\s*bass|dnb|breakbeat|rave/.test(g))return {styles:['Prismatic Ink',busy?'Liquid Marble':'Solar Nebula','Cosmic Bloom','Aurora Flow'],intensity:busy?'High':'Balanced',pacing:'Extended music'};
+ return {styles:['Solar Nebula',busy?'Liquid Marble':'Ocean Caustics','Liquid Chrome','Aurora Flow'],intensity:'Balanced',pacing:'Extended music'};
 }
 function scenePlan(length,peaks=[],direction=null){
  const d=Math.max(.1,Number(length)||15),near=(fraction)=>{const target=d*fraction,tolerance=Math.min(.65,d*.06);const best=peaks.filter(p=>Math.abs(p-target)<=tolerance).sort((a,b)=>Math.abs(a-target)-Math.abs(b-target))[0];return best??target;};
@@ -222,9 +222,12 @@ function artRevealLayout(w,h,art){
  const iw=art?.naturalWidth||art?.width||1,ih=art?.naturalHeight||art?.height||1,scale=Math.min(w*.80/iw,h*.66/ih),aw=iw*scale,ah=ih*scale;
  return {x:w*.46-aw/2,y:h*.44-ah/2,w:aw,h:ah};
 }
-// Four full-frame, shaded procedural materials. No image downloads or AI calls.
+// Full-frame, shaded procedural materials. No image downloads or AI calls.
 const fluidAliases={'Psychedelic Rave':'Prismatic Ink','Acid Jungle':'Prismatic Ink','Neon Dream':'Aurora Flow','Fractal Energy':'Cosmic Bloom'};
 const fluidPalettes={
+ 'Ocean Caustics':[[3,20,48],[5,60,118],[8,139,189],[13,230,211],[185,255,240],[237,255,255],[65,152,211],[25,64,139]],
+ 'Liquid Marble':[[24,6,52],[110,17,172],[234,31,147],[255,102,59],[255,223,111],[84,235,203],[19,157,242],[70,29,172]],
+ 'Solar Nebula':[[18,9,49],[100,15,113],[209,38,108],[255,102,43],[255,201,65],[255,245,181],[89,179,248],[46,27,118]],
  'Liquid Chrome':[[4,12,36],[17,28,95],[15,104,183],[0,219,220],[122,255,229],[248,249,255],[66,138,222],[72,15,132]],
  'Prismatic Ink':[[14,6,44],[89,14,167],[243,25,152],[255,85,42],[255,215,53],[31,232,169],[19,137,244],[94,29,210]],
  'Cosmic Bloom':[[5,7,28],[40,14,95],[131,28,177],[255,67,159],[255,171,116],[100,216,255],[33,81,191],[28,11,70]],
@@ -256,7 +259,34 @@ function fluidPixels(data,width,height,time,style,drive=0,seed=0,intensity='Bala
    const b=py+.28*sin(px*5.5-phase*.8+turn)+.11*sy;
    const r=Math.sqrt(a*a+b*b),swirl=sin(r*6-phase*1.6+turn),p=a+.20*sin(b*6.2+swirl+phase),q=b+.16*cos(a*7.4-swirl-phase*.65);
    let f,shine,depth;
-   if(water){
+   if(material==='Ocean Caustics'){
+    // Three refracted wave families create moving cellular pools of light.
+    const u1=p*8.8+q*3.4+phase*1.2+1.6*sin(q*4.2-phase),u2=q*9.3-p*4.6-phase*.94+1.35*cos(p*5.3+phase),u3=(p-q)*7.2+phase*.8;
+    const a1=sin(u1),a2=sin(u2),a3=cos(u3);
+    const pool=clamp(1-abs(a1*.49+a2*.36+a3*.15));
+    const ripple=sin(p*3.1+q*5.4+phase+turn);
+    f=.40+.18*a1+.14*a2+.10*a3+.10*ripple+.035*bass;
+    shine=pool*pool*pool*pool*pool*(.50+.18*bass);
+    depth=.66+.34*(ripple*.5+.5);
+   }else if(material==='Liquid Marble'){
+    // Nested folds give broad pigment layers fine, curling mineral veins.
+    const curl=sin(q*4.1+phase*.72+2.2*sin(p*4.4-phase*.48));
+    const fold=sin(p*7.1+q*3.3+2.8*curl+phase*.85);
+    const vein=sin((p+q*.62)*21+5.5*curl+3.2*fold-phase);
+    const pigment=.5+.5*sin(p*3.5-q*3.2+curl*2+turn);
+    f=.48+.26*fold+.17*pigment+.055*vein+.025*bass;
+    const ridge=clamp(1-abs(vein));shine=ridge*ridge*ridge*ridge*ridge*(.20+.14*treble)+(.5+.5*fold)*.08;
+    depth=.69+.31*pigment;
+   }else if(material==='Solar Nebula'){
+    // Dense glowing cloud layers with an asymmetrical moving plasma core.
+    const cx=p+.19*sin(phase*.34),cy=q+.22*cos(phase*.29),rr=Math.sqrt(cx*cx*1.5+cy*cy*.85);
+    const billow=sin(cx*4.6+cy*3.9+phase+2.2*swirl)*cos(cy*5.6-cx*2.2-phase*.8);
+    const fine=sin(cx*15.8+cy*10.3+turn)*cos(cy*14.7-cx*9.8+phase);
+    const core=clamp(1-rr*.83),plasma=clamp(.52+.34*billow+.13*fine+.13*core);
+    f=.29+.43*plasma+.10*cos(rr*8-phase)+.06*bass;
+    shine=plasma*plasma*plasma*(.39+.16*bass)+core*core*.10;
+    depth=.63+.37*plasma;
+   }else if(water){
     const wave=sin(p*10.5+q*4.1+phase*1.65+sin(q*4.5-phase)*1.4),cross=cos(q*11.3-p*3.4-phase*1.25+sin(p*7.0+phase));
     const caustic=1-abs(wave*.56+cross*.44);f=.48+.20*wave+.16*cross+.12*sin(q*3.6+p*5.0+turn);
     shine=Math.pow(clamp(caustic),7)*(.48+.23*bass);depth=.55+.45*(wave*.5+.5);
@@ -292,10 +322,10 @@ function fluidBackground(ctx,time,style,drive,seed,stage,bands,intensity,profile
  fluidPixels(layer.pixels.data,rw,rh,time,style,drive,seed,intensity,bands);layer.g.putImageData(layer.pixels,0,0);
  ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(layer.canvas,0,0,w,h);ctx.restore();
  // Fine, restrained glints in the deep field; no full-screen flashing.
- if((fluidAliases[style]||style)==='Cosmic Bloom'){
+ if(['Cosmic Bloom','Solar Nebula'].includes(fluidAliases[style]||style)){
   ctx.save();for(let k=0;k<55;k++){const px=((k*.618033+seed*.07+time*.003)%1+1)%1*w,py=((k*.414213+seed*.11-time*.006)%1+1)%1*h;const size=.7+(k%5)*w*.0008;ctx.globalAlpha=.15+.35*(.5+.5*Math.sin(time*.65+k));ctx.fillStyle=k%3?'#c8eaff':'#ffd7a2';ctx.beginPath();ctx.arc(px,py,size,0,Math.PI*2);ctx.fill();}ctx.restore();
  }
- const accent=style==='Liquid Chrome'?'#5cf5ed':style==='Aurora Flow'?'#6fffc5':style==='Cosmic Bloom'?'#ff81c8':style==='Acid Jungle'?'#caff51':'#ff6ac9';
+ const accent=style==='Ocean Caustics'?'#89fff2':style==='Liquid Marble'?'#ffb46b':style==='Solar Nebula'?'#ffb85c':style==='Liquid Chrome'?'#5cf5ed':style==='Aurora Flow'?'#6fffc5':style==='Cosmic Bloom'?'#ff81c8':style==='Acid Jungle'?'#caff51':'#ff6ac9';
  return {dark:'#080b1d',accent,light:'#e8fbff'};
 }
 function cinematicBackground(ctx,time,style,drive,seed,stage,bands,intensity,measured,profile){
@@ -348,7 +378,7 @@ function cinematicFrame(ctx,cover,frequency,time,duration,style,scene,settings={
  const text=(str,y,size,color='#fff',lines=3,align='left')=>{
   if(!str)return;ctx.save();ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='top';if(psychedelic){ctx.shadowColor='rgba(0,0,0,.85)';ctx.shadowBlur=w*.024;}const x=align==='center'?w*.46:w*.075;for(const [i,l] of titleLines(ctx,String(str).slice(0,120),w*.76,size,lines).entries())ctx.fillText(l,x,y+i*size*1.13);ctx.restore();
  };
- const label=(str,y)=>text(str,y,w*.037,light,1);
+ const label=(str,y)=>text(str,y,w*.041,light,1);
  const panel=(y,height)=>{ctx.fillStyle='rgba(4,8,13,.84)';ctx.fillRect(0,y,w,height);ctx.fillStyle=accent;ctx.fillRect(w*.075,y+w*.038,w*.16,w*.006);};
  const title=String(meta.title||'').slice(0,120),brand=String(meta.brand||'').slice(0,90),genre=String(meta.genre||'').slice(0,80),cta=String(meta.cta||'Discover more').slice(0,80),date=String(meta.date||'').slice(0,40);
  if(stage==='opening'||stage==='motion'){const shot=footageFrame(settings.footage,time);if(shot)footageTreatment(ctx,shot,time,accent,light,drive,settings.intensity,psychedelic);if(!psychedelic)accentTrails(ctx,time,accent,light,pulse,seed);}
@@ -356,7 +386,7 @@ function cinematicFrame(ctx,cover,frequency,time,duration,style,scene,settings={
   // Full-screen moving visual, one short hook, no poster or duplicate release title.
   gradient('rgba(0,0,0,.12)','rgba(0,0,0,.58)');
   ctx.save();ctx.globalAlpha=fade;ctx.translate(0,(1-fade)*w*.06);
-  label(brand,h*.10);text(genre||'New music',h*.57,w*.105,'#fff',3);ctx.fillStyle=accent;ctx.fillRect(w*.075,h*.81,w*.22,w*.008);ctx.restore();
+  label(brand,h*.10);text(genre||'New music',h*.56,w*.098,'#fff',3);ctx.fillStyle=accent;ctx.fillRect(w*.075,h*.81,w*.22,w*.008);ctx.restore();
  }else if(stage==='motion'){
   // Extra visual is a full-bleed moving shot rather than a small picture-in-picture.
   if(scene&&!footageFrame(settings.footage,time)){ctx.save();ctx.globalAlpha=fade*(psychedelic?.76:1);fitImage(ctx,scene,0,0,w,h,1+Math.min(.18,local*.026));ctx.restore();gradient('rgba(0,0,0,.06)','rgba(0,0,0,.28)');}

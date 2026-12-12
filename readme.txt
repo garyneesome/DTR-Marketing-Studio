@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.115.0
+Stable tag: 0.116.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -313,3 +313,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.114.0: Optional campaign identity snapshots with reusable artist/label name, tone, artwork theme and inherited video style. Existing legacy campaigns retain their original behaviour. Global platform preferences remain separate from campaign identity. No extra AI requests.
 
 0.115.0: Reusable private logo upload, default brand logo and optional campaign logo snapshots. Logo references are protected from media cleanup; campaign designs, saved previews and generated covers use their selected logo. Image-only artwork remains unmodified. No new AI requests.
+
+0.116.0: Three additional cinematic procedural materials — Ocean Caustics, Liquid Marble and Solar Nebula — with full-frame shading, continuous audio-responsive motion, and local/optional AI director integration. Existing resolution and render workload caps retained. Extended deterministic visual regression tests; no new external service required.
