@@ -35,8 +35,8 @@ for(const style of [...M.fluidStyles,...M.psychedelicStyles]){
  const colours=new Set();let bright=0,changed=0,reactive=0;
  for(let i=0;i<a.length;i+=4){colours.add((a[i]>>4)+','+(a[i+1]>>4)+','+(a[i+2]>>4));if(Math.max(a[i],a[i+1],a[i+2])>130)bright++;if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>18)changed++;if(Math.abs(a[i]-loud[i])+Math.abs(a[i+1]-loud[i+1])+Math.abs(a[i+2]-loud[i+2])>10)reactive++;}
  assert.ok(colours.size>40&&bright>w*h*.13,'Low colour coverage '+style);assert.ok(changed>w*h*.15,'Static frame '+style);assert.ok(reactive>w*h*.05,'No audio response '+style);
- if(M.fluidStyles.includes(style))signatures.add(require('node:crypto').createHash('sha256').update(a).digest('hex'));
+ signatures.add(require('node:crypto').createHash('sha256').update(a).digest('hex'));
 }
-assert.equal(signatures.size,4);
+assert.equal(signatures.size,M.richStyles.length,'Each creative style must have a distinct appearance');
 assert.equal(M.localDirection('Liquid drum & bass',{}).styles[0],'Liquid Chrome');assert.equal(M.localDirection('Jungle',{variation:.4}).styles[0],'Prismatic Ink');
 console.log('Full-frame fluid material tests passed');

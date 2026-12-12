@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.106.1
+Stable tag: 0.106.2
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -283,3 +283,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.106.0: Full-frame procedural liquid, ink, cosmic and aurora visuals with shaded colour, music response, bounded mobile rendering, new defaults and revised legacy psychedelic styles. Fix desktop reuse regression.
 
 0.106.1: Align browser assertions with the new Liquid Chrome default and named creative direction summary. No rendering changes.
+
+0.106.2: Give all upgraded legacy motion presets their own colour palettes. Browser scene diversity tests now scale with the supported cinematic styles and still require every scene to be distinct.

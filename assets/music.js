@@ -229,11 +229,14 @@ const fluidPalettes={
  'Prismatic Ink':[[14,6,44],[89,14,167],[243,25,152],[255,85,42],[255,215,53],[31,232,169],[19,137,244],[94,29,210]],
  'Cosmic Bloom':[[5,7,28],[40,14,95],[131,28,177],[255,67,159],[255,171,116],[100,216,255],[33,81,191],[28,11,70]],
  'Aurora Flow':[[4,15,30],[8,44,77],[11,123,110],[34,238,163],[187,255,133],[80,224,255],[119,85,255],[24,32,98]],
+ 'Psychedelic Rave':[[12,5,36],[83,13,186],[235,22,215],[255,79,130],[255,216,58],[63,255,138],[16,190,247],[47,20,147]],
+ 'Neon Dream':[[8,6,35],[32,19,111],[106,44,198],[239,83,231],[126,220,255],[87,255,223],[80,94,241],[57,19,105]],
+ 'Fractal Energy':[[5,13,34],[12,65,125],[9,180,210],[89,246,239],[228,238,124],[255,103,89],[119,38,183],[21,32,102]],
  'Acid Jungle':[[7,13,26],[19,70,68],[13,180,105],[175,248,22],[255,217,32],[255,81,120],[89,36,196],[10,86,106]]
 };
 const paletteTables=new Map();
 function fluidPalette(style){
- const key=style==='Acid Jungle'?style:fluidAliases[style]||style;
+ const key=Object.prototype.hasOwnProperty.call(fluidPalettes,style)?style:fluidAliases[style]||style;
  if(paletteTables.has(key))return paletteTables.get(key);
  const colors=fluidPalettes[key]||fluidPalettes['Prismatic Ink'],table=new Uint8Array(768);
  for(let i=0;i<256;i++){const v=i/256*colors.length,a=Math.floor(v),b=(a+1)%colors.length,f=smooth(v-a);for(let k=0;k<3;k++)table[i*3+k]=Math.round(colors[a][k]*(1-f)+colors[b][k]*f);}

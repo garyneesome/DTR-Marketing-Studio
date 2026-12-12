@@ -416,3 +416,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.106.0: Four full-frame local video materials (Liquid Chrome, Prismatic Ink, Cosmic Bloom, Aurora Flow), upgraded psychedelic presets, more music-focused automatic pacing, seeded animated colour and energy modulation. Bounded raster rendering adapts to Lightweight; no external video-generation API. Pixel-level and browser canvas regression tests. Existing footage and uploaded cover handling retained. Correct desktop reuse test for new chooser.
 
 0.106.1: Update browser regression for the new default and named scene summary; retain checks for existing AI direction and saved settings. Renderer unchanged.
+
+0.106.2: Distinct palettes for legacy psychedelic presets; automated scene diversity checks cover all cinematic styles instead of a fixed count. Pixel regressions require distinct material signatures for every rich style.
