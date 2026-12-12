@@ -419,3 +419,5 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .ms-home-recommendation p{margin:0;overflow-wrap:anywhere;font-size:.92em}
 .ms-home-recommendation .ms-btn{flex-shrink:0}
 @media(max-width:600px){.ms-home-recommendation{align-items:stretch;flex-direction:column}.ms-home-recommendation .ms-btn{width:100%}}
+
+.ms-ask-entry{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:16px 0;padding:16px;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 18%,transparent);border-radius:14px}.ms-ask-entry>div{display:grid;gap:4px;min-width:0}.ms-ask-entry p,.ms-assistant-conversation p{margin:0;overflow-wrap:anywhere}.ms-assistant-examples,.ms-assistant-conversation{display:grid;gap:12px;margin:14px 0}.ms-assistant-examples .ms-btn{text-align:left;white-space:normal}.ms-assistant-user{padding:12px;border-radius:12px;background:color-mix(in srgb,currentColor 7%,transparent)}@media(max-width:600px){.ms-ask-entry{align-items:stretch;flex-direction:column}.ms-ask-entry .ms-btn{width:100%}}

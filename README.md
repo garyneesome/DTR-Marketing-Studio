@@ -450,3 +450,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.116.0: Three additional cinematic procedural materials — Ocean Caustics, Liquid Marble and Solar Nebula — with full-frame shading, continuous audio-responsive motion, and local/optional AI director integration. Existing resolution and render workload caps retained. Extended deterministic visual regression tests; no new external service required.
 
 0.116.1: Correct browser regression fixture to verify the seven cinematic fluid materials explicitly, retaining motion, opacity and brightness checks for every style.
+
+0.117.0: Ask Studio local conversational workflow router, campaign selection, platform and new campaign form prefill, guided reuse, research, results and publishing status. No automatic publishing, external AI request or destructive action. Desktop/mobile entry and browser/model regression coverage.

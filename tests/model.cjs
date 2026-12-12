@@ -130,6 +130,20 @@ assert.equal(posts[0].kind,'Facebook post');assert.equal(posts[1].kind,'TikTok v
  assert.equal(M.campaignIdentityFromForm([],{identityLogo:other},'Label',defaults,[logo]).logoId,undefined);
  assert.equal(M.mediaCatalogue({defaultLogoId:logo,campaigns:[{...c,identity:{...label,logoId:other}}]}).filter(r=>r.kind==='Logo').length,2);
 }
+// The assistant is local, deterministic and never produces a publishing command.
+{const campaigns=[{id:'a',name:'Underground EP'},{id:'b',name:'Radio Friday'}];
+ let p=M.marketingIntent('Create a Facebook and Instagram post for Underground EP',campaigns);
+ assert.equal(p.intent,'create');assert.equal(p.campaignId,'a');assert.deepEqual(p.platforms,['Instagram post','Facebook post']);
+ assert.equal(M.marketingIntent('Reuse my approved post').intent,'reuse');
+ assert.equal(M.marketingIntent('Schedule a TikTok video').intent,'publishing');
+ assert.equal(M.marketingIntent('Find DJs for Radio Friday',campaigns).campaignId,'b');
+ assert.equal(M.marketingIntent('What should I do today?').intent,'daily');
+ assert.equal(M.marketingIntent('delete my posts').intent,'unknown');
+ assert.equal(M.marketingIntent('Buffer failed to publish').intent,'help');
+ assert.equal(M.marketingIntent('Create a new event "Launch Night" on 2027-01-15').name,'Launch Night');
+ assert.equal(M.marketingIntent('Create a new event "Launch Night" on 2027-01-15').date,'2027-01-15');
+ assert.equal(M.marketingIntent('Create posts for Underground EP and Radio Friday',campaigns).campaignId,'');
+}
 // Current release guidance must include the safety-critical labels used by the UI.
 assert.ok(M.helpSearch('start phone handover').some(a=>a.id==='phone-publish'));
 assert.ok(M.helpSearch('retry & continue').some(a=>a.id==='save'));

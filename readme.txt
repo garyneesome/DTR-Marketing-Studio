@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.116.1
+Stable tag: 0.117.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -317,3 +317,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.116.0: Three additional cinematic procedural materials — Ocean Caustics, Liquid Marble and Solar Nebula — with full-frame shading, continuous audio-responsive motion, and local/optional AI director integration. Existing resolution and render workload caps retained. Extended deterministic visual regression tests; no new external service required.
 
 0.116.1: Correct browser regression fixture to verify the seven cinematic fluid materials explicitly, retaining motion, opacity and brightness checks for every style.
+
+0.117.0: Ask Studio local conversational workflow router, campaign selection, platform and new campaign form prefill, guided reuse, research, results and publishing status. No automatic publishing, external AI request or destructive action. Desktop/mobile entry and browser/model regression coverage.
