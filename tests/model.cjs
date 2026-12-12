@@ -89,6 +89,21 @@ const plan=M.quickCreationPlan(c,p,'2026-12-12');assert.equal(plan.date,'2026-12
 const posts=M.promotionBatch(c,'DTR',{...plan,kinds:plan.platforms,defaults:p});
 assert.equal(posts.length,2);assert.ok(posts.every(d=>d.post.postTone==='Friendly'&&d.post.postTheme==='Jungle green'&&!d.approved&&!d.imageId));
 assert.equal(posts[0].kind,'Facebook post');assert.equal(posts[1].kind,'TikTok video');}
+// Recommendations use saved evidence, never suggest an existing format, and expire.
+{const c=M.newCampaign({name:'Launch',type:'Music release',date:'2026-12-13'});
+ const today='2026-12-12';
+ assert.equal(M.homeCreativeActions([c],today)[0].kind,'create');
+ const source={id:'src',kind:'Facebook post',approved:true,text:'Listen to the new release.',post:{}};
+ c.drafts=[source,{id:'ig',kind:'Instagram post',approved:false,text:'Draft'}];
+ const before=JSON.stringify(c),a=M.homeCreativeActions([c],today)[0];
+ assert.equal(a.kind,'reuse');assert.equal(a.draftId,'src');assert.deepEqual(a.targets,['Instagram / Facebook Story','TikTok video']);
+ assert.equal(JSON.stringify(c),before);
+ c.drafts.push({kind:'Instagram / Facebook Story'},{kind:'TikTok video'});
+ assert.deepEqual(M.homeCreativeActions([c],today),[]);
+ assert.deepEqual(M.homeCreativeActions([{...c,date:'2026-10-01',drafts:[]}],today),[]);
+ assert.deepEqual(M.homeCreativeActions([{...c,date:'2026-12-13',drafts:[{...source,approved:false}]}],today),[]);
+ assert.deepEqual(M.homeCreativeActions([c],'bad'),[]);
+}
 // Current release guidance must include the safety-critical labels used by the UI.
 assert.ok(M.helpSearch('start phone handover').some(a=>a.id==='phone-publish'));
 assert.ok(M.helpSearch('retry & continue').some(a=>a.id==='save'));

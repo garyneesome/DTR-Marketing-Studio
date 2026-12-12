@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.112.2
+Stable tag: 0.113.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -307,3 +307,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.112.1: Extend update safety to all edited forms, avoid repeated status announcements, and test saved changes and an automatic idle refresh.
 
 0.112.2: Allow read-only update checks without discarding unsaved settings; actual refresh retains the full safety gate.
+
+0.113.0: Shared contextual home recommendations, timely campaign creation and reuse suggestions, publishing checks before creative suggestions, and campaign type selection in the quick flow. No new provider calls or automatic publication.

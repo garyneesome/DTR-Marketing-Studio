@@ -440,3 +440,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.112.1: Track unsaved input on all forms for update gating, including preferences. Avoid redundant live-status changes. Browser regression verifies saving before manual refresh and automatic idle Today refresh.
 
 0.112.2: Exempt version check and guarded refresh from the generic navigation confirmation. Read-only checking preserves unsaved forms; applyAppUpdate independently checks all unsaved-work and operation guards. Regression verifies no discard dialog and disabled refresh until save completes.
+
+0.113.0: Shared contextual home recommendations, timely campaign creation and reuse suggestions, publishing checks before creative suggestions, and campaign type selection in the quick flow. No new provider calls or automatic publication.

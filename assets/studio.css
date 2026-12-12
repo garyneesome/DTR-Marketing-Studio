@@ -409,3 +409,13 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-app-update:not([hidden]){display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--studio-tint,#edf7f1);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 12px}
 #dtrms-app .ms-app-update p{flex:1 1 180px;margin:0;color:var(--ink)}
 #dtrms-app .ms-app-update .ms-btn{margin:0;min-height:44px}
+
+/* Contextual recommendations use the existing palette and button system. */
+.ms-home-recommendations{display:grid;gap:10px;margin:16px 0}
+.ms-home-recommendations h2{margin:0}
+.ms-home-recommendation{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 18%,transparent);border-radius:14px}
+.ms-home-recommendation>div{min-width:0;display:grid;gap:5px}
+.ms-home-recommendation strong{overflow-wrap:anywhere}
+.ms-home-recommendation p{margin:0;overflow-wrap:anywhere;font-size:.92em}
+.ms-home-recommendation .ms-btn{flex-shrink:0}
+@media(max-width:600px){.ms-home-recommendation{align-items:stretch;flex-direction:column}.ms-home-recommendation .ms-btn{width:100%}}
