@@ -321,7 +321,7 @@ assert.equal(updateNavigations,3);assert.equal(updateWrites,1);assert.deepEqual(
 await updatePage.close();
 // End-to-end website import: confirm rights, store one private image and save
 // multiple unapproved drafts without invoking a publishing mutation.
-const importPage=await browser.newPage({viewport:{width:390,height:844}});let importedState=null,importUploads=0,importPublishes=0;const importErrors=[];
+const importPage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});let importedState=null,importUploads=0,importPublishes=0;const importErrors=[];
 importPage.on('pageerror',e=>importErrors.push(e.message));
 await importPage.route('https://import.test/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
 await importPage.route('https://import.test/wp-json/wp/v2/releases?**',route=>route.fulfill({json:[{id:5,status:'publish',title:{rendered:'Imported EP'},excerpt:{rendered:'<p>Independent release.</p>'},link:'https://import.test/releases/ep/',_embedded:{'wp:featuredmedia':[{source_url:'https://import.test/cover.png'}]}}]}));
@@ -348,6 +348,7 @@ await importPage.getByRole('button',{name:/Imported EP/}).tap();
 assert.equal(await importPage.locator('#ms-marketing-campaign [name="type"]').inputValue(),'Music release');
 await importPage.locator('#ms-marketing-campaign [name="date"]').fill(await importPage.evaluate(()=>window.DTRMSModel.offsetDate(window.DTRMSModel.today(),5)));
 for(const el of await importPage.locator('#ms-marketing-campaign [name="platform"]').all())await el.setChecked(await el.getAttribute('value')==='Facebook post');
+assert.deepEqual(await importPage.locator('#ms-marketing-campaign [name="sourceArtwork"] option').evaluateAll(els=>els.map(el=>[el.value,el.textContent])),[['none','Use Studio design'],['website','Import source artwork'],['upload','Upload original artwork']]);
 await importPage.locator('#ms-marketing-campaign [name="sourceArtwork"]').selectOption('website');
 await importPage.getByRole('button',{name:'Create campaign & draft posts',exact:true}).tap();
 await importPage.getByText('Confirm permission to use the selected artwork, or choose Studio design.',{exact:true}).waitFor();assert.equal(importUploads,0);assert.equal(importedState,null);

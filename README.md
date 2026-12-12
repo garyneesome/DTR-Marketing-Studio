@@ -479,3 +479,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 - Automated browser fixtures are not evidence of a successful live social post or real microphone support. Complete these checks on the target site and devices before handing over to a client.
 
 0.124.2: End-to-end mobile fixture for custom content import, rights confirmation, one shared private image and unapproved drafts; updated contextual guidance and live acceptance checklist.
+
+0.124.3: Preserve explicit artwork option values when applying friendly labels; correct mobile test context to enable touch and assert option labels and values.
