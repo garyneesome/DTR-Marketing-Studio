@@ -395,6 +395,15 @@ await importPage.locator('#ms-marketing-assistant button[type=submit]').tap();
 await importPage.getByRole('button',{name:'Continue with Imported EP',exact:true}).waitFor();
 await importPage.getByRole('button',{name:'Continue with Imported EP',exact:true}).tap();
 await importPage.getByText('Record actual results',{exact:true}).waitFor();assert.equal(importPublishes,0);
+const resultField=importPage.locator('#ms-results-form [name="views"]');
+await resultField.fill('42');
+await importPage.getByRole('button',{name:'Screen help',exact:true}).tap();
+const stepHelp=importPage.getByRole('dialog',{name:'Help with this step',exact:true});
+await stepHelp.waitFor();
+await stepHelp.getByRole('button',{name:'Return to my work',exact:true}).tap();
+assert.equal(await resultField.inputValue(),'42');
+assert.equal(await importPage.locator('#ms-results-form[data-edited]').count(),1);
+assert.equal(importPublishes,0);
 assert.deepEqual(importErrors,[]);await importPage.close();
 console.log('Desktop, mobile and private front-end browser smoke checks passed');
 }finally{await browser.close();}

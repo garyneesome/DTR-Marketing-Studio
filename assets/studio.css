@@ -461,3 +461,21 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 }
 
 #dtrms-app .ms-campaign-header-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}#dtrms-app .ms-campaign-header-actions .ms-btn{margin:0}#dtrms-app .ms-flow-context .ms-btn{margin:8px 0 0}@media(max-width:600px){#dtrms-app .ms-campaign-header-actions{width:100%}#dtrms-app .ms-campaign-header-actions .ms-btn{flex:1 1 130px}}
+
+/* 0.129: compact contextual help, consistent recovery and accessible mobile controls. */
+#dtrms-app .ms-title-actions,#dtrms-app .ms-dialog-head-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+#dtrms-app .ms-title-actions .ms-btn,#dtrms-app .ms-dialog-head-actions .ms-btn{margin:0;min-height:40px;white-space:normal}
+#dtrms-app .ms-title-actions .ms-status{overflow-wrap:anywhere;min-width:0}
+#dtrms-app .ms-screen-help{max-height:min(85vh,85dvh);overscroll-behavior:contain}
+#dtrms-app .ms-screen-help .ms-help-article summary{min-height:44px;padding-block:10px}
+#dtrms-app .ms-recovery-guide{overflow-wrap:anywhere}
+#dtrms-app .ms-btn:disabled{cursor:not-allowed;opacity:.65}
+#dtrms-app :is(.ms-btn,summary):focus-visible{outline:3px solid var(--studio-accent,#135cc4);outline-offset:3px}
+@media(max-width:600px){
+ #dtrms-app .ms-title-actions{width:100%;justify-content:flex-start}
+ #dtrms-app .ms-title-actions .ms-btn,#dtrms-app .ms-dialog-head-actions .ms-btn{min-height:44px}
+ #dtrms-app .ms-dialog-head-actions{justify-content:flex-end;flex-shrink:0}
+ #dtrms-app .ms-dialog-head h2{min-width:0;overflow-wrap:anywhere}
+ #dtrms-app .ms-screen-help .ms-dialog-foot .ms-btn{width:100%;min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){#dtrms-app .ms-btn,#dtrms-app .ms-help-article,#dtrms-app .ms-screen-help{transition:none!important;scroll-behavior:auto!important}}

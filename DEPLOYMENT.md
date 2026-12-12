@@ -87,3 +87,9 @@ Automated CI verifies packaged plugin compatibility, browser fixtures, WordPress
 - [ ] On Android/iOS test native sharing of image and video, caption fallback, cancel and return, direct preferred method, and single explicit confirmation. Check that no share or download is available before reservation save succeeds; test cancelled and uncertain handovers.
 
 - [ ] Install a newer plugin on staging while Studio is open; verify update detection, idle Today refresh, manual update, deferred edits/video/publishing, and no refresh loop. Test Android and iOS standalone mode; retain server backups and previous ZIP.
+
+### 0.129.0 staging checks
+- On a phone and desktop, open Screen help and Step help; close the guide and verify focus, entered text and media remain unchanged. Use Ask Studio from Content or Calendar and verify it retains campaign context.
+- Filter or navigate calendar previews repeatedly; only visible thumbnails should load, and changed drafts must show the latest artwork. No private preview data should be stored in persistent browser storage.
+- Interrupt a save, reconnect or renew the session, and retry the same save. Confirm the UI never retries a publishing submission automatically. A revision conflict must still require backup and reconciliation.
+- Check at narrow widths and with keyboard navigation; review focus visibility and reduced-motion preference. Real device profiling and live platform acceptance remain required.
