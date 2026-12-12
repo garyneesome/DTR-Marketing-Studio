@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.110.0
+Stable tag: 0.111.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -295,3 +295,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.109.0: Select multiple destinations from an approved master post; review adapted artwork and captions together and save one independent promotion group. Ready posts can publish before unfinished video; streamlined Buffer route and unified action styling.
 
 0.110.0: Quick Create on Today and Content Studio; remember selected platforms, editable creative defaults, current dates, compact timing options and direct master editor after save. Existing posts and publishing safeguards retained.
+
+0.111.0: Mobile native sharing no longer requires a separate caption-copy confirmation. Preferred publishing shortcuts, direct reminder/Story sharing, optional copy/download fallbacks, one explicit manual publication confirmation, and release of an unused handover.

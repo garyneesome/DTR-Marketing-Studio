@@ -428,3 +428,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.109.0: Multi-platform reuse from an approved master image post. Review selected adapted versions in one screen and save once. A separate group tracks individual publishing records; ready image posts are not held up by video creation. Explicit publishing per destination; no automatic sends. Consistent button styles and touch targets.
 
 0.110.0: Quick Create uses the current (or most recent) campaign and saved platform choices; one compact setup form with optional timing, then opens the master editor after saving and checking publishing records. Creation defaults cover writing tone, artwork theme and video style; existing posts are not modified. No automatic publishing.
+
+0.111.0: Phone posting uses native media+caption sharing where available; copy/download remain fallbacks. Persist the handover before offering any share/download; native handoff is not proof of publication. One explicit user confirmation records publication after handoff; recovered handovers retain the separate verification dialog. Direct preferred methods and Story/reminder sharing. No auto-posting.

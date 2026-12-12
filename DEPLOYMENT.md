@@ -1,4 +1,4 @@
-# DTR Marketing Studio — production acceptance checklist (0.110.0)
+# DTR Marketing Studio — production acceptance checklist (0.111.0)
 
 This is the final release-candidate checklist, not a record of tests already performed on a live site. Automated tests must pass before installing the release. The site owner and intended operator must approve the checks below before 1.0.0 is promoted.
 
@@ -83,3 +83,5 @@ Automated CI verifies packaged plugin compatibility, browser fixtures, WordPress
 - [ ] Select multiple platforms from an approved post, review inline, save once, and verify independent posts and final explicit publishing. Verify video can be completed later and styling across phone and desktop.
 
 - [ ] Verify Quick Create remembers platforms, uses current date, opens the master editor, and preserves existing posts. Verify settings persist and affect new content only.
+
+- [ ] On Android/iOS test native sharing of image and video, caption fallback, cancel and return, direct preferred method, and single explicit confirmation. Check that no share or download is available before reservation save succeeds; test cancelled and uncertain handovers.
