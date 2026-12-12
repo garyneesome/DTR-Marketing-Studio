@@ -432,3 +432,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.111.0: Phone posting uses native media+caption sharing where available; copy/download remain fallbacks. Persist the handover before offering any share/download; native handoff is not proof of publication. One explicit user confirmation records publication after handoff; recovered handovers retain the separate verification dialog. Direct preferred methods and Story/reminder sharing. No auto-posting.
 
 0.111.1: Same-screen cancel/recovery, requiring account check once media may have been transferred. Preferred method applied after mobile Approve & publish. Browser coverage for file-only native sharing and unused handover release.
+
+0.111.2: Fix browser regression setup after reload removes the native share mock. Exercise no-share fallback and verify the unused handover is released before testing file-only and media-plus-caption routes. Application behaviour unchanged.

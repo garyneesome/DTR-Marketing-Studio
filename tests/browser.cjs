@@ -216,17 +216,27 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  assert.equal(multiAdded.find(d=>d.kind==='TikTok video').approved,false);
  assert.equal(mobileRevision,11);assert.equal(mobilePublishes,0);
  // A ready Story can go straight to native sharing without copying first.
- await mobile.evaluate(()=>Object.defineProperty(navigator,'canShare',{configurable:true,value:data=>!data.text}));
+ // The earlier workspace reload discarded the original navigator.share stub.
+ // First cover the genuine no-native-share path, then install a fresh phone fixture.
+ await mobile.evaluate(()=>{Object.defineProperty(navigator,'share',{configurable:true,value:undefined});Object.defineProperty(navigator,'canShare',{configurable:true,value:undefined});});
  await mobile.getByRole('button',{name:'Publish Instagram / Facebook Story',exact:true}).tap();
+ await mobile.getByRole('button',{name:'Download finished image',exact:true}).waitFor();
+ assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).count(),0);
+ assert.equal(await mobile.getByRole('button',{name:'I have published this post',exact:true}).isDisabled(),true);
+ await mobile.getByRole('button',{name:'Cancel — nothing published',exact:true}).tap();
+ await mobile.getByRole('heading',{name:'Instagram / Facebook Story',exact:true}).waitFor();
+ assert.equal(mobileRevision,13);
+ await mobile.evaluate(()=>{Object.defineProperty(navigator,'canShare',{configurable:true,value:data=>Array.isArray(data.files)&&!data.text});Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{window.sharedFile={name:data.files[0].name,type:data.files[0].type};window.sharedText=data.text;}});});
+ await mobile.getByRole('dialog').getByRole('button',{name:'Share on my phone',exact:true}).tap();
  await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).waitFor();
  await mobile.getByText('This device supports file sharing.',{exact:false}).waitFor();
  assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).isEnabled(),true);
  await mobile.getByRole('button',{name:'Cancel — nothing published',exact:true}).tap();
  await mobile.getByRole('heading',{name:'Instagram / Facebook Story',exact:true}).waitFor();
- assert.equal(mobileRevision,13);
+ assert.equal(mobileRevision,15);
  assert.equal(JSON.parse(mobileStored).campaigns.find(x=>x.id==='mobile-campaign').drafts.find(d=>d.id===multiAdded.find(d=>d.kind==='Instagram / Facebook Story').id).manualHandoffAt,undefined);
  await mobile.evaluate(()=>Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true}));
- await mobile.getByRole('button',{name:'Share on my phone',exact:true}).tap();
+ await mobile.getByRole('dialog').getByRole('button',{name:'Share on my phone',exact:true}).tap();
  await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).waitFor();
  assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).isEnabled(),true);
  assert.equal(await mobile.getByRole('button',{name:'I have published this post',exact:true}).isDisabled(),true);
@@ -239,7 +249,7 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  await mobile.getByRole('button',{name:'I have published this post',exact:true}).tap();
  await mobile.getByRole('heading',{name:'Manual publication recorded',exact:true}).waitFor();
  assert.equal(await mobile.locator('.ms-confirm-dialog').count(),0);
- assert.equal(mobileRevision,15);assert.equal(mobilePublishes,0);
+ assert.equal(mobileRevision,17);assert.equal(mobilePublishes,0);
  await mobile.getByRole('button',{name:'Continue promotion',exact:true}).tap();
  // Exercise the actual appearance controls on the installed-app layout.
  await tabs.getByRole('button',{name:'More',exact:true}).tap();
