@@ -138,6 +138,9 @@ if($mode==='seed'){
      if(strpos($request['query'],'query { channels')===0)return $http(200,['data'=>['channels'=>[['id'=>'fixture-channel','name'=>'Test page','service'=>'facebook','type'=>'page']]]]);
      dtrms_ci_check(strpos($request['query'],'mutation CreatePost')===0,'Unexpected Buffer query');
      $input=$request['variables']['input'];
+     // Mirror Buffer's actual validation: a Facebook image post needs metadata.facebook.type.
+     if(($input['metadata']['facebook']['type']??null)!=='post')return $http(200,['data'=>['createPost'=>['message'=>'Invalid post: Facebook posts require a type (post, story, or reel).']]]);
+     dtrms_ci_check($input['metadata']===['facebook'=>['type'=>'post']],'Wrong Facebook metadata');
      dtrms_ci_check($input['text']===$caption,'Approved caption or paragraph breaks changed');
      dtrms_ci_check($input['channelId']==='fixture-channel'&&$input['mode']==='shareNow'&&$input['assets']===[['image'=>['id'=>'fixture-asset']]],'Wrong createPost payload');
      return $http(200,['data'=>['createPost'=>['post'=>['id'=>'fixture-post','channelId'=>'fixture-channel','text'=>$caption,'dueAt'=>'','status'=>'sent','assets'=>[['id'=>'fixture-asset']]]]]]);

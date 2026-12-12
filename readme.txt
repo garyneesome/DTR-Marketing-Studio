@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.102.0
+Stable tag: 0.103.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -269,3 +269,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.101.0: Distinguish definitive Buffer rejections from uncertain outcomes; recover old pending attempts after an explicit account check; verify returned caption and media reference; preserve duplicate protection.
 
 0.102.0: Fix multiline caption validation for browser multipart submissions. Distinguish missing approval, manual publishing records, missing or changed caption and length errors. Test a complete mocked Buffer image submission including caption and asset verification.
+
+0.103.0: Include the required Facebook post type in Buffer createPost requests. Regression fixture enforces the platform-specific metadata and verifies the caption and image are submitted together. Existing manual Story workflow is unchanged.

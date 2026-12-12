@@ -306,6 +306,8 @@ final class DTRMS_Publishing {
         $latest=self::draft($campaign,$draft);
         if($latest!==$d){delete_option($lock);delete_option($attempt);wp_send_json_error(['retrySafe'=>true,'message'=>'The saved draft changed during upload. No post creation was attempted. Reload and review the latest version.'],409);}
         $input=['text'=>$text,'channelId'=>$channel,'schedulingType'=>$delivery,'mode'=>$send_now?'shareNow':'addToQueue','assets'=>[[$assetType=>['id'=>$asset['id']]]]];
+        // Facebook requires an explicit channel-specific post type even for ordinary image posts.
+        if($target['service']==='facebook') $input['metadata']=['facebook'=>['type'=>$video?'reel':'post']];
         if($target['service']==='instagram') $input['metadata']=['instagram'=>['type'=>$video?'reel':'post','shouldShareToFeed'=>true]];
         if($target['service']==='tiktok')$input['metadata']=['tiktok'=>['isAiGenerated'=>self::input('aiGenerated')==='yes','isBrandOrganic'=>self::input('brandOrganic')==='yes','isBrandedContent'=>self::input('brandedContent')==='yes']];
         if($when!=='') {
