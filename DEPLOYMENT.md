@@ -1,4 +1,4 @@
-# DTR Marketing Studio — production acceptance checklist (0.106.0)
+# DTR Marketing Studio — production acceptance checklist (0.106.1)
 
 This is the final release-candidate checklist, not a record of tests already performed on a live site. Automated tests must pass before installing the release. The site owner and intended operator must approve the checks below before 1.0.0 is promoted.
 

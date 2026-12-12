@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.106.0
+Stable tag: 0.106.1
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -281,3 +281,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.105.1: Quick reuse carries the reviewed media into Buffer without loading the artwork or video again, folds the repeat preview, and retains other publishing methods. Adds a mobile quick-reuse regression.
 
 0.106.0: Full-frame procedural liquid, ink, cosmic and aurora visuals with shaded colour, music response, bounded mobile rendering, new defaults and revised legacy psychedelic styles. Fix desktop reuse regression.
+
+0.106.1: Align browser assertions with the new Liquid Chrome default and named creative direction summary. No rendering changes.
