@@ -388,3 +388,10 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-multi-platform [data-cross-image] img{display:block;max-width:100%;max-height:210px;width:auto;object-fit:contain;margin:0 auto 12px}
 #dtrms-app #ms-cross-multiple button[type=submit]{width:100%}
 @media(max-width:740px){#dtrms-app .ms-dialog-simple .ms-dialog-foot .ms-btn:not(.text-link){flex:1 1 130px}#dtrms-app .ms-flow-actions .ms-btn.primary{flex:1 1 100%}}
+
+/* Keep quick configuration compact and use shared controls. */
+#dtrms-app #ms-creation-preferences .ms-flow-platforms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#dtrms-app #ms-creation-preferences .ms-task{margin:0;min-height:44px;align-items:center}
+#dtrms-app #ms-flow-platforms .ms-flow-options{margin:10px 0}
+#dtrms-app #ms-flow-prepare{width:100%}
+@media(max-width:400px){#dtrms-app #ms-creation-preferences .ms-flow-platforms{grid-template-columns:1fr}}

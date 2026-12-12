@@ -81,6 +81,14 @@ const original=JSON.stringify(source),selection=[{kind:'Instagram post',text:'Ou
 const copies=M.crossPlatformBatch(c,'DTR',source,selection);assert.equal(copies.length,3);assert.equal(new Set(copies.map(d=>d.batchId)).size,1);assert.equal(new Set(copies.map(d=>d.id)).size,3);assert.ok(copies.every(d=>d.reusedFrom==='src'&&d.imageId==='image'&&!d.manualPublishedOn&&d.crossBatch));assert.ok(copies.slice(0,2).every(M.postReady));assert.equal(M.postReady(copies[2]),false);assert.equal(copies[2].resumeStep,'video');assert.equal(copies[2].videoCaption,'Listen to the preview.');
 assert.equal(M.crossPlatformBatch(c,'DTR',source,[selection[0],selection[0]]),null);assert.equal(M.crossPlatformBatch(c,'DTR',source,[{kind:'Facebook post',text:'Again'}]),null);assert.equal(M.crossPlatformBatch(c,'DTR',source,[selection[0],{kind:'TikTok video',text:'Caption: instructions'}]),null);assert.equal(JSON.stringify(source),original);
 c.drafts=[source,...copies];const g=M.batchGroups(c)[0];assert.equal(M.batchJourney(c,g,[],true).action,'publish');assert.equal(M.batchJourney(c,g,[],false).action,'check-records');}
+// Quick Create: defaults are validated, dates are calculated afresh, and new
+// posts inherit style without copying old text, media or approval.
+{const c={name:'EP',date:'2027-01-05',genre:'DnB'},p=M.creationDefaults({platforms:['Facebook post','Facebook post','bad','TikTok video'],tone:'Friendly',theme:'Jungle green',videoStyle:'Aurora Flow'});
+assert.deepEqual(p.platforms,['Facebook post','TikTok video']);assert.equal(M.creationDefaults(null).theme,'Dark Trooper red');
+const plan=M.quickCreationPlan(c,p,'2026-12-12');assert.equal(plan.date,'2026-12-12');assert.equal(plan.phase,'Before launch');assert.equal(M.quickCreationPlan(c,p,'2027-01-05').phase,'Launch day / available now');
+const posts=M.promotionBatch(c,'DTR',{...plan,kinds:plan.platforms,defaults:p});
+assert.equal(posts.length,2);assert.ok(posts.every(d=>d.post.postTone==='Friendly'&&d.post.postTheme==='Jungle green'&&!d.approved&&!d.imageId));
+assert.equal(posts[0].kind,'Facebook post');assert.equal(posts[1].kind,'TikTok video');}
 // Current release guidance must include the safety-critical labels used by the UI.
 assert.ok(M.helpSearch('start phone handover').some(a=>a.id==='phone-publish'));
 assert.ok(M.helpSearch('retry & continue').some(a=>a.id==='save'));
