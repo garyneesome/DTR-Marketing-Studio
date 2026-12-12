@@ -448,3 +448,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.115.0: Reusable private logo upload, default brand logo and optional campaign logo snapshots. Logo references are protected from media cleanup; campaign designs, saved previews and generated covers use their selected logo. Image-only artwork remains unmodified. No new AI requests.
 
 0.116.0: Three additional cinematic procedural materials — Ocean Caustics, Liquid Marble and Solar Nebula — with full-frame shading, continuous audio-responsive motion, and local/optional AI director integration. Existing resolution and render workload caps retained. Extended deterministic visual regression tests; no new external service required.
+
+0.116.1: Correct browser regression fixture to verify the seven cinematic fluid materials explicitly, retaining motion, opacity and brightness checks for every style.
