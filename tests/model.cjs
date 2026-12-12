@@ -198,6 +198,16 @@ assert.equal(posts[0].kind,'Facebook post');assert.equal(posts[1].kind,'TikTok v
  assert.equal(M.nextPlatformDraft({...c,drafts:[source,{...ready,manualHandoffAt:'2026-12-12T12:00:00Z'}]},source,[],true),null);
  assert.equal(M.nextPlatformDraft(c,{...source,batchId:''},[],true),null);
 }
+{const cs=[{id:'a',name:'Underground EP'},{id:'b',name:'Radio Friday'}];
+ assert.equal(M.contextualMarketingIntent('Create a Facebook post',cs,'a').campaignId,'a');
+ assert.equal(M.contextualMarketingIntent('Create a Facebook post for Radio Friday',cs,'a').campaignId,'b');
+ assert.equal(M.contextualMarketingIntent('Create posts for Underground EP and Radio Friday',cs,'a').campaignId,'');
+ assert.equal(M.contextualMarketingIntent('Create posts for Unknown Artist',cs,'a').campaignId,'');
+ assert.equal(M.contextualMarketingIntent('Review campaign results',cs,'a').campaignId,'a');
+ assert.equal(M.contextualMarketingIntent('Continue this campaign',cs,'a').campaignId,'a');
+ assert.equal(M.contextualMarketingIntent('Delete this campaign',cs,'a').intent,'unknown');
+ assert.equal(M.marketingIntent('Import content from my website').intent,'website');
+}
 // Current release guidance must include the safety-critical labels used by the UI.
 assert.ok(M.helpSearch('start phone handover').some(a=>a.id==='phone-publish'));
 assert.ok(M.helpSearch('retry & continue').some(a=>a.id==='save'));

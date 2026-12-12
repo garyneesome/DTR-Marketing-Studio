@@ -489,3 +489,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.126.1: Scope mobile next-platform regression to the completion dialog, distinguishing its action from the background promotion page. Retains navigation, revision and no-publishing assertions.
 
 0.127.0: Compact mobile recommendations (primary action stays visible, additional advice expands on demand), concise calendar counts, preserve expanded AND collapsed tools on same-screen refresh, shared theme tokens and mobile-friendly fields/focus states. Browser regression checks collapsed calendar survives receipt reload.
+
+0.128.0: Campaign-aware Ask Studio from the campaign and promotion group, explicit alternate-campaign choice, named campaign resume and local website import routing. Protect unsaved website, creative and publishing preferences during navigation, include recoverable settings and prepared campaign fields in private backup. No automatic publishing or external AI for local routes.
