@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.114.0
+Stable tag: 0.115.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -311,3 +311,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.113.0: Shared contextual home recommendations, timely campaign creation and reuse suggestions, publishing checks before creative suggestions, and campaign type selection in the quick flow. No new provider calls or automatic publication.
 
 0.114.0: Optional campaign identity snapshots with reusable artist/label name, tone, artwork theme and inherited video style. Existing legacy campaigns retain their original behaviour. Global platform preferences remain separate from campaign identity. No extra AI requests.
+
+0.115.0: Reusable private logo upload, default brand logo and optional campaign logo snapshots. Logo references are protected from media cleanup; campaign designs, saved previews and generated covers use their selected logo. Image-only artwork remains unmodified. No new AI requests.

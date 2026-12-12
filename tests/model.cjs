@@ -118,6 +118,18 @@ assert.equal(posts[0].kind,'Facebook post');assert.equal(posts[1].kind,'TikTok v
  assert.deepEqual(M.campaignCreationDefaults({},defaults),M.creationDefaults(defaults));
  assert.equal(M.packageDraft({...a,name:'Release',date:'2026-12-15'},'DJ Example',{kind:'Facebook post',phase:'Before launch',date:'2026-12-12'}).post.postTheme,'Purple pulse');
 }
+// Brand logos remain private references, never implicitly inherited by a renamed artist.
+{const logo='a'.repeat(64),other='b'.repeat(64),defaults={logoId:logo};
+ const label=M.campaignIdentityFromForm([],{},'Label',defaults,[logo]);
+ assert.equal(label.logoId,logo);
+ assert.equal(M.campaignIdentityFromForm([],{identityName:'Other artist'},'Label',defaults,[logo]).logoId,undefined);
+ assert.equal(M.campaignIdentityFromForm([],{identityLogo:'none'},'Label',defaults,[logo]).logoId,undefined);
+ const c={id:'a',name:'Release',identity:label};
+ assert.equal(M.campaignIdentityFromForm([c],{identitySource:'a'},'Other',{},[logo]).logoId,logo);
+ assert.equal(M.campaignIdentityFromForm([c],{identitySource:'a',identityName:'Other',identityLogo:other},'Other',{},[logo,other]).logoId,other);
+ assert.equal(M.campaignIdentityFromForm([],{identityLogo:other},'Label',defaults,[logo]).logoId,undefined);
+ assert.equal(M.mediaCatalogue({defaultLogoId:logo,campaigns:[{...c,identity:{...label,logoId:other}}]}).filter(r=>r.kind==='Logo').length,2);
+}
 // Current release guidance must include the safety-critical labels used by the UI.
 assert.ok(M.helpSearch('start phone handover').some(a=>a.id==='phone-publish'));
 assert.ok(M.helpSearch('retry & continue').some(a=>a.id==='save'));

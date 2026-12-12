@@ -72,7 +72,9 @@ final class DTRMS_Media {
     }
     public static function referenced($state) {
         $ids=[];
+        if(is_string($state['defaultLogoId']??null))$ids[]=$state['defaultLogoId'];
         foreach (($state['campaigns']??[]) as $c) {
+            if(is_string($c['identity']['logoId']??null))$ids[]=$c['identity']['logoId'];
             foreach (($c['drafts']??[]) as $d) foreach(['imageId','sceneId'] as $k) if (is_string($d[$k]??null)) $ids[]=$d[$k];
             foreach (($c['artworks']??[]) as $a) foreach (['backgroundId','logoId'] as $k) if (is_string($a[$k]??null)) $ids[]=$a[$k];
         }
