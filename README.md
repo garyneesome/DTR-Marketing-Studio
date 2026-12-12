@@ -464,3 +464,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.122.0: Read-only public WordPress posts/pages and WooCommerce Store API product importer. Browser-only fetch without credentials or redirects, bounded JSON, plain-text metadata and reviewed campaign prefill. Source artwork links only; no automatic media download, publishing or schedule. Remote sites must permit public REST/CORS access.
 
 0.123.0: Comparable channel, creator and format cost-per-outbound-click reports; reviewable preference learning from approved content across recent campaigns; proactive experiment suggestions; saved public website address and combined home assistant/import entry. No automatic preference changes or inferred engagement results.
+
+0.124.0: Public custom WordPress REST collections, editable suggested campaign types, and permission-confirmed source artwork import or local image upload. One private content-addressed image reference is reused across draft groups. Bounded browser requests; no server URL proxy or automatic approval. CORS and source permissions apply.
