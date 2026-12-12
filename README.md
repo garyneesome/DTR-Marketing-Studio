@@ -418,3 +418,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.106.1: Update browser regression for the new default and named scene summary; retain checks for existing AI direction and saved settings. Renderer unchanged.
 
 0.106.2: Distinct palettes for legacy psychedelic presets; automated scene diversity checks cover all cinematic styles instead of a fixed count. Pixel regressions require distinct material signatures for every rich style.
+
+0.106.3: Mobile quick-reuse test identifies new draft by ID difference, validates its source, platform and approval, and compares all pre-existing drafts for equality. No application behaviour changes.

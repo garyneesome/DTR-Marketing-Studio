@@ -153,13 +153,25 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  assert.equal(await postCard.getByRole('button',{name:'Check live status',exact:true}).isEnabled(),true);
  await postCard.getByText('Published by Buffer',{exact:true}).waitFor();
  assert.equal(mobileRefreshes,2);assert.equal(mobilePublishes,0);
+ const beforeReuse=JSON.parse(mobileStored).campaigns.find(x=>x.id==='mobile-campaign').drafts;
+ const beforeIds=new Set(beforeReuse.map(d=>d.id));
+ assert.ok(beforeIds.has(savedBatch.id));
  await postCard.getByRole('button',{name:'Preview',exact:true}).tap();
  await mobile.getByRole('dialog').getByRole('button',{name:'Reuse this post',exact:true}).tap();
  await mobile.locator('#ms-reuse-media img').waitFor();
  await mobile.getByRole('dialog').getByRole('button',{name:'Send as is',exact:true}).tap();
  await mobile.getByRole('heading',{name:'Review and schedule your post',exact:true}).waitFor();
- const reused=JSON.parse(mobileStored).campaigns.find(x=>x.id==='mobile-campaign').drafts.find(d=>d.reusedFrom===savedBatch.id);
- assert.ok(reused&&reused.approved&&reused.id!==savedBatch.id);
+ const afterReuse=JSON.parse(mobileStored).campaigns.find(x=>x.id==='mobile-campaign').drafts;
+ // A platform adaptation can already share reusedFrom with the new copy.
+ // Identify the new draft by identity rather than the first matching source.
+ const added=afterReuse.filter(d=>!beforeIds.has(d.id));
+ assert.equal(added.length,1,'Quick reuse must create exactly one new draft');
+ assert.deepEqual(afterReuse.filter(d=>beforeIds.has(d.id)),beforeReuse,'Quick reuse must preserve the original and existing adaptations');
+ const reused=added[0];
+ assert.equal(reused.reusedFrom,savedBatch.id);
+ assert.equal(reused.kind,savedBatch.kind);
+ assert.equal(reused.approved,true);
+ assert.notEqual(reused.id,savedBatch.id);
  assert.equal(reused.text,savedBatch.text);assert.equal(reused.batchId,undefined);assert.equal(reused.manualHandoffAt,undefined);assert.equal(reused.packageDate,'');
  assert.equal(await mobile.locator('#ms-publishing-post [name="timing"][value="now"]').isChecked(),true);
  assert.equal(await mobile.locator('#ms-publishing-post [name="approved"]').getAttribute('type'),'hidden');
