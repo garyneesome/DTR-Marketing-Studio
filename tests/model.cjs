@@ -104,6 +104,20 @@ assert.equal(posts[0].kind,'Facebook post');assert.equal(posts[1].kind,'TikTok v
  assert.deepEqual(M.homeCreativeActions([{...c,date:'2026-12-13',drafts:[{...source,approved:false}]}],today),[]);
  assert.deepEqual(M.homeCreativeActions([c],'bad'),[]);
 }
+// Campaign identities are reusable snapshots, not global style mutations.
+{const defaults={platforms:['Facebook post'],theme:'Jungle green',tone:'Friendly',videoStyle:'Aurora Flow'};
+ const base=M.campaignIdentityFromForm([],{},'Label',defaults);
+ assert.equal(base.name,'Label');assert.equal(base.theme,'Jungle green');
+ const a={id:'artist',identity:M.campaignIdentityFromForm([],{identityName:'DJ Example',identityTheme:'Purple pulse'},'Label',defaults)};
+ const b=M.campaignIdentityFromForm([a],{identitySource:'artist'},'Different label',{theme:'Midnight blue'});
+ assert.deepEqual(b,a.identity);assert.notEqual(b,a.identity);
+ const custom=M.campaignIdentityFromForm([a],{identitySource:'artist',identityTone:'Professional'},'Label',defaults);
+ assert.equal(custom.tone,'Professional');assert.equal(a.identity.tone,'Friendly');
+ assert.equal(M.identityChoices([a,{...a,id:'other'}]).length,1);
+ assert.deepEqual(M.campaignCreationDefaults(a,{...defaults,theme:'Midnight blue'}),{...defaults,theme:'Purple pulse'});
+ assert.deepEqual(M.campaignCreationDefaults({},defaults),M.creationDefaults(defaults));
+ assert.equal(M.packageDraft({...a,name:'Release',date:'2026-12-15'},'DJ Example',{kind:'Facebook post',phase:'Before launch',date:'2026-12-12'}).post.postTheme,'Purple pulse');
+}
 // Current release guidance must include the safety-critical labels used by the UI.
 assert.ok(M.helpSearch('start phone handover').some(a=>a.id==='phone-publish'));
 assert.ok(M.helpSearch('retry & continue').some(a=>a.id==='save'));

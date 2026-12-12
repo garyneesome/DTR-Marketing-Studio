@@ -442,3 +442,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.112.2: Exempt version check and guarded refresh from the generic navigation confirmation. Read-only checking preserves unsaved forms; applyAppUpdate independently checks all unsaved-work and operation guards. Regression verifies no discard dialog and disabled refresh until save completes.
 
 0.113.0: Shared contextual home recommendations, timely campaign creation and reuse suggestions, publishing checks before creative suggestions, and campaign type selection in the quick flow. No new provider calls or automatic publication.
+
+0.114.0: Optional campaign identity snapshots with reusable artist/label name, tone, artwork theme and inherited video style. Existing legacy campaigns retain their original behaviour. Global platform preferences remain separate from campaign identity. No extra AI requests.
