@@ -410,3 +410,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.104.1: Correct desktop browser status fixture to return the requested post ID; assert the new result dialog, then close it and check the updated calendar. Application behaviour unchanged.
 
 0.105.0: Streamlined publishing chooser, green workspace accent and configurable colours (per user), single explicit Buffer submit instead of extra checkbox, quick reuse of approved media/caption into a separate draft with no old receipt or planned date, and direct Buffer review for eligible posts. Existing phone/manual routes remain available; no unattended sending.
+
+0.105.1: Carry prepared image or finished video into quick Buffer route; duplicate preview is collapsed and can be reopened. Other publishing methods remain available. Mobile regression verifies a new approved copy and immediate Buffer review without automatic publication.
