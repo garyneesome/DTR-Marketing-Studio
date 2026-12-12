@@ -468,3 +468,14 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.124.0: Public custom WordPress REST collections, editable suggested campaign types, and permission-confirmed source artwork import or local image upload. One private content-addressed image reference is reused across draft groups. Bounded browser requests; no server URL proxy or automatic approval. CORS and source permissions apply.
 
 0.124.1: Importer lifecycle hardening: lock search controls while retrieving, cancel abandoned searches and clear stale results on changed filters. Align regression expectation with release classification.
+
+## Website and publishing acceptance checklist
+
+- Configure the default HTTPS website under Settings → Website source. The public WordPress REST API and WooCommerce Store API must be available to the browser. Custom types require their developer-provided public REST collection name.
+- Import one real post, page, product and (where present) custom release. Confirm title, source link, campaign type and promotional date. Verify the original artwork and rights before importing; if cross-origin image access fails, upload the cleared original instead.
+- Prepare a campaign with two platforms; inspect teaser, launch and follow-up groups. Each draft requires approval. For video, select cleared audio, render and review the actual file.
+- On Android and iPhone, verify dictation availability, keyboard fallback, image preview, native share sheet, caption copying, correct account selection and manual completion. Test server-side Buffer scheduling using a dedicated test channel. Check receipts before retrying; never reschedule an uncertain attempt just to check it.
+- Record actual performance reports using matched reporting periods and definitions. Confirm the preference suggestion before saving changes. Test offline recovery, save retries, workspace export and installed Studio update on an idle screen, and ensure unsaved changes prevent reload.
+- Automated browser fixtures are not evidence of a successful live social post or real microphone support. Complete these checks on the target site and devices before handing over to a client.
+
+0.124.2: End-to-end mobile fixture for custom content import, rights confirmation, one shared private image and unapproved drafts; updated contextual guidance and live acceptance checklist.

@@ -319,6 +319,45 @@ await updatePage.locator('[data-app-update]').waitFor();
 await updatePage.waitForNavigation({timeout:20000});
 assert.equal(updateNavigations,3);assert.equal(updateWrites,1);assert.deepEqual(updateErrors,[]);
 await updatePage.close();
+// End-to-end website import: confirm rights, store one private image and save
+// multiple unapproved drafts without invoking a publishing mutation.
+const importPage=await browser.newPage({viewport:{width:390,height:844}});let importedState=null,importUploads=0,importPublishes=0;const importErrors=[];
+importPage.on('pageerror',e=>importErrors.push(e.message));
+await importPage.route('https://import.test/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
+await importPage.route('https://import.test/wp-json/wp/v2/releases?**',route=>route.fulfill({json:[{id:5,status:'publish',title:{rendered:'Imported EP'},excerpt:{rendered:'<p>Independent release.</p>'},link:'https://import.test/releases/ep/',_embedded:{'wp:featuredmedia':[{source_url:'https://import.test/cover.png'}]}}]}));
+let importPng='';
+await importPage.route('https://import.test/cover.png',route=>route.fulfill({contentType:'image/png',body:Buffer.from(importPng.split(',')[1],'base64')}));
+await importPage.route('https://import.test/save',async route=>{
+ const request=route.request(),raw=request.postData()||'',multipart=(request.headers()['content-type']||'').includes('multipart/form-data'),p=new URLSearchParams(raw);
+ if(multipart){for(const match of raw.matchAll(/name="(action|image)"\r\n\r\n([^\r\n]*)/g))p.set(match[1],match[2]);}
+ const action=p.get('action');
+ if(action==='dtrms_media_store'){importUploads++;assert.match(p.get('image'),/^data:image\/png;base64,/);return route.fulfill({json:{success:true,data:{id:'a'.repeat(64)}}});}
+ if(action==='dtrms_save'){importedState=JSON.parse(p.get('state'));return route.fulfill({json:{success:true,data:{revision:importedState.revision+1}}});}
+ if(action==='dtrms_pub_schedule')importPublishes++;
+ return route.fulfill({json:{success:true,data:{items:[]}}});
+});
+await importPage.goto('https://import.test/');await importPage.addStyleTag({path:path.resolve('assets/studio.css')});
+importPng=await importPage.evaluate(()=>{const cv=document.createElement('canvas');cv.width=64;cv.height=64;cv.getContext('2d').fillRect(0,0,64,64);return cv.toDataURL('image/png');});
+await importPage.evaluate(()=>{window.DTRMS={front:true,canConfigure:false,version:'0.124.1',ajax:'https://import.test/save',nonce:'test',providers:{},state:{revision:0,campaigns:[],brand:'DTR',welcome:true,onboarding:{stage:'complete'}}};});
+for(const name of ['model','artwork','av','music','training','studio'])await importPage.addScriptTag({path:path.resolve('assets/'+name+'.js')});
+await importPage.getByRole('button',{name:'Import website content',exact:true}).tap();
+await importPage.locator('#ms-website-import [name="collection"]').selectOption('Custom content');
+await importPage.locator('#ms-website-import [name="custom"]').fill('releases');
+await importPage.getByRole('button',{name:'Find website content',exact:true}).tap();
+await importPage.getByRole('button',{name:/Imported EP/}).tap();
+assert.equal(await importPage.locator('#ms-marketing-campaign [name="type"]').inputValue(),'Music release');
+await importPage.locator('#ms-marketing-campaign [name="date"]').fill(await importPage.evaluate(()=>window.DTRMSModel.offsetDate(window.DTRMSModel.today(),5)));
+for(const el of await importPage.locator('#ms-marketing-campaign [name="platform"]').all())await el.setChecked(await el.getAttribute('value')==='Facebook post');
+await importPage.locator('#ms-marketing-campaign [name="sourceArtwork"]').selectOption('website');
+await importPage.getByRole('button',{name:'Create campaign & draft posts',exact:true}).tap();
+await importPage.getByText('Confirm permission to use the selected artwork, or choose Studio design.',{exact:true}).waitFor();assert.equal(importUploads,0);assert.equal(importedState,null);
+await importPage.locator('#ms-marketing-campaign [name="sourceRights"]').check();
+await importPage.getByRole('button',{name:'Create campaign & draft posts',exact:true}).tap();
+await importPage.getByRole('heading',{name:'Your campaign is ready',exact:true}).waitFor();
+assert.equal(importUploads,1);assert.equal(importPublishes,0);assert.equal(importedState.campaigns.length,1);
+assert.equal(importedState.campaigns[0].drafts.length,3);
+assert.ok(importedState.campaigns[0].drafts.every(d=>d.imageId==='a'.repeat(64)&&d.approved===false&&d.post.postImageMode==='Image only'));
+assert.deepEqual(importErrors,[]);await importPage.close();
 console.log('Desktop, mobile and private front-end browser smoke checks passed');
 }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
