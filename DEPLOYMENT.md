@@ -1,4 +1,4 @@
-# DTR Marketing Studio — production acceptance checklist (0.108.0)
+# DTR Marketing Studio — production acceptance checklist (0.109.0)
 
 This is the final release-candidate checklist, not a record of tests already performed on a live site. Automated tests must pass before installing the release. The site owner and intended operator must approve the checks below before 1.0.0 is promoted.
 
@@ -79,3 +79,5 @@ Automated CI verifies packaged plugin compatibility, browser fixtures, WordPress
 - [ ] Verify saved appearance on phone and desktop, install PWA with custom colour, check initial launch and safe navigation. Verify dashboard counts and preview fallback.
 
 - [ ] From a published Facebook post, reuse to Instagram, Story and TikTok; verify correct format, caption, link guidance, independent receipt and final explicit approval. Test on phone and desktop.
+
+- [ ] Select multiple platforms from an approved post, review inline, save once, and verify independent posts and final explicit publishing. Verify video can be completed later and styling across phone and desktop.

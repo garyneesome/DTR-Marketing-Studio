@@ -368,3 +368,23 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-cross-platform-card{display:grid;grid-template-columns:1fr auto;gap:3px 12px;text-align:left;align-items:center;border:1px solid var(--line);background:var(--studio-tint,#edf7f1);color:var(--ink);border-radius:10px;padding:13px;min-height:64px;cursor:pointer;width:100%}
 #dtrms-app .ms-cross-platform-card strong{font-size:15px}#dtrms-app .ms-cross-platform-card small{grid-column:1;color:var(--muted)}#dtrms-app .ms-cross-platform-card>span{grid-column:2;grid-row:1/3;font-size:24px;color:var(--blue)}
 #dtrms-app #ms-cross-platform>button{width:100%;min-height:44px}#dtrms-app #ms-cross-preview img{max-height:240px;max-width:100%;width:auto;object-fit:contain;margin:0 auto 12px;display:block}
+
+/* Consistent action hierarchy and touch targets throughout Studio. */
+#dtrms-app .ms-btn:not(.text-link){border-radius:8px;min-height:44px;line-height:1.25;font-weight:650!important;padding:9px 14px}
+#dtrms-app .ms-btn.quiet{background:#fff;border:1px solid var(--line);color:var(--studio-accent,#137855)}
+#dtrms-app .ms-btn.text-link{min-height:44px;color:var(--studio-accent,#137855);line-height:1.3;padding:8px 10px;text-decoration:underline;text-underline-offset:3px}
+#dtrms-app .ms-btn:disabled{opacity:.55;cursor:not-allowed;transform:none}
+#dtrms-app .ms-btn:focus-visible,#dtrms-app .ms-cross-platform-card:focus-visible{outline-offset:3px}
+#dtrms-app .ms-dialog-foot{gap:8px;flex-wrap:wrap}
+#dtrms-app .ms-dialog-foot .ms-btn{margin:0}
+#dtrms-app .ms-dialog-head .ms-btn{padding:8px;width:44px;min-width:44px}
+#dtrms-app .ms-flow-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#dtrms-app .ms-flow-actions .ms-btn{margin:0}
+#dtrms-app .ms-multi-platforms{display:grid;gap:9px;margin:12px 0}
+#dtrms-app .ms-multi-platform{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+#dtrms-app .ms-multi-platform:has(input:checked){border-color:var(--studio-accent,#137855)}
+#dtrms-app .ms-multi-check{margin:0;padding:12px;min-height:54px;cursor:pointer;align-items:center}
+#dtrms-app .ms-multi-platform [data-cross-detail]{padding:12px;border-top:1px solid var(--line)}
+#dtrms-app .ms-multi-platform [data-cross-image] img{display:block;max-width:100%;max-height:210px;width:auto;object-fit:contain;margin:0 auto 12px}
+#dtrms-app #ms-cross-multiple button[type=submit]{width:100%}
+@media(max-width:740px){#dtrms-app .ms-dialog-simple .ms-dialog-foot .ms-btn:not(.text-link){flex:1 1 130px}#dtrms-app .ms-flow-actions .ms-btn.primary{flex:1 1 100%}}

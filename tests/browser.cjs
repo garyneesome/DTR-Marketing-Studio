@@ -195,6 +195,25 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  assert.equal(crossAdded[0].kind,'Facebook post');assert.equal(crossAdded[0].reusedFrom,savedBatch.id);assert.equal(crossAdded[0].text,'A personalised Facebook caption');assert.equal(crossAdded[0].approved,true);
  assert.equal(mobileRevision,10);assert.equal(mobilePublishes,0);
  await mobile.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).tap();
+ // Select multiple destinations, view them in one form and save once.
+ const multiBefore=JSON.parse(mobileStored).campaigns.find(x=>x.id==='mobile-campaign').drafts;
+ await postCard.getByRole('button',{name:'Use on another platform',exact:true}).tap();
+ await mobile.getByRole('dialog').getByRole('button',{name:'Choose multiple platforms',exact:true}).tap();
+ await mobile.getByRole('heading',{name:'Create once, publish everywhere',exact:true}).waitFor();
+ const multiForm=mobile.locator('#ms-cross-multiple');
+ await multiForm.getByRole('checkbox',{name:/Instagram \/ Facebook Story/}).check();
+ await multiForm.getByRole('checkbox',{name:/TikTok video/}).check();
+ await multiForm.locator('[data-cross-detail]:visible img').nth(1).waitFor();
+ await multiForm.getByRole('button',{name:'Save & continue',exact:true}).tap();
+ await mobile.getByRole('heading',{name:'Campaign publishing',exact:true}).waitFor();
+ await mobile.getByRole('button',{name:'Publish Instagram / Facebook Story',exact:true}).waitFor();
+ const multiAfter=JSON.parse(mobileStored).campaigns.find(x=>x.id==='mobile-campaign').drafts,multiIds=new Set(multiBefore.map(d=>d.id)),multiAdded=multiAfter.filter(d=>!multiIds.has(d.id));
+ assert.equal(multiAdded.length,2);assert.deepEqual(multiAfter.filter(d=>multiIds.has(d.id)),multiBefore);
+ assert.equal(new Set(multiAdded.map(d=>d.batchId)).size,1);
+ assert.equal(multiAdded.find(d=>d.kind==='Instagram / Facebook Story').approved,true);
+ assert.equal(multiAdded.find(d=>d.kind==='TikTok video').resumeStep,'video');
+ assert.equal(multiAdded.find(d=>d.kind==='TikTok video').approved,false);
+ assert.equal(mobileRevision,11);assert.equal(mobilePublishes,0);
  // Exercise the actual appearance controls on the installed-app layout.
  await tabs.getByRole('button',{name:'More',exact:true}).tap();
  await mobile.getByRole('button',{name:'Help & settings',exact:true}).tap();

@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.108.0
+Stable tag: 0.109.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -291,3 +291,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.107.0: Unified Studio palette with text colour and live preview, branded launch screen and colour-specific installed icon, automatic mobile publishing counts, clearer daily-task navigation, compact calendar cards and fallback previews.
 
 0.108.0: Quick cross-platform reuse from saved image posts and Buffer receipts; adapt artwork and caption, create independent destination copy, go directly to Buffer, Story sharing or TikTok video stage. Preserve existing records and explicit final send.
+
+0.109.0: Select multiple destinations from an approved master post; review adapted artwork and captions together and save one independent promotion group. Ready posts can publish before unfinished video; streamlined Buffer route and unified action styling.
