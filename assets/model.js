@@ -487,6 +487,26 @@ function adaptedDraft(c,brand,source,target){
  }
  return {kind:target.kind,text,post:dest,approved:false,imageId:source.imageId||'',reusedFrom:source.id,packageDate:target.date||'',...(video?{videoApproved:false}: {})};
 }
+// Quick cross-platform copies deliberately do not inherit approval, dates,
+ // batch membership, media handovers or publishing receipts.
+function crossPlatformTargets(source){
+ if(!source||!postReady(source)||source.contactId||!['Facebook post','Instagram post','Instagram / Facebook Story','General promotion'].includes(source.kind))return [];
+ return ['Instagram post','Facebook post','Instagram / Facebook Story','TikTok video'].filter(k=>k!==source.kind);
+}
+function crossPlatformDraft(c,brand,source,kind){
+ if(!crossPlatformTargets(source).includes(kind))return null;
+ const from=promotionOptions(c,source,source.kind),post=promotionOptions(c,{post:{...from}},kind);
+ const link=post.postLink,old=promotionCTA(source.kind,from),isVideo=kind==='TikTok video',story=kind==='Instagram / Facebook Story';
+ let text=String(publicCaption(source)||'').trim();
+ // Replace only the known original CTA, never regenerate the whole caption.
+ // A link in an Instagram bio is not assumed to have been configured.
+ const next=kind==='Facebook post'?promotionCTA(kind,post):story?'Find out more.':link?'Visit our profile for more information.':'Follow us for more updates.';
+ if(old&&text.includes(old))text=text.split(old).join(next);
+ if(kind==='Facebook post'&&link&&!text.includes(link))text+='\n\nFind out more: '+link;
+ const out={kind,post,text,approved:false,imageId:source.imageId||'',reusedFrom:source.id,packageDate:'',resumeStep:''};
+ if(isVideo){out.videoCaption=text;out.text=promotionText(c,brand,kind,post);out.videoApproved=false;out.resumeStep='video';}
+ return out;
+}
 function videoNeedsRender(d){return !!d?.musicSettings?.footageDirty;}
 function postReady(d){return !!(d.approved&&!draftCaptionIssue(d)&&(!['TikTok video','Short video idea'].includes(d.kind)||d.videoId&&d.videoApproved&&!videoNeedsRender(d)&&String(d.videoCaption||'').trim()));}
 // Contextual advice describes observed editor state, not an automatic approval.
@@ -653,5 +673,5 @@ function previewQueue(limit=2){
  }
  return function(run,valid=()=>true){return new Promise((resolve,reject)=>{waiting.push({run,valid,resolve,reject});drain();});};
 }
-return {previewQueue,operationRecovery,phonePostStatus,phoneLibrary,promotionGuidance,resumeWorkspace,batchJourney,videoNeedsRender,resumePromotionStep,mediaKinds,mediaRecord,mediaCatalogue,captionIssue,cleanAICaption,publicCaption,draftCaptionIssue,batchPlatforms,promotionBatch,batchGroups,seedBatch,contactGroups,publishingPreferenceOptions,publishingPlatformKeys,publishingPreference,manualReminder,reminderTime,reminderICS,publishingMethods,publishingAgenda,postReady,studioPosts,quickPost,reuseTargets,adaptedDraft,draftGroups,promotionReviewReady,guideAction,helpArticles,helpSearch,editorHelp,helpText,stageDraft,homeRecommendation,weeklyReview,reusableStyles,applyPromotionStyle,pendingPackage,learningBaseline,learningSuggestions,experimentResult,localDay,publicationAction,promotionalPackage,packageDraft,publicationStatus,publishingRows,promotionProfile,promotionOptions,promotionCTA,promotionText,usablePromotion,instagramLink,instagramTones,instagramPhases,instagramOptions,instagramCTA,instagramCaption,usableInstagram,searchPurpose,submissionRoute,researchDecision,refinementAvailable,researchSuggestions,suggestedResearch,recoveryPlan,parseRecoveryPlan,marketingLesson,campaignLesson,leadType,leadNextSearch,leadRisk,targetedSearch,leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
+return {previewQueue,operationRecovery,phonePostStatus,phoneLibrary,promotionGuidance,resumeWorkspace,batchJourney,videoNeedsRender,resumePromotionStep,mediaKinds,mediaRecord,mediaCatalogue,captionIssue,cleanAICaption,publicCaption,draftCaptionIssue,batchPlatforms,promotionBatch,batchGroups,seedBatch,contactGroups,publishingPreferenceOptions,publishingPlatformKeys,publishingPreference,manualReminder,reminderTime,reminderICS,publishingMethods,publishingAgenda,postReady,studioPosts,quickPost,reuseTargets,adaptedDraft,crossPlatformTargets,crossPlatformDraft,draftGroups,promotionReviewReady,guideAction,helpArticles,helpSearch,editorHelp,helpText,stageDraft,homeRecommendation,weeklyReview,reusableStyles,applyPromotionStyle,pendingPackage,learningBaseline,learningSuggestions,experimentResult,localDay,publicationAction,promotionalPackage,packageDraft,publicationStatus,publishingRows,promotionProfile,promotionOptions,promotionCTA,promotionText,usablePromotion,instagramLink,instagramTones,instagramPhases,instagramOptions,instagramCTA,instagramCaption,usableInstagram,searchPurpose,submissionRoute,researchDecision,refinementAvailable,researchSuggestions,suggestedResearch,recoveryPlan,parseRecoveryPlan,marketingLesson,campaignLesson,leadType,leadNextSearch,leadRisk,targetedSearch,leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
 });

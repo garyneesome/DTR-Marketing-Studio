@@ -422,3 +422,5 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 0.106.3: Mobile quick-reuse test identifies new draft by ID difference, validates its source, platform and approval, and compares all pre-existing drafts for equality. No application behaviour changes.
 
 0.107.0: Unified interface colours and live appearance preview, themed public PWA metadata (colour only), revised record/wave icon and branded initial loading screen. Installed native icon/splash updates depend on browser/OS; reinstall may be needed. Mobile dashboard loads local publishing records automatically. No automatic publishing or live Buffer polling.
+
+0.108.0: Use on another platform from published/approved image posts, campaign cards, calendar and Buffer acceptance. Local adaptation preserves user wording, adjusts known calls to action and target format. One destination at a time; no automatic publication. TikTok requires creation/import of video, Stories retain manual sharing. Model and mobile regressions cover original preservation and no unrequested send.
