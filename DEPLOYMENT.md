@@ -132,3 +132,6 @@ Open a filtered private media gallery and move between assets with Previous/Next
 
 ### 0.142.0 mobile acceptance
 With one campaign, Quick Create opens the platform chooser directly. With multiple campaigns, choose explicitly by name, artist or genre; changing campaign retains the quick workflow. Campaign-specific shortcuts stay direct. Check no save or publication from browsing and test 320px layout, long names and theme contrast.
+
+### 0.143.0 mobile acceptance
+Check campaign context and collapsed caption preview during wording, expand/collapse without modifying content, and confirm artwork/review keep their usual previews. Check validation and recovery feedback next to actions, long text, dark theme, phone keyboard and short landscape viewport. No changes to approval or publishing requirements.

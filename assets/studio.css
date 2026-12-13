@@ -858,3 +858,17 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-front #dtrms-app #ms-flow-campaign-list .ms-flow-campaign strong{font-size:17px;line-height:1.25}
 .dtrms-front #dtrms-app #ms-flow-campaign-list .ms-flow-campaign:focus-visible{outline:3px solid var(--studio-accent,#135cc4);outline-offset:-3px}
 @media(max-width:740px){.dtrms-front #dtrms-app .ms-mobile-launcher .ms-mobile-tile{min-height:142px}.dtrms-front #dtrms-app .ms-mobile-launcher .ms-mobile-tile svg{width:34px;height:34px}.dtrms-front #dtrms-app .ms-mobile-launcher .ms-mobile-tile small{font-size:13px}}
+
+/* 0.143 — focused mobile editor, with feedback next to the action bar. */
+.dtrms-front #dtrms-app .ms-editor-campaign{display:grid;gap:3px;padding:10px 12px;border-radius:12px;background:var(--studio-tint,#edf7f1);border:1px solid var(--line);margin:0 0 10px;min-width:0}
+.dtrms-front #dtrms-app .ms-editor-campaign strong{font-size:15px;overflow-wrap:anywhere;line-height:1.3}
+.dtrms-front #dtrms-app .ms-wording-preview-toggle{width:100%;min-height:48px;margin:8px 0 0;white-space:normal}
+.dtrms-front #dtrms-app .ms-wording-preview-toggle[hidden]{display:none!important}
+.dtrms-front #dtrms-app .ms-wizard-form[data-wizard-current=wording][data-caption-preview=false] :is(#ms-caption-label,#ms-instagram-preview-text,#ms-instagram-count){display:none!important}
+#dtrms-app .ms-wizard-actions>#ms-wizard-status{grid-column:1/-1;grid-row:1;margin:0;font-size:14px;line-height:1.4;color:var(--ink)}
+#dtrms-app .ms-wizard-actions>#ms-wizard-status:empty{display:none}
+#dtrms-app .ms-wizard-actions:has(>#ms-wizard-status:not(:empty))>.ms-btn.primary{grid-row:auto}
+#dtrms-app .ms-wizard-actions>[data-inline-recovery]{grid-column:1/-1}
+.dtrms-front #dtrms-app .ms-wizard-actions{background:var(--studio-panel,#fff);box-shadow:0 -5px 10px var(--studio-panel,#fff)}
+.dtrms-front #dtrms-app .ms-wizard-actions:has(>[data-inline-recovery]){position:static;box-shadow:none}
+@media(max-height:520px){.dtrms-front #dtrms-app .ms-wizard-actions{position:static;box-shadow:none}}
