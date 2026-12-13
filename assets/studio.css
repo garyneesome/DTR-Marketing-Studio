@@ -738,3 +738,28 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-front #dtrms-app .ms-assistant-examples .ms-mobile-tile strong{font-size:14px}
 .dtrms-front #dtrms-app .ms-assistant-intro #ms-marketing-assistant>.ms-btn.primary{width:100%;min-height:54px}
 @media(max-width:360px){.dtrms-front #dtrms-app .ms-campaign-mobile-card{padding:12px}.dtrms-front #dtrms-app .ms-campaign-card-heading h3{font-size:17px}.dtrms-front #dtrms-app .ms-campaign-filters .ms-btn{font-size:12px!important}}
+
+/* 0.136 — consistent navigation and a guided phone handover. */
+.dtrms-front #dtrms-app .ms-front-tabs button svg{width:26px;height:26px;display:block;flex:none}
+.dtrms-front #dtrms-app .ms-front-tabs button{gap:4px;touch-action:manipulation}
+.dtrms-front #dtrms-app .ms-front-tabs button small{font-weight:600;line-height:1.2}
+.dtrms-front #dtrms-app .ms-front-tabs button[aria-current=page] svg{stroke-width:2.2}
+.dtrms-front #dtrms-app .ms-mobile-share [data-share-journey] .ms-guided-steps{margin-bottom:12px}
+.dtrms-front #dtrms-app .ms-mobile-share .ms-share-next{padding:12px 14px;border-radius:12px;background:var(--studio-tint,#edf7f1);border:1px solid var(--line);font-weight:650;font-size:14px;color:var(--ink);line-height:1.5}
+.dtrms-front #dtrms-app .ms-mobile-share .ms-share-steps{display:grid;grid-template-columns:1fr;gap:8px}
+.dtrms-front #dtrms-app .ms-mobile-share .ms-share-steps .ms-btn{min-height:52px;width:100%;margin:0;white-space:normal;word-break:normal;overflow-wrap:normal}
+.dtrms-front #dtrms-app .ms-mobile-share .ms-share-caption textarea{border-radius:12px;background:var(--studio-surface,#f1f5f9);min-height:96px}
+.dtrms-front #dtrms-app .ms-mobile-share .ms-share-completion{background:var(--studio-surface,#f1f5f9);border:1px solid var(--line);border-radius:14px;padding:12px}
+.dtrms-front #dtrms-app .ms-mobile-share .ms-share-completion .ms-btn{min-height:54px;margin:0}
+.dtrms-front #dtrms-app .ms-mobile-share .ms-share-completion p{font-size:14px;margin:0 0 10px}
+.dtrms-front #dtrms-app .ms-mobile-share [data-caption-copy-state],.dtrms-front #dtrms-app .ms-mobile-share #ms-share-status{font-size:13px;color:var(--muted)}
+.dtrms-front #dtrms-app .ms-dialog:has(.ms-mobile-share)>.ms-dialog-foot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dtrms-front #dtrms-app .ms-dialog:has(.ms-mobile-share)>.ms-dialog-foot>.ms-btn{min-width:0;min-height:48px;margin:0;white-space:normal;overflow-wrap:normal;word-break:normal}
+.dtrms-front #dtrms-app .ms-flow-guide{border-radius:18px}
+.dtrms-front #dtrms-app .ms-flow-guide .ms-batch-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dtrms-front #dtrms-app .ms-flow-guide .ms-batch-summary>span{padding:12px;border-radius:12px;background:var(--studio-surface,#f1f5f9);min-width:0;font-size:12px;line-height:1.35}
+.dtrms-front #dtrms-app .ms-flow-guide .ms-batch-summary strong{display:block;font-size:23px;line-height:1.2}
+.dtrms-front #dtrms-app .ms-flow-post{border-radius:14px;padding:12px;gap:10px}
+.dtrms-front #dtrms-app .ms-flow-post .ms-flow-actions{gap:6px}
+.dtrms-front #dtrms-app .ms-flow-post .ms-flow-actions .ms-btn{min-height:44px;margin:0;white-space:normal;word-break:normal}
+@media(max-width:360px){.dtrms-front #dtrms-app .ms-dialog:has(.ms-mobile-share)>.ms-dialog-foot{grid-template-columns:1fr}.dtrms-front #dtrms-app .ms-front-tabs button svg{width:23px;height:23px}}

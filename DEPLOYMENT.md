@@ -111,3 +111,6 @@ On phone, artwork is above optional changes; keep the design without a redundant
 
 ### 0.135.0 mobile acceptance
 Search campaigns by name/type/genre, change stage filters, and verify no workspace saves or publishing actions. Open a campaign with pending content or an unresolved publication; its next action must reflect saved records and lead to the existing protected promotion workflow. Check campaign tiles, expandable research tools, assistant shortcuts, and editor help prioritisation. The stage progress bar is not a published-post count. Check long names, colour themes and actual phone accessibility.
+
+### 0.136.0 mobile acceptance
+Test phone handover with supported/unsupported native share, clipboard denied, cancellation and downloaded media. Caption copy is optional and does not prove delivery. Confirm action must remain disabled until a share or download is attempted successfully. Native share completion is not proof of publication. Test campaign calendar shortcut and navigation icons on small phones. Verify no automatic publishing or extra workspace mutations from visual guidance.
