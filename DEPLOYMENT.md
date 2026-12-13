@@ -150,3 +150,6 @@ With a track loaded, open Fine-tune the video and select a visual mood. Verify t
 
 ### 0.147.0 mobile acceptance
 Check Instagram and Facebook supported format choices, fixed vertical format for Stories and TikTok, immediate canvas dimensions, and advanced selector synchronization. With uploaded or restored custom artwork, test both framing and text overlay choices. No framing controls are shown until a custom image is loaded. Changes remain local until saved and invalidate an affected video approval.
+
+### 0.148.0 mobile acceptance
+An unresolved native share handover or Buffer publishing issue takes precedence over new promotion creation on Today. The hero routes to the appropriate calendar agenda, resets stale campaign filters, and does not publish or change any record. Quick creation remains accessible. After recording the actual outcome, verify normal dashboard recommendations return.

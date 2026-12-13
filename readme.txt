@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.147.0
+Stable tag: 0.148.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -389,3 +389,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.146.0: Optional mobile video visual-mood tiles, synchronised with the full video style selector. Automatic creation remains the default.
 
 0.147.0: Platform-aware mobile artwork format tiles, whole-image versus crop controls and text overlay choices for uploaded artwork.
+
+0.148.0: Prioritise unresolved publishing outcomes on the mobile dashboard, retain quick creation, and route phone handovers to the manual publishing agenda.
