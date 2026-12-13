@@ -186,3 +186,6 @@ Move the new calendar priority tests inside the existing test closure. No runtim
 
 ### 0.157.0 mobile acceptance
 Campaign list and overview show the same next action. Prioritise saved publishing issues and due reminders, then existing promotion groups, approved standalone posts and unfinished standalone drafts ahead of generic planning stages. Unknown/incomplete publishing records require checking. Previewing a post from the campaign overview is read-only; existing publishing safeguards and explicit approval remain required.
+
+### 0.158.0 mobile acceptance
+With a ready standalone post and no more urgent work, Today offers Preview & publish with the correct campaign context. Due manual reminders precede creative work. Future suggested dates are not treated as bookings and are not promoted to the ready hero. Opening a preview does not save or send anything. Existing creation shortcuts remain visible.

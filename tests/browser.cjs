@@ -361,6 +361,12 @@ await pickerPage.route('https://picker.test/save',route=>{const action=new URLSe
 await pickerPage.goto('https://picker.test/');await pickerPage.addStyleTag({path:path.resolve('assets/studio.css')});
 await pickerPage.evaluate(()=>{window.DTRMS={front:true,canConfigure:false,ajax:'https://picker.test/save',nonce:'test',providers:{},state:{revision:0,campaigns:[{id:'first',name:'First release',genre:'Jungle',type:'Music release',date:'2027-02-01'},{id:'second',name:'Second release',genre:'House',type:'Music release',date:'2027-03-01',drafts:[{id:'second-post',kind:'Instagram post',approved:true,text:'Second release caption'}]}],brand:'DTR',welcome:true,onboarding:{stage:'complete'}}};});
 for(const name of ['model','artwork','av','music','training','studio'])await pickerPage.addScriptTag({path:path.resolve('assets/'+name+'.js')});
+await pickerPage.getByRole('heading',{name:'Your approved post is ready',exact:true}).waitFor();
+await pickerPage.locator('.ms-phone-home').getByRole('button',{name:'Preview & publish',exact:true}).tap();
+await pickerPage.getByRole('dialog').getByText('Second release caption',{exact:true}).waitFor();
+await pickerPage.keyboard.press('Escape');await pickerPage.getByRole('dialog').waitFor({state:'hidden'});
+assert.equal(pickerWrites,0);
+await pickerPage.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Today',exact:true}).tap();
 await pickerPage.getByRole('button',{name:'Quick Create',exact:true}).tap();
 await pickerPage.getByRole('heading',{name:'Quick Create — choose a campaign',exact:true}).waitFor();
 await pickerPage.getByRole('button',{name:'Create a new campaign',exact:true}).tap();
