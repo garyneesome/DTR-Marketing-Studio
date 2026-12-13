@@ -102,3 +102,6 @@ Check Android/iOS portrait and landscape, 320px to tablet widths. Home tiles hav
 
 ### 0.132.0 mobile acceptance
 Browse filtered posts in Content and Calendar. Swipe artwork or use Previous/Next; navigation must not change the saved workspace or submit publishing. Verify a long vertical post preview has a separate primary action footer and scrollable artwork/caption. Saved videos load only on request; receipt previews are not treated as verified live videos. Test playback and closing on iOS/Android, including unsupported codecs and slow or interrupted media reads. Verify private library artwork thumbnails load only near the viewport and download remains explicit. Return to a previously visited tab and check scrolling. Check mobile keyboard and landscape controls, and publishing on actual configured accounts.
+
+### 0.133.0 mobile acceptance
+Check campaign selection, new campaign, platform tiles, Quick Create, individual editor, reuse and publishing choices on 320–740px touch screens. Selected tiles must visibly match native checkbox state; deselecting all must disable Prepare. Verify progress labels and current step, back/save actions, bottom sheets in short landscape windows and accessibility focus. No changes to approval or publishing checks. Keep explicit confirmation for destructive actions.
