@@ -359,7 +359,7 @@ let pickerWrites=0;const pickerErrors=[];pickerPage.on('pageerror',e=>pickerErro
 await pickerPage.route('https://picker.test/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
 await pickerPage.route('https://picker.test/save',route=>{const action=new URLSearchParams(route.request().postData()).get('action');if(action==='dtrms_save'||action==='dtrms_pub_schedule')pickerWrites++;return route.fulfill({json:{success:true,data:{items:[]}}});});
 await pickerPage.goto('https://picker.test/');await pickerPage.addStyleTag({path:path.resolve('assets/studio.css')});
-await pickerPage.evaluate(()=>{window.DTRMS={front:true,canConfigure:false,ajax:'https://picker.test/save',nonce:'test',providers:{},state:{revision:0,campaigns:[{id:'first',name:'First release',genre:'Jungle',type:'Music release',date:'2027-02-01'},{id:'second',name:'Second release',genre:'House',type:'Music release',date:'2027-03-01'}],brand:'DTR',welcome:true,onboarding:{stage:'complete'}}};});
+await pickerPage.evaluate(()=>{window.DTRMS={front:true,canConfigure:false,ajax:'https://picker.test/save',nonce:'test',providers:{},state:{revision:0,campaigns:[{id:'first',name:'First release',genre:'Jungle',type:'Music release',date:'2027-02-01'},{id:'second',name:'Second release',genre:'House',type:'Music release',date:'2027-03-01',drafts:[{id:'second-post',kind:'Instagram post',approved:true,text:'Second release caption'}]}],brand:'DTR',welcome:true,onboarding:{stage:'complete'}}};});
 for(const name of ['model','artwork','av','music','training','studio'])await pickerPage.addScriptTag({path:path.resolve('assets/'+name+'.js')});
 await pickerPage.getByRole('button',{name:'Quick Create',exact:true}).tap();
 await pickerPage.getByRole('heading',{name:'Quick Create — choose a campaign',exact:true}).waitFor();
@@ -394,6 +394,13 @@ await pickerPage.getByRole('button',{name:'Campaign calendar',exact:true}).tap()
 assert.equal(await pickerPage.locator('#ms-calendar-campaign').inputValue(),'first');
 await pickerPage.getByRole('button',{name:'Campaign content',exact:true}).tap();
 assert.equal(await pickerPage.locator('#ms-studio-campaign').inputValue(),'first');
+await pickerTabs.getByRole('button',{name:'Campaigns',exact:true}).tap();
+const secondCard=pickerPage.locator('.ms-campaign-mobile-card').filter({has:pickerPage.getByRole('heading',{name:'Second release',exact:true})});
+assert.equal(await secondCard.locator('.ms-campaign-card-next').innerText(),'Your instagram post is ready');
+await secondCard.getByRole('button',{name:'Open',exact:true}).tap();
+await pickerPage.locator('.ms-campaign-next').getByRole('button',{name:'Preview & publish',exact:true}).tap();
+await pickerPage.getByRole('dialog').getByText('Second release caption',{exact:true}).waitFor();
+await pickerPage.keyboard.press('Escape');await pickerPage.getByRole('dialog').waitFor({state:'hidden'});
 assert.equal(pickerWrites,0);
 let newCampaignState=null;
 await pickerPage.unroute('https://picker.test/save');

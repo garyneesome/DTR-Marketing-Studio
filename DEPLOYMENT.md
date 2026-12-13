@@ -183,3 +183,6 @@ Check that a due or overdue Buffer receipt is prioritised ahead of new drafts, w
 
 ### 0.156.1 build correction
 Move the new calendar priority tests inside the existing test closure. No runtime change from 0.156.0.
+
+### 0.157.0 mobile acceptance
+Campaign list and overview show the same next action. Prioritise saved publishing issues and due reminders, then existing promotion groups, approved standalone posts and unfinished standalone drafts ahead of generic planning stages. Unknown/incomplete publishing records require checking. Previewing a post from the campaign overview is read-only; existing publishing safeguards and explicit approval remain required.
