@@ -174,3 +174,6 @@ Check confirmation, backup, AI suggestion, progress and help dialogs at 320px an
 
 ### 0.154.0 mobile acceptance
 Open Quick Create with multiple campaigns, choose Create a new campaign, then Back. Verify the quick campaign picker returns without a save. Create and save a new campaign explicitly; verify the quick platform screen retains the selected campaign and compact timing controls. The normal four-step promotion and assistant-prefilled paths remain unchanged.
+
+### 0.155.0 mobile acceptance
+A ready Story in a promotion group offers Share on my phone and Other publishing methods. Alternative methods remain available without saving or sending. Explicit preferences for phone/Buffer apply to normal promotion groups; existing cross-platform shortcuts remain available with an alternative chooser. All publishing checks remain required. Editable image export retains postImageFit for restoration.

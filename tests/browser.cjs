@@ -260,7 +260,11 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  await multiForm.locator('[data-cross-detail]:visible img').nth(1).waitFor();
  await multiForm.getByRole('button',{name:'Save & continue',exact:true}).tap();
  await mobile.getByRole('heading',{name:'Campaign publishing',exact:true}).waitFor();
- await mobile.getByRole('button',{name:'Publish Instagram / Facebook Story',exact:true}).waitFor();
+ await mobile.locator('.ms-flow-guide').getByRole('button',{name:'Share on my phone',exact:true}).waitFor();
+ await mobile.locator('.ms-flow-guide').getByRole('button',{name:'Other publishing methods',exact:true}).tap();
+ await mobile.getByRole('heading',{name:'Choose how to publish',exact:true}).waitFor();
+ await mobile.getByRole('dialog').getByRole('button',{name:'Choose reminder time',exact:true}).waitFor();
+ await mobile.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).tap();
  const multiAfter=JSON.parse(mobileStored).campaigns.find(x=>x.id==='mobile-campaign').drafts,multiIds=new Set(multiBefore.map(d=>d.id)),multiAdded=multiAfter.filter(d=>!multiIds.has(d.id));
  assert.equal(multiAdded.length,2);assert.deepEqual(multiAfter.filter(d=>multiIds.has(d.id)),multiBefore);
  assert.equal(new Set(multiAdded.map(d=>d.batchId)).size,1);
@@ -272,7 +276,7 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  // The earlier workspace reload discarded the original navigator.share stub.
  // First cover the genuine no-native-share path, then install a fresh phone fixture.
  await mobile.evaluate(()=>{Object.defineProperty(navigator,'share',{configurable:true,value:undefined});Object.defineProperty(navigator,'canShare',{configurable:true,value:undefined});});
- await mobile.getByRole('button',{name:'Publish Instagram / Facebook Story',exact:true}).tap();
+ await mobile.locator('.ms-flow-guide').getByRole('button',{name:'Share on my phone',exact:true}).tap();
  await mobile.getByRole('button',{name:'Download finished image',exact:true}).waitFor();
  assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).count(),0);
  assert.equal(await mobile.getByRole('button',{name:'I have published this post',exact:true}).isDisabled(),true);
