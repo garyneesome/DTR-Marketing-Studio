@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.151.0
+Stable tag: 0.152.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -399,3 +399,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.150.0: Avoid redundant full-resolution artwork redraws during caption editing and wizard navigation; retain immediate rendering when artwork changes.
 
 0.151.0: Share identical artwork thumbnails across caption-only draft variations without caching the caption. Preserve artwork changes, receipt snapshots and private-media safeguards.
+
+0.152.0: Unify mobile editor theme surfaces, advanced setting summaries, touch controls, focus and reduced-motion styling.

@@ -165,3 +165,6 @@ Instrument editor canvas draws: caption-only edits do not redraw the artwork, bu
 
 ### 0.151.0 performance acceptance
 Reuse a saved post and change only its wording. Confirm the new preview has the new caption and reuses the original cached thumbnail without a fresh draw. Changes in artwork reference, campaign artwork inputs, format, theme, phase, mode or framing produce a separate image. Buffer submission snapshots remain independent. Cache is bounded and in-memory only.
+
+### 0.152.0 mobile acceptance
+With a custom accent, text and background, inspect mobile artwork and video advanced settings, library pickers, file buttons, checkbox targets and selected tiles. Verify keyboard focus, 48px summary targets, primary action placement under feedback, 320px layout and reduced-motion mode. Semantic warning colours and the artwork's own colour palette remain distinct. No workflow or publishing changes.

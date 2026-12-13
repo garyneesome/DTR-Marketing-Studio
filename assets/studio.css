@@ -934,3 +934,19 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-front #dtrms-app .ms-campaign-workspace-links>.ms-eyebrow{overflow-wrap:anywhere;line-height:1.4}
 .dtrms-front #dtrms-app .ms-campaign-workspace-links>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .dtrms-front #dtrms-app .ms-campaign-workspace-links .ms-btn{min-height:48px;min-width:0;white-space:normal;word-break:normal;margin:0}
+
+/* 0.152 — consistent theme-aware mobile editor surfaces, controls and focus. */
+.dtrms-front #dtrms-app .ms-wizard-form :is(.ms-library-picker,.ms-media-extra,#ms-image-style,.ms-video-advanced,.ms-music-scene,.ms-stock-box){background:var(--studio-panel,#fff);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:10px 0}
+.dtrms-front #dtrms-app .ms-wizard-form :is(.ms-library-picker,.ms-media-extra,#ms-image-style,.ms-video-advanced,.ms-music-scene,.ms-stock-box,.ms-image-ai-choice details,.ms-post-exports)>summary{min-height:48px;padding:12px 0;line-height:1.4;color:var(--ink);font-size:14px;font-weight:650;cursor:pointer;overflow-wrap:anywhere}
+.dtrms-front #dtrms-app .ms-wizard-form :is(.ms-footage-box,.ms-video-source-card,.ms-auto-video .ms-task){background:var(--studio-surface,#f1f5f9);color:var(--ink);border-color:var(--line)}
+.dtrms-front #dtrms-app .ms-wizard-form .ms-media-file-choice input::file-selector-button{background:var(--studio-panel,#fff);color:var(--studio-accent,#135cc4);border-color:var(--line)}
+.dtrms-front #dtrms-app .ms-wizard-form :is(#ms-image-style,.ms-video-advanced,.ms-music-scene) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){max-width:100%;min-width:0;font-size:16px}
+.dtrms-front #dtrms-app .ms-wizard-form :is(#ms-image-style,.ms-video-advanced,.ms-music-scene) select{min-height:48px}
+.dtrms-front #dtrms-app .ms-wizard-form :is(.ms-auto-video,.ms-video-advanced,#ms-music-result) .ms-task input[type=checkbox]{flex:none;width:22px;height:22px;accent-color:var(--studio-accent,#135cc4)}
+.dtrms-front #dtrms-app .ms-wizard-form :is(.ms-artwork-theme-tile,.ms-art-layout-tile,.ms-video-style-tile){transition:background-color .14s ease,border-color .14s ease,box-shadow .14s ease}
+@media(hover:hover) and (pointer:fine){.dtrms-front #dtrms-app .ms-wizard-form :is(.ms-artwork-theme-tile,.ms-art-layout-tile,.ms-video-style-tile):not(:disabled):hover{border-color:var(--studio-accent,#135cc4);box-shadow:inset 0 0 0 1px var(--studio-accent,#135cc4)}}
+.dtrms-front #dtrms-app .ms-wizard-form :is(.ms-artwork-theme-tile,.ms-art-layout-tile,.ms-video-style-tile):disabled{opacity:.55;cursor:not-allowed}
+.dtrms-front #dtrms-app .ms-wizard-form :is(summary,.ms-artwork-theme-tile,.ms-art-layout-tile,.ms-video-style-tile):focus-visible{outline:3px solid var(--studio-accent,#135cc4);outline-offset:2px}
+.dtrms-front #dtrms-app .ms-wizard-actions:has(>#ms-wizard-status:not(:empty))>.ms-btn.primary{grid-row:2}
+@media(max-width:340px){.dtrms-front #dtrms-app .ms-wizard-form .ms-art-layout-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dtrms-front #dtrms-app .ms-wizard-form :is(.ms-art-layout-tile,.ms-artwork-theme-tile,.ms-video-style-tile){padding:8px}.dtrms-front #dtrms-app .ms-wizard-form :is(.ms-art-layout-tile,.ms-artwork-theme-tile,.ms-video-style-tile) strong{overflow-wrap:anywhere}}
+@media(prefers-reduced-motion:reduce){.dtrms-front #dtrms-app .ms-wizard-form :is(.ms-artwork-theme-tile,.ms-art-layout-tile,.ms-video-style-tile){transition:none}}
