@@ -216,8 +216,9 @@ assert.ok(M.helpSearch('keep my wording').some(a=>a.id==='ai'));
 assert.ok(M.helpSearch('editable image project').some(a=>a.id==='art'));
 assert.ok(M.helpSearch('group name & audience').some(a=>a.id==='drafts'));
 assert.ok(!M.helpText(false).includes('admin AJAX'));assert.ok(M.helpText(true).includes('admin AJAX'));
-})();
-
+// Cross-platform adaptation, music selection and compatibility.
 {const c={name:'Release',genre:'DnB',drafts:[{audioId:'a'.repeat(64),audioName:'Track'}]},source={id:'source',kind:'Facebook post',approved:true,text:'A new release. '+('Extra context for the release. '.repeat(40))+'\n\nFind out more: https://example.com/release',post:{postLink:'https://example.com/release',postPhase:'Before launch',postFormat:'Landscape promotion'}};
 const v=M.crossPlatformDraft(c,'DTR',source,'TikTok video'),story=M.crossPlatformDraft(c,'DTR',source,'Instagram / Facebook Story');
 assert.equal(v.audioId,'a'.repeat(64));assert.equal(v.post.postImageFit,'Preserve artwork');assert.ok(v.videoCaption.length<=350);assert.ok(story.text.length<=180);assert.ok(!v.videoCaption.includes('https://'));assert.equal(M.postReady(v),false);assert.equal(M.crossCompatibility(v.kind,v.post,v.videoCaption).issue,'');assert.ok(M.videoCompatibility(v.kind,{width:1920,height:1080,duration:45,type:'video/webm'}).length===3);assert.deepEqual(M.relatedReuseTrack({...c,drafts:[...c.drafts,{audioId:'b'.repeat(64)}]},source),{});}
+
+})();
