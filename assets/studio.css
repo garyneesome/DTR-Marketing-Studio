@@ -950,3 +950,20 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-front #dtrms-app .ms-wizard-actions:has(>#ms-wizard-status:not(:empty))>.ms-btn.primary{grid-row:2}
 @media(max-width:340px){.dtrms-front #dtrms-app .ms-wizard-form .ms-art-layout-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dtrms-front #dtrms-app .ms-wizard-form :is(.ms-art-layout-tile,.ms-artwork-theme-tile,.ms-video-style-tile){padding:8px}.dtrms-front #dtrms-app .ms-wizard-form :is(.ms-art-layout-tile,.ms-artwork-theme-tile,.ms-video-style-tile) strong{overflow-wrap:anywhere}}
 @media(prefers-reduced-motion:reduce){.dtrms-front #dtrms-app .ms-wizard-form :is(.ms-artwork-theme-tile,.ms-art-layout-tile,.ms-video-style-tile){transition:none}}
+
+/* 0.153 — consistent secondary dialogs and comfortable mobile decisions. */
+.dtrms-front #dtrms-app dialog.ms-confirm-dialog{background:var(--studio-panel,#fff);color:var(--ink);border:1px solid var(--line)}
+.dtrms-front #dtrms-app dialog.ms-confirm-dialog::backdrop{background:rgba(15,28,47,.65)}
+.dtrms-front #dtrms-app dialog.ms-confirm-dialog h2{overflow-wrap:anywhere}
+.dtrms-front #dtrms-app dialog.ms-confirm-dialog>.ms-dialog-foot{align-items:stretch}
+.dtrms-front #dtrms-app dialog.ms-confirm-dialog>.ms-dialog-foot>.ms-btn{min-height:52px;overflow-wrap:anywhere}
+.dtrms-front #dtrms-app dialog.ms-confirm-dialog>.ms-dialog-foot:has(>.ms-btn:not([hidden])):not(:has(>.ms-btn:not([hidden]) ~ .ms-btn:not([hidden])))>.ms-btn:not([hidden]){grid-column:1/-1}
+.dtrms-front #dtrms-app dialog.ms-confirm-dialog>.ms-dialog-foot>[data-confirm-backup]{grid-column:1/-1;min-height:48px}
+.dtrms-front #dtrms-app dialog.ms-confirm-dialog .ms-btn:focus-visible{outline:3px solid var(--studio-accent,#135cc4);outline-offset:2px}
+.dtrms-front #dtrms-app dialog.ms-ai-operation [data-ai-result]:not([hidden]){background:var(--studio-surface,#f1f5f9);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:left;max-height:36dvh}
+.dtrms-front #dtrms-app dialog.ms-ai-operation .ms-ai-operation-spinner{border-top-color:var(--studio-accent,#135cc4)}
+.dtrms-front #dtrms-app dialog.ms-ai-compact>.ms-dialog-foot:has([data-ai-done][hidden]):has(>.ms-btn:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr)}
+.dtrms-front #dtrms-app .ms-phone-lesson>summary,.dtrms-front #dtrms-app .ms-phone-campaign-steps>summary{min-height:48px;padding:12px 0;line-height:1.4;color:var(--ink)}
+.dtrms-front #dtrms-app .ms-screen-help .ms-help-article summary{color:var(--ink);overflow-wrap:anywhere}
+@media(max-width:340px){.dtrms-front #dtrms-app dialog.ms-confirm-dialog:not(.ms-screen-help){padding:14px}.dtrms-front #dtrms-app dialog.ms-confirm-dialog>.ms-dialog-foot{grid-template-columns:minmax(0,1fr)}.dtrms-front #dtrms-app dialog.ms-confirm-dialog>.ms-dialog-foot>[data-confirm-backup]{order:3}.dtrms-front #dtrms-app dialog.ms-confirm-dialog h2{font-size:19px}}
+@media(max-height:480px){.dtrms-front #dtrms-app dialog.ms-confirm-dialog:not(.ms-screen-help){max-height:calc(100dvh - 16px);padding:12px}.dtrms-front #dtrms-app dialog.ms-ai-operation [data-ai-result]:not([hidden]){max-height:26dvh}}
