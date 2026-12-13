@@ -108,3 +108,6 @@ Check campaign selection, new campaign, platform tiles, Quick Create, individual
 
 ### 0.134.0 mobile acceptance
 On phone, artwork is above optional changes; keep the design without a redundant acknowledgement, but confirm replacement of custom artwork. Verify photo picker/camera, saved library and AI fallback. Test automatic music video, optional AI direction and finished-video import; rights and review remain required. On scheduling, change between now, specific date and queue; date appears only for specific timing. Confirm no send before explicit Buffer submission. Test actual Android and iOS file pickers, portrait/landscape and keyboard.
+
+### 0.135.0 mobile acceptance
+Search campaigns by name/type/genre, change stage filters, and verify no workspace saves or publishing actions. Open a campaign with pending content or an unresolved publication; its next action must reflect saved records and lead to the existing protected promotion workflow. Check campaign tiles, expandable research tools, assistant shortcuts, and editor help prioritisation. The stage progress bar is not a published-post count. Check long names, colour themes and actual phone accessibility.

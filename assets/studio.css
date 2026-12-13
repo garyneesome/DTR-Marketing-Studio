@@ -705,3 +705,36 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
  .dtrms-front #dtrms-app .ms-wizard-form .ms-library-picker{border-radius:12px}
 }
 @media(max-width:360px){.dtrms-front #dtrms-app .ms-auto-video-links{grid-template-columns:1fr}.dtrms-front #dtrms-app .ms-schedule-choice{padding:10px;gap:8px}}
+
+/* 0.135 — searchable campaign cards and a focused campaign workspace. */
+.dtrms-front #dtrms-app .ms-campaign-launch{border-radius:18px;padding:16px;background:var(--studio-tint,#edf7f1);border:1px solid var(--line);margin-bottom:16px}
+.dtrms-front #dtrms-app .ms-campaign-launch h2{font-size:21px;margin:0 0 6px}
+.dtrms-front #dtrms-app .ms-campaign-launch p{color:var(--muted);margin:0 0 12px;font-size:14px}
+.dtrms-front #dtrms-app .ms-campaign-launch .ms-btn{width:100%;min-height:54px;margin:0}
+.dtrms-front #dtrms-app .ms-campaign-browser{margin:12px 0}
+.dtrms-front #dtrms-app .ms-campaign-browser input[type=search]{width:100%;min-height:50px;border-radius:12px;font-size:16px}
+.dtrms-front #dtrms-app .ms-campaign-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0}
+.dtrms-front #dtrms-app .ms-campaign-filters .ms-btn{margin:0;min-height:48px;min-width:0;white-space:normal;word-break:normal;overflow-wrap:normal;font-size:13px!important;padding:8px 4px}
+.dtrms-front #dtrms-app .ms-campaign-filters .ms-btn[aria-pressed=true]{background:var(--studio-tint-strong,#dceafe);color:var(--studio-accent,#135cc4);border-color:var(--studio-accent,#135cc4);box-shadow:inset 0 0 0 1px var(--studio-accent,#135cc4)}
+.dtrms-front #dtrms-app #ms-campaign-count{font-size:13px;color:var(--muted);margin:8px 0}
+.dtrms-front #dtrms-app #ms-campaign-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
+.dtrms-front #dtrms-app .ms-campaign-mobile-card{display:grid;gap:10px;min-width:0;padding:16px;border:1px solid var(--line);border-radius:18px;background:#fff;box-shadow:0 3px 10px rgba(15,28,45,.045)}
+.dtrms-front #dtrms-app .ms-campaign-card-heading{display:flex;gap:12px;align-items:center;min-width:0}
+.dtrms-front #dtrms-app .ms-campaign-card-icon{width:50px;height:50px;display:grid;place-items:center;border-radius:14px;flex:none;background:var(--studio-tint-strong,#dceafe);color:var(--studio-accent,#135cc4);font-size:26px}
+.dtrms-front #dtrms-app .ms-campaign-card-heading>div{min-width:0}
+.dtrms-front #dtrms-app .ms-campaign-card-heading small{display:block;font-size:12px;color:var(--muted);line-height:1.4;margin-bottom:4px}
+.dtrms-front #dtrms-app .ms-campaign-card-heading h3{font-size:18px;line-height:1.3;margin:0;overflow-wrap:anywhere}
+.dtrms-front #dtrms-app .ms-campaign-card-progress{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
+.dtrms-front #dtrms-app .ms-campaign-mobile-card .ms-progress{margin:0;width:100%;height:7px}
+.dtrms-front #dtrms-app .ms-campaign-card-next{font-weight:650;font-size:14px;color:var(--ink);background:var(--studio-surface,#f1f5f9);padding:10px 12px;border-radius:10px;margin:0}
+.dtrms-front #dtrms-app .ms-campaign-card-actions>.ms-btn{width:100%;min-height:52px;margin:0}
+.dtrms-front #dtrms-app .ms-campaign-next{border-radius:18px;padding:18px;margin:14px 0}
+.dtrms-front #dtrms-app .ms-campaign-next>div{width:100%;min-width:0}
+.dtrms-front #dtrms-app .ms-campaign-next h2{font-size:clamp(22px,5vw,28px);line-height:1.25;margin:8px 0}
+.dtrms-front #dtrms-app .ms-campaign-next .ms-btn{width:100%;min-height:54px;margin:6px 0 0}
+.dtrms-front #dtrms-app .ms-assistant-examples:has(.ms-mobile-tile){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dtrms-front #dtrms-app .ms-assistant-examples:has(.ms-mobile-tile)>.ms-eyebrow{grid-column:1/-1;margin:8px 0 0}
+.dtrms-front #dtrms-app .ms-assistant-examples .ms-mobile-tile{min-height:126px}
+.dtrms-front #dtrms-app .ms-assistant-examples .ms-mobile-tile strong{font-size:14px}
+.dtrms-front #dtrms-app .ms-assistant-intro #ms-marketing-assistant>.ms-btn.primary{width:100%;min-height:54px}
+@media(max-width:360px){.dtrms-front #dtrms-app .ms-campaign-mobile-card{padding:12px}.dtrms-front #dtrms-app .ms-campaign-card-heading h3{font-size:17px}.dtrms-front #dtrms-app .ms-campaign-filters .ms-btn{font-size:12px!important}}
