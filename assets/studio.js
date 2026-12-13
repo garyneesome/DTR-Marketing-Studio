@@ -1936,7 +1936,12 @@ async function useFreeDesign(){
 function instagramDraw(){
  const f=root.querySelector('#ms-draft-form'),canvas=root.querySelector('#ms-instagram-canvas');if(!modal?.instagram||!f||!canvas)return;
  const o=instagramValues(f),x=c(),A=window.DTRMSArt,d={...A.defaults(x,brand()),format:o.postFormat,theme:o.postTheme,fit:o.postImageFit,cta:o.postPhase===M.instagramPhases[0]?'Coming soon':o.postPhase===M.instagramPhases[1]?'Out now':'Discover more'};
- if(modal.igImage&&o.postImageMode==='Image only')A.drawImageOnly(canvas,o.postFormat,o.postTheme,modal.igImage,o.postImageFit);else A.draw(canvas,d,modal.igImage,modal.identityLogo||null);
+ // Caption-only edits must not repaint a full-resolution artwork canvas.
+ const signature=JSON.stringify([d,o.postImageMode]),previous=modal.igPaint,dimensions=A.formats[o.postFormat],image=modal.igImage||null,logo=modal.identityLogo||null;
+ if(!previous||previous.canvas!==canvas||previous.signature!==signature||previous.image!==image||previous.logo!==logo||canvas.width!==dimensions[0]||canvas.height!==dimensions[1]){
+  if(image&&o.postImageMode==='Image only')A.drawImageOnly(canvas,o.postFormat,o.postTheme,image,o.postImageFit);else A.draw(canvas,d,image,logo);
+  modal.igPaint={canvas,signature,image,logo};
+ }
  const nextCTA=M.promotionCTA(modal.kind,o);if(modal.igLastCTA&&modal.igLastCTA!==nextCTA&&f.elements.text.value.includes(modal.igLastCTA)){f.elements.text.value=f.elements.text.value.replace(modal.igLastCTA,nextCTA);f.elements.approved.checked=false;}modal.igLastCTA=nextCTA;const caption=isMusicKind(modal.kind)?f.elements.videoCaption.value:f.elements.text.value;root.querySelector('#ms-caption-label').textContent=isMusicKind(modal.kind)?'Public video caption preview':M.promotionProfile(modal.kind).label+' preview';root.querySelector('#ms-instagram-preview-text').textContent=caption;root.querySelector('#ms-instagram-count').textContent=caption.length+' / 2,200 characters'+(modal.wizard?.parts[modal.wizard.index]==='wording'?'':' · '+canvas.width+' × '+canvas.height+' px');
  artworkChoice();const link=M.instagramLink(f.elements.postLink.value);root.querySelector('#ms-instagram-link-status').textContent=link?M.promotionProfile(modal.kind).guidance+' Check it opens the right page before publishing.':'No destination URL yet. Use a follow-for-updates call to action, or add a release link.';updateWizardGuide();
 }

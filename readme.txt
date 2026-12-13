@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.149.0
+Stable tag: 0.150.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -395,3 +395,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.148.1: Correct the dashboard browser regression test to distinguish future reminders from unresolved phone handovers.
 
 0.149.0: Direct mobile navigation between campaign overview, saved content and campaign calendar; reset stale content filters when opening a campaign.
+
+0.150.0: Avoid redundant full-resolution artwork redraws during caption editing and wizard navigation; retain immediate rendering when artwork changes.

@@ -159,3 +159,6 @@ A future manual reminder must not produce the unresolved handover recommendation
 
 ### 0.149.0 mobile acceptance
 From a campaign overview open Saved content and verify its campaign, all-posts filter and cleared search. Navigate to Campaign calendar and back to Campaign content; confirm both preserve campaign identity. Changing content campaign clears stale filters. All navigation is read-only.
+
+### 0.150.0 performance acceptance
+Instrument editor canvas draws: caption-only edits do not redraw the artwork, but changes to theme, format, framing, image mode, release phase, campaign design, loaded image or logo redraw as needed. Recreated or resized canvases redraw on the next update. Caption text, guidance and approval invalidation remain live. Full-resolution output is retained; no persistent image cache is introduced.
