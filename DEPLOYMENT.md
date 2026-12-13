@@ -114,3 +114,6 @@ Search campaigns by name/type/genre, change stage filters, and verify no workspa
 
 ### 0.136.0 mobile acceptance
 Test phone handover with supported/unsupported native share, clipboard denied, cancellation and downloaded media. Caption copy is optional and does not prove delivery. Confirm action must remain disabled until a share or download is attempted successfully. Native share completion is not proof of publication. Test campaign calendar shortcut and navigation icons on small phones. Verify no automatic publishing or extra workspace mutations from visual guidance.
+
+### 0.137.0 mobile acceptance
+Try light and strong accent/background/text colours. Check campaign cards, editor, schedule and navigation remain legible. Simulate delayed and failed saves; pending, saving, saved and error states must reflect server confirmation, with recovery still available. Verify reduced-motion preference disables animations. Check real phones including landscape, screen readers and slow connections. No publishing or save logic changes.

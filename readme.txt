@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.136.0
+Stable tag: 0.137.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -365,3 +365,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.135.0: Searchable mobile campaign cards, campaign-aware next action, visual campaign tools and contextual help prioritisation.
 
 0.136.0: Guided mobile handover, campaign-specific calendar shortcut, consistent navigation icons and polished promotion cards.
+
+0.137.0: Coherent theme surfaces, mobile save states, compact saving feedback, reduced-motion-aware transitions and touch feedback.

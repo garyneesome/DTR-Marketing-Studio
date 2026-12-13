@@ -265,10 +265,10 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  assert.equal(await mobile.locator('#dtrms-app').evaluate(el=>el.style.getPropertyValue('--studio-ink')),'#303030');
  await mobile.getByRole('button',{name:'Save settings',exact:true}).tap();
  await mobile.getByText('All changes saved',{exact:true}).waitFor();
- assert.equal(JSON.parse(mobileStored).studioTheme.accent,'#813bc4');
+ assert.equal(JSON.parse(mobileStored).studioTheme.accent,'#813bc4');assert.equal(await mobile.locator('#ms-status').getAttribute('data-save-state'),'saved');assert.match(await mobile.locator('#dtrms-app').evaluate(el=>el.style.getPropertyValue('--studio-panel')),/^#[0-9a-f]{6}$/i);
  await tabs.getByRole('button',{name:'Today',exact:true}).tap();
  assert.equal(await mobile.locator('.ms-front-tabs button[aria-current="page"]').evaluate(el=>getComputedStyle(el).color),'rgb(129, 59, 196)');
- assert.equal(await mobile.locator('#ms-main-title').evaluate(el=>getComputedStyle(el).color),'rgb(48, 48, 48)');
+ assert.equal(await mobile.locator('#ms-main-title').evaluate(el=>getComputedStyle(el).color),'rgb(48, 48, 48)');await mobile.emulateMedia({reducedMotion:'reduce'});assert.equal(await mobile.locator('.ms-mobile-tile').first().evaluate(el=>getComputedStyle(el).transitionDuration),'0s');await mobile.emulateMedia({reducedMotion:'no-preference'});
  // Quick Create remembers previous choices and skips campaign selection.
  await mobile.getByRole('button',{name:'Quick Create',exact:true}).tap();
  await mobile.getByRole('heading',{name:'Quick Create',exact:true}).waitFor();
