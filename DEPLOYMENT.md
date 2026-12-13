@@ -171,3 +171,6 @@ With a custom accent, text and background, inspect mobile artwork and video adva
 
 ### 0.153.0 mobile acceptance
 Check confirmation, backup, AI suggestion, progress and help dialogs at 320px and in landscape. A single visible action fills the available footer; multiple decisions stack on very narrow phones. Custom theme colours apply to dialog panels and focus indicators, with semantic success/error colours preserved. Verify cancellation, backup, and unchanged unsaved form content. No runtime workflow changes.
+
+### 0.154.0 mobile acceptance
+Open Quick Create with multiple campaigns, choose Create a new campaign, then Back. Verify the quick campaign picker returns without a save. Create and save a new campaign explicitly; verify the quick platform screen retains the selected campaign and compact timing controls. The normal four-step promotion and assistant-prefilled paths remain unchanged.

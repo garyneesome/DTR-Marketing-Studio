@@ -359,6 +359,10 @@ await pickerPage.evaluate(()=>{window.DTRMS={front:true,canConfigure:false,ajax:
 for(const name of ['model','artwork','av','music','training','studio'])await pickerPage.addScriptTag({path:path.resolve('assets/'+name+'.js')});
 await pickerPage.getByRole('button',{name:'Quick Create',exact:true}).tap();
 await pickerPage.getByRole('heading',{name:'Quick Create — choose a campaign',exact:true}).waitFor();
+await pickerPage.getByRole('button',{name:'Create a new campaign',exact:true}).tap();
+await pickerPage.getByRole('heading',{name:'Quick Create — new campaign',exact:true}).waitFor();
+await pickerPage.getByRole('button',{name:'Back',exact:true}).tap();
+await pickerPage.getByRole('heading',{name:'Quick Create — choose a campaign',exact:true}).waitFor();
 await pickerPage.locator('#ms-flow-campaign-search').fill('missing');
 await pickerPage.getByText('No matching campaigns. Try another search.',{exact:true}).waitFor();
 await pickerPage.locator('#ms-flow-campaign-search').fill('Jungle');
@@ -386,7 +390,20 @@ await pickerPage.getByRole('button',{name:'Campaign calendar',exact:true}).tap()
 assert.equal(await pickerPage.locator('#ms-calendar-campaign').inputValue(),'first');
 await pickerPage.getByRole('button',{name:'Campaign content',exact:true}).tap();
 assert.equal(await pickerPage.locator('#ms-studio-campaign').inputValue(),'first');
-assert.equal(pickerWrites,0);assert.deepEqual(pickerErrors,[]);await pickerPage.close();
+assert.equal(pickerWrites,0);
+let newCampaignState=null;
+await pickerPage.unroute('https://picker.test/save');
+await pickerPage.route('https://picker.test/save',route=>{const p=new URLSearchParams(route.request().postData()),action=p.get('action');if(action==='dtrms_save'){pickerWrites++;newCampaignState=JSON.parse(p.get('state'));return route.fulfill({json:{success:true,data:{revision:newCampaignState.revision+1}}});}if(action==='dtrms_pub_schedule')pickerWrites++;return route.fulfill({json:{success:true,data:{items:[]}}});});
+await pickerTabs.getByRole('button',{name:'Today',exact:true}).tap();
+await pickerPage.getByRole('button',{name:'Quick Create',exact:true}).tap();
+await pickerPage.getByRole('button',{name:'Create a new campaign',exact:true}).tap();
+await pickerPage.locator('#ms-flow-new [name="name"]').fill('Third release');
+await pickerPage.getByRole('button',{name:'Save campaign & choose platforms',exact:true}).tap();
+await pickerPage.getByRole('heading',{name:'Quick Create',exact:true}).waitFor();
+assert.match(await pickerPage.locator('.ms-flow-context').innerText(),/Third release/);
+assert.equal(await pickerPage.locator('#ms-flow-platforms details').first().evaluate(el=>el.open),false);
+assert.equal(pickerWrites,1);assert.equal(newCampaignState.campaigns.length,3);
+assert.deepEqual(pickerErrors,[]);await pickerPage.close();
 // Installed app update detection: authenticated same-site version check,
 // deferred while editing, no save or publish, manual update after closing editor.
 const updatePage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
