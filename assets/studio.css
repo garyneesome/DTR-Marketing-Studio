@@ -844,3 +844,9 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-front #dtrms-app :is(.ms-performance-card,.ms-mobile-result-overview) .ms-metrics-grid strong{font-size:18px;overflow-wrap:anywhere}
 .dtrms-front #dtrms-app .ms-performance-card>.ms-btn,#dtrms-app #ms-results-form button[type=submit]{width:100%;min-height:52px}
 @media(max-width:340px){.dtrms-front #dtrms-app #ms-mobile-media-grid{grid-template-columns:1fr}.dtrms-front #dtrms-app .ms-performance-stats small{font-size:10px}}
+
+/* 0.141 — gallery navigation stays inside the private asset preview. */
+.dtrms-front #dtrms-app .ms-library-preview{min-height:120px;display:grid;gap:8px;align-content:center}
+.dtrms-front #dtrms-app .ms-library-preview [data-preview-player] img{display:block;width:100%;max-height:55vh;object-fit:contain;border-radius:12px}
+.dtrms-front #dtrms-app .ms-library-preview [data-preview-player] audio,.dtrms-front #dtrms-app .ms-library-preview [data-preview-player] video{width:100%;max-width:100%;max-height:55vh}
+.dtrms-front #dtrms-app .ms-asset-favourite[aria-pressed=true]{color:var(--studio-accent,#135cc4);background:var(--studio-tint-strong,#dceafe);border-color:var(--studio-accent,#135cc4)}

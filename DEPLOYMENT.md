@@ -126,3 +126,6 @@ Save a standalone post for later at artwork or video. Return to Today after reco
 
 ### 0.140.0 mobile acceptance
 Search private media by name, type or campaign; filter Images, Music, Video and Favourites. Check lazy previews, favourite protection and explicit original download in preview. No mutation from browsing. Open campaign performance with measured and unmeasured campaigns. Check report scope, missing metrics and date labels; no invented figures or aggregation of overlapping reports. Check saved summary remains separate from unsaved form edits. Test 320px phone and actual devices.
+
+### 0.141.0 mobile acceptance
+Open a filtered private media gallery and move between assets with Previous/Next or horizontal swipe outside audio/video controls. Confirm first and last boundaries, single-result behaviour, no autoplay, explicit original download and no save or publishing mutation. Test with real phone touch and mixed image/audio/video files.

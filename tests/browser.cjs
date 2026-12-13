@@ -342,6 +342,7 @@ await importPage.route('https://import.test/save',async route=>{
  const request=route.request(),raw=request.postData()||'',multipart=(request.headers()['content-type']||'').includes('multipart/form-data'),p=new URLSearchParams(raw);
  if(multipart){for(const match of raw.matchAll(/name="(action|image)"\r\n\r\n([^\r\n]*)/g))p.set(match[1],match[2]);}
  const action=p.get('action');
+ if(action==='dtrms_media_read')return route.fulfill({json:{success:true,data:{data:importPng}}});
  if(action==='dtrms_media_store'){importUploads++;assert.match(p.get('image'),/^data:image\/png;base64,/);return route.fulfill({json:{success:true,data:{id:'a'.repeat(64)}}});}
  if(action==='dtrms_save'){importedState=JSON.parse(p.get('state'));return route.fulfill({json:{success:true,data:{revision:importedState.revision+1}}});}
  if(action==='dtrms_pub_schedule')importPublishes++;
@@ -350,7 +351,7 @@ await importPage.route('https://import.test/save',async route=>{
 });
 await importPage.goto('https://import.test/');await importPage.addStyleTag({path:path.resolve('assets/studio.css')});
 importPng=await importPage.evaluate(()=>{const cv=document.createElement('canvas');cv.width=64;cv.height=64;cv.getContext('2d').fillRect(0,0,64,64);return cv.toDataURL('image/png');});
-await importPage.evaluate(()=>{window.DTRMS={front:true,canConfigure:false,version:'0.124.1',ajax:'https://import.test/save',nonce:'test',providers:{},state:{revision:0,campaigns:[],brand:'DTR',welcome:true,onboarding:{stage:'complete'}}};});
+await importPage.evaluate(()=>{window.DTRMS={front:true,canConfigure:false,version:'0.124.1',ajax:'https://import.test/save',nonce:'test',providers:{},state:{revision:0,campaigns:[],brand:'DTR',welcome:true,onboarding:{stage:'complete'},mediaFavourites:[{kind:'Logo',id:'b'.repeat(64),name:'Saved test logo'}]}};});
 for(const name of ['model','artwork','av','music','training','studio'])await importPage.addScriptTag({path:path.resolve('assets/'+name+'.js')});
 await importPage.getByRole('button',{name:'Import website content',exact:true}).tap();
 await importPage.locator('#ms-website-import [name="collection"]').selectOption('Custom content');
@@ -412,6 +413,26 @@ await importPage.getByText('No matching assets. Try another search or filter.',{
 await importPage.locator('#ms-library-search').fill('');
 await importPage.getByRole('button',{name:'Images',exact:true}).tap();
 assert.ok(await importPage.locator('#ms-mobile-media-grid .ms-mobile-media-card').count()>0);
+await importPage.getByRole('button',{name:'All',exact:true}).tap();
+const assetButtons=importPage.locator('#ms-mobile-media-grid .ms-media-open');
+assert.ok(await assetButtons.count()>=2);
+await assetButtons.first().tap();
+const assetGallery=importPage.getByRole('navigation',{name:'Browse media'});
+await assetGallery.getByText(/^Asset 1 of /).waitFor();
+assert.equal(await assetGallery.getByRole('button',{name:'‹ Previous',exact:true}).isDisabled(),true);
+await importPage.locator('.ms-library-preview [data-preview-player] img').waitFor();
+await assetGallery.getByRole('button',{name:'Next ›',exact:true}).tap();
+await assetGallery.getByText(/^Asset 2 of /).waitFor();
+await importPage.locator('.ms-library-preview [data-preview-player] img').waitFor();
+await assetGallery.getByRole('button',{name:'‹ Previous',exact:true}).tap();
+await assetGallery.getByText(/^Asset 1 of /).waitFor();
+await importPage.getByRole('button',{name:'Close guide',exact:true}).tap();
+await importPage.getByRole('button',{name:'Favourites',exact:true}).tap();
+assert.equal(await assetButtons.count(),1);
+await assetButtons.first().tap();
+await importPage.locator('.ms-library-preview [data-preview-player] img').waitFor();
+assert.equal(await assetGallery.count(),0);
+await importPage.getByRole('button',{name:'Close guide',exact:true}).tap();
 await importPage.getByRole('button',{name:'All',exact:true}).tap();
 assert.equal(JSON.stringify(importedState),libraryBefore);assert.equal(importPublishes,0);
 await importPage.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More',exact:true}).tap();
