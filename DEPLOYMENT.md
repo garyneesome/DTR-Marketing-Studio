@@ -144,3 +144,6 @@ Check combined media/text sharing, file-only sharing, no-native-share download, 
 
 ### 0.145.0 mobile acceptance
 Open colour themes in the guided artwork step, preview each tile, confirm the selected marker and advanced theme setting agree, and return to the original theme. Theme changes remain unsaved until explicitly saved and invalidate any affected video approval. Check narrow phones, contrast and uploaded image-only artwork. Desktop retains its existing theme dropdown.
+
+### 0.146.0 mobile acceptance
+With a track loaded, open Fine-tune the video and select a visual mood. Verify the full style selector and selected marker agree, play the existing animated preview, and use Create my music video for the chosen style. Automatic creation still selects the scene plan. Static colour samples are not generated video previews. Confirm existing video approval is invalidated when settings change and all styles remain available in the selector.

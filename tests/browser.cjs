@@ -289,6 +289,11 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  await nextPlatformButton.waitFor();
  await nextPlatformButton.tap();
  await mobile.locator('#ms-draft-form').waitFor();assert.equal(mobileRevision,17);assert.equal(mobilePublishes,0);
+ // Visual mood cards live in the optional advanced area; automatic mode stays unchanged.
+ const videoCards=mobile.locator('.ms-video-style-grid');
+ assert.equal(await videoCards.locator('button').count(),6);
+ assert.equal(await videoCards.isVisible(),false);
+ assert.equal(await videoCards.locator('[aria-pressed="true"]').count(),1);
  await mobile.keyboard.press('Escape');await mobile.getByRole('dialog').waitFor({state:'hidden'});
  // Exercise the actual appearance controls on the installed-app layout.
  await tabs.getByRole('button',{name:'More',exact:true}).tap();
