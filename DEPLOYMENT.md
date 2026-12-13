@@ -177,3 +177,6 @@ Open Quick Create with multiple campaigns, choose Create a new campaign, then Ba
 
 ### 0.155.0 mobile acceptance
 A ready Story in a promotion group offers Share on my phone and Other publishing methods. Alternative methods remain available without saving or sending. Explicit preferences for phone/Buffer apply to normal promotion groups; existing cross-platform shortcuts remain available with an alternative chooser. All publishing checks remain required. Editable image export retains postImageFit for restoration.
+
+### 0.156.0 mobile acceptance
+Check that a due or overdue Buffer receipt is prioritised ahead of new drafts, with a status-check action rather than resubmission. Unresolved phone handovers and due manual reminders appear in the Action filter; future reminders and future Buffer bookings remain in their normal categories. Buffer checks retain the existing weekly day-based policy. No automatic publishing.

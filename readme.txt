@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.155.0
+Stable tag: 0.156.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -407,3 +407,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.154.0: Preserve Quick Create when creating a campaign from its picker, returning to campaign selection, and saving a new campaign.
 
 0.155.0: Apply preferred publishing methods to promotion-group actions, expose alternative methods, and preserve artwork framing in editable image exports.
+
+0.156.0: Align mobile calendar priorities with dashboard and weekly publishing checks; include due manual reminders in Action filter.

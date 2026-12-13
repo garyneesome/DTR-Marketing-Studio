@@ -233,3 +233,13 @@ a.drafts=[draft];assert.equal(M.resumableStandalone([a],[{campaign:'a',draft:'dr
 }
 
 })();
+
+// Calendar priority matches dashboard publishing checks, not fresh creation.
+{
+ const day='2027-02-10',now=Date.parse('2027-02-10T12:00:00Z'),ready={status:'ready',draft:'ready'},queued={status:'scheduled',draft:'queued',receipt:{id:'buffer'},due:'2027-02-08T12:00:00Z'},future={...queued,draft:'future',due:'2027-02-14T12:00:00Z'},handoff={status:'manualCheck',draft:'handoff'},due={status:'manualPlanned',draft:'due',due:'2027-02-08T12:00:00Z'},later={...due,draft:'later',due:'2027-02-14T12:00:00Z'};
+ assert.equal(M.nextPublishingAction([ready,handoff,queued],day,now),queued);
+ assert.equal(M.nextPublishingAction([ready,handoff,future],day,now),handoff);
+ assert.equal(M.nextPublishingAction([ready,due,future],day,now),due);
+ assert.equal(M.nextPublishingAction([ready,later,future],day,now),ready);
+ assert.deepEqual(M.publishingAgenda([ready,queued,future,handoff,due,later],'attention',day,now).flatMap(g=>g.items.map(r=>r.draft)).sort(),['due','handoff','queued']);
+}
