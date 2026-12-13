@@ -117,3 +117,6 @@ Test phone handover with supported/unsupported native share, clipboard denied, c
 
 ### 0.137.0 mobile acceptance
 Try light and strong accent/background/text colours. Check campaign cards, editor, schedule and navigation remain legible. Simulate delayed and failed saves; pending, saving, saved and error states must reflect server confirmation, with recovery still available. Verify reduced-motion preference disables animations. Check real phones including landscape, screen readers and slow connections. No publishing or save logic changes.
+
+### 0.138.0 mobile acceptance
+With delayed calendar response, type in search or keep a help/confirmation dialog open. Completion must not replace the focused control or edited form; deferred refresh should apply after leaving it when safe. Tap a mobile assistant shortcut: it should show a recommendation directly, retaining explicit workflow confirmation. Open campaign calendar then global Calendar or a Today counter; campaign-only filtering must not persist. Verify no extra saves or publishing calls. Real-device keyboard, focus and touch tests remain required.

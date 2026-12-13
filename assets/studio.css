@@ -792,3 +792,16 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-front #dtrms-app .ms-page-enter>section,.dtrms-front #dtrms-app .ms-dialog-enter>.ms-dialog-body{animation:ms-mobile-enter .16s ease-out both}
 @media(max-width:740px){.dtrms-front #dtrms-app .ms-title-actions .ms-status{flex:0 1 auto}.dtrms-front #dtrms-app .ms-saving-dialog .ms-dialog-body{flex:0 1 auto}.dtrms-front #dtrms-app .ms-dialog-save{flex:none;max-height:30vh;overflow:auto;margin:6px 0;padding:9px 12px}}
 @media(prefers-reduced-motion:reduce){.dtrms-front #dtrms-app :is(.ms-mobile-tile,.ms-mobile-campaign-tile,.ms-platform-tile,.ms-cross-platform-card,.ms-schedule-choice,.ms-flow-campaign,.ms-media-open,.ms-phone-post-open){transition:none}.dtrms-front #dtrms-app .ms-page-enter>section,.dtrms-front #dtrms-app .ms-dialog-enter>.ms-dialog-body,.dtrms-front #dtrms-app .ms-save-spinner,.dtrms-front #dtrms-app .ms-status[data-save-state=saving]::before,.dtrms-front #dtrms-app .ms-dialog-save[data-save-state=saving] [data-save-message]::before{animation:none!important}}
+
+/* 0.138 — compact secondary tools and better focus feedback on mobile. */
+.dtrms-front #dtrms-app .ms-mobile-secondary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dtrms-front #dtrms-app .ms-mobile-secondary>.ms-btn{min-width:0;width:100%;margin:0;min-height:48px;white-space:normal;word-break:normal;overflow-wrap:normal}
+.dtrms-front #dtrms-app .ms-mobile-secondary>.ms-btn.primary{grid-column:1/-1;min-height:54px}
+.dtrms-front #dtrms-app .ms-assistant-conversation>.ms-btn{min-height:50px;width:100%;margin:6px 0}
+.dtrms-front #dtrms-app .ms-assistant-conversation .ms-assistant-user{border-radius:16px 16px 4px 16px;padding:12px 14px;background:var(--studio-tint-strong,#dceafe);color:var(--ink);margin:8px 0 12px}
+.dtrms-front #dtrms-app .ms-assistant-conversation .ms-context-guide{border-radius:14px;padding:14px}
+.dtrms-front #dtrms-app .ms-assistant-conversation #ms-marketing-followup{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.dtrms-front #dtrms-app :is(#ms-studio-search,#ms-campaign-search,#ms-help-search){min-height:48px;font-size:16px;border-radius:12px}
+.dtrms-front #dtrms-app .ms-mobile-post-filters .ms-btn{min-height:48px;min-width:0;padding:8px 6px;overflow-wrap:normal;word-break:normal}
+.dtrms-front #dtrms-app .ms-phone-library .ms-field select{min-height:48px;font-size:16px;border-radius:12px}
+@media(max-width:340px){.dtrms-front #dtrms-app .ms-mobile-secondary{grid-template-columns:1fr}.dtrms-front #dtrms-app .ms-mobile-post-filters .ms-btn{font-size:12px}}
