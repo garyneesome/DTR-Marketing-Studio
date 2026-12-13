@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.141.0
+Stable tag: 0.142.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -375,3 +375,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.140.0: Searchable mobile media gallery, category filters, saved-results dashboard and clearer campaign result summaries.
 
 0.141.0: Swipe or tap between filtered private media previews, with visible asset position and clearer favourite styling.
+
+0.142.0: Searchable campaign chooser, explicit campaign selection for global Quick Create when multiple campaigns exist, and larger mobile action tiles.

@@ -129,3 +129,6 @@ Search private media by name, type or campaign; filter Images, Music, Video and 
 
 ### 0.141.0 mobile acceptance
 Open a filtered private media gallery and move between assets with Previous/Next or horizontal swipe outside audio/video controls. Confirm first and last boundaries, single-result behaviour, no autoplay, explicit original download and no save or publishing mutation. Test with real phone touch and mixed image/audio/video files.
+
+### 0.142.0 mobile acceptance
+With one campaign, Quick Create opens the platform chooser directly. With multiple campaigns, choose explicitly by name, artist or genre; changing campaign retains the quick workflow. Campaign-specific shortcuts stay direct. Check no save or publication from browsing and test 320px layout, long names and theme contrast.

@@ -281,6 +281,30 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  await mobile.getByRole('heading',{name:'Create your Instagram post',exact:true}).waitFor();
  assert.equal(mobilePublishes,0);
  assert.deepEqual(frontErrors,[]);await mobile.close();
+// Multiple campaigns: the global Quick Create shortcut must ask which campaign,
+// retain the quick route after selection, and never save or publish on browsing.
+const pickerPage=await browser.newPage({viewport:{width:320,height:700},isMobile:true,hasTouch:true});
+let pickerWrites=0;const pickerErrors=[];pickerPage.on('pageerror',e=>pickerErrors.push(e.message));
+await pickerPage.route('https://picker.test/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
+await pickerPage.route('https://picker.test/save',route=>{const action=new URLSearchParams(route.request().postData()).get('action');if(action==='dtrms_save'||action==='dtrms_pub_schedule')pickerWrites++;return route.fulfill({json:{success:true,data:{items:[]}}});});
+await pickerPage.goto('https://picker.test/');await pickerPage.addStyleTag({path:path.resolve('assets/studio.css')});
+await pickerPage.evaluate(()=>{window.DTRMS={front:true,canConfigure:false,ajax:'https://picker.test/save',nonce:'test',providers:{},state:{revision:0,campaigns:[{id:'first',name:'First release',genre:'Jungle',type:'Music release',date:'2027-02-01'},{id:'second',name:'Second release',genre:'House',type:'Music release',date:'2027-03-01'}],brand:'DTR',welcome:true,onboarding:{stage:'complete'}}};});
+for(const name of ['model','artwork','av','music','training','studio'])await pickerPage.addScriptTag({path:path.resolve('assets/'+name+'.js')});
+await pickerPage.getByRole('button',{name:'Quick Create',exact:true}).tap();
+await pickerPage.getByRole('heading',{name:'Quick Create — choose a campaign',exact:true}).waitFor();
+await pickerPage.locator('#ms-flow-campaign-search').fill('missing');
+await pickerPage.getByText('No matching campaigns. Try another search.',{exact:true}).waitFor();
+await pickerPage.locator('#ms-flow-campaign-search').fill('Jungle');
+assert.equal(await pickerPage.locator('#ms-flow-campaign-list button').count(),1);
+await pickerPage.locator('#ms-flow-campaign-list button').tap();
+await pickerPage.getByRole('heading',{name:'Quick Create',exact:true}).waitFor();
+assert.match(await pickerPage.locator('.ms-flow-context').innerText(),/First release/);
+await pickerPage.getByRole('button',{name:'Change campaign',exact:true}).tap();
+await pickerPage.locator('#ms-flow-campaign-search').fill('Second');
+await pickerPage.locator('#ms-flow-campaign-list button').tap();
+await pickerPage.getByRole('heading',{name:'Quick Create',exact:true}).waitFor();
+assert.match(await pickerPage.locator('.ms-flow-context').innerText(),/Second release/);
+assert.equal(pickerWrites,0);assert.deepEqual(pickerErrors,[]);await pickerPage.close();
 // Installed app update detection: authenticated same-site version check,
 // deferred while editing, no save or publish, manual update after closing editor.
 const updatePage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});

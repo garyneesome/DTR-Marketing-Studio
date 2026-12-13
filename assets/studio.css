@@ -850,3 +850,11 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-front #dtrms-app .ms-library-preview [data-preview-player] img{display:block;width:100%;max-height:55vh;object-fit:contain;border-radius:12px}
 .dtrms-front #dtrms-app .ms-library-preview [data-preview-player] audio,.dtrms-front #dtrms-app .ms-library-preview [data-preview-player] video{width:100%;max-width:100%;max-height:55vh}
 .dtrms-front #dtrms-app .ms-asset-favourite[aria-pressed=true]{color:var(--studio-accent,#135cc4);background:var(--studio-tint-strong,#dceafe);border-color:var(--studio-accent,#135cc4)}
+
+/* 0.142 — clearer campaign selection and generous mobile touch targets. */
+.dtrms-front #dtrms-app #ms-flow-campaign-search{min-height:52px;font-size:16px;border-radius:12px}
+.dtrms-front #dtrms-app #ms-flow-campaign-count{font-size:13px;color:var(--muted);margin:8px 0}
+.dtrms-front #dtrms-app #ms-flow-campaign-list .ms-flow-campaign{min-height:100px;padding:16px 12px;border-radius:16px;gap:5px}
+.dtrms-front #dtrms-app #ms-flow-campaign-list .ms-flow-campaign strong{font-size:17px;line-height:1.25}
+.dtrms-front #dtrms-app #ms-flow-campaign-list .ms-flow-campaign:focus-visible{outline:3px solid var(--studio-accent,#135cc4);outline-offset:-3px}
+@media(max-width:740px){.dtrms-front #dtrms-app .ms-mobile-launcher .ms-mobile-tile{min-height:142px}.dtrms-front #dtrms-app .ms-mobile-launcher .ms-mobile-tile svg{width:34px;height:34px}.dtrms-front #dtrms-app .ms-mobile-launcher .ms-mobile-tile small{font-size:13px}}
