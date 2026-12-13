@@ -881,3 +881,17 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-front #dtrms-app .ms-mobile-share[data-share-stage=confirm] .ms-share-completion{background:var(--studio-tint,#edf7f1);border-color:var(--studio-accent,#135cc4)}
 .dtrms-front #dtrms-app .ms-mobile-share:not([data-share-stage=confirm]) .ms-share-completion .ms-btn:disabled{opacity:.7}
 .dtrms-front #dtrms-app .ms-mobile-share .ms-share-completion .ms-btn{width:100%}
+
+/* 0.145 — touch-friendly visual artwork theme choices. */
+.dtrms-front #dtrms-app .ms-artwork-choice>[data-action="instagram-design-theme"]{width:100%;min-height:48px;margin:4px 0}
+.dtrms-front #dtrms-app .ms-artwork-theme-picker{margin:10px 0 0}
+.dtrms-front #dtrms-app .ms-artwork-theme-picker[hidden]{display:none!important}
+.dtrms-front #dtrms-app .ms-artwork-theme-picker>p{font-size:13px;font-weight:400;color:var(--muted)}
+.dtrms-front #dtrms-app .ms-artwork-theme-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dtrms-front #dtrms-app .ms-artwork-theme-tile{position:relative;display:grid;gap:8px;min-width:0;min-height:108px;border:2px solid var(--line);border-radius:12px;background:var(--studio-panel,#fff);color:var(--ink);padding:7px;text-align:left;font:inherit;cursor:pointer;touch-action:manipulation}
+.dtrms-front #dtrms-app .ms-artwork-theme-swatch{display:block;min-height:50px;border-radius:7px;background:linear-gradient(135deg,var(--art-theme-start),var(--art-theme-end))}
+.dtrms-front #dtrms-app .ms-artwork-theme-tile strong{font-size:13px;line-height:1.3;overflow-wrap:anywhere}
+.dtrms-front #dtrms-app .ms-artwork-theme-tile[aria-pressed=true]{border-color:var(--studio-accent,#135cc4);background:var(--studio-tint,#edf7f1)}
+.dtrms-front #dtrms-app .ms-theme-selected{display:none;position:absolute;top:12px;right:12px;border-radius:50%;background:#fff;color:#182638;width:24px;height:24px;line-height:24px;text-align:center;font-weight:700}
+.dtrms-front #dtrms-app .ms-artwork-theme-tile[aria-pressed=true] .ms-theme-selected{display:block}
+.dtrms-front #dtrms-app .ms-artwork-theme-tile:focus-visible{outline:2px solid var(--studio-accent,#135cc4);outline-offset:2px}

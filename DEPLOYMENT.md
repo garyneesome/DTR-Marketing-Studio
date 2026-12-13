@@ -141,3 +141,6 @@ The wording preview button must be visible on the wording step, expand and colla
 
 ### 0.144.0 mobile acceptance
 Check combined media/text sharing, file-only sharing, no-native-share download, clipboard success/failure and native cancellation. The manual caption field opens when clipboard access fails; the confirmation is prominent only after handover or download, and publishing is never inferred from native share success. Check actual Android/iOS apps for caption handling.
+
+### 0.145.0 mobile acceptance
+Open colour themes in the guided artwork step, preview each tile, confirm the selected marker and advanced theme setting agree, and return to the original theme. Theme changes remain unsaved until explicitly saved and invalidate any affected video approval. Check narrow phones, contrast and uploaded image-only artwork. Desktop retains its existing theme dropdown.

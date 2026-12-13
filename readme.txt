@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.144.0
+Stable tag: 0.145.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -383,3 +383,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.143.1: Fix legacy wizard CSS hiding the mobile caption preview button; retain accessible expanded state and explicit final review.
 
 0.144.0: Compact mobile share handover, campaign context, expandable caption with automatic manual-copy fallback, and clearer confirmation after share or download.
+
+0.145.0: Mobile visual artwork theme tiles with immediate preview, accessible selected state and synchronised advanced settings.
