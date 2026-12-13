@@ -873,3 +873,11 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-front #dtrms-app .ms-wizard-actions{background:var(--studio-panel,#fff);box-shadow:0 -5px 10px var(--studio-panel,#fff)}
 .dtrms-front #dtrms-app .ms-wizard-actions:has(>[data-inline-recovery]){position:static;box-shadow:none}
 @media(max-height:520px){.dtrms-front #dtrms-app .ms-wizard-actions{position:static;box-shadow:none}}
+
+/* 0.144 — compact handover with clear confirmation after sharing. */
+.dtrms-front #dtrms-app .ms-mobile-share .ms-share-caption-details{padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--studio-panel,#fff)}
+.dtrms-front #dtrms-app .ms-mobile-share .ms-share-caption-details summary{min-height:48px;display:list-item;padding:12px 0;font-size:14px;color:var(--ink)}
+.dtrms-front #dtrms-app .ms-mobile-share [data-caption-copy-state]:empty{display:none}
+.dtrms-front #dtrms-app .ms-mobile-share[data-share-stage=confirm] .ms-share-completion{background:var(--studio-tint,#edf7f1);border-color:var(--studio-accent,#135cc4)}
+.dtrms-front #dtrms-app .ms-mobile-share:not([data-share-stage=confirm]) .ms-share-completion .ms-btn:disabled{opacity:.7}
+.dtrms-front #dtrms-app .ms-mobile-share .ms-share-completion .ms-btn{width:100%}

@@ -138,3 +138,6 @@ Check campaign context and collapsed caption preview during wording, expand/coll
 
 ### 0.143.1 regression fix
 The wording preview button must be visible on the wording step, expand and collapse the caption, and remain hidden on artwork and final review. Verify aria-expanded and theme contrast. This patch does not change save, approval or publication behaviour.
+
+### 0.144.0 mobile acceptance
+Check combined media/text sharing, file-only sharing, no-native-share download, clipboard success/failure and native cancellation. The manual caption field opens when clipboard access fails; the confirmation is prominent only after handover or download, and publishing is never inferred from native share success. Check actual Android/iOS apps for caption handling.
