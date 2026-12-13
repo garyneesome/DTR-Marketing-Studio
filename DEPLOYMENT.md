@@ -153,3 +153,6 @@ Check Instagram and Facebook supported format choices, fixed vertical format for
 
 ### 0.148.0 mobile acceptance
 An unresolved native share handover or Buffer publishing issue takes precedence over new promotion creation on Today. The hero routes to the appropriate calendar agenda, resets stale campaign filters, and does not publish or change any record. Quick creation remains accessible. After recording the actual outcome, verify normal dashboard recommendations return.
+
+### 0.148.1 test correction
+A future manual reminder must not produce the unresolved handover recommendation. Assert the creative dashboard state after planning, and assert the publishing-priority hero only after the phone share handover is saved. No runtime workflow changes.

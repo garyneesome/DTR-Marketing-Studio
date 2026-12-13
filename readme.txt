@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.148.0
+Stable tag: 0.148.1
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -391,3 +391,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.147.0: Platform-aware mobile artwork format tiles, whole-image versus crop controls and text overlay choices for uploaded artwork.
 
 0.148.0: Prioritise unresolved publishing outcomes on the mobile dashboard, retain quick creation, and route phone handovers to the manual publishing agenda.
+
+0.148.1: Correct the dashboard browser regression test to distinguish future reminders from unresolved phone handovers.
