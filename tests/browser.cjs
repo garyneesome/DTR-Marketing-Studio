@@ -128,8 +128,11 @@ await mobile.getByRole('button',{name:'Review Instagram post',exact:true}).tap()
 await mobile.locator('#ms-draft-form [name="text"]').fill('Listen to our latest release and discover the sound of underground music.');
 assert.match(await mobile.locator('.ms-editor-campaign').innerText(),/Phone fixture/);
 const captionToggle=mobile.getByRole('button',{name:'Show caption preview',exact:true});
+await captionToggle.waitFor({state:'visible'});
+assert.equal(await captionToggle.getAttribute('aria-expanded'),'false');
 assert.equal(await mobile.locator('#ms-instagram-preview-text').isVisible(),false);
 await captionToggle.tap();
+assert.equal(await mobile.getByRole('button',{name:'Hide caption preview',exact:true}).getAttribute('aria-expanded'),'true');
 assert.equal(await mobile.locator('#ms-instagram-preview-text').isVisible(),true);
 assert.equal(await mobile.locator('#ms-instagram-preview-text').innerText(),'Listen to our latest release and discover the sound of underground music.');
 await mobile.getByRole('button',{name:'Hide caption preview',exact:true}).tap();

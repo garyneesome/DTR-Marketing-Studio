@@ -135,3 +135,6 @@ With one campaign, Quick Create opens the platform chooser directly. With multip
 
 ### 0.143.0 mobile acceptance
 Check campaign context and collapsed caption preview during wording, expand/collapse without modifying content, and confirm artwork/review keep their usual previews. Check validation and recovery feedback next to actions, long text, dark theme, phone keyboard and short landscape viewport. No changes to approval or publishing requirements.
+
+### 0.143.1 regression fix
+The wording preview button must be visible on the wording step, expand and collapse the caption, and remain hidden on artwork and final review. Verify aria-expanded and theme contrast. This patch does not change save, approval or publication behaviour.
