@@ -96,3 +96,6 @@ Automated CI verifies packaged plugin compatibility, browser fixtures, WordPress
 
 ### 0.130.0 acceptance
 Check single and multi-platform reuse from a landscape source with edge lettering. Preview must retain original artwork inside the new frame. Check caption length, release timing, hashtags and destination guidance. Confirm AI rewrite is optional and reviewed. With one saved campaign track, verify TikTok selects it and requires rights confirmation before rendering; with multiple tracks, no automatic choice. Review finished video and manual/Buffer publishing on real accounts. Studio’s suggested caption and video lengths are editorial targets, not verified platform limits.
+
+### 0.131.0 mobile acceptance
+Check Android/iOS portrait and landscape, 320px to tablet widths. Home tiles have large touch targets. Swipe recent campaign cards or use arrows. In calendar week view swipe the date strip or use Previous/Next. Open a post: the entire artwork and caption must scroll naturally without action buttons covering them. Open contextual help and verify Return to my work remains visible; trigger an unsaved-change confirmation and verify Cancel, Discard changes and full-width backup fit without broken words. No swipe may trigger publishing or discard changes. Verify colour themes and screen-reader navigation on devices.

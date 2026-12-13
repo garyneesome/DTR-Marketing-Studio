@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.130.0
+Stable tag: 0.131.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -353,3 +353,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.129.0: Viewport-driven calendar previews, content-keyed preview reuse, async thumbnail decoding, guarded background refresh, contextual help without closing editors, direct assistant entry, live recovery guidance and consistent responsive controls.
 
 0.130.0: Destination-specific local caption adaptation, optional reviewed AI rewriting, protected artwork framing, related music selection, video compatibility advice and cross-platform review.
+
+0.131.0: Mobile-first action tiles, swipeable campaign cards and calendar weeks, compact confirmation and help sheets, larger preview controls.
