@@ -232,7 +232,6 @@ a.drafts=[{...draft,manualPublishedOn:'2026-12-01'}];assert.equal(M.resumableSta
 a.drafts=[draft];assert.equal(M.resumableStandalone([a],[{campaign:'a',draft:'draft',receipt:{state:'pending'}}],true,false),null);
 }
 
-})();
 
 // Calendar priority matches dashboard publishing checks, not fresh creation.
 {
@@ -243,3 +242,5 @@ a.drafts=[draft];assert.equal(M.resumableStandalone([a],[{campaign:'a',draft:'dr
  assert.equal(M.nextPublishingAction([ready,later,future],day,now),ready);
  assert.deepEqual(M.publishingAgenda([ready,queued,future,handoff,due,later],'attention',day,now).flatMap(g=>g.items.map(r=>r.draft)).sort(),['due','handoff','queued']);
 }
+
+})();

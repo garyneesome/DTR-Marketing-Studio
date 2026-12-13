@@ -180,3 +180,6 @@ A ready Story in a promotion group offers Share on my phone and Other publishing
 
 ### 0.156.0 mobile acceptance
 Check that a due or overdue Buffer receipt is prioritised ahead of new drafts, with a status-check action rather than resubmission. Unresolved phone handovers and due manual reminders appear in the Action filter; future reminders and future Buffer bookings remain in their normal categories. Buffer checks retain the existing weekly day-based policy. No automatic publishing.
+
+### 0.156.1 build correction
+Move the new calendar priority tests inside the existing test closure. No runtime change from 0.156.0.

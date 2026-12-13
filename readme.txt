@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.156.0
+Stable tag: 0.156.1
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -409,3 +409,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.155.0: Apply preferred publishing methods to promotion-group actions, expose alternative methods, and preserve artwork framing in editable image exports.
 
 0.156.0: Align mobile calendar priorities with dashboard and weekly publishing checks; include due manual reminders in Action filter.
+
+0.156.1: Correct the calendar-priority regression test scope so the existing assertion and model imports remain available.
