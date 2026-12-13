@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.131.0
+Stable tag: 0.132.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -355,3 +355,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.130.0: Destination-specific local caption adaptation, optional reviewed AI rewriting, protected artwork framing, related music selection, video compatibility advice and cross-platform review.
 
 0.131.0: Mobile-first action tiles, swipeable campaign cards and calendar weeks, compact confirmation and help sheets, larger preview controls.
+
+0.132.0: Visual mobile post and media galleries, scoped swipe browsing, saved media playback, separated publishing footer, return scroll positions.
