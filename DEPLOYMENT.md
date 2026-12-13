@@ -147,3 +147,6 @@ Open colour themes in the guided artwork step, preview each tile, confirm the se
 
 ### 0.146.0 mobile acceptance
 With a track loaded, open Fine-tune the video and select a visual mood. Verify the full style selector and selected marker agree, play the existing animated preview, and use Create my music video for the chosen style. Automatic creation still selects the scene plan. Static colour samples are not generated video previews. Confirm existing video approval is invalidated when settings change and all styles remain available in the selector.
+
+### 0.147.0 mobile acceptance
+Check Instagram and Facebook supported format choices, fixed vertical format for Stories and TikTok, immediate canvas dimensions, and advanced selector synchronization. With uploaded or restored custom artwork, test both framing and text overlay choices. No framing controls are shown until a custom image is loaded. Changes remain local until saved and invalidate an affected video approval.
