@@ -156,3 +156,6 @@ An unresolved native share handover or Buffer publishing issue takes precedence 
 
 ### 0.148.1 test correction
 A future manual reminder must not produce the unresolved handover recommendation. Assert the creative dashboard state after planning, and assert the publishing-priority hero only after the phone share handover is saved. No runtime workflow changes.
+
+### 0.149.0 mobile acceptance
+From a campaign overview open Saved content and verify its campaign, all-posts filter and cleared search. Navigate to Campaign calendar and back to Campaign content; confirm both preserve campaign identity. Changing content campaign clears stale filters. All navigation is read-only.

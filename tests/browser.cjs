@@ -353,6 +353,21 @@ await pickerPage.locator('#ms-flow-campaign-search').fill('Second');
 await pickerPage.locator('#ms-flow-campaign-list button').tap();
 await pickerPage.getByRole('heading',{name:'Quick Create',exact:true}).waitFor();
 assert.match(await pickerPage.locator('.ms-flow-context').innerText(),/Second release/);
+await pickerPage.keyboard.press('Escape');await pickerPage.getByRole('dialog').waitFor({state:'hidden'});
+const pickerTabs=pickerPage.getByRole('navigation',{name:'Mobile navigation'});
+await pickerTabs.getByRole('button',{name:'Content',exact:true}).tap();
+await pickerPage.locator('#ms-studio-campaign').selectOption('first');
+await pickerPage.locator('#ms-studio-search').fill('stale query');
+await pickerPage.locator('[data-action="studio-filter:ready"]').tap();
+await pickerPage.getByRole('button',{name:'Campaign overview',exact:true}).tap();
+await pickerPage.getByRole('button',{name:'Saved content',exact:true}).tap();
+assert.equal(await pickerPage.locator('#ms-studio-campaign').inputValue(),'first');
+assert.equal(await pickerPage.locator('#ms-studio-search').inputValue(),'');
+assert.equal(await pickerPage.locator('[data-action="studio-filter:all"]').getAttribute('aria-pressed'),'true');
+await pickerPage.getByRole('button',{name:'Campaign calendar',exact:true}).tap();
+assert.equal(await pickerPage.locator('#ms-calendar-campaign').inputValue(),'first');
+await pickerPage.getByRole('button',{name:'Campaign content',exact:true}).tap();
+assert.equal(await pickerPage.locator('#ms-studio-campaign').inputValue(),'first');
 assert.equal(pickerWrites,0);assert.deepEqual(pickerErrors,[]);await pickerPage.close();
 // Installed app update detection: authenticated same-site version check,
 // deferred while editing, no save or publish, manual update after closing editor.

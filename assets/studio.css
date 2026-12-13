@@ -928,3 +928,9 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-front #dtrms-app .ms-art-layout-tile[aria-pressed=true] strong:after{content:' ✓'}
 .dtrms-front #dtrms-app .ms-art-layout-tile:focus-visible{outline:2px solid var(--studio-accent,#135cc4);outline-offset:2px}
 .dtrms-front #dtrms-app #ms-art-image-layout[hidden]{display:none!important}
+
+/* 0.149 — direct campaign navigation between content and publishing. */
+.dtrms-front #dtrms-app .ms-campaign-workspace-links{display:grid;gap:8px;margin:0 0 14px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--studio-tint,#edf7f1)}
+.dtrms-front #dtrms-app .ms-campaign-workspace-links>.ms-eyebrow{overflow-wrap:anywhere;line-height:1.4}
+.dtrms-front #dtrms-app .ms-campaign-workspace-links>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dtrms-front #dtrms-app .ms-campaign-workspace-links .ms-btn{min-height:48px;min-width:0;white-space:normal;word-break:normal;margin:0}
