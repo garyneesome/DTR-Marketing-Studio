@@ -185,7 +185,7 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  await postCard.getByRole('button',{name:'Use on another platform',exact:true}).tap();
  await mobile.getByRole('heading',{name:'Use on another platform',exact:true}).waitFor();
  await mobile.getByRole('dialog').getByRole('button',{name:/Facebook post Reuse your image and caption/}).tap();
- await mobile.locator('#ms-cross-preview img').waitFor();
+ await mobile.locator('#ms-cross-preview img').waitFor();assert.ok(await mobile.locator('#ms-cross-platform .ms-cross-checks').isVisible());
  await mobile.locator('#ms-cross-platform [name="text"]').fill('A personalised Facebook caption');
  await mobile.getByRole('button',{name:'Continue to publishing',exact:true}).tap();
  await mobile.getByRole('heading',{name:'Review and schedule your post',exact:true}).waitFor();
@@ -193,7 +193,7 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  const crossAfter=JSON.parse(mobileStored).campaigns.find(x=>x.id==='mobile-campaign').drafts;
  const crossIds=new Set(crossBefore.map(d=>d.id)),crossAdded=crossAfter.filter(d=>!crossIds.has(d.id));
  assert.equal(crossAdded.length,1);assert.deepEqual(crossAfter.filter(d=>crossIds.has(d.id)),crossBefore);
- assert.equal(crossAdded[0].kind,'Facebook post');assert.equal(crossAdded[0].reusedFrom,savedBatch.id);assert.equal(crossAdded[0].text,'A personalised Facebook caption');assert.equal(crossAdded[0].approved,true);
+ assert.equal(crossAdded[0].kind,'Facebook post');assert.equal(crossAdded[0].reusedFrom,savedBatch.id);assert.equal(crossAdded[0].text,'A personalised Facebook caption');assert.equal(crossAdded[0].approved,true);assert.equal(crossAdded[0].post.postImageFit,'Preserve artwork');
  assert.equal(mobileRevision,10);assert.equal(mobilePublishes,0);
  await mobile.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).tap();
  // Select multiple destinations, view them in one form and save once.
@@ -213,7 +213,7 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  assert.equal(new Set(multiAdded.map(d=>d.batchId)).size,1);
  assert.equal(multiAdded.find(d=>d.kind==='Instagram / Facebook Story').approved,true);
  assert.equal(multiAdded.find(d=>d.kind==='TikTok video').resumeStep,'video');
- assert.equal(multiAdded.find(d=>d.kind==='TikTok video').approved,false);
+ assert.equal(multiAdded.find(d=>d.kind==='TikTok video').approved,false);assert.equal(multiAdded.find(d=>d.kind==='TikTok video').post.postImageFit,'Preserve artwork');
  assert.equal(mobileRevision,11);assert.equal(mobilePublishes,0);
  // A ready Story can go straight to native sharing without copying first.
  // The earlier workspace reload discarded the original navigator.share stub.

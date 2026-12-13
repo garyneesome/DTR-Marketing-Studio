@@ -482,3 +482,5 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
  #dtrms-app .ms-screen-help .ms-dialog-foot .ms-btn{width:100%;min-height:44px}
 }
 @media(prefers-reduced-motion:reduce){#dtrms-app .ms-btn,#dtrms-app .ms-help-article,#dtrms-app .ms-screen-help{transition:none!important;scroll-behavior:auto!important}}
+
+#dtrms-app .ms-cross-checks{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;color:var(--ink);overflow-wrap:anywhere}#dtrms-app .ms-cross-checks p{font-size:.88rem;margin:4px 0 0}#dtrms-app .ms-cross-checks+button{min-height:44px}

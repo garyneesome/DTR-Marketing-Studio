@@ -394,7 +394,7 @@ const promotionProfiles={
  'General promotion':{formats:['Landscape promotion','Square post','Portrait feed'],label:'Promotional wording',preview:'Promotional graphic preview',guidance:'Include your verified destination link in the channel you choose.',tip:'Keep the message specific and the next action clear.',vertical:false}
 };
 function promotionProfile(kind){return promotionProfiles[kind]||null;}
-function promotionOptions(c,d={},kind='Instagram post'){const p=promotionProfile(kind)||promotionProfiles['Instagram post'],o=instagramOptions(c,d);return {...o,postFormat:p.formats.includes(d?.post?.postFormat)?d.post.postFormat:p.formats[0]};}
+function promotionOptions(c,d={},kind='Instagram post'){const p=promotionProfile(kind)||promotionProfiles['Instagram post'],o=instagramOptions(c,d);return {...o,postFormat:p.formats.includes(d?.post?.postFormat)?d.post.postFormat:p.formats[0],...(d?.post?.postImageFit==='Preserve artwork'?{postImageFit:'Preserve artwork'}:{})};}
 function promotionCTA(kind,o){const link=instagramLink(o.postLink);if(!link)return 'Follow us for more updates.';if(kind==='Facebook post'||kind==='General promotion')return 'Find out more: '+link;if(kind==='Instagram / Facebook Story')return 'Add a link sticker to the Story: '+link;if(kind==='TikTok video'||kind==='Short video idea')return 'Direct viewers to your profile or supported link field.';return instagramCTA(o);}
 function promotionText(c,brand,kind,o=promotionOptions(c,{},kind)){if(kind==='Instagram post')return instagramCaption(c,brand,o);const b=brand||'Dark Trooper Recordings',title=c.name||'Our next release',date=c.date||'the release date',genre=c.genre||c.type||'independent music',when=o.postPhase===instagramPhases[0]?'Coming '+date:o.postPhase===instagramPhases[1]?'Available now':'Discover more',detail=o.postDetail?'\n'+o.postDetail:'',cta=promotionCTA(kind,o);
  if(kind==='TikTok video'||kind==='Short video idea')return '0–3 seconds • HOOK\nShow '+title+' with a strong opening visual.\n\n3–10 seconds • PREVIEW\nAdd a cleared '+genre+' clip or a relevant product preview.\n\n10–15 seconds • CALL TO ACTION\n'+when+' — '+b+'.\n'+cta+'\n\nCaption: '+title+' | '+when+'.'+detail+'\n#IndependentMusic';
@@ -560,17 +560,53 @@ function reuseTargets(c,source,brand){
  }
  return list.sort((a,b)=>Number(b.same)-Number(a.same)||String(a.date||'9999').localeCompare(String(b.date||'9999')));
 }
+// Keep the source's factual message, but remove platform-specific calls to action.
+function crossCaption(c,source,kind,post,override){
+ const original=String(override??publicCaption(source)??'').trim(),old=promotionCTA(source.kind,promotionOptions(c,source,source.kind)),link=post.postLink||'',story=kind==='Instagram / Facebook Story',video=kind==='TikTok video'||kind==='Short video idea',facebook=kind==='Facebook post';
+ let body=original.replace(/\*\*([^*\n]+)\*\*/g,'$1').replace(/__([^_\n]+)__/g,'$1');
+ if(old)body=body.split(old).join('');
+ body=body.split(/\n/).filter(line=>!(/^\s*(?:what are you listening to at the moment\?|find out more via the link in our bio\.?|visit our profile for more information\.?|follow (?:us )?for (?:more )?updates\.?|find out more\.?|direct viewers to your profile or supported link field\.?)\s*$/i.test(line))).join('\n');
+ if(!facebook&&link){body=body.split(link).join('');body=body.replace(/^\s*(?:find out more|listen here|listen now|shop now|learn more|website|link)\s*:\s*$/gim,'');}
+ const tags=[...new Set(body.match(/#[\p{L}\p{N}_]+/gu)||[])];
+ if(!facebook)body=body.replace(/#[\p{L}\p{N}_]+/gu,'').replace(/[ \t]+$/gm,'');
+ body=body.replace(/\n{3,}/g,'\n\n').trim();
+ if(!body)body=String(c.name||'Discover more');
+ const cta=facebook?(link&&!body.includes(link)?'Find out more: '+link:''):story?(link?'Find out more.':'Follow for updates.'):link?'Visit our profile for more information.':'Follow us for more updates.';
+ const suggested=/drum\s*(?:&|and)\s*bass|\bdnb\b|jungle/i.test(String(c.genre||''))?['#DrumAndBass','#DnB']:/music|release|radio/i.test(String(c.type||''))?['#IndependentMusic']:[];
+ const chosen=story||facebook?[]:[...new Set([...tags,...suggested])].slice(0,video?4:5);
+ const budget=story?180:video?350:facebook?2100:1800,suffix=[cta,chosen.join(' ')].filter(Boolean).join('\n\n'),space=Math.max(40,budget-(suffix?suffix.length+2:0));
+ if(body.length>space){const head=body.slice(0,space-1),boundary=head.lastIndexOf(' ');body=(boundary>space*.65?head.slice(0,boundary):head).trimEnd()+'…';}
+ return [body,suffix].filter(Boolean).join('\n\n');
+}
+function crossCompatibility(kind,post,text){
+ const p=promotionProfile(kind),video=kind==='TikTok video'||kind==='Short video idea',story=kind==='Instagram / Facebook Story',caption=String(text||'').trim(),notes=[];
+ const issue=!p?'Unsupported platform.':!caption?'Enter public wording.':caption.length>2200?'Studio allows up to 2,200 caption characters.':captionIssue(caption,post?.postPhase)||(!p.formats.includes(post?.postFormat)?'Choose a supported artwork format.':'');
+ if(video||story)notes.push('9:16 vertical artwork; keep text clear of app controls.');
+ if(post?.postImageFit==='Preserve artwork')notes.push('Full source image retained inside the new frame.');
+ if(video)notes.push('A finished, approved video is required; 15–30 seconds is Studio’s suggested length.');
+ if(kind==='Instagram post'||video)notes.push('Check the profile link in the social app; caption links may not be clickable.');
+ if(story)notes.push('Add the link sticker in the social app if supported.');
+ if(caption.length>(story?180:video?350:1800))notes.push('Consider shortening the wording for this platform.');
+ return {issue,notes};
+}
+function videoCompatibility(kind,media={}){
+ const notes=[];
+ if(kind==='TikTok video'&&media.width>0&&media.height>0&&Math.abs(media.width/media.height-9/16)>.06)notes.push('This video is not 9:16. A vertical replacement is recommended; check its appearance in TikTok.');
+ if(Number.isFinite(media.duration)&&media.duration>30)notes.push('Consider a shorter 15–30 second promotional excerpt.');
+ if(media.type&&media.type!=='video/mp4')notes.push('MP4 is the preferred interchange format; check whether your publishing route accepts this file.');
+ return notes;
+}
+function relatedReuseTrack(c,source){
+ const rows=(c?.drafts||[]).filter(d=>/^[a-f0-9]{64}$/.test(String(d.audioId||''))),ids=[...new Set(rows.map(d=>d.audioId))];
+ const d=/^[a-f0-9]{64}$/.test(String(source?.audioId||''))?source:ids.length===1?rows.find(r=>r.audioId===ids[0]):null;
+ return d?{audioId:d.audioId,audioName:String(d.audioName||c.name+' — music').slice(0,120)}:{};
+}
 function adaptedDraft(c,brand,source,target){
- const from=promotionOptions(c,source,source.kind),dest=promotionOptions(c,{post:{...from,postPhase:target.phase,postDetail:target.same?from.postDetail:''}},target.kind);
+ const from=promotionOptions(c,source,source.kind),dest=promotionOptions(c,{post:{...from,postImageFit:'Preserve artwork',postPhase:target.phase,postDetail:target.same?from.postDetail:''}},target.kind);
  const video=['TikTok video','Short video idea'].includes(target.kind),story=target.kind==='Instagram / Facebook Story';
- let text=promotionText(c,brand,target.kind,dest);
- if(target.same&&!video&&!story){
-  const previous=promotionCTA(source.kind,from),cta=promotionCTA(target.kind,dest);
-  let body=String(source.text||'').replace(/\*\*([^*]+)\*\*/g,'$1');
-  if(previous&&body.includes(previous))body=body.split(previous).join(cta);else if(!body.includes(cta))body+='\n\n'+cta;
-  if(body.length<=2200&&!captionIssue(body,dest.postPhase))text=body;
- }
- return {kind:target.kind,text,post:dest,approved:false,imageId:source.imageId||'',reusedFrom:source.id,packageDate:target.date||'',...(video?{videoApproved:false}: {})};
+ const suggested=promotionText(c,brand,target.kind,dest),text=target.same&&!video?crossCaption(c,source,target.kind,dest):suggested;
+ const caption=video?(target.same?crossCaption(c,source,target.kind,dest):crossCaption(c,{kind:'General promotion',text:promotionText(c,brand,'General promotion',dest),post:dest},target.kind,dest)):'';
+ return {kind:target.kind,text,post:dest,approved:false,imageId:source.imageId||'',reusedFrom:source.id,packageDate:target.date||'',...(video?{videoCaption:caption,videoApproved:false,resumeStep:'video',...relatedReuseTrack(c,source)}:{})};
 }
 // Quick cross-platform copies deliberately do not inherit approval, dates,
  // batch membership, media handovers or publishing receipts.
@@ -580,16 +616,10 @@ function crossPlatformTargets(source){
 }
 function crossPlatformDraft(c,brand,source,kind){
  if(!crossPlatformTargets(source).includes(kind))return null;
- const from=promotionOptions(c,source,source.kind),post=promotionOptions(c,{post:{...from}},kind);
- const link=post.postLink,old=promotionCTA(source.kind,from),isVideo=kind==='TikTok video',story=kind==='Instagram / Facebook Story';
- let text=String(publicCaption(source)||'').trim();
- // Replace only the known original CTA, never regenerate the whole caption.
- // A link in an Instagram bio is not assumed to have been configured.
- const next=kind==='Facebook post'?promotionCTA(kind,post):story?'Find out more.':link?'Visit our profile for more information.':'Follow us for more updates.';
- if(old&&text.includes(old))text=text.split(old).join(next);
- if(kind==='Facebook post'&&link&&!text.includes(link))text+='\n\nFind out more: '+link;
+ const from=promotionOptions(c,source,source.kind),post=promotionOptions(c,{post:{...from,postImageFit:'Preserve artwork'}},kind);
+ const isVideo=kind==='TikTok video',text=crossCaption(c,source,kind,post);
  const out={kind,post,text,approved:false,imageId:source.imageId||'',reusedFrom:source.id,packageDate:'',resumeStep:''};
- if(isVideo){out.videoCaption=text;out.text=promotionText(c,brand,kind,post);out.videoApproved=false;out.resumeStep='video';}
+ if(isVideo){out.videoCaption=text;out.text=promotionText(c,brand,kind,post);out.videoApproved=false;out.resumeStep='video';Object.assign(out,relatedReuseTrack(c,source));}
  return out;
 }
 // Validate all selected versions before mutating the workspace.
@@ -600,7 +630,7 @@ function crossPlatformBatch(c,brand,source,selection){
   if(!choice||!allowed.includes(choice.kind)||seen.has(choice.kind))return null;
   seen.add(choice.kind);
   const d=crossPlatformDraft(c,brand,source,choice.kind),text=typeof choice.text==='string'?choice.text.trim():'';
-  if(!d||!text||text.length>2200||captionIssue(text,d.post.postPhase))return null;
+  if(!d||crossCompatibility(d.kind,d.post,text).issue)return null;
   if(choice.kind==='TikTok video')d.videoCaption=text;else{d.text=text;d.approved=true;}
   drafts.push(d);
  }
@@ -968,5 +998,5 @@ function previewQueue(limit=2){
  }
  return function(run,valid=()=>true){return new Promise((resolve,reject)=>{waiting.push({run,valid,resolve,reject});drain();});};
 }
-return {contextualMarketingIntent,marketingCampaignMatches,nextPlatformDraft,canChangeSuggestedDay,suggestedDayChange,websiteCustomCollection,promotionalComparisons,preferenceEvidence,proactiveLearning,websiteBase,websiteEndpoint,websiteItems,websiteText,schedulingInsights,marketingDate,marketingCampaignPlatforms,marketingCampaignPlan,marketingCampaignDrafts,marketingIntent,marketingRestricted,marketingFollowup,parseMarketingRoute,validLogoId,campaignIdentity,campaignIdentityFromForm,identityChoices,campaignCreationDefaults,homeCreativeActions,previewQueue,operationRecovery,phonePostStatus,phoneLibrary,promotionGuidance,resumeWorkspace,batchJourney,videoNeedsRender,resumePromotionStep,mediaKinds,mediaRecord,mediaCatalogue,captionIssue,cleanAICaption,publicCaption,draftCaptionIssue,batchPlatforms,creativeThemes,creationDefaults,quickCreationPlan,promotionBatch,batchGroups,seedBatch,contactGroups,publishingPreferenceOptions,publishingPlatformKeys,publishingPreference,manualReminder,reminderTime,reminderICS,publishingMethods,publishingAgenda,postReady,studioPosts,quickPost,reuseTargets,adaptedDraft,crossPlatformTargets,crossPlatformDraft,crossPlatformBatch,draftGroups,promotionReviewReady,guideAction,helpArticles,helpSearch,editorHelp,helpText,stageDraft,homeRecommendation,weeklyReview,reusableStyles,applyPromotionStyle,pendingPackage,learningBaseline,learningSuggestions,experimentResult,localDay,publicationAction,promotionalPackage,packageDraft,publicationStatus,publishingRows,promotionProfile,promotionOptions,promotionCTA,promotionText,usablePromotion,instagramLink,instagramTones,instagramPhases,instagramOptions,instagramCTA,instagramCaption,usableInstagram,searchPurpose,submissionRoute,researchDecision,refinementAvailable,researchSuggestions,suggestedResearch,recoveryPlan,parseRecoveryPlan,marketingLesson,campaignLesson,leadType,leadNextSearch,leadRisk,targetedSearch,leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
+return {contextualMarketingIntent,marketingCampaignMatches,nextPlatformDraft,canChangeSuggestedDay,suggestedDayChange,websiteCustomCollection,promotionalComparisons,preferenceEvidence,proactiveLearning,websiteBase,websiteEndpoint,websiteItems,websiteText,schedulingInsights,marketingDate,marketingCampaignPlatforms,marketingCampaignPlan,marketingCampaignDrafts,marketingIntent,marketingRestricted,marketingFollowup,parseMarketingRoute,validLogoId,campaignIdentity,campaignIdentityFromForm,identityChoices,campaignCreationDefaults,homeCreativeActions,previewQueue,operationRecovery,phonePostStatus,phoneLibrary,promotionGuidance,resumeWorkspace,batchJourney,videoNeedsRender,resumePromotionStep,mediaKinds,mediaRecord,mediaCatalogue,captionIssue,cleanAICaption,publicCaption,draftCaptionIssue,batchPlatforms,creativeThemes,creationDefaults,quickCreationPlan,promotionBatch,batchGroups,seedBatch,contactGroups,publishingPreferenceOptions,publishingPlatformKeys,publishingPreference,manualReminder,reminderTime,reminderICS,publishingMethods,publishingAgenda,postReady,studioPosts,quickPost,reuseTargets,adaptedDraft,crossPlatformTargets,crossPlatformDraft,crossPlatformBatch,crossCaption,crossCompatibility,videoCompatibility,relatedReuseTrack,draftGroups,promotionReviewReady,guideAction,helpArticles,helpSearch,editorHelp,helpText,stageDraft,homeRecommendation,weeklyReview,reusableStyles,applyPromotionStyle,pendingPackage,learningBaseline,learningSuggestions,experimentResult,localDay,publicationAction,promotionalPackage,packageDraft,publicationStatus,publishingRows,promotionProfile,promotionOptions,promotionCTA,promotionText,usablePromotion,instagramLink,instagramTones,instagramPhases,instagramOptions,instagramCTA,instagramCaption,usableInstagram,searchPurpose,submissionRoute,researchDecision,refinementAvailable,researchSuggestions,suggestedResearch,recoveryPlan,parseRecoveryPlan,marketingLesson,campaignLesson,leadType,leadNextSearch,leadRisk,targetedSearch,leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,outreachKinds,communicationKinds,collaborationStages,canOutreach,outreachDraft,sentCount,followupTasks,collaborationTotals,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,shortlist,rankedContacts,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
 });

@@ -10,15 +10,25 @@ function clean(d){d=d||{};return {format:Object.hasOwn(formats,d.format)?d.forma
 function wrap(ctx,text,max){const lines=[];for(const paragraph of String(text).split('\n')){let line='';for(const word of paragraph.split(/\s+/).filter(Boolean)){let next=line?line+' '+word:word;if(ctx.measureText(next).width<=max){line=next;continue;}if(line){lines.push(line);line='';}for(const ch of word){if(ctx.measureText(line+ch).width>max&&line){lines.push(line);line=ch;}else line+=ch;}}if(line)lines.push(line);}return lines;}
 function textBlock(ctx,text,x,y,width,height,start,min,weight,fill,align){if(!text)return;let size=start,lines=[];for(;size>=min;size-=Math.max(1,Math.ceil(start/40))){ctx.font=weight+' '+size+'px Arial, sans-serif';lines=wrap(ctx,text,width);if(lines.length*size*1.16<=height)break;}size=Math.max(min,size);ctx.font=weight+' '+size+'px Arial, sans-serif';lines=wrap(ctx,text,width);const maxLines=Math.max(1,Math.floor(height/(size*1.16)));if(lines.length>maxLines){lines=lines.slice(0,maxLines);let last=lines[maxLines-1];while(last&&ctx.measureText(last+'…').width>width)last=last.slice(0,-1);lines[maxLines-1]=last+'…';}ctx.textAlign=align;ctx.textBaseline='top';ctx.fillStyle=fill;lines.forEach((line,i)=>ctx.fillText(line,x,y+i*size*1.16,width));}
 function cover(ctx,img,w,h){const scale=Math.max(w/img.naturalWidth,h/img.naturalHeight),sw=img.naturalWidth*scale,sh=img.naturalHeight*scale;ctx.drawImage(img,(w-sw)/2,(h-sh)/2,sw,sh);}
-function draw(canvas,raw,background,logo){const d=clean(raw),[w,h]=formats[d.format];canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d'),unit=Math.min(w,h),margin=Math.round(unit*.085),[dark,accent]=themes[d.theme];
+function fitImage(ctx,img,w,h,theme='Midnight blue',safe=false){
+ const [dark,accent]=themes[theme]||themes['Midnight blue'],gradient=ctx.createLinearGradient(0,0,w,h);gradient.addColorStop(0,dark);gradient.addColorStop(1,accent);ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h);
+ const vertical=h/w>1.65,pad=safe&&vertical?w*.10:0,top=safe&&vertical?h*.12:0,bottom=safe&&vertical?h*.20:0;
+ const scale=Math.min((w-pad*2)/img.naturalWidth,(h-top-bottom)/img.naturalHeight),iw=img.naturalWidth*scale,ih=img.naturalHeight*scale;
+ ctx.drawImage(img,(w-iw)/2,top+(h-top-bottom-ih)/2,iw,ih);
+}
+function drawImageOnly(canvas,format,theme,image,fit){
+ const [w,h]=formats[format]||formats['Square post'];canvas.width=w;canvas.height=h;
+ const ctx=canvas.getContext('2d');if(fit==='Preserve artwork')fitImage(ctx,image,w,h,theme,true);else cover(ctx,image,w,h);
+}
+function draw(canvas,raw,background,logo){const d=clean(raw),[w,h]=formats[d.format];canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d'),unit=Math.min(w,h),safe=raw.fit==='Preserve artwork'&&h/w>1.65,margin=Math.round(unit*(safe ? .13 : .085)),[dark,accent]=themes[d.theme];
 const grad=ctx.createLinearGradient(0,0,w,h);grad.addColorStop(0,dark);grad.addColorStop(1,accent);ctx.fillStyle=grad;ctx.fillRect(0,0,w,h);
-if(background)cover(ctx,background,w,h);else{ctx.save();ctx.globalAlpha=.16;ctx.strokeStyle='#ffffff';ctx.lineWidth=unit*.009;for(let i=0;i<7;i++){ctx.beginPath();ctx.arc(w*.85,h*.24,unit*(.15+i*.09),0,Math.PI*2);ctx.stroke();}ctx.restore();}
+if(background){if(raw.fit==='Preserve artwork')fitImage(ctx,background,w,h,d.theme,safe);else cover(ctx,background,w,h);}else{ctx.save();ctx.globalAlpha=.16;ctx.strokeStyle='#ffffff';ctx.lineWidth=unit*.009;for(let i=0;i<7;i++){ctx.beginPath();ctx.arc(w*.85,h*.24,unit*(.15+i*.09),0,Math.PI*2);ctx.stroke();}ctx.restore();}
 const overlay=ctx.createLinearGradient(0,0,0,h);overlay.addColorStop(0,'rgba(0,0,0,'+Math.min(.92,d.shade/100+.12)+')');overlay.addColorStop(.45,'rgba(0,0,0,'+d.shade/100*.50+')');overlay.addColorStop(1,'rgba(0,0,0,'+Math.min(.95,d.shade/100+.16)+')');ctx.fillStyle=overlay;ctx.fillRect(0,0,w,h);
-const align=d.align==='Centre'?'center':'left',x=align==='center'?w/2:margin,usable=w-2*margin,white='#ffffff';let top=margin;
+const align=d.align==='Centre'?'center':'left',x=align==='center'?w/2:margin,usable=w-2*margin,white='#ffffff';let top=safe?Math.max(margin,Math.round(h*.12)):margin;
 if(logo){const ratio=Math.min(unit*.18/logo.naturalWidth,unit*.105/logo.naturalHeight),lw=logo.naturalWidth*ratio,lh=logo.naturalHeight*ratio;ctx.drawImage(logo,align==='center'?(w-lw)/2:margin,top,lw,lh);top+=lh+unit*.025;}
 textBlock(ctx,d.brand,x,top,usable,unit*.12,unit*.043,unit*.024,'700',white,align);
 const minimal=d.layout==='Minimal cover',radio=d.layout==='Radio show',countdown=d.layout==='Countdown',service=d.layout==='Merchandise / service',tag=minimal?'':radio?'ON AIR':countdown?'COUNTDOWN':service?'DISCOVER MORE':'NEW RELEASE';
-const headlineY=Math.max(h*.30,top+unit*.13),footerY=h-margin-unit*.24;
+const headlineY=Math.max(h*.30,top+unit*.13),footerY=h-margin-unit*.24-(safe?Math.round(h*.12):0);
 if(tag)textBlock(ctx,tag,x,headlineY-unit*.085,usable,unit*.055,unit*.037,unit*.025,'700',d.accent,align);
 textBlock(ctx,d.headline,x,headlineY,usable,Math.max(unit*.18,footerY-headlineY-unit*.15),unit*(countdown?.135:.108),unit*.044,'800',white,align);
 textBlock(ctx,d.subhead,x,footerY-unit*.09,usable,unit*.10,unit*.046,unit*.027,'500',white,align);
@@ -37,5 +47,5 @@ async function phonePhoto(file){
  const scale=Math.min(1,2048/Math.max(img.naturalWidth,img.naturalHeight)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(img.naturalWidth*scale));cv.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=cv.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(img,0,0,cv.width,cv.height);const data=cv.toDataURL('image/jpeg',.85);await imageFromData(data);return {data,resized:true};}finally{URL.revokeObjectURL(url);}
 }
 function saveFile(name,blob){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-window.DTRMSArt={formats,themes,layouts,defaults,clean,draw,imageFromData,readFile,phonePhoto,saveFile};
+window.DTRMSArt={formats,themes,layouts,defaults,clean,draw,drawImageOnly,imageFromData,readFile,phonePhoto,saveFile};
 })();
