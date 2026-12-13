@@ -573,9 +573,11 @@ async function calendarPreviewData(el){
  if(!d||!M.promotionProfile(d.kind))return {image:'',text:'',label:'No saved preview. Open Buffer to see the queued post.'};
  if(sessionMismatch)throw Error('Sign in with the original account before opening previews.');
  const campaignCopy={id:x.id,name:x.name,type:x.type,genre:x.genre,date:x.date,identity:x.identity},draftCopy={...d,post:{...d.post}},previewBrand=brand(x),o=M.promotionOptions(x,d,d.kind),caption=M.publicCaption(d)||'';
- const key=JSON.stringify([campaignCopy,d.id,d.kind,d.imageId||'',previewBrand,o.postFormat,o.postTheme,o.postPhase,o.postImageMode,o.postImageFit,caption]);
- const v=await cachedDraftPreview(key,async()=>({image:previewThumbnail(await savedPostCanvas(campaignCopy,draftCopy,previewBrand),true),text:caption}));
- return {...v,label:receipt?'Current draft only — not a verified copy of the queued post.':isMusicKind(d.kind)?'Planned video cover and wording.':'Current planned artwork and wording.'};
+ // Cache only the rendered image, not wording or post identity. Each preview
+ // receives its own caption; identical artwork across reused drafts shares work.
+ const key=JSON.stringify(['draft-art',campaignCopy,d.imageId||'',previewBrand,o.postFormat,o.postTheme,o.postPhase,o.postImageMode,o.postImageFit]);
+ const v=await cachedDraftPreview(key,async()=>({image:previewThumbnail(await savedPostCanvas(campaignCopy,draftCopy,previewBrand),true)}));
+ return {...v,text:caption,label:receipt?'Current draft only — not a verified copy of the queued post.':isMusicKind(d.kind)?'Planned video cover and wording.':'Current planned artwork and wording.'};
 }
 async function loadCalendarPreview(el){
  if(el.dataset.loaded)return;el.dataset.loaded='loading';const status=el.querySelector('.ms-cal-status');status.textContent='Loading preview…';

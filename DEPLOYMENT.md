@@ -162,3 +162,6 @@ From a campaign overview open Saved content and verify its campaign, all-posts f
 
 ### 0.150.0 performance acceptance
 Instrument editor canvas draws: caption-only edits do not redraw the artwork, but changes to theme, format, framing, image mode, release phase, campaign design, loaded image or logo redraw as needed. Recreated or resized canvases redraw on the next update. Caption text, guidance and approval invalidation remain live. Full-resolution output is retained; no persistent image cache is introduced.
+
+### 0.151.0 performance acceptance
+Reuse a saved post and change only its wording. Confirm the new preview has the new caption and reuses the original cached thumbnail without a fresh draw. Changes in artwork reference, campaign artwork inputs, format, theme, phase, mode or framing produce a separate image. Buffer submission snapshots remain independent. Cache is bounded and in-memory only.
