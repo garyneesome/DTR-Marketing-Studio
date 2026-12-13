@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.133.0
+Stable tag: 0.134.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -359,3 +359,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.132.0: Visual mobile post and media galleries, scoped swipe browsing, saved media playback, separated publishing footer, return scroll positions.
 
 0.133.0: Mobile visual creation journey, platform selection tiles, labelled step indicators and compact bottom-sheet choices.
+
+0.134.0: Mobile preview-first artwork, visual file choices, simplified music video setup and progressive scheduling cards.

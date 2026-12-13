@@ -105,3 +105,6 @@ Browse filtered posts in Content and Calendar. Swipe artwork or use Previous/Nex
 
 ### 0.133.0 mobile acceptance
 Check campaign selection, new campaign, platform tiles, Quick Create, individual editor, reuse and publishing choices on 320–740px touch screens. Selected tiles must visibly match native checkbox state; deselecting all must disable Prepare. Verify progress labels and current step, back/save actions, bottom sheets in short landscape windows and accessibility focus. No changes to approval or publishing checks. Keep explicit confirmation for destructive actions.
+
+### 0.134.0 mobile acceptance
+On phone, artwork is above optional changes; keep the design without a redundant acknowledgement, but confirm replacement of custom artwork. Verify photo picker/camera, saved library and AI fallback. Test automatic music video, optional AI direction and finished-video import; rights and review remain required. On scheduling, change between now, specific date and queue; date appears only for specific timing. Confirm no send before explicit Buffer submission. Test actual Android and iOS file pickers, portrait/landscape and keyboard.
