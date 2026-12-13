@@ -805,3 +805,10 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-front #dtrms-app .ms-mobile-post-filters .ms-btn{min-height:48px;min-width:0;padding:8px 6px;overflow-wrap:normal;word-break:normal}
 .dtrms-front #dtrms-app .ms-phone-library .ms-field select{min-height:48px;font-size:16px;border-radius:12px}
 @media(max-width:340px){.dtrms-front #dtrms-app .ms-mobile-secondary{grid-template-columns:1fr}.dtrms-front #dtrms-app .ms-mobile-post-filters .ms-btn{font-size:12px}}
+
+/* 0.139 — make unfinished work easy to recognise and resume. */
+.dtrms-front #dtrms-app .ms-resume-step{display:inline-flex;align-items:center;font-size:12px;font-weight:650;color:var(--studio-accent,#135cc4);background:var(--studio-tint,#edf7f1);border-radius:8px;padding:4px 8px;line-height:1.4}
+.dtrms-front #dtrms-app .ms-final-check-intro{padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--studio-tint,#edf7f1);margin:12px 0}
+.dtrms-front #dtrms-app .ms-final-check-intro p{font-size:14px;line-height:1.45;margin:6px 0 0}
+.dtrms-front #dtrms-app .ms-wizard-form[data-wizard-current=review] [data-wizard-part=review]>.ms-task{min-height:64px;align-items:flex-start;padding:14px;border-radius:14px;background:var(--studio-panel,#fff)}
+.dtrms-front #dtrms-app .ms-wizard-form[data-wizard-current=review] [name=approved]{flex:none;width:22px;height:22px;margin-top:2px;accent-color:var(--studio-accent,#135cc4)}

@@ -129,6 +129,7 @@ await mobile.locator('#ms-draft-form [name="text"]').fill('Listen to our latest 
 await mobile.getByRole('button',{name:'Continue to artwork',exact:true}).tap();
 assert.ok(await mobile.locator('#ms-draft-form .ms-media-file-choice').first().isVisible());assert.ok(await mobile.locator('#ms-instagram-canvas').isVisible());assert.equal(await mobile.locator('#ms-instagram-preview-text').isVisible(),false);assert.equal(await mobile.locator('#ms-instagram-camera').isVisible(),false);await mobile.getByRole('button',{name:'View free design',exact:true}).tap();assert.equal(await mobile.locator('.ms-confirm-dialog').count(),0);
 await mobile.getByRole('button',{name:'Review my draft',exact:true}).tap();
+assert.ok(await mobile.locator('.ms-final-check-intro').isVisible());
 await mobile.locator('#ms-draft-form [name="approved"]').check();
 await mobile.getByRole('button',{name:'Approve & publish',exact:true}).tap();
 await mobile.getByRole('heading',{name:'Choose how to publish',exact:true}).waitFor();

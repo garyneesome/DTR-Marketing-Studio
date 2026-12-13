@@ -221,4 +221,15 @@ assert.ok(!M.helpText(false).includes('admin AJAX'));assert.ok(M.helpText(true).
 const v=M.crossPlatformDraft(c,'DTR',source,'TikTok video'),story=M.crossPlatformDraft(c,'DTR',source,'Instagram / Facebook Story');
 assert.equal(v.audioId,'a'.repeat(64));assert.equal(v.post.postImageFit,'Preserve artwork');assert.ok(v.videoCaption.length<=350);assert.ok(story.text.length<=180);assert.ok(!v.videoCaption.includes('https://'));assert.equal(M.postReady(v),false);assert.equal(M.crossCompatibility(v.kind,v.post,v.videoCaption).issue,'');assert.ok(M.videoCompatibility(v.kind,{width:1920,height:1080,duration:45,type:'video/webm'}).length===3);assert.deepEqual(M.relatedReuseTrack({...c,drafts:[...c.drafts,{audioId:'b'.repeat(64)}]},source),{});}
 
+{const a=M.newCampaign({name:'First'}),b=M.newCampaign({name:'Second'});a.id='a';b.id='b';
+const draft={id:'draft',kind:'Instagram post',text:'A new release',approved:false,resumeStep:'artwork'};
+a.drafts=[draft];b.drafts=[{...draft,id:'second',resumeStep:'wording'}];
+assert.equal(M.savedDraftStep(draft),'Artwork');assert.equal(M.resumableStandalone([a,b],[],true,false,'a').draftId,'draft');
+assert.equal(M.resumableStandalone([a,b],[],false,false,'a'),null);assert.equal(M.resumableStandalone([a,b],[],true,true,'a'),null);
+assert.equal(M.resumableStandalone([a],[],true,false,'a').step,'Artwork');
+a.drafts=[{...draft,batchId:'batch'}];assert.equal(M.resumableStandalone([a],[],true,false),null);
+a.drafts=[{...draft,manualPublishedOn:'2026-12-01'}];assert.equal(M.resumableStandalone([a],[],true,false),null);
+a.drafts=[draft];assert.equal(M.resumableStandalone([a],[{campaign:'a',draft:'draft',receipt:{state:'pending'}}],true,false),null);
+}
+
 })();

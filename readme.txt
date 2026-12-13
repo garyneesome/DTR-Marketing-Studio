@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.138.0
+Stable tag: 0.139.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -369,3 +369,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.137.0: Coherent theme surfaces, mobile save states, compact saving feedback, reduced-motion-aware transitions and touch feedback.
 
 0.138.0: Deferred background calendar rendering, direct mobile assistant recommendations, clear global calendar filters and compact secondary tools.
+
+0.139.0: Resume standalone saved drafts from Today, visible saved editing stages, promotion-group preview browsing and clearer final approval.

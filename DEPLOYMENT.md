@@ -120,3 +120,6 @@ Try light and strong accent/background/text colours. Check campaign cards, edito
 
 ### 0.138.0 mobile acceptance
 With delayed calendar response, type in search or keep a help/confirmation dialog open. Completion must not replace the focused control or edited form; deferred refresh should apply after leaving it when safe. Tap a mobile assistant shortcut: it should show a recommendation directly, retaining explicit workflow confirmation. Open campaign calendar then global Calendar or a Today counter; campaign-only filtering must not persist. Verify no extra saves or publishing calls. Real-device keyboard, focus and touch tests remain required.
+
+### 0.139.0 mobile acceptance
+Save a standalone post for later at artwork or video. Return to Today after records load; resume must return to the correct editor stage without publication. Check protected, approved, grouped and unknown-status drafts are excluded. Check batch previews can browse the visible group. Confirm approval still requires explicit review and that no post is sent merely by saving. Test actual phone focus and gestures.
