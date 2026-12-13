@@ -123,3 +123,6 @@ With delayed calendar response, type in search or keep a help/confirmation dialo
 
 ### 0.139.0 mobile acceptance
 Save a standalone post for later at artwork or video. Return to Today after records load; resume must return to the correct editor stage without publication. Check protected, approved, grouped and unknown-status drafts are excluded. Check batch previews can browse the visible group. Confirm approval still requires explicit review and that no post is sent merely by saving. Test actual phone focus and gestures.
+
+### 0.140.0 mobile acceptance
+Search private media by name, type or campaign; filter Images, Music, Video and Favourites. Check lazy previews, favourite protection and explicit original download in preview. No mutation from browsing. Open campaign performance with measured and unmeasured campaigns. Check report scope, missing metrics and date labels; no invented figures or aggregation of overlapping reports. Check saved summary remains separate from unsaved form edits. Test 320px phone and actual devices.
