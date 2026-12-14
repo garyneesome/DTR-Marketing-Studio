@@ -336,4 +336,17 @@ assert.ok(!M.helpText(false).includes('RELEASE-CHECKLIST.md'));
  }
  }
 
+ // A completed or uncertain handover cannot silently start another transfer.
+ {
+ const action=M.phoneTransferActions;
+ assert.deepEqual(action(),{transfer:true,record:false,check:false});
+ for(const ref of [{shareDelivered:true,shareAttempted:true},{shareDownloaded:true}]){
+ assert.deepEqual(action(ref),{transfer:false,record:true,check:true});
+ }
+ for(const ref of [{shareAttempted:true},{shareUncertain:true},{shareUncertain:true,shareDelivered:true}]){
+ assert.deepEqual(action(ref),{transfer:false,record:false,check:true});
+ }
+ assert.equal(action({shareAttempted:false,shareUncertain:false}).transfer,true);
+ }
+
 })();

@@ -1373,7 +1373,7 @@ async function recordPhonePublication(arg){
  if(modal?.shareBusy)return;
  const ref=modal,[cid,did]=arg.split('|'),x=state.campaigns.find(z=>z.id===cid),d=x?.drafts.find(z=>z.id===did);
  const local=ref?.shareReserved&&ref.shareArg===arg;
- if(!d||local&&(!shareStillReserved(ref)||!ref.shareDelivered&&!ref.shareDownloaded))return;
+ if(!d||local&&(!shareStillReserved(ref)||!M.phoneTransferActions(ref).record))return;
  if(local){ref.shareBusy=true;phoneShareControls(ref);}
  try{if(!await freshPublishingChoice(cid,did,'record')||modal!==ref)return;
  if(!local&&!await studioConfirm('Have you checked that the exact media AND caption are live in the intended social account? This records your confirmation only; it does not send anything.'))return;if(modal!==ref||local&&!shareStillReserved(ref))return;
@@ -1420,7 +1420,7 @@ function updateShareJourney(ref){
  if(modal!==ref||!front)return;const host=root.querySelector('[data-share-journey]'),hint=root.querySelector('[data-share-next]');
  const handed=!!(ref.shareDelivered||ref.shareDownloaded),state=ref.shareUncertain?'check':handed?'confirm':ref.captionReady?'share':'caption';
  if(host&&host.dataset.current!==state){host.dataset.current=state;host.innerHTML=shareJourney(ref);}const workflow=root.querySelector('.ms-mobile-share');if(workflow)workflow.dataset.shareStage=state;
- if(hint){const text=ref.shareUncertain?'Check the intended social account before sending or downloading again. Use Check publication later to review the saved handover.':handed?'Check the media and caption in the social app, then record publication here.':ref.captionReady?'Open the share sheet or download your media. Paste the caption if needed.':'Copy your caption before leaving Studio. Some apps ignore shared text.';if(hint.textContent!==text)hint.textContent=text;}
+ if(hint){const text=ref.shareUncertain?'Check the intended social account before sending or downloading again. Use Check publication later to review the saved handover.':handed?'Check the media and caption in the social app, then record publication here. To try again, first check and clear this handover.':ref.captionReady?'Open the share sheet or download your media. Paste the caption if needed.':'Copy your caption before leaving Studio. Some apps ignore shared text.';if(hint.textContent!==text)hint.textContent=text;}
 }
 function showPhoneShare(data){
  const {shareFile:file,shareCaption:caption,shareArg:arg,shareVideo:video,shareKind:kind}=data,payload=sharePayload(file,caption),platform=kind==='Facebook post'?'Facebook':kind==='Instagram post'?'Instagram':kind==='TikTok video'?'TikTok':kind==='Instagram / Facebook Story'?'your Story':'your social app';
@@ -1447,28 +1447,28 @@ function shareStillReserved(ref){
 }
 function phoneShareControls(ref){
  if(modal!==ref)return;
- const disabled=ref.shareBusy||!shareStillReserved(ref);updateShareJourney(ref);
+ const disabled=ref.shareBusy||!shareStillReserved(ref),actions=M.phoneTransferActions(ref);updateShareJourney(ref);
  for(const b of root.querySelectorAll('[data-action="phone-share-now"],[data-action="phone-share-download"],[data-action="phone-share-caption"],[data-action="phone-share-release"],[data-action^="phone-published:"],[data-action^="phone-handoff:"]')){
   const action=b.dataset.action;
-  b.disabled=disabled||(action==='phone-share-now'&&ref.shareAttempted)||(action==='phone-share-download'&&ref.shareUncertain)||(action.startsWith('phone-published:')&&!ref.shareDelivered&&!ref.shareDownloaded);
+  b.disabled=disabled||(['phone-share-now','phone-share-download'].includes(action)&&!actions.transfer)||(action.startsWith('phone-published:')&&!actions.record);
   if(front&&ref.shareUncertain&&action.startsWith('phone-handoff:')){b.classList.remove('quiet');b.classList.add('primary');}
   if(front&&['phone-share-now','phone-share-download'].includes(action)&&(ref.shareDelivered||ref.shareDownloaded)){b.classList.remove('primary');b.classList.add('quiet');}
   if(front&&action==='phone-share-caption'){const next=ref.captionReady?'Copy caption again':'Copy caption';if(b.textContent!==next)b.textContent=next;}
  }
 }
 async function phoneShareNow(){
- const ref=modal,file=ref?.shareFile,status=root.querySelector('#ms-share-status');if(!file||!status||!shareStillReserved(ref)||ref.shareBusy||ref.shareAttempted)return;
+ const ref=modal,file=ref?.shareFile,status=root.querySelector('#ms-share-status');if(!file||!status||!shareStillReserved(ref)||ref.shareBusy||!M.phoneTransferActions(ref).transfer)return;
  const payload=sharePayload(file,ref.shareCaption);if(!payload){status.textContent='File sharing is unavailable. Download the media and paste the caption in your social app.';return;}
  ref.shareBusy=true;phoneShareControls(ref);
  // No await before navigator.share: the native API requires a direct user gesture.
- try{await navigator.share(payload);ref.shareAttempted=true;ref.shareDelivered=true;if(modal===ref)status.textContent='Share sheet finished. Publish in the social app, then return here to confirm. Copy and paste the caption if needed.';}
+ try{await navigator.share(payload);ref.shareAttempted=true;ref.shareDelivered=true;if(modal===ref)status.textContent='Share sheet finished. Check the intended account, publish in the social app if needed, then confirm here. To try another transfer, check and clear this handover first.';}
  catch(ex){if(ex.name!=='AbortError'){ref.shareAttempted=true;ref.shareUncertain=true;}if(modal===ref)status.textContent=ex.name==='AbortError'?'Sharing cancelled. Try again, or cancel if nothing was published.':'The share outcome could not be confirmed. Check your social account before trying again.';}
  finally{ref.shareBusy=false;phoneShareControls(ref);}
 }
 function phoneShareDownload(){
- const ref=modal;if(!ref?.shareFile||!shareStillReserved(ref)||ref.shareBusy||ref.shareUncertain)return;
+ const ref=modal;if(!ref?.shareFile||!shareStillReserved(ref)||ref.shareBusy||!M.phoneTransferActions(ref).transfer)return;
  // This opens a download, not proof that a file was saved or a post published.
- try{window.DTRMSArt.saveFile(ref.shareFile.name,ref.shareFile);ref.shareDownloaded=true;phoneShareControls(ref);root.querySelector('#ms-share-status').textContent='Download requested. Open the social app, add the file and paste the caption if needed.';}catch(ex){root.querySelector('#ms-share-status').textContent=ex.message||'Could not download the media.';}
+ try{window.DTRMSArt.saveFile(ref.shareFile.name,ref.shareFile);ref.shareDownloaded=true;phoneShareControls(ref);root.querySelector('#ms-share-status').textContent='Download requested. Open the social app, add the file and paste the caption if needed. If the file is missing, check and clear this handover before trying again.';}catch(ex){root.querySelector('#ms-share-status').textContent=ex.message||'Could not download the media.';}
 }
 async function releaseUnusedPhoneShare(){
  const ref=modal;if(!shareStillReserved(ref)||ref.shareBusy)return;
@@ -1477,7 +1477,7 @@ async function releaseUnusedPhoneShare(){
  try{
   if(!await freshPublishingChoice(cid,did,'clear')||modal!==ref||!shareStillReserved(ref))return;
   // Once a file may have left Studio, require explicit verification of the destination.
-  if((ref.shareAttempted||ref.shareDownloaded)&&!await studioConfirm('Have you checked the intended social account and confirmed this post is not published or scheduled there?'))return;
+  if(M.phoneTransferActions(ref).check&&!await studioConfirm('Have you checked the intended social account and confirmed this post is not published or scheduled there?'))return;
   if(modal!==ref||!shareStillReserved(ref))return;
   delete d.manualHandoffAt;await close(true);
   await confirmedChange(()=>{render();phonePostPreview(did);});
