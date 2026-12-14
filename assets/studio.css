@@ -1032,3 +1032,7 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-message-guide{margin-bottom:12px}
 #dtrms-app .ms-message-source{margin:10px 0;padding:10px;border:1px solid var(--studio-line,#c9d9e8);border-radius:12px;overflow-wrap:anywhere}
 .dtrms-front #dtrms-app #ms-rel-draft-form .ms-form-actions .ms-btn{min-height:48px}
+
+#dtrms-app .ms-relationship-section{margin:10px 0;padding:12px;border:1px solid var(--studio-line,#c9d9e8);border-radius:12px;overflow-wrap:anywhere}
+#dtrms-app .ms-relationship-section summary{font-weight:650;min-height:32px;cursor:pointer}
+#dtrms-app .ms-relationship-guide{margin:12px 0}

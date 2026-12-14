@@ -228,3 +228,6 @@ Open guided research and expand suggested audience groups. Select a group to cho
 
 ### 0.170.0 outreach acceptance
 Open a suitable contact and prepare a personalised message. Review the suggested message type and previously checked source notes. Add a genuine detail and prepare or edit the wording; approval resets on changes. Known template placeholders prevent approved copying or saving until replaced; unfinished drafts can still be saved without approval. Save waits for WordPress confirmation. Sending remains manual.
+
+### 0.171.0 relationship acceptance
+Open a contact and save a message. The relationship screen recommends continuing the saved draft when no message has been recorded as sent. Reopen and save it; only one draft remains. Previous messages are clearly marked drafts rather than sent activity. Recorded due follow-ups and replies take priority, and restricted contacts cannot reopen a draft for outreach. Review history and collaborations in expandable sections.
