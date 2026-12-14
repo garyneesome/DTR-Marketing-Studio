@@ -395,7 +395,7 @@ assert.match(await pickerPage.locator('.ms-flow-context').innerText(),/Second re
 await pickerPage.keyboard.press('Escape');await pickerPage.getByRole('dialog').waitFor({state:'hidden'});
 const pickerTabs=pickerPage.getByRole('navigation',{name:'Mobile navigation'});
 await pickerTabs.getByRole('button',{name:'Content',exact:true}).tap();
-await pickerPage.locator('#ms-studio-campaign').selectOption('first');
+await pickerPage.locator('#ms-studio-campaign').selectOption('first');assert.equal(await pickerPage.locator('.ms-mobile-content-guide .ms-btn.primary').count(),1);assert.equal(await pickerPage.locator('.ms-mobile-content-guide [data-action="quick-create:first"]').count(),1);
 await pickerPage.locator('#ms-studio-search').fill('stale query');
 await pickerPage.locator('[data-action="studio-filter:ready"]').tap();
 await pickerPage.getByRole('button',{name:'Campaign overview',exact:true}).tap();
@@ -415,7 +415,7 @@ await pickerPage.locator('.ms-campaign-next').getByRole('button',{name:'Preview 
 await pickerPage.getByRole('dialog').getByText('Second release caption',{exact:true}).waitFor();
 await pickerPage.keyboard.press('Escape');await pickerPage.getByRole('dialog').waitFor({state:'hidden'});
 assert.equal(pickerWrites,0);
-const planning=pickerPage.locator('details').filter({hasText:'Planning, research and outreach'}).first();await planning.locator(':scope > summary').tap();await planning.locator('[data-action="step:research"]').tap();await pickerPage.locator('.ms-audience-guide').waitFor();assert.equal(await pickerPage.locator('.ms-research-next .ms-btn.primary').count(),1);assert.equal(await pickerPage.locator('.ms-contacts-organised').count(),0);await pickerPage.getByRole('button',{name:'Change audience',exact:true}).tap();await pickerPage.getByRole('heading',{name:'Change campaign audience',exact:true}).waitFor();await pickerPage.getByRole('button',{name:'Cancel',exact:true}).tap();assert.equal(pickerWrites,0);
+const planning=pickerPage.locator('details').filter({hasText:'Planning, research and outreach'}).first();await planning.locator(':scope > summary').tap();await planning.locator('[data-action="step:research"]').tap();await pickerPage.locator('.ms-audience-guide').waitFor();assert.equal(await pickerPage.locator('.ms-research-next .ms-btn.primary').count(),1);assert.equal(await pickerPage.locator('.ms-stage-summary').count(),0);assert.equal(await pickerPage.locator('.ms-contacts-organised').count(),0);await pickerPage.getByRole('button',{name:'Change audience',exact:true}).tap();await pickerPage.getByRole('heading',{name:'Change campaign audience',exact:true}).waitFor();await pickerPage.getByRole('button',{name:'Cancel',exact:true}).tap();assert.equal(pickerWrites,0);await pickerPage.getByRole('button',{name:'← Campaign overview',exact:true}).tap();await pickerPage.locator('.ms-campaign-next').waitFor();assert.match(await pickerPage.locator('.ms-campaign-head').innerText(),/Second release/);
 await pickerTabs.getByRole('button',{name:'Campaigns',exact:true}).tap();await secondCard.getByRole('button',{name:'Open',exact:true}).tap();
 let newCampaignState=null;
 await pickerPage.unroute('https://picker.test/save');

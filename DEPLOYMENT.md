@@ -240,3 +240,6 @@ Create two campaigns with matching genre and a contact in the first. In the seco
 
 ### 0.174.0 mobile research acceptance
 Open mobile campaign research. One primary next action is shown; saved leads take precedence, then promising contacts, completion, and reusable sources. Additional tools and checklists are expandable. Change audience opens only the audience field; changing it preserves records but invalidates relevant contact audience checks and linked approvals until reviewed again. Desktop research remains unchanged.
+
+### 0.175.0 mobile navigation acceptance
+On mobile, open a campaign and then Research. Only the audience guide owns the primary next action; the general guided checklist remains under Research checklist. Back to Campaign overview keeps the selected campaign. Content Studio displays one primary next action and keeps Quick Create available without duplication; alternative creation methods remain under More content tools. The Individual filter excludes grouped promotion posts; Review and Ready can still show matching grouped posts. Desktop navigation remains unchanged.
