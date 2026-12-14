@@ -325,4 +325,15 @@ assert.ok(!M.helpText(false).includes('RELEASE-CHECKLIST.md'));
  assert.equal(M.helpSearch('!!!').length,M.helpSearch().length);
  assert.equal(M.helpSearch('zzzz-no-match').length,0);
 
+ // All quick help choices must open a real, manager-visible answer and retain the best search match.
+ {
+ const topics=M.helpQuickTopics();
+ assert.equal(topics.length,4);
+ assert.equal(new Set(topics.map(t=>t.id)).size,topics.length);
+ for(const topic of topics){
+ assert.ok(M.helpSearch().some(a=>a.id===topic.id));
+ assert.equal(M.helpSearch(topic.query)[0]?.id,topic.id);
+ }
+ }
+
 })();
