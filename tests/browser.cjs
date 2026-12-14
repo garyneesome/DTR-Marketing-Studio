@@ -504,6 +504,41 @@ await updatePage.locator('[data-app-update]').waitFor();
 await updatePage.waitForNavigation({timeout:20000});
 assert.equal(updateNavigations,3);assert.equal(updateWrites,1);assert.deepEqual(updateErrors,[]);
 await updatePage.close();
+// Published release prompt: real startup path, manager restriction and explicit administrator navigation.
+for(const admin of [false,true]){
+ const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));let checks=0,installs=0,writes=0;
+ await page.route('https://release.test/**',async route=>{
+  const req=route.request();
+  if(req.method()==='GET'){if(req.url().includes('action=dtrms_install_release'))installs++;return route.fulfill({contentType:'text/html',body:'<!doctype html><html><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'});}
+  const p=new URLSearchParams(req.postData()),action=p.get('action');
+  if(action==='dtrms_session')return route.fulfill({json:{success:true,data:{user:7,version:'0.197.0',nonce:'test'}}});
+  if(action==='dtrms_release_status'){checks++;return route.fulfill({json:{success:true,data:{status:'ok',version:'0.198.0',canInstall:admin,installUrl:admin?'https://release.test/wp-admin/admin-post.php?action=dtrms_install_release&_wpnonce=fixture':''}}});}
+  if(action==='dtrms_save')writes++;
+  return route.fulfill({json:{success:true,data:{items:[]}}});
+ });
+ await page.goto('https://release.test/studio/');await page.addStyleTag({path:path.resolve('assets/studio.css')});
+ await page.evaluate(admin=>{window.DTRMS={front:true,releaseCheck:true,canConfigure:admin,sessionUser:7,version:'0.197.0',ajax:'https://release.test/save',nonce:'test',providers:{},state:{revision:0,campaigns:[{id:'release-campaign',name:'Release fixture',type:'Music release',drafts:[]}],brand:'DTR',welcome:true,onboarding:{stage:'complete'}}};},admin);
+ for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});
+ await page.getByRole('heading',{name:'Studio update available',exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Install latest version',exact:true}).count(),admin?1:0);
+ assert.equal(installs,0);assert.equal(writes,0);assert.ok(checks>=1);
+ await page.getByRole('button',{name:'Later',exact:true}).tap();
+ await page.getByRole('dialog').waitFor({state:'hidden'});
+ const tabs=page.getByRole('navigation',{name:'Mobile navigation'});
+ await tabs.getByRole('button',{name:'More',exact:true}).tap();await page.getByRole('button',{name:'Help & settings',exact:true}).tap();
+ await page.locator('#ms-settings-form [name="brand"]').fill('Unsaved release fixture');
+ await page.getByRole('button',{name:'Check for updates',exact:true}).tap();
+ await page.locator('#ms-release-status').filter({hasText:'New release available: 0.198.0'}).waitFor();
+ assert.equal(await page.getByRole('heading',{name:'Studio update available',exact:true}).count(),0);
+ assert.equal(await page.locator('#ms-settings-form [name="brand"]').inputValue(),'Unsaved release fixture');
+ await tabs.getByRole('button',{name:'Today',exact:true}).tap();await page.locator('.ms-confirm-dialog[open]').waitFor();await page.locator('[data-confirm-yes]').tap();
+ await page.getByRole('heading',{name:'Studio update available',exact:true}).waitFor();
+ if(admin){await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Install latest version',exact:true}).tap()]);assert.equal(installs,1);}
+ else{assert.equal(await page.getByRole('button',{name:'Install latest version',exact:true}).count(),0);await page.getByRole('button',{name:'Later',exact:true}).tap();assert.equal(installs,0);}
+ assert.equal(writes,0);assert.deepEqual(errors,[]);await page.close();
+}
+
 // End-to-end website import: confirm rights, store one private image and save
 // multiple unapproved drafts without invoking a publishing mutation.
 const importPage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});let importedState=null,importUploads=0,importPublishes=0,importCollision=false;const importErrors=[];

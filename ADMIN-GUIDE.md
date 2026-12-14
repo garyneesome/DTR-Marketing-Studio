@@ -1,6 +1,6 @@
 # DTR Marketing Studio — administrator guide
 
-Release candidate 0.197.0. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
+Release candidate 0.198.0. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
 
 ## Install, update and grant Studio access
 
@@ -52,4 +52,4 @@ Use staging checks and minimal diagnostic information to investigate without exp
 
 ## Updating from the Studio prompt
 
-Studio checks the official public GitHub release on opening, with cached server requests. Only completed version-tagged releases containing the installer and checksum file are offered. Back up the site and finish work on other devices before choosing Install latest version. The authorised administrator is redirected to the native WordPress upgrader; hosting may request filesystem credentials. Managers can see the notification but cannot install plugin code. Choose Later to defer during the current tab session; Help & settings can check again. If the release service is unavailable, keep working and use the manual ZIP procedure above. The updater checks that the checksum asset exists; it does not independently verify the ZIP checksum before installation.
+Studio checks the official public GitHub release on opening, with cached server requests. Only completed version-tagged releases containing the installer and checksum file are offered. Back up the site and finish work on other devices before choosing Install latest version. The authorised administrator is redirected to the native WordPress upgrader; hosting may request filesystem credentials. Managers can see the notification but cannot install plugin code. Choose Later to defer during the current tab session; Help & settings can check again. If the release service is unavailable, keep working and use the manual ZIP procedure above. The updater verifies the downloaded ZIP against the official SHA-256 checksum before WordPress installs it. Missing or mismatched checksums stop installation.

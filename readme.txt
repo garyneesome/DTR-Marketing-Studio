@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.197.0
+Stable tag: 0.198.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -501,3 +501,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.196.0: Correct the AJAX security fixture for the authenticated release-status endpoint and verify the administrator-only installation handler is registered without a public counterpart.
 
 0.197.0: Bring Story publishing browser fixtures into line with caption-first media transfer, covering download-only, file-only sharing and combined file/caption sharing.
+
+0.198.0: Verify the official release ZIP against its SHA-256 checksum before installation; clear stale release offers and add browser coverage for startup prompts, permissions and unsaved edits.

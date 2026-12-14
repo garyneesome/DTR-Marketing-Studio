@@ -150,11 +150,11 @@ async function checkRelease(manual=false){
  releaseOffer={version:data.version,installUrl};releaseMessage='New release available: '+data.version;
  if(manual){releaseDismissed='';try{sessionStorage.removeItem(releaseDismissKey(data.version));}catch{}}
  }else{releaseOffer=null;releaseMessage='Latest published release is installed.';}
- }catch{releaseMessage='Could not check published releases. Try again later.';}
+ }catch{releaseOffer=null;releaseMessage='Could not check published releases. Try again later.';}
  finally{clearTimeout(timer);releaseBusy=false;appUpdateStatus();maybeReleasePrompt();}
 }
 function maybeReleasePrompt(){
- if(!releaseOffer||appUpdateVersion||!appUpdateSafe()||releaseWasDismissed(releaseOffer.version))return;
+ if(releaseBusy||!releaseOffer||appUpdateVersion||!appUpdateSafe()||releaseWasDismissed(releaseOffer.version))return;
  const offer=releaseOffer;dismissRelease(offer.version);
  show('Studio update available','<div class="ms-context-guide"><strong>Version '+e(offer.version)+'</strong><p>Installed: '+e(cfg.version)+'</p><p>'+(offer.installUrl?'A new automated-build release is ready. Back up your website and finish any work on other devices before installing. WordPress will handle the update.':'A newer release is available. Ask your website administrator to install it. You can keep working in this version.')+'</p></div>',(offer.installUrl?btn('Install latest version','release-install','primary'):'')+btn('Later','close',offer.installUrl?'quiet':'primary'),{lesson:false,simpleGuide:true,releasePrompt:true});
 }

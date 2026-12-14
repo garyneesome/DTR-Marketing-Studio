@@ -19,4 +19,23 @@ $bad=$valid;array_pop($bad['assets']);check_update(DTRMS_Updates::parse($bad)===
 $GLOBALS['caps']=['dtrms_use_studio'];check_update(!DTRMS_Updates::can_install(),'Manager may install');
 $GLOBALS['caps']=['manage_options'];check_update(!DTRMS_Updates::can_install(),'Admin without update capability may install');
 $GLOBALS['caps']=['manage_options','update_plugins'];check_update(DTRMS_Updates::can_install(),'Authorised admin blocked');
+class WP_Error {public $code;function __construct($code,$message){$this->code=$code;}}
+function is_wp_error($v){return $v instanceof WP_Error;}
+function wp_safe_remote_get($url,$args){return $GLOBALS['checksum_response'];}
+function wp_remote_retrieve_response_code($r){return $r['code'];}
+function wp_remote_retrieve_body($r){return $r['body'];}
+function download_url($url,$timeout){$file=tempnam(sys_get_temp_dir(),'dtrms-');file_put_contents($file,'fixture package');return $file;}
+$hash=hash('sha256','fixture package');
+check_update(DTRMS_Updates::checksum($hash.'  dtr-marketing-studio.zip'."\n")===$hash,'Valid checksum rejected');
+check_update(DTRMS_Updates::checksum($hash.'  another.zip')==='','Wrong checksum filename accepted');
+check_update(DTRMS_Updates::verify_download(false,'https://example.test/other.zip')===false,'Other updater intercepted');
+$GLOBALS['checksum_response']=['code'=>200,'body'=>$hash.'  dtr-marketing-studio.zip'."\n"];
+$download=DTRMS_Updates::verify_download(false,$base.'dtr-marketing-studio.zip');
+check_update(is_string($download)&&is_file($download),'Verified package rejected');unlink($download);
+$GLOBALS['checksum_response']['body']=str_repeat('a',64).'  dtr-marketing-studio.zip'."\n";
+$download=DTRMS_Updates::verify_download(false,$base.'dtr-marketing-studio.zip');
+check_update(is_wp_error($download)&&$download->code==='dtrms_checksum_mismatch','Mismatched package accepted');
+$GLOBALS['checksum_response']['code']=404;
+$download=DTRMS_Updates::verify_download(false,$base.'dtr-marketing-studio.zip');
+check_update(is_wp_error($download)&&$download->code==='dtrms_checksum_unavailable','Missing checksum accepted');
 echo "Release validation and capability checks passed\n";

@@ -41,6 +41,26 @@ final class DTRMS_Updates {
         $latest=self::latest();
         return self::offer($latest['release']??null,DTR_Marketing_Studio::VERSION);
     }
+    public static function checksum($body) {
+        if(!is_string($body)||!preg_match('/^([a-fA-F0-9]{64})[ \t]+\*?dtr-marketing-studio\.zip\r?\n?$/D',$body,$match))return '';
+        return strtolower($match[1]);
+    }
+    public static function verify_download($reply,$package,$upgrader=null,$extra=[]) {
+        // Never intercept any other plugin or arbitrary package URL.
+        $prefix=self::REPO.'/releases/download/';
+        if(!is_string($package)||strpos($package,$prefix)!==0||!preg_match('/^v[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}\/dtr-marketing-studio\.zip$/D',substr($package,strlen($prefix))))return $reply;
+        if(is_wp_error($reply))return $reply;
+        $url=substr($package,0,-strlen('dtr-marketing-studio.zip')).'SHA256SUMS.txt';
+        $r=wp_safe_remote_get($url,['timeout'=>15,'redirection'=>5,'limit_response_size'=>1024]);
+        $expected=!is_wp_error($r)&&wp_remote_retrieve_response_code($r)===200?self::checksum(wp_remote_retrieve_body($r)):'';
+        if(!$expected){if(is_string($reply)&&is_file($reply))unlink($reply);return new WP_Error('dtrms_checksum_unavailable','Studio update checksum could not be verified. No update installed.');}
+        if($reply===false)$reply=download_url($package,120);
+        if(is_wp_error($reply))return $reply;
+        if(!is_string($reply)||!is_file($reply))return new WP_Error('dtrms_download_invalid','Studio update download is unavailable.');
+        $actual=hash_file('sha256',$reply);
+        if(!is_string($actual)||!hash_equals($expected,$actual)){unlink($reply);return new WP_Error('dtrms_checksum_mismatch','Studio update failed its checksum verification. No update installed.');}
+        return $reply;
+    }
     public static function status() {
         check_ajax_referer('dtrms_save','nonce');
         $latest=self::latest();$offer=self::offer($latest['release']??null,DTR_Marketing_Studio::VERSION);
