@@ -261,4 +261,16 @@ a.drafts=[draft];assert.equal(M.resumableStandalone([a],[{campaign:'a',draft:'dr
  assert.ok(check([rec('src','sending')]));assert.ok(check([rec('copy','sent','c',{delivery:'notification'})]));assert.equal(check([rec('copy','sent')]),'');assert.equal(check([rec('copy','scheduled','other')]),'');
  copy.manualReminderAt='2027-01-01T12:00:00Z';assert.ok(check([]));delete copy.manualReminderAt;source.manualHandoffAt='2026-12-01T12:00:00Z';assert.ok(check([]));delete source.manualHandoffAt;}
 
+ // Recommendations must reflect current coverage and the saved publishing state.
+ {const day='2026-12-12',c=M.newCampaign({name:'Recommendation fixture',type:'Music release',date:'2026-12-13'}),source={id:'src',kind:'Facebook post',approved:true,text:'Listen to the new release.',post:{}};
+ c.drafts=[source,{id:'ig',kind:'Instagram post',approved:false,text:'Draft'}];
+ assert.deepEqual(M.recommendedReuseTargets(c,source),['Instagram / Facebook Story','TikTok video']);
+ assert.deepEqual(M.homeCreativeActions([c],day,[],false),[]);
+ assert.deepEqual(M.homeCreativeActions([c],day,[],true,true),[]);
+ const uncertain={campaign:c.id,draft:source.id,receipt:{state:'pending'}};
+ assert.deepEqual(M.recommendedReuseTargets(c,source,[uncertain]),[]);assert.deepEqual(M.homeCreativeActions([c],day,[uncertain]),[]);
+ source.manualHandoffAt='2026-12-12T12:00:00Z';assert.deepEqual(M.recommendedReuseTargets(c,source),[]);delete source.manualHandoffAt;
+ c.drafts.push({id:'story',kind:'Instagram / Facebook Story',text:'Already planned'});
+ assert.deepEqual(M.recommendedReuseTargets(c,source),['TikTok video']);}
+
 })();

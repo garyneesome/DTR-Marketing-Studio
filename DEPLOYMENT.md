@@ -254,3 +254,6 @@ With an unresolved phone handover or due publishing check, Content Studio recomm
 
 ### 0.178.0 reuse acceptance
 Check a saved source with an unresolved phone handover or uncertain Buffer attempt, then try same-platform reuse, one destination and multiple destinations. New copies must not be created while the relevant attempt is unresolved. A previous completed copy does not block intentional new content. Test saved phone publishing preferences, final explicit share or Buffer submit, and lightweight multi-platform previews. Confirm the original is unchanged.
+
+### 0.179.0 intelligent recommendation acceptance
+Open mobile Today with saved campaign work and no active creative journey; the recommended task is the main action instead of duplicate new-creation prompts. Open a recent campaign's missing-format recommendation and verify only absent formats are selected, artwork and wording are reviewable, selection can be changed, and no post is sent. Confirm unresolved source handovers and incomplete publishing records suppress reuse recommendations. Ordinary manual multi-platform selection still starts unselected.

@@ -1069,3 +1069,7 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-front #dtrms-app .ms-schedule-choice:has(input:disabled){opacity:.65;cursor:not-allowed}
 .dtrms-front #dtrms-app [data-schedule-guidance]{overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.dtrms-front #dtrms-app :is(.ms-mobile-tile,.ms-mobile-campaign-tile,.ms-phone-post-open,.ms-phone-agenda-post){transition:none;transform:none}}
+
+/* 0.179 — clear, theme-aware selection feedback for platform reuse. */
+#dtrms-app .ms-cross-selection{padding:10px 12px;border-radius:12px;background:var(--studio-surface,#f1f5f9);color:var(--ink);font-weight:650;overflow-wrap:anywhere}
+.dtrms-front #dtrms-app .ms-cross-selection{font-size:14px;line-height:1.45}
