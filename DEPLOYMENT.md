@@ -204,3 +204,6 @@ After recording a phone publication, confirm the campaign, platform and recorded
 
 ### 0.163.0 mobile acceptance
 The recommended platform is highlighted and the guide owns its review or publish action. Its card retains preview and reuse; other cards retain their independent actions and recovery controls. Suggested dates are explicitly not scheduled; manual reminders, handovers and recorded publications have distinct wording.
+
+### 0.164.0 mobile acceptance
+Open Studio on a different device or clear local navigation history. Once complete publishing records load, Today can recommend a saved unfinished promotion, preferring the current campaign and skipping completed or future-only approved groups. Publishing issues and due reminders retain priority. Existing remembered navigation still works. No additional draft or submission is created.
