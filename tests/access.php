@@ -30,7 +30,7 @@ function gate_status($hook){
     check(count($callbacks)===1,'Missing or duplicate entry gate: '.$hook);
     try{$callbacks[0]();return 200;}catch(StudioAjaxDenied $e){return $e->getCode();}
 }
-$expected=['save','session','diagnostics','config_read','config_save','config_test','config_models','ai','research','stock_search','artwork','provider_status','media_store','media_read','media_cleanup','av_begin','av_put','av_finish','av_info','av_read','av_cleanup','pub_settings','pub_orgs','pub_channels','pub_receipt','pub_schedule','pub_calendar','pub_refresh','pub_preview','pub_resolve'];
+$expected=['save','session','release_status','diagnostics','config_read','config_save','config_test','config_models','ai','research','stock_search','artwork','provider_status','media_store','media_read','media_cleanup','av_begin','av_put','av_finish','av_info','av_read','av_cleanup','pub_settings','pub_orgs','pub_channels','pub_receipt','pub_schedule','pub_calendar','pub_refresh','pub_preview','pub_resolve'];
 $registered=array_values(array_filter(array_keys($GLOBALS['hooks']),function($name){return strpos($name,'wp_ajax_dtrms_')===0;}));
 check(count($registered)===count($expected),'Unexpected missing or additional AJAX action');
 $_SERVER['REQUEST_METHOD']='POST';
@@ -44,6 +44,8 @@ foreach($expected as $name){
     $GLOBALS['secure']=false;check(gate_status($hook)===403,'HTTP accepted by '.$name);$GLOBALS['secure']=true;
     $GLOBALS['signed_in']=false;check(gate_status($hook)===401,'Anonymous access allowed by '.$name);$GLOBALS['signed_in']=true;
 }
+check(count($GLOBALS['hooks']['admin_post_dtrms_install_release'][10]??[])===1&&is_callable($GLOBALS['hooks']['admin_post_dtrms_install_release'][10][0]),'Missing authorised installation handler');
+check(!isset($GLOBALS['hooks']['admin_post_nopriv_dtrms_install_release']),'Unauthenticated installation endpoint registered');
 $public=array_values(array_filter(array_keys($GLOBALS['hooks']),function($name){return strpos($name,'wp_ajax_nopriv_dtrms_')===0;}));
 check($public===['wp_ajax_nopriv_dtrms_session'],'Unexpected unauthenticated endpoint');
 $GLOBALS['signed_in']=false;check(gate_status($public[0])===401,'Anonymous session renewal allowed');
