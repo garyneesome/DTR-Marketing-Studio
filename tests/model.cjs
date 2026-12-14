@@ -314,4 +314,15 @@ assert.ok(!M.helpText(false).includes('RELEASE-CHECKLIST.md'));
  if(!isUser) assert.ok(!user.includes(heading+'\n'),'Admin article leaked into user guide: '+a.id);
  }
  }
+ // Natural-language help uses local ranked search, not external AI or additional permissions.
+ assert.equal(M.helpSearch('Why is my Facebook post missing text?')[0].id,'phone-publish');
+ assert.equal(M.helpSearch('How do I log in?')[0].id,'phone-start');
+ assert.equal(M.helpSearch('My video is frozen!')[0].id,'render-recovery');
+ assert.equal(M.helpSearch('How can I find contacts?')[0].id,'research');
+ assert.ok(M.helpSearch('How do I reuse a post?').some(a=>a.id==='drafts'));
+ assert.equal(M.helpSearch('why is my Facebook post missing text?','',false,'Administrator').length,0);
+ assert.equal(M.helpSearch('why is my Facebook post missing text?','research').length,0);
+ assert.equal(M.helpSearch('!!!').length,M.helpSearch().length);
+ assert.equal(M.helpSearch('zzzz-no-match').length,0);
+
 })();

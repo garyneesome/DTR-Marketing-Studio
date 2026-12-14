@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.190.0
+Stable tag: 0.191.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -487,3 +487,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.189.0: Refresh the integrated user and administrator guides, add current release handover documentation, simplify manager settings and retain unchanged help search results.
 
 0.190.0: Verify release documentation and integrated help remain aligned in the automated model checks; add a reusable staging acceptance evidence record.
+
+0.191.0: Natural-language local help search, relevant results first, improved search guidance and role-filter regression checks.
