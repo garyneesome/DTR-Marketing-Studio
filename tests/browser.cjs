@@ -79,6 +79,7 @@ await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).tap(
 await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).tap();
 await mobile.getByText('Share sheet finished.',{exact:false}).waitFor();assert.equal(await mobile.locator('[data-share-journey] [aria-current="step"] .ms-step-label').innerText(),'Confirm');assert.match(await mobile.locator('[data-share-next]').innerText(),/Check the media and caption/);
 assert.equal(await mobile.evaluate(()=>window.sharedFile.type),'image/png');assert.equal(await mobile.evaluate(()=>window.sharedText),'Phone fixture caption');
+assert.equal(await mobile.getByRole('button',{name:'Copy caption again',exact:true}).count(),1);
 assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).isDisabled(),true);
 assert.equal(await mobile.locator('.ms-mobile-share').getAttribute('data-share-stage'),'confirm');
 assert.equal(await mobile.locator('.ms-share-steps .ms-btn.primary').count(),0);

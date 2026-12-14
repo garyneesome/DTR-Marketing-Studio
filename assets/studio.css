@@ -967,3 +967,8 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-front #dtrms-app .ms-screen-help .ms-help-article summary{color:var(--ink);overflow-wrap:anywhere}
 @media(max-width:340px){.dtrms-front #dtrms-app dialog.ms-confirm-dialog:not(.ms-screen-help){padding:14px}.dtrms-front #dtrms-app dialog.ms-confirm-dialog>.ms-dialog-foot{grid-template-columns:minmax(0,1fr)}.dtrms-front #dtrms-app dialog.ms-confirm-dialog>.ms-dialog-foot>[data-confirm-backup]{order:3}.dtrms-front #dtrms-app dialog.ms-confirm-dialog h2{font-size:19px}}
 @media(max-height:480px){.dtrms-front #dtrms-app dialog.ms-confirm-dialog:not(.ms-screen-help){max-height:calc(100dvh - 16px);padding:12px}.dtrms-front #dtrms-app dialog.ms-ai-operation [data-ai-result]:not([hidden]){max-height:26dvh}}
+
+/* Keep the current phone handover action visually prominent without hiding recovery controls. */
+.dtrms-front #dtrms-app .ms-mobile-share[data-share-stage=caption] [data-action="phone-share-caption"]{border-width:2px;border-color:var(--studio-accent,#135cc4);font-weight:700}
+.dtrms-front #dtrms-app .ms-mobile-share[data-share-stage=share] [data-action="phone-share-caption"]{font-weight:500}
+.dtrms-front #dtrms-app .ms-mobile-share[data-share-stage=confirm] .ms-share-completion .ms-btn:not(:disabled){min-height:58px}

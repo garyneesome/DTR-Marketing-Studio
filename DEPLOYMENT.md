@@ -192,3 +192,6 @@ With a ready standalone post and no more urgent work, Today offers Preview & pub
 
 ### 0.159.0 mobile acceptance
 Verify that choosing a publishing method does not submit a post. The method chooser explains the three routes, retains explicit confirmation, and offers a return to the saved post preview on mobile. Existing release tags remain immutable.
+
+### 0.160.0 mobile acceptance
+Copy caption is emphasised initially, changes to Copy caption again after a successful copy, and remains available after sharing. Clipboard denial still permits manual selection; no publication is recorded by copying or sharing alone.
