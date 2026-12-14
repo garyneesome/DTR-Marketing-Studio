@@ -250,7 +250,6 @@ a.drafts=[draft];assert.equal(M.resumableStandalone([a],[{campaign:'a',draft:'dr
  assert.deepEqual(M.publishingAgenda([ready,queued,future,handoff,due,later],'attention',day,now).flatMap(g=>g.items.map(r=>r.draft)).sort(),['due','handoff','queued']);
 }
 
-})();
-
 // Bulk status indexing must preserve individual status semantics and scope checks to the chosen campaign.
 {const x={id:'status-c',name:'Status campaign',drafts:[{id:'one',kind:'Instagram post',approved:true,text:'Ready'},{id:'two',kind:'Facebook post',approved:true,text:'Handover',manualHandoffAt:'2026-12-01T12:00:00Z'},{id:'three',kind:'Facebook post',text:'Draft'}]};const other={campaign:'different',draft:'one',receipt:{status:'error',state:'done'}};const records=[other];for(const [loaded,limited] of [[true,false],[false,false],[true,true]]){const indexed=M.phonePostStatuses(x,records,loaded,limited);for(const d of x.drafts)assert.deepEqual(indexed.get(d.id),M.phonePostStatus(x,d,records,loaded,limited));}assert.equal(M.phoneStudioPriority(x,records,true).draft,'two');assert.equal(M.phoneStudioPriority(x,records,false),null);assert.equal(M.phoneStudioPriority(x,records,true,true),null);const readyOnly={...x,drafts:[x.drafts[0]]};assert.equal(M.phoneStudioPriority(readyOnly,records,true),null);}
+})();
