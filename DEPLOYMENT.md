@@ -245,3 +245,6 @@ Open mobile campaign research. One primary next action is shown; saved leads tak
 On mobile, open a campaign and then Research. Only the audience guide owns the primary next action; the general guided checklist remains under Research checklist. Back to Campaign overview keeps the selected campaign. Content Studio displays one primary next action and keeps Quick Create available without duplication; alternative creation methods remain under More content tools. The Individual filter excludes grouped promotion posts; Review and Ready can still show matching grouped posts. Desktop navigation remains unchanged.
 
 0.175.1: Check that Create a post remains directly accessible and Quick Create appears only once. Other creation and media options are under More content tools.
+
+### 0.176.0 scheduling acceptance
+Switch from an automatic Buffer account with Publish now selected to a reminder-only account. Publish now becomes unavailable, the queue option is selected, and the form explains that manual completion is required. Switch back and verify Publish now is available without sending anything. Check the missing-device guidance. On mobile, Smart scheduling starts collapsed and can be expanded; desktop remains open by default. Verify actual Buffer receipts on staging.
