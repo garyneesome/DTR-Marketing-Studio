@@ -198,3 +198,6 @@ Copy caption is emphasised initially, changes to Copy caption again after a succ
 
 ### 0.161.0 mobile acceptance
 After choosing Check publication later, Check this post now opens the exact handover decision. Expand Compare with your saved post to see the saved artwork and caption, not a verified live post. No records change while comparing or leaving the screen; recording or clearing still requires checking the social account.
+
+### 0.162.0 mobile acceptance
+After recording a phone publication, confirm the campaign, platform and recorded date are visible. Existing promotion groups show progress and allow direct continuation regardless of the originating screen. Standalone eligible posts offer cross-platform reuse. No additional content is created or sent without user action.

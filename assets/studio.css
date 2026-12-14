@@ -977,3 +977,13 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-handoff-reference{border:1px solid var(--line);border-radius:14px;padding:0 12px;background:var(--studio-panel,#fff)}
 #dtrms-app .ms-handoff-reference summary{padding:13px 0;min-height:48px;font-weight:650;color:var(--ink);cursor:pointer}
 #dtrms-app .ms-handoff-reference .ms-phone-caption{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Clear confirmation and compact promotion progress on the completion screen. */
+#dtrms-app .ms-publication-complete{display:flex;align-items:center;gap:14px;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--studio-tint,#edf7f1);color:var(--ink)}
+#dtrms-app .ms-publication-complete-icon{display:grid;place-items:center;flex:0 0 44px;height:44px;border-radius:50%;background:var(--studio-accent,#135cc4);color:var(--studio-on-accent,#fff);font-size:25px;font-weight:700}
+#dtrms-app .ms-publication-complete strong,#dtrms-app .ms-publication-complete small{display:block;overflow-wrap:anywhere}
+#dtrms-app .ms-publication-progress{border:1px solid var(--line);border-radius:14px;padding:12px}
+#dtrms-app .ms-publication-counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#dtrms-app .ms-publication-counts>div{padding:10px;border-radius:10px;background:var(--studio-surface,#f1f5f9);color:var(--ink)}
+#dtrms-app .ms-publication-counts strong,#dtrms-app .ms-publication-counts small{display:block}
+#dtrms-app .ms-publication-counts strong{font-size:20px}
