@@ -219,3 +219,6 @@ Save selected research leads. The next screen shows a recommended decision per l
 
 ### 0.167.1 regression correction
 Build #240 passed static and PHP checks but the browser smoke test targeted the obsolete Accept recommendations & continue label. Update the test to the current wording. Lead selection and the research-stage entry now wait for confirmed saves before opening the next review screen; decision saving uses the queued save and recovery path instead of silently returning while a save is pending.
+
+### 0.168.0 contact verification acceptance
+After batch review, mobile Studio recommends one potential contact when no shortlisted contact is available. Open verification directly, check the original source, complete the five suitability questions and watch the progress indicator. The next check changes as evidence, date and permission are entered. Restricted contacts are excluded from the recommendation. Skipping verification and continuing promotion remains available; no automatic shortlist or outreach.

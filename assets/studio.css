@@ -1015,3 +1015,10 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-audience-decisions>span{border:1px solid var(--line);border-radius:10px;padding:9px;background:var(--studio-surface,#f1f5f9);color:var(--ink)}
 #dtrms-app .ms-batch-suggestion{display:block;font-weight:650;color:var(--ink)}
 #dtrms-app .ms-batch-item select[data-batch-decision]{min-height:48px;width:100%;font-size:16px}
+
+/* Live verification guidance keeps the next check visible without another dialog. */
+#dtrms-app .ms-contact-verification{margin-bottom:14px}
+#dtrms-app .ms-contact-check-progress{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:8px}
+#dtrms-app .ms-contact-check-progress span{height:6px;border-radius:4px;background:var(--studio-line,#c9d9e8)}
+#dtrms-app .ms-contact-check-progress span.checked{background:var(--studio-accent,#135cc4)}
+.dtrms-front #dtrms-app #ms-contact-form .ms-fit-panel select{min-height:48px;font-size:16px}
