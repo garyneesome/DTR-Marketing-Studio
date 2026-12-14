@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.181.0
+Stable tag: 0.182.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -467,3 +467,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.180.1: Correct the wizard button visibility rule so the mobile artwork enlargement control is available at the artwork and review steps.
 
 0.181.0: Clear selected research route, focused education and merchandise search suggestions, audience selection shortcuts and platform-aware free browser search links.
+
+0.182.0: Resume unfinished contact checks directly, reuse saved provisional assessments instead of automatically repeating AI investigation, and guide users to the next verification field.

@@ -266,3 +266,6 @@ Build 256 identified the legacy wizard CSS rule hiding the artwork enlargement c
 
 ### 0.181.0 research acceptance
 Open a mentoring, merchandise and music-release campaign. Check the recommended route and its query; change route and verify the visible summary changes without automatically searching. For free browser search select a platform scope and check the domain filter in the link. In Change audience, add a suggested group and cancel (original unchanged), then save deliberately and verify the existing suitability recheck. Local suggestions are hypotheses, not verified contacts.
+
+### 0.182.0 contact verification acceptance
+Review an unverified source, open the contact verification form and use Show me the next check. Confirm that focus moves to the first unresolved field and that no field is automatically marked verified. Save an incomplete assessment and continue directly in the form, not through another AI request. Reopen a saved local or AI provisional assessment; only an explicit retry should start new external research. Contact permission and actual evidence remain required before outreach.

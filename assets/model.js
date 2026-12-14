@@ -66,14 +66,14 @@ function assess(p){
 }
 function contactVerificationGuide(p={},day=today()){
  const a=assess(p),checks=p.fit||{},missing=fitCriteria.find(k=>!['Yes','No'].includes(checks[k.id]));
- if(a.blocked)return {step:'restricted',title:'Do not contact',detail:'Keep the restriction recorded. Do not prepare outreach.'};
- if(!String(p.name||'').trim()||!profileKey(p.url))return {step:'source',title:'Check the original profile',detail:'Confirm the name and public source link.'};
- if(missing)return {step:'fit',title:'Check suitability',detail:missing.label+'. Choose Not checked if the source does not establish this.'};
- if(!String(p.evidence||'').trim())return {step:'evidence',title:'Record what you found',detail:'Add a short note about the original source and why it fits.'};
- if(!offsetDate(p.reviewedOn,0)||p.reviewedOn>day)return {step:'date',title:'Confirm the review date',detail:'Enter the date you personally checked the source.'};
- if(!['Public business contact available','Invited contact'].includes(p.permission))return {step:'permission',title:'Check contact preferences',detail:'Confirm whether business contact is welcome. Do not guess or send a message if uncertain.'};
- if(!assess({...p,reviewDecision:undefined}).candidate)return {step:'reviewed',title:'Save your review',detail:'The checks do not suggest a strong fit. You can keep this source without pursuing it.'};
- return {step:'ready',title:'Save your review',detail:'Your checks suggest a strong fit. Save before deciding whether to shortlist; no message will be sent.'};
+ if(a.blocked)return {step:'restricted',field:'permission',title:'Do not contact',detail:'Keep the restriction recorded. Do not prepare outreach.'};
+ if(!String(p.name||'').trim()||!profileKey(p.url))return {step:'source',field:!String(p.name||'').trim()?'name':'url',title:'Check the original profile',detail:'Confirm the name and public source link.'};
+ if(missing)return {step:'fit',field:'fit_'+missing.id,title:'Check suitability',detail:missing.label+'. Choose Not checked if the source does not establish this.'};
+ if(!String(p.evidence||'').trim())return {step:'evidence',field:'evidence',title:'Record what you found',detail:'Add a short note about the original source and why it fits.'};
+ if(!offsetDate(p.reviewedOn,0)||p.reviewedOn>day)return {step:'date',field:'reviewedOn',title:'Confirm the review date',detail:'Enter the date you personally checked the source.'};
+ if(!['Public business contact available','Invited contact'].includes(p.permission))return {step:'permission',field:'permission',title:'Check contact preferences',detail:'Confirm whether business contact is welcome. Do not guess or send a message if uncertain.'};
+ if(!assess({...p,reviewDecision:undefined}).candidate)return {step:'reviewed',field:'save',title:'Save your review',detail:'The checks do not suggest a strong fit. You can keep this source without pursuing it.'};
+ return {step:'ready',field:'save',title:'Save your review',detail:'Your checks suggest a strong fit. Save before deciding whether to shortlist; no message will be sent.'};
 }
 function nextPotentialContact(contacts=[]){
  return contacts.filter(p=>p.reviewDecision==='potential'&&!assess(p).blocked&&!p.shortlisted).slice().sort((a,b)=>(Number.isFinite(b.leadPriority)?b.leadPriority:-1)-(Number.isFinite(a.leadPriority)?a.leadPriority:-1)||assess(b).checked-assess(a).checked||String(a.name).localeCompare(String(b.name)))[0]||null;

@@ -1093,3 +1093,8 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-research-route strong{font-size:1.05rem}
 #dtrms-app .ms-audience-suggestions{display:grid;gap:8px}
 #dtrms-app .ms-audience-suggestions .ms-btn{width:100%;white-space:normal;text-align:left;justify-content:flex-start;min-height:44px}
+
+/* 0.182 — keep contact verification actionable on small screens. */
+#dtrms-app .ms-contact-verification [data-action="contact-next-check"]{margin-top:8px;min-height:44px;white-space:normal}
+.dtrms-front #dtrms-app .ms-contact-verification [data-action="contact-next-check"]{width:100%}
+#dtrms-app #ms-contact-form :is(input,select,textarea):focus-visible{outline:2px solid var(--studio-accent,#365b83);outline-offset:2px}
