@@ -237,3 +237,6 @@ Plan a review using a date shortcut or a custom date. A due or overdue reminder 
 
 ### 0.173.0 contact reuse acceptance
 Create two campaigns with matching genre and a contact in the first. In the second use Find existing contacts to search and reuse the public source. The new record starts unverified with no copied approval, evidence, reminders or communication history. Matching sources are flagged in search results; current-campaign duplicates cannot be added again. Explicit do-not-contact restrictions propagate to matching saved URL keys in this workspace and disable associated approvals. Different URLs may represent the same person; this is not identity resolution or an organisation-wide suppression list. Keep restriction records rather than deleting them.
+
+### 0.174.0 mobile research acceptance
+Open mobile campaign research. One primary next action is shown; saved leads take precedence, then promising contacts, completion, and reusable sources. Additional tools and checklists are expandable. Change audience opens only the audience field; changing it preserves records but invalidates relevant contact audience checks and linked approvals until reviewed again. Desktop research remains unchanged.

@@ -415,6 +415,8 @@ await pickerPage.locator('.ms-campaign-next').getByRole('button',{name:'Preview 
 await pickerPage.getByRole('dialog').getByText('Second release caption',{exact:true}).waitFor();
 await pickerPage.keyboard.press('Escape');await pickerPage.getByRole('dialog').waitFor({state:'hidden'});
 assert.equal(pickerWrites,0);
+const planning=pickerPage.locator('details').filter({hasText:'Planning, research and outreach'}).first();await planning.locator(':scope > summary').tap();await planning.locator('[data-action="step:research"]').tap();await pickerPage.locator('.ms-audience-guide').waitFor();assert.equal(await pickerPage.locator('.ms-research-next .ms-btn.primary').count(),1);assert.equal(await pickerPage.locator('.ms-contacts-organised').count(),0);await pickerPage.getByRole('button',{name:'Change audience',exact:true}).tap();await pickerPage.getByRole('heading',{name:'Change campaign audience',exact:true}).waitFor();await pickerPage.getByRole('button',{name:'Cancel',exact:true}).tap();assert.equal(pickerWrites,0);
+await pickerTabs.getByRole('button',{name:'Campaigns',exact:true}).tap();await secondCard.getByRole('button',{name:'Open',exact:true}).tap();
 let newCampaignState=null;
 await pickerPage.unroute('https://picker.test/save');
 await pickerPage.route('https://picker.test/save',route=>{const p=new URLSearchParams(route.request().postData()),action=p.get('action');if(action==='dtrms_save'){pickerWrites++;newCampaignState=JSON.parse(p.get('state'));return route.fulfill({json:{success:true,data:{revision:newCampaignState.revision+1}}});}if(action==='dtrms_pub_schedule')pickerWrites++;return route.fulfill({json:{success:true,data:{items:[]}}});});
