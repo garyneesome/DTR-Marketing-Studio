@@ -26,7 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           docker pull "$PHP_IMAGE"
-          docker run --rm --network none --read-only \
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777 \
             --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/studio,readonly" \
             -w /studio "$PHP_IMAGE" sh -ec '
               php -v

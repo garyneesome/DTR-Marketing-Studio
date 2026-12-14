@@ -24,7 +24,12 @@ function is_wp_error($v){return $v instanceof WP_Error;}
 function wp_safe_remote_get($url,$args){return $GLOBALS['checksum_response'];}
 function wp_remote_retrieve_response_code($r){return $r['code'];}
 function wp_remote_retrieve_body($r){return $r['body'];}
-function download_url($url,$timeout){$file=tempnam(sys_get_temp_dir(),'dtrms-');file_put_contents($file,'fixture package');return $file;}
+function download_url($url,$timeout){
+ $file=tempnam(sys_get_temp_dir(),'dtrms-');
+ check_update(is_string($file)&&is_file($file),'Checksum fixture requires writable temporary storage');
+ check_update(file_put_contents($file,'fixture package')===15,'Could not write checksum fixture');
+ $GLOBALS['last_download']=$file;return $file;
+}
 $hash=hash('sha256','fixture package');
 check_update(DTRMS_Updates::checksum($hash.'  dtr-marketing-studio.zip'."\n")===$hash,'Valid checksum rejected');
 check_update(DTRMS_Updates::checksum($hash.'  another.zip')==='','Wrong checksum filename accepted');
@@ -35,7 +40,10 @@ check_update(is_string($download)&&is_file($download),'Verified package rejected
 $GLOBALS['checksum_response']['body']=str_repeat('a',64).'  dtr-marketing-studio.zip'."\n";
 $download=DTRMS_Updates::verify_download(false,$base.'dtr-marketing-studio.zip');
 check_update(is_wp_error($download)&&$download->code==='dtrms_checksum_mismatch','Mismatched package accepted');
+check_update(!is_file($GLOBALS['last_download']),'Invalid downloaded package not removed');
 $GLOBALS['checksum_response']['code']=404;
+unset($GLOBALS['last_download']);
 $download=DTRMS_Updates::verify_download(false,$base.'dtr-marketing-studio.zip');
 check_update(is_wp_error($download)&&$download->code==='dtrms_checksum_unavailable','Missing checksum accepted');
+check_update(!isset($GLOBALS['last_download']),'Download attempted despite missing checksum');
 echo "Release validation and capability checks passed\n";
