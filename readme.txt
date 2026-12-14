@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.158.0
+Stable tag: 0.159.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -415,3 +415,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.157.0: Match mobile campaign list and overview recommendations to saved content and publishing decisions; preview ready standalone posts or resume drafts directly.
 
 0.158.0: Prioritise due manual reminders and approved ready content on the mobile home dashboard; direct preview preserves campaign context and publishing checks.
+
+0.159.0: Clarify publishing methods, distinguish manual reminders from automatic publishing, and provide a direct return to the saved post preview when choosing a method on mobile.

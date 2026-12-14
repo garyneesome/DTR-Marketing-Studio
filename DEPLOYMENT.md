@@ -189,3 +189,6 @@ Campaign list and overview show the same next action. Prioritise saved publishin
 
 ### 0.158.0 mobile acceptance
 With a ready standalone post and no more urgent work, Today offers Preview & publish with the correct campaign context. Due manual reminders precede creative work. Future suggested dates are not treated as bookings and are not promoted to the ready hero. Opening a preview does not save or send anything. Existing creation shortcuts remain visible.
+
+### 0.159.0 mobile acceptance
+Verify that choosing a publishing method does not submit a post. The method chooser explains the three routes, retains explicit confirmation, and offers a return to the saved post preview on mobile. Existing release tags remain immutable.

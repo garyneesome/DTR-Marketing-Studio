@@ -185,6 +185,10 @@ await mobile.locator('#ms-draft-form [name="approved"]').check();
 await mobile.getByRole('button',{name:'Approve & publish',exact:true}).tap();
 await mobile.getByRole('heading',{name:'Choose how to publish',exact:true}).waitFor();
 assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
+await mobile.getByRole('dialog').getByText('Choose a method to review the next step. Nothing is sent from this screen.',{exact:true}).waitFor();
+await mobile.getByRole('dialog').getByRole('button',{name:'Back to post preview',exact:true}).tap();
+await mobile.locator('.ms-phone-full-preview').waitFor();
+assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
 // Status checks from the campaign group must update and unlock the card,
  // show a visible result even when the status did not change, and never send a post.
  const savedBatch=JSON.parse(mobileStored).campaigns.find(x=>x.id==='mobile-campaign').drafts.find(d=>d.batchId===remembered.batchId&&d.kind==='Instagram post');
