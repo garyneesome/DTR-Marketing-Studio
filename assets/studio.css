@@ -1060,3 +1060,12 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-front #dtrms-app .ms-mobile-secondary .ms-btn{min-height:48px;width:100%;white-space:normal;overflow-wrap:anywhere}
 .dtrms-front #dtrms-app .ms-mobile-secondary .ms-btn:only-child{grid-column:1/-1}
 .dtrms-front #dtrms-app .ms-mobile-content-guide details .ms-btn{min-height:48px;margin-top:8px}
+
+/* 0.177 — consistent, comfortable interactions in the mobile workspace. */
+.dtrms-front #dtrms-app :is(.ms-mobile-tile,.ms-mobile-campaign-tile,.ms-phone-post-open,.ms-phone-agenda-post){touch-action:manipulation;transition:transform .13s ease,border-color .13s ease,box-shadow .13s ease}
+.dtrms-front #dtrms-app :is(.ms-mobile-tile,.ms-mobile-campaign-tile,.ms-phone-post-open,.ms-phone-agenda-post):focus-visible{outline:3px solid var(--studio-accent,#135cc4);outline-offset:-4px}
+.dtrms-front #dtrms-app :is(.ms-mobile-tile,.ms-mobile-campaign-tile,.ms-phone-post-open,.ms-phone-agenda-post):active{transform:scale(.985)}
+.dtrms-front #dtrms-app :is(.ms-phone-filters,.ms-campaign-workspace-links) .ms-btn{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.dtrms-front #dtrms-app .ms-schedule-choice:has(input:disabled){opacity:.65;cursor:not-allowed}
+.dtrms-front #dtrms-app [data-schedule-guidance]{overflow-wrap:anywhere}
+@media(prefers-reduced-motion:reduce){.dtrms-front #dtrms-app :is(.ms-mobile-tile,.ms-mobile-campaign-tile,.ms-phone-post-open,.ms-phone-agenda-post){transition:none;transform:none}}

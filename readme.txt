@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.176.0
+Stable tag: 0.177.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -455,3 +455,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.175.1: Retain the direct single-post shortcut alongside Quick Create; move media library to secondary tools.
 
 0.176.0: Account-aware scheduling options and delivery guidance; mobile scheduling advice collapsed by default so the agenda remains easy to reach. Existing publishing protections retained.
+
+0.177.0: Campaign-specific publishing checks take priority in mobile Content Studio; shared status indexing reduces repetitive calculations and keeps filters responsive; improved touch and keyboard feedback with reduced-motion support.

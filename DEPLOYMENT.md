@@ -248,3 +248,6 @@ On mobile, open a campaign and then Research. Only the audience guide owns the p
 
 ### 0.176.0 scheduling acceptance
 Switch from an automatic Buffer account with Publish now selected to a reminder-only account. Publish now becomes unavailable, the queue option is selected, and the form explains that manual completion is required. Switch back and verify Publish now is available without sending anything. Check the missing-device guidance. On mobile, Smart scheduling starts collapsed and can be expanded; desktop remains open by default. Verify actual Buffer receipts on staging.
+
+### 0.177.0 mobile priority and responsiveness
+With an unresolved phone handover or due publishing check, Content Studio recommends checking the selected campaign’s publishing calendar before more creation. Other campaign receipts must not change this recommendation. Verify draft filters, thumbnail counts, keyboard focus, touch feedback and reduced-motion preference. Check existing live workflows on a physical phone.
