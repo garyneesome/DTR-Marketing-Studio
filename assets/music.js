@@ -401,6 +401,9 @@ function cinematicScene(ctx,cover,frequency,time,duration,style,scene,settings,p
 }
 function cinematicFrame(ctx,cover,frequency,time,duration,style,scene,settings={}){
  const plan=settings.plan||scenePlan(duration),idx=sceneAt(plan,time),transition=sceneTransition(plan,time,duration);
+ // At the exact start of the dissolve the outgoing scene is the entire frame.
+ // Render it directly: no second canvas, resampling or compositing rounding.
+ if(transition&&transition.mix===0){cinematicScene(ctx,cover,frequency,time,duration,style,scene,settings,plan,transition.previous);return;}
  cinematicScene(ctx,cover,frequency,time,duration,style,scene,settings,plan,idx);
  if(!transition)return;
  // Blend the whole outgoing scene, including artwork and typography, rather

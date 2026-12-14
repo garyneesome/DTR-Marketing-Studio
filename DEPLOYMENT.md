@@ -272,3 +272,6 @@ Review an unverified source, open the contact verification form and use Show me 
 
 ### 0.183.0 cinematic transition acceptance
 Generate a four-scene video and review the opening-to-motion, motion-to-reveal and reveal-to-end transitions. Outgoing text, artwork and backgrounds should blend together instead of disappearing at the scene boundary. Check Lightweight and High quality output on a real device. Automated canvas regression compares the first transition frame against the complete outgoing scene. No new AI service or settings are introduced.
+
+### 0.183.1 transition boundary correction
+Build 260 failed the new outgoing-frame equality test. At zero blend the renderer now draws the outgoing scene directly, avoiding an unnecessary secondary compositing pass. The browser test compares actual pixels with an independently rendered outgoing scene, allowing only minor raster rounding differences; the existing moving transition test remains.
