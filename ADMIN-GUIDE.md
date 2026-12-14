@@ -1,6 +1,6 @@
 # DTR Marketing Studio — administrator guide
 
-Release candidate 0.194.0. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
+Release candidate 0.195.0. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
 
 ## Install, update and grant Studio access
 
@@ -49,3 +49,7 @@ Use staging checks and minimal diagnostic information to investigate without exp
 - Record the approved optional provider plans, caps and actual billing controls privately. Pollinations credit checks are not a universal guarantee that all providers are free.
 - Keep the previous successful ZIP and verified database, files and matching configuration backups. Never distribute credentials in the guide.
 - Give the operator the user guide and demonstrate a harmless test campaign. Reconcile external queues before resuming after recovery.
+
+## Updating from the Studio prompt
+
+Studio checks the official public GitHub release on opening, with cached server requests. Only completed version-tagged releases containing the installer and checksum file are offered. Back up the site and finish work on other devices before choosing Install latest version. The authorised administrator is redirected to the native WordPress upgrader; hosting may request filesystem credentials. Managers can see the notification but cannot install plugin code. Choose Later to defer during the current tab session; Help & settings can check again. If the release service is unavailable, keep working and use the manual ZIP procedure above. The updater checks that the checksum asset exists; it does not independently verify the ZIP checksum before installation.

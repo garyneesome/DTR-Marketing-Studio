@@ -2,14 +2,16 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.194.0
+ * Version: 0.195.0
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
  * License: GPL-2.0-or-later
+ * Update URI: https://github.com/garyneesome/DTR-Marketing-Studio
  */
 if (!defined('ABSPATH')) exit;
 require_once __DIR__.'/includes/access.php';
+require_once __DIR__.'/includes/updates.php';
 require_once __DIR__.'/includes/login.php';
 require_once __DIR__.'/includes/pwa.php';
 require_once __DIR__.'/includes/recovery.php';
@@ -23,7 +25,7 @@ require_once __DIR__.'/includes/av.php';
 require_once __DIR__.'/includes/stock.php';
 require_once __DIR__.'/includes/publishing.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.194.0';
+    const VERSION = '0.195.0';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('init', ['DTRMS_Access','register_role']);
@@ -32,9 +34,12 @@ final class DTR_Marketing_Studio {
         add_action('parse_request', [__CLASS__,'front_request'],0);
         add_action('admin_menu', [__CLASS__, 'menu']);
         add_action('admin_enqueue_scripts', [__CLASS__, 'assets']);
+        add_filter('update_plugins_github.com',['DTRMS_Updates','wp_offer'],10,3);
+        add_action('admin_post_dtrms_install_release',['DTRMS_Updates','install']);
         $actions=[
             'save'=>[__CLASS__,'save'],
             'session'=>[__CLASS__,'session'],
+            'release_status'=>['DTRMS_Updates','status'],
             'diagnostics'=>[__CLASS__,'diagnostics'],
             'config_read'=>['DTRMS_Config','read'],
             'config_save'=>['DTRMS_Config','save'],
@@ -84,7 +89,7 @@ final class DTR_Marketing_Studio {
     }
     private static function configuration($front=false) {
         $state=get_user_meta(get_current_user_id(),self::META,true);
-        return ['ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('dtrms_save'),'state'=>is_array($state)?$state:null,'name'=>wp_get_current_user()->display_name,'stockReady'=>(bool)DTRMS_Stock::ready(),'aiReady'=>DTRMS_Assistant::ready(),'providers'=>DTRMS_Providers::status(),'version'=>self::VERSION,'front'=>$front,'canConfigure'=>DTRMS_Access::can_configure(),'siteUrl'=>home_url('/'),'studioUrl'=>self::studio_url(),'sessionUser'=>get_current_user_id(),'loginUrl'=>DTRMS_Login::url(),'pwaWorker'=>$front?self::pwa_worker_url():'','pwaIcon'=>DTRMS_PWA::endpoint('icon-192'),'logoutUrl'=>wp_specialchars_decode(wp_logout_url(self::studio_url()),ENT_QUOTES)];
+        return ['ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('dtrms_save'),'state'=>is_array($state)?$state:null,'name'=>wp_get_current_user()->display_name,'stockReady'=>(bool)DTRMS_Stock::ready(),'aiReady'=>DTRMS_Assistant::ready(),'providers'=>DTRMS_Providers::status(),'version'=>self::VERSION,'releaseCheck'=>true,'front'=>$front,'canConfigure'=>DTRMS_Access::can_configure(),'siteUrl'=>home_url('/'),'studioUrl'=>self::studio_url(),'sessionUser'=>get_current_user_id(),'loginUrl'=>DTRMS_Login::url(),'pwaWorker'=>$front?self::pwa_worker_url():'','pwaIcon'=>DTRMS_PWA::endpoint('icon-192'),'logoutUrl'=>wp_specialchars_decode(wp_logout_url(self::studio_url()),ENT_QUOTES)];
     }
     public static function front_request($wp) {
         self::pwa_request($wp);

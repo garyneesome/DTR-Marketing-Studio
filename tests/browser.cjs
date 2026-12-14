@@ -69,14 +69,15 @@ assert.equal(await mobile.locator('[name="share-caption"]').inputValue(),'Phone 
 assert.equal(await mobile.locator('.ms-share-caption-details').evaluate(el=>el.open),false);
 const preparedPreview=mobile.locator('.ms-share-file-preview');assert.equal(await preparedPreview.evaluate(el=>el.open),false);await preparedPreview.locator('summary').tap();await preparedPreview.locator('img').waitFor({state:'visible'});assert.ok(await preparedPreview.locator('img').evaluate(el=>el.src.startsWith('blob:')));await preparedPreview.locator('summary').tap();assert.equal(mobileRevision,4);assert.equal(await mobile.evaluate(()=>!!window.sharedFile),false);
 assert.match(await mobile.locator('.ms-mobile-share .ms-publish-context').innerText(),/Phone fixture/);
-assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).isEnabled(),true);
+assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).isEnabled(),false);
 assert.equal(await mobile.getByRole('button',{name:'I have published this post',exact:true}).isDisabled(),true);
 await mobile.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('Clipboard blocked by fixture');}}}));
 await mobile.getByRole('button',{name:'Copy caption',exact:true}).tap();await mobile.getByText('Select and copy the caption manually.',{exact:true}).waitFor();assert.equal(await mobile.locator('.ms-share-caption-details').evaluate(el=>el.open),true);assert.equal(await mobile.locator('[name="share-caption"]').evaluate(el=>el.selectionEnd-el.selectionStart===el.value.length),true);
-assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).isEnabled(),true);
+assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).isEnabled(),false);
 assert.equal(await mobile.getByRole('button',{name:'I have published this post',exact:true}).isDisabled(),true);
+await mobile.getByRole('button',{name:'I copied the caption manually',exact:true}).tap();assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).isEnabled(),true);
 await mobile.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copiedCaption=text;}}}));
-await mobile.getByRole('button',{name:'Copy caption',exact:true}).tap();await mobile.locator('#ms-share-status').filter({hasText:'Caption copied.'}).waitFor();assert.equal(await mobile.locator('[data-share-journey] [aria-current="step"] .ms-step-label').innerText(),'Share');assert.equal(await mobile.evaluate(()=>window.copiedCaption),'Phone fixture caption');
+await mobile.getByRole('button',{name:'Copy caption again',exact:true}).tap();await mobile.locator('#ms-share-status').filter({hasText:'Caption copied.'}).waitFor();assert.equal(await mobile.locator('[data-share-journey] [aria-current="step"] .ms-step-label').innerText(),'Share');assert.equal(await mobile.evaluate(()=>window.copiedCaption),'Phone fixture caption');
 await mobile.evaluate(()=>{const original=navigator.share;Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{if(!window.shareCancelledOnce){window.shareCancelledOnce=true;throw new DOMException('User cancelled','AbortError');}return original.call(navigator,data);}});});
 await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).tap();await mobile.getByText('Sharing cancelled.',{exact:false}).waitFor();assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).isEnabled(),true);assert.equal(await mobile.evaluate(()=>!!window.sharedFile),false);assert.equal(mobileRevision,4);
 await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).tap();
@@ -84,6 +85,7 @@ await mobile.getByText('Share sheet finished.',{exact:false}).waitFor();assert.e
 assert.equal(await mobile.evaluate(()=>window.sharedFile.type),'image/png');assert.equal(await mobile.evaluate(()=>window.sharedText),'Phone fixture caption');
 assert.equal(await mobile.getByRole('button',{name:'Copy caption again',exact:true}).count(),1);
 assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).isDisabled(),true);
+assert.equal(await mobile.getByRole('button',{name:'Download finished image',exact:true}).isDisabled(),true);
 assert.equal(await mobile.locator('.ms-mobile-share').getAttribute('data-share-stage'),'confirm');
 assert.equal(await mobile.locator('.ms-share-steps .ms-btn.primary').count(),0);
 assert.equal(mobilePublishes,0);
