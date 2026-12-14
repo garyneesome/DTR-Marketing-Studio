@@ -66,6 +66,7 @@ assert.equal(mobileRevision,4);assert.ok(JSON.parse(mobileStored).campaigns.find
 assert.equal(await mobile.evaluate(()=>!!window.sharedFile),false);
 assert.equal(await mobile.locator('[name="share-caption"]').inputValue(),'Phone fixture caption');
 assert.equal(await mobile.locator('.ms-share-caption-details').evaluate(el=>el.open),false);
+const preparedPreview=mobile.locator('.ms-share-file-preview');assert.equal(await preparedPreview.evaluate(el=>el.open),false);await preparedPreview.locator('summary').tap();await preparedPreview.locator('img').waitFor({state:'visible'});assert.ok(await preparedPreview.locator('img').evaluate(el=>el.src.startsWith('blob:')));await preparedPreview.locator('summary').tap();assert.equal(mobileRevision,4);assert.equal(await mobile.evaluate(()=>!!window.sharedFile),false);
 assert.match(await mobile.locator('.ms-mobile-share .ms-publish-context').innerText(),/Phone fixture/);
 assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).isEnabled(),true);
 assert.equal(await mobile.getByRole('button',{name:'I have published this post',exact:true}).isDisabled(),true);

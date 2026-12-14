@@ -1104,3 +1104,11 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-library-reuse-card{display:grid;gap:6px;margin:10px 0;padding:12px;border:1px solid var(--studio-line,#d8dee7);border-radius:14px;background:var(--studio-surface,#f1f5f9);color:var(--ink);overflow-wrap:anywhere}
 #dtrms-app .ms-library-reuse-card .ms-btn{width:100%;min-height:48px;white-space:normal}
 #dtrms-app .ms-library-reuse>[data-library-status]:empty{display:none}
+
+/* 0.186 — exact prepared media preview and uncertain handover guidance. */
+#dtrms-app .ms-share-file-preview{border:1px solid var(--line);border-radius:12px;padding:0 12px;margin:8px 0;background:var(--studio-panel,#fff)}
+#dtrms-app .ms-share-file-preview summary{min-height:44px;padding:12px 0;color:var(--ink);font-weight:600;cursor:pointer}
+#dtrms-app [data-share-file-player]{display:flex;justify-content:center;align-items:center;min-width:0}
+#dtrms-app [data-share-file-player] :is(img,video){max-width:100%;max-height:46vh;object-fit:contain;border-radius:8px}
+.dtrms-front #dtrms-app .ms-mobile-share[data-share-stage=check] .ms-share-next{border-color:var(--studio-accent,#135cc4)}
+.dtrms-front #dtrms-app .ms-mobile-share[data-share-stage=check] .ms-share-steps .ms-btn:disabled{opacity:.55}

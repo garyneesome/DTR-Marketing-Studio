@@ -281,3 +281,6 @@ Exercise a definite model-not-found response followed by account quota rejection
 
 ### 0.185.0 campaign media reuse acceptance
 Open an editor for a campaign with one saved artwork or track. A direct reuse action appears on mobile for that matching asset; verify the existing permission confirmation and no duplicate media upload. If multiple distinct matching assets exist, the editor offers the grouped library instead of choosing one. Assets from other campaigns remain selectable but are never automatically recommended by the quick action. Verify previous drafts and approval remain unchanged until the user explicitly selects and saves the new draft.
+
+### 0.186.0 phone handover acceptance
+Open an approved post's phone share screen and expand the prepared media preview. Confirm the exact local file is displayed without altering the workspace or publishing. A cancelled native share remains retryable. An ambiguous native share error blocks further file transfer in that handover and highlights the existing check-later route. Check the intended social account before clearing a handover. Preview object URLs are released when the dialog closes. Real iOS/Android share-sheet behaviour still requires device testing.
