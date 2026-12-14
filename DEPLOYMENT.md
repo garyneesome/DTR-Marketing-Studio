@@ -195,3 +195,6 @@ Verify that choosing a publishing method does not submit a post. The method choo
 
 ### 0.160.0 mobile acceptance
 Copy caption is emphasised initially, changes to Copy caption again after a successful copy, and remains available after sharing. Clipboard denial still permits manual selection; no publication is recorded by copying or sharing alone.
+
+### 0.161.0 mobile acceptance
+After choosing Check publication later, Check this post now opens the exact handover decision. Expand Compare with your saved post to see the saved artwork and caption, not a verified live post. No records change while comparing or leaving the screen; recording or clearing still requires checking the social account.

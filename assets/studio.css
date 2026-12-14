@@ -972,3 +972,8 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-front #dtrms-app .ms-mobile-share[data-share-stage=caption] [data-action="phone-share-caption"]{border-width:2px;border-color:var(--studio-accent,#135cc4);font-weight:700}
 .dtrms-front #dtrms-app .ms-mobile-share[data-share-stage=share] [data-action="phone-share-caption"]{font-weight:500}
 .dtrms-front #dtrms-app .ms-mobile-share[data-share-stage=confirm] .ms-share-completion .ms-btn:not(:disabled){min-height:58px}
+
+/* Compare saved content during phone handover recovery without leaving the decision. */
+#dtrms-app .ms-handoff-reference{border:1px solid var(--line);border-radius:14px;padding:0 12px;background:var(--studio-panel,#fff)}
+#dtrms-app .ms-handoff-reference summary{padding:13px 0;min-height:48px;font-weight:650;color:var(--ink);cursor:pointer}
+#dtrms-app .ms-handoff-reference .ms-phone-caption{white-space:pre-wrap;overflow-wrap:anywhere}
