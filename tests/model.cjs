@@ -288,4 +288,30 @@ assert.ok(M.helpSearch('pollinations').some(a=>a.id==='ai'));
 assert.ok(M.helpText(true).includes('RELEASE-CHECKLIST.md'));
 assert.ok(!M.helpText(false).includes('RELEASE-CHECKLIST.md'));
 
+ // The standalone release guides must stay aligned with the actual role-specific in-app guide.
+ {
+ const fs=require('node:fs'),path=require('node:path');
+ const read=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
+ const php=read('dtr-marketing-studio.php'),version=php.match(/^ \* Version: (\d+\.\d+\.\d+)$/m)?.[1];
+ assert.ok(version,'Plugin header version');
+ assert.ok(php.includes("const VERSION = '"+version+"';"),'Plugin constant matches header');
+ assert.ok(read('readme.txt').split(/\r?\n/).includes('Stable tag: '+version),'Stable tag matches header');
+ assert.ok(read('README.md').includes('## Current quick start ('+version+')'),'Current quick start matches header');
+ const user=read('USER-GUIDE.md'),admin=read('ADMIN-GUIDE.md'),checklist=read('RELEASE-CHECKLIST.md');
+ for(const [name,guide] of [['User guide',user],['Admin guide',admin]]) assert.ok(guide.includes('Release candidate '+version+'.'),name+' version');
+ assert.ok(checklist.includes('Candidate: '+version+'.'),'Acceptance checklist version');
+ const userArticles=M.helpSearch('','',false),allArticles=M.helpSearch('','',true),userIds=new Set(userArticles.map(a=>a.id));
+ assert.ok(userArticles.length>0&&allArticles.length>userArticles.length,'Both guide roles present');
+ assert.equal(new Set(allArticles.map(a=>a.id)).size,allArticles.length,'Unique help IDs');
+ for(const a of allArticles){
+ const isUser=userIds.has(a.id),guide=isUser?user:admin,role=isUser?'User':'Admin';
+ const heading='## '+a.title;
+ const start=guide.indexOf(heading+'\n');
+ assert.ok(start>=0,role+' guide missing '+a.id);
+ const next=guide.indexOf('\n## ',start+heading.length);
+ const section=guide.slice(start,next<0?undefined:next);
+ for(const line of [a.intro,...a.steps,a.example,a.note]) assert.ok(section.includes(line),role+' guide differs from help '+a.id+': '+line);
+ if(!isUser) assert.ok(!user.includes(heading+'\n'),'Admin article leaked into user guide: '+a.id);
+ }
+ }
 })();

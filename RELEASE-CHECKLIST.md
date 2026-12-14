@@ -1,6 +1,6 @@
 # DTR Marketing Studio — release acceptance checklist
 
-Candidate: 0.189.0. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
+Candidate: 0.190.0. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 Record site, installed version, CI run, tester/date, WordPress/PHP versions, phone/OS/browser, backup and rollback reference. Record each outcome as pass, fail, blocked or not applicable (reason required). Keep the record private and omit credentials.
 
@@ -37,3 +37,25 @@ Operator: __________ Date: __________
 Release decision: pending / approved / blocked
 
 A successful automated build is not evidence that these physical-device, live-account or hosting tests passed.
+
+## Acceptance evidence record (copy for each staging candidate)
+
+Do not replace pending results with assumptions. Record separate rows for each intended device or publishing route. Keep account names, credentials and private media out of shared issue reports.
+
+| Item | Result / reference |
+| --- | --- |
+| Candidate version / Git commit | Pending |
+| Successful CI run and ZIP checksum | Pending |
+| Staging WordPress and PHP version | Pending |
+| Backup and tested rollback reference | Pending |
+| Operator account and permission check | Pending |
+| iPhone model / OS / browser and outcome | Pending |
+| Android model / OS / browser and outcome | Pending |
+| Actual video render time / duration / output size on each phone | Pending |
+| Actual share and caption checks on each intended platform | Pending |
+| Buffer / manual receipt reconciliation | Pending |
+| Provider cost controls and approved limits | Pending |
+| Defects, workarounds and retest evidence | Pending |
+| Administrator and operator approval | Pending |
+
+For each failed or blocked check, record the specific checklist item, device/browser, expected behaviour, actual behaviour and safe reproduction steps. Do not include API tokens, real customer data or credentials. Mark a route not applicable only if the owner has agreed it is outside the intended release scope.
