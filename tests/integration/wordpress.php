@@ -36,6 +36,78 @@ function dtrms_ci_roles(){
  dtrms_ci_check(!DTRMS_Access::allowed(),'Customer allowed');
  dtrms_ci_ajax('pub_calendar',[],false);
 }
+
+// Exercise the registered release endpoint and the WordPress upgrader download
+// filter against the actual candidate ZIP, with all external traffic mocked.
+function dtrms_ci_release_update(){
+ require_once ABSPATH.'wp-admin/includes/file.php';
+ $previous=get_current_user_id();
+ $zip='/fixtures/current.zip';
+ dtrms_ci_check(is_file($zip),'Missing candidate ZIP for updater verification');
+ $hash=hash_file('sha256',$zip);
+ dtrms_ci_check(is_string($hash)&&strlen($hash)===64,'Candidate ZIP checksum unavailable');
+ $tag='v99.0.0'; // Synthetic release metadata, not a real release or version claim.
+ $base=DTRMS_Updates::REPO.'/releases/download/'.$tag.'/';
+ $package=$base.'dtr-marketing-studio.zip';$checksum=$base.'SHA256SUMS.txt';
+ $release=['draft'=>false,'prerelease'=>false,'tag_name'=>$tag,'assets'=>[
+  ['name'=>'dtr-marketing-studio.zip','state'=>'uploaded','size'=>filesize($zip),'browser_download_url'=>$package],
+  ['name'=>'SHA256SUMS.txt','state'=>'uploaded','size'=>strlen($hash)+27,'browser_download_url'=>$checksum]
+ ]];
+ $calls=[];$checksumMode='valid';
+ $mock=function($pre,$args,$url)use(&$calls,&$checksumMode,$release,$package,$checksum,$zip,$hash){
+  $calls[]=$url;
+  $response=function($code,$body,$filename=null){return ['headers'=>[],'body'=>$body,'response'=>['code'=>$code,'message'=>'Fixture'],'cookies'=>[],'filename'=>$filename];};
+  if($url===DTRMS_Updates::API)return $response(200,wp_json_encode($release));
+  if($url===$checksum){
+   if($checksumMode==='missing')return $response(404,'');
+   return $response(200,($checksumMode==='invalid'?str_repeat('0',64):$hash)."  dtr-marketing-studio.zip\n");
+  }
+  if($url===$package){
+   dtrms_ci_check(!empty($args['stream'])&&is_string($args['filename']??null),'WordPress download did not request a temporary file');
+   dtrms_ci_check(copy($zip,$args['filename']),'Could not stream candidate package into fixture');
+   return $response(200,'',$args['filename']);
+  }
+  throw new RuntimeException('Unexpected HTTP request in release fixture: '.$url);
+ };
+ delete_site_transient(DTRMS_Updates::CACHE);
+ add_filter('pre_http_request',$mock,PHP_INT_MAX,3);
+ try{
+  wp_set_current_user(dtrms_ci_existing('studio-customer'));
+  dtrms_ci_ajax('release_status',[],false);
+  dtrms_ci_check($calls===[],'Unauthorised release status reached GitHub');
+  wp_set_current_user(dtrms_ci_existing('studio-manager'));
+  dtrms_ci_ajax('release_status',[],false,false);
+  dtrms_ci_check($calls===[],'Invalid release nonce reached GitHub');
+  $manager=dtrms_ci_ajax('release_status');
+  dtrms_ci_check($manager['status']==='ok'&&$manager['version']==='99.0.0'&&$manager['canInstall']===false&&!isset($manager['installUrl']),'Manager release permission incorrect');
+  wp_set_current_user(dtrms_ci_existing('studioadmin'));
+  $admin=dtrms_ci_ajax('release_status');
+  dtrms_ci_check($admin['version']==='99.0.0'&&$admin['canInstall']===true,'Admin release status incorrect');
+  $query=[];parse_str((string)wp_parse_url($admin['installUrl']??'',PHP_URL_QUERY),$query);
+  dtrms_ci_check(($query['action']??'')==='dtrms_install_release'&&wp_verify_nonce($query['_wpnonce']??'','dtrms_install_release'),'Admin installation URL nonce invalid');
+  dtrms_ci_check($calls===[DTRMS_Updates::API],'Release cache failed to reuse the API response');
+  $plugin=DTRMS_Updates::plugin();
+  $offer=apply_filters('update_plugins_github.com',false,[],$plugin,[]);
+  dtrms_ci_check(is_array($offer)&&$offer['new_version']==='99.0.0'&&$offer['package']===$package,'WordPress update filter did not offer the official package');
+  dtrms_ci_check(apply_filters('update_plugins_github.com',false,[],'other/plugin.php',[])===false,'Unrelated plugin update was intercepted');
+  $file=apply_filters('upgrader_pre_download',false,$package,null,[]);
+  dtrms_ci_check(is_string($file)&&is_file($file)&&hash_file('sha256',$file)===$hash,'WordPress download hook did not verify the actual ZIP');
+  unlink($file);
+  $checksumMode='invalid';
+  $bad=apply_filters('upgrader_pre_download',false,$package,null,[]);
+  dtrms_ci_check(is_wp_error($bad)&&$bad->get_error_code()==='dtrms_checksum_mismatch','WordPress download hook accepted a mismatched checksum');
+  $checksumMode='missing';$before=count($calls);
+  $bad=apply_filters('upgrader_pre_download',false,$package,null,[]);
+  dtrms_ci_check(is_wp_error($bad)&&$bad->get_error_code()==='dtrms_checksum_unavailable'&&count($calls)===$before+1,'Missing checksum did not block package download');
+  dtrms_ci_check(apply_filters('upgrader_pre_download',false,'https://example.test/other.zip',null,[])===false,'Unrelated package download was intercepted');
+ }finally{
+  remove_filter('pre_http_request',$mock,PHP_INT_MAX);
+  delete_site_transient(DTRMS_Updates::CACHE);
+  wp_set_current_user($previous);
+ }
+ echo "WordPress release discovery, permissions, cache and package integrity checks passed\n";
+}
+
 $mode=$args[0]??'';$version=$args[1]??'';
 dtrms_ci_check(DTR_Marketing_Studio::VERSION===$version,'Wrong installed plugin version');
 if($mode==='seed'){
@@ -84,6 +156,7 @@ if($mode==='seed'){
   echo 'WordPress integration '.$mode.' passed on '.get_bloginfo('version').' / Studio '.$version.PHP_EOL;
   return;
  }
+ dtrms_ci_release_update();
  // Existing pre-0.93 receipt has no draft-wide claim. A new manual action must still be refused.
  $conflict=$state;$conflict['campaigns'][0]['drafts'][0]['manualPublishedOn']='2026-12-02';
  $blocked=dtrms_ci_ajax('save',['state'=>wp_json_encode($conflict)],false);
