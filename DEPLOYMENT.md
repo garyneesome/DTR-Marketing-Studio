@@ -225,3 +225,6 @@ After batch review, mobile Studio recommends one potential contact when no short
 
 ### 0.169.0 audience planning acceptance
 Open guided research and expand suggested audience groups. Select a group to choose the corresponding search route without starting a search or changing the campaign's saved audience. Profiles are planning hypotheses, not measured demographics. Mobile shortlist guidance prioritises due follow-up reviews, then recorded replies, then a suitable new introduction; blocked contacts and previously sent introductions are excluded.
+
+### 0.170.0 outreach acceptance
+Open a suitable contact and prepare a personalised message. Review the suggested message type and previously checked source notes. Add a genuine detail and prepare or edit the wording; approval resets on changes. Known template placeholders prevent approved copying or saving until replaced; unfinished drafts can still be saved without approval. Save waits for WordPress confirmation. Sending remains manual.

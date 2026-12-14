@@ -1028,3 +1028,7 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-audience-profile-grid article{padding:12px;border-radius:12px;border:1px solid var(--studio-line,#c9d9e8);background:var(--studio-surface,#f1f5f9);color:var(--ink);overflow-wrap:anywhere}
 #dtrms-app .ms-audience-profile-grid strong,#dtrms-app .ms-audience-profile-grid small{display:block}
 #dtrms-app .ms-audience-profile-grid .ms-btn{min-height:44px}
+
+#dtrms-app .ms-message-guide{margin-bottom:12px}
+#dtrms-app .ms-message-source{margin:10px 0;padding:10px;border:1px solid var(--studio-line,#c9d9e8);border-radius:12px;overflow-wrap:anywhere}
+.dtrms-front #dtrms-app #ms-rel-draft-form .ms-form-actions .ms-btn{min-height:48px}

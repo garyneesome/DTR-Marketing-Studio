@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.169.0
+Stable tag: 0.170.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -439,3 +439,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.168.0: Recommend the next promising contact for verification on mobile and provide live suitability, evidence, date and permission guidance on the contact form.
 
 0.169.0: Campaign-specific suggested audience profiles and shortlist next actions based on checked suitability and recorded relationship history.
+
+0.170.0: Guided personalised outreach with suggested message type, saved source notes, live readiness, placeholder checks and confirmed draft saves.
