@@ -287,3 +287,6 @@ Open an approved post's phone share screen and expand the prepared media preview
 
 ### 0.187.0 accessibility acceptance
 Test the theme editor with a very dark background preference and very light text preference. The rendered primary and muted text must maintain at least 4.5:1 contrast on the generated surface; the saved preference itself remains unchanged. Check keyboard navigation, focused primary controls, 44px dialog action targets and 16px mobile form text, including on a physical iPhone. Reduced-motion preference stops decorative progress spinners, not video previews or generation. This is a targeted accessibility improvement, not a complete WCAG conformance audit.
+
+### 0.188.0 performance acceptance
+Browse saved campaign content and the publishing calendar. Draft artwork previews use a maximum 480px raster with the full-size layout coordinates; actual publishing/export keeps the original dimensions. Search for an unmatched term and extend the term: identical result markup retains the same DOM. Check that selecting a different filter still updates the list, and preview and publishing flows remain functional. Browser tests cover all artwork formats. Actual device performance measurements remain outstanding.

@@ -16,11 +16,18 @@ function fitImage(ctx,img,w,h,theme='Midnight blue',safe=false){
  const scale=Math.min((w-pad*2)/img.naturalWidth,(h-top-bottom)/img.naturalHeight),iw=img.naturalWidth*scale,ih=img.naturalHeight*scale;
  ctx.drawImage(img,(w-iw)/2,top+(h-top-bottom-ih)/2,iw,ih);
 }
-function drawImageOnly(canvas,format,theme,image,fit){
- const [w,h]=formats[format]||formats['Square post'];canvas.width=w;canvas.height=h;
- const ctx=canvas.getContext('2d');if(fit==='Preserve artwork')fitImage(ctx,image,w,h,theme,true);else cover(ctx,image,w,h);
+// Render previews at their actual raster size while preserving full-size logical
+// coordinates, font fitting, margins and image crop. Export callers omit maxEdge.
+function artworkSurface(canvas,w,h,maxEdge){
+ const scale=Number.isFinite(maxEdge)&&maxEdge>0?Math.min(1,maxEdge/Math.max(w,h)):1;
+ canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+ const ctx=canvas.getContext('2d');if(scale<1)ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);return ctx;
 }
-function draw(canvas,raw,background,logo){const d=clean(raw),[w,h]=formats[d.format];canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d'),unit=Math.min(w,h),safe=raw.fit==='Preserve artwork'&&h/w>1.65,margin=Math.round(unit*(safe ? .13 : .085)),[dark,accent]=themes[d.theme];
+function drawImageOnly(canvas,format,theme,image,fit,maxEdge){
+ const [w,h]=formats[format]||formats['Square post'];
+ const ctx=artworkSurface(canvas,w,h,maxEdge);if(fit==='Preserve artwork')fitImage(ctx,image,w,h,theme,true);else cover(ctx,image,w,h);
+}
+function draw(canvas,raw,background,logo,maxEdge){const d=clean(raw),[w,h]=formats[d.format];const ctx=artworkSurface(canvas,w,h,maxEdge),unit=Math.min(w,h),safe=raw.fit==='Preserve artwork'&&h/w>1.65,margin=Math.round(unit*(safe ? .13 : .085)),[dark,accent]=themes[d.theme];
 const grad=ctx.createLinearGradient(0,0,w,h);grad.addColorStop(0,dark);grad.addColorStop(1,accent);ctx.fillStyle=grad;ctx.fillRect(0,0,w,h);
 if(background){if(raw.fit==='Preserve artwork')fitImage(ctx,background,w,h,d.theme,safe);else cover(ctx,background,w,h);}else{ctx.save();ctx.globalAlpha=.16;ctx.strokeStyle='#ffffff';ctx.lineWidth=unit*.009;for(let i=0;i<7;i++){ctx.beginPath();ctx.arc(w*.85,h*.24,unit*(.15+i*.09),0,Math.PI*2);ctx.stroke();}ctx.restore();}
 const overlay=ctx.createLinearGradient(0,0,0,h);overlay.addColorStop(0,'rgba(0,0,0,'+Math.min(.92,d.shade/100+.12)+')');overlay.addColorStop(.45,'rgba(0,0,0,'+d.shade/100*.50+')');overlay.addColorStop(1,'rgba(0,0,0,'+Math.min(.95,d.shade/100+.16)+')');ctx.fillStyle=overlay;ctx.fillRect(0,0,w,h);

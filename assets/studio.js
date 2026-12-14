@@ -437,7 +437,7 @@ function mobileCampaigns(){
  return '<section class="ms-campaign-launch"><h2>Find your campaign</h2><p>Open an existing campaign or start something new.</p>'+btn('＋ New campaign','new','primary')+'</section><section class="ms-campaign-browser" aria-label="Find campaigns"><label class="ms-field"><span>Search campaigns</span><input type="search" id="ms-campaign-search" placeholder="Name, type or genre" value="'+e(campaignQuery)+'"></label><div class="ms-campaign-filters" aria-label="Filter campaign stages">'+[['all','All'],['active','In progress'],['complete','Stages complete']].map(([value,label])=>btn(label,'campaign-filter:'+value,'quiet','aria-pressed="'+(campaignFilter===value)+'"')).join('')+'</div><p id="ms-campaign-count" role="status">'+cards.count+' campaign'+(cards.count===1?'':'s')+'</p><div id="ms-campaign-cards">'+cards.html+'</div></section>';
 }
 function updateCampaignCards(){
- const host=root.querySelector('#ms-campaign-cards'),count=root.querySelector('#ms-campaign-count');if(!host||!count)return;const cards=campaignCards();host.innerHTML=cards.html;count.textContent=cards.count+' campaign'+(cards.count===1?'':'s');for(const b of root.querySelectorAll('[data-action^="campaign-filter:"]'))b.setAttribute('aria-pressed',String(b.dataset.action==='campaign-filter:'+campaignFilter));
+ const host=root.querySelector('#ms-campaign-cards'),count=root.querySelector('#ms-campaign-count');if(!host||!count)return;const cards=campaignCards();replaceResults(host,cards.html);const label=cards.count+' campaign'+(cards.count===1?'':'s');if(count.textContent!==label)count.textContent=label;for(const b of root.querySelectorAll('[data-action^="campaign-filter:"]'))b.setAttribute('aria-pressed',String(b.dataset.action==='campaign-filter:'+campaignFilter));
 }
 function phoneCampaignOverview(x){
  const action=campaignNextAction(x);
@@ -589,9 +589,9 @@ function rememberCalendarPreview(key,create){let pending=calendarPreviewCache.ge
 function cachedDraftPreview(key,create){let pending=draftPreviewCache.get(key);if(pending){draftPreviewCache.delete(key);draftPreviewCache.set(key,pending);return pending;}pending=Promise.resolve().then(create);draftPreviewCache.set(key,pending);while(draftPreviewCache.size>MAX_DRAFT_PREVIEWS)draftPreviewCache.delete(draftPreviewCache.keys().next().value);pending.catch(()=>{if(draftPreviewCache.get(key)===pending)draftPreviewCache.delete(key);});return pending;}
 function previewThumbnail(canvas,releaseSource=false){const out=document.createElement('canvas'),scale=Math.min(1,480/Math.max(canvas.width,canvas.height));try{out.width=Math.max(1,Math.round(canvas.width*scale));out.height=Math.max(1,Math.round(canvas.height*scale));out.getContext('2d').drawImage(canvas,0,0,out.width,out.height);return out.toDataURL('image/jpeg',0.72);}finally{out.width=out.height=1;if(releaseSource)canvas.width=canvas.height=1;}}
 async function campaignLogo(x){const id=M.validLogoId(x?.identity?.logoId);return id?(await loadMedia(id)).image:null;}
-async function savedPostCanvas(x,d,previewBrand=brand(x)){
+async function savedPostCanvas(x,d,previewBrand=brand(x),maxEdge){
  const o=M.promotionOptions(x,d,d.kind),A=window.DTRMSArt,canvas=document.createElement('canvas'),image=d.imageId?(await loadMedia(d.imageId)).image:null,design={...A.defaults(x,previewBrand),format:o.postFormat,theme:o.postTheme,fit:o.postImageFit,cta:o.postPhase===M.instagramPhases[0]?'Coming soon':o.postPhase===M.instagramPhases[1]?'Out now':'Discover more'};
- if(image&&o.postImageMode==='Image only')A.drawImageOnly(canvas,o.postFormat,o.postTheme,image,o.postImageFit);else A.draw(canvas,design,image,await campaignLogo(x));
+ if(image&&o.postImageMode==='Image only')A.drawImageOnly(canvas,o.postFormat,o.postTheme,image,o.postImageFit,maxEdge);else A.draw(canvas,design,image,await campaignLogo(x),maxEdge);
  return canvas;
 }
 async function calendarPreviewData(el){
@@ -604,7 +604,7 @@ async function calendarPreviewData(el){
  // Cache only the rendered image, not wording or post identity. Each preview
  // receives its own caption; identical artwork across reused drafts shares work.
  const key=JSON.stringify(['draft-art',campaignCopy,d.imageId||'',previewBrand,o.postFormat,o.postTheme,o.postPhase,o.postImageMode,o.postImageFit]);
- const v=await cachedDraftPreview(key,async()=>({image:previewThumbnail(await savedPostCanvas(campaignCopy,draftCopy,previewBrand),true)}));
+ const v=await cachedDraftPreview(key,async()=>{const canvas=await savedPostCanvas(campaignCopy,draftCopy,previewBrand,480);try{return {image:canvas.toDataURL('image/jpeg',.72)};}finally{canvas.width=canvas.height=1;}});
  return {...v,text:caption,label:receipt?'Current draft only — not a verified copy of the queued post.':isMusicKind(d.kind)?'Planned video cover and wording.':'Current planned artwork and wording.'};
 }
 async function loadCalendarPreview(el){
@@ -1141,7 +1141,7 @@ function flowCampaignChoices(quick=false,query=''){
 }
 function updateFlowCampaignChoices(query){
  const host=root.querySelector('#ms-flow-campaign-list'),count=root.querySelector('#ms-flow-campaign-count');if(!modal?.flowPicker||!host||!count)return;
- const rows=flowCampaignChoices(modal.quickPicker,query);host.innerHTML=rows.html;count.textContent=rows.count+' campaign'+(rows.count===1?'':'s');
+ const rows=flowCampaignChoices(modal.quickPicker,query);replaceResults(host,rows.html);const label=rows.count+' campaign'+(rows.count===1?'':'s');if(count.textContent!==label)count.textContent=label;
 }
 function flowStart(quick=false){
  const rows=flowCampaignChoices(quick),resume=resumeGroup();
@@ -1235,8 +1235,11 @@ function phoneStudioCards(x){
  const filtered=M.phoneLibrary(x,calendarRecords,calendarLoaded,calendarLimited,studioFilter,studioPlatform,studioQuery),statuses=M.phonePostStatuses(x,calendarRecords,calendarLoaded,calendarLimited);
  return M.draftGroups({...x,drafts:filtered}).map(g=>`<section class="ms-draft-group ms-mobile-post-group"><h4>${e(g.label)} <small>${g.items.length}</small></h4><div class="ms-mobile-post-grid">${g.items.map(d=>`<article class="ms-phone-post"><button type="button" class="ms-phone-post-open" data-action="phone-preview:${e(d.id)}" aria-label="Preview ${e(d.kind)}"><span class="ms-phone-thumb" data-phone-thumb="${e(d.id)}"><span aria-hidden="true">${isMusicKind(d.kind)?'▶':'▧'}</span><img alt="" hidden></span><span class="ms-phone-post-copy"><strong>${e(d.kind)}</strong><small>${d.packageDate?e(date(d.packageDate)):'No suggested date'}</small><span class="ms-phone-post-excerpt">${e(String(M.publicCaption(d)||'').slice(0,100))}</span>${statuses.get(d.id).review&&M.savedDraftStep(d)?'<span class="ms-resume-step">Resume · '+e(M.savedDraftStep(d))+'</span>':''}<span class="ms-publish-state ms-publish-${e(statuses.get(d.id).status)}">${e(phoneStatusLabel(statuses.get(d.id)))}</span></span><span aria-hidden="true" class="ms-post-open-arrow">›</span></button></article>`).join('')}</div></section>`).join('')||'<p>No posts match these filters.</p>';
 }
+// Remember only generated markup, not the live DOM after lazy previews hydrate.
+const resultMarkup=new WeakMap();
+function replaceResults(host,html){if(resultMarkup.get(host)===html)return false;host.innerHTML=html;resultMarkup.set(host,html);return true;}
 function updatePhoneStudio(){
- const x=c(),list=root.querySelector('#ms-phone-posts');if(!x||!list)return;list.innerHTML=phoneStudioCards(x);hydratePhoneThumbs();
+ const x=c(),list=root.querySelector('#ms-phone-posts');if(!x||!list)return;if(replaceResults(list,phoneStudioCards(x)))hydratePhoneThumbs();
 }
 async function phoneThumb(el){
  if(el.dataset.loading)return;el.dataset.loading='yes';const x=c(),d=x?.drafts.find(z=>z.id===el.dataset.phoneThumb);if(!d)return;
@@ -1830,7 +1833,7 @@ function mobileMediaResults(){
 }
 function updateMobileLibrary(){
  const result=mobileMediaResults(),host=root.querySelector('#ms-mobile-media-grid'),count=root.querySelector('#ms-library-count');
- if(!host||!count)return;host.innerHTML=result.cards;count.textContent=result.count+' of '+result.total+' asset records';for(const b of root.querySelectorAll('[data-action^="library-filter:"]'))b.setAttribute('aria-pressed',String(b.dataset.action==='library-filter:'+libraryFilter));hydrateLibraryThumbs();
+ if(!host||!count)return;const changed=replaceResults(host,result.cards),label=result.count+' of '+result.total+' asset records';if(count.textContent!==label)count.textContent=label;for(const b of root.querySelectorAll('[data-action^="library-filter:"]'))b.setAttribute('aria-pressed',String(b.dataset.action==='library-filter:'+libraryFilter));if(changed)hydrateLibraryThumbs();
 }
 function mobileMediaLibrary(){
  const result=mobileMediaResults(),filters=[['All assets','All'],['Images','Images'],['Music track','Music'],['Videos','Video'],['Favourites','Favourites']];
