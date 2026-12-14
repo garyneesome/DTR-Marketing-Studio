@@ -251,3 +251,6 @@ Switch from an automatic Buffer account with Publish now selected to a reminder-
 
 ### 0.177.0 mobile priority and responsiveness
 With an unresolved phone handover or due publishing check, Content Studio recommends checking the selected campaign’s publishing calendar before more creation. Other campaign receipts must not change this recommendation. Verify draft filters, thumbnail counts, keyboard focus, touch feedback and reduced-motion preference. Check existing live workflows on a physical phone.
+
+### 0.178.0 reuse acceptance
+Check a saved source with an unresolved phone handover or uncertain Buffer attempt, then try same-platform reuse, one destination and multiple destinations. New copies must not be created while the relevant attempt is unresolved. A previous completed copy does not block intentional new content. Test saved phone publishing preferences, final explicit share or Buffer submit, and lightweight multi-platform previews. Confirm the original is unchanged.

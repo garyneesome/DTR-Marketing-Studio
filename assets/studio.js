@@ -1503,8 +1503,8 @@ async function crossMultiplePreview(ref,f,i,section){
  ref.crossMedia[i]='loading';const host=section.querySelector('[data-cross-image]');
  try{
   const x=state.campaigns.find(z=>z.id===ref.crossCampaign),cv=await savedPostCanvas(x,ref.crossCandidates[i]);if(modal!==ref){cv.width=cv.height=1;return;}
-  const image=cv.toDataURL('image/png');cv.width=cv.height=1;
-  host.innerHTML='<img class="ms-pub-preview" alt="Adapted artwork" src="'+e(image)+'">';ref.crossMedia[i]='ready';
+  const image=previewThumbnail(cv,true);
+  host.innerHTML='<img class="ms-pub-preview" alt="Adapted artwork preview" src="'+e(image)+'">';ref.crossMedia[i]='ready';
  }catch(ex){if(modal===ref){host.textContent='Artwork unavailable. Deselect and select again to retry. '+ex.message;ref.crossMedia[i]='error';}}
  finally{if(modal===ref){const selected=[...f.querySelectorAll('[name="platform"]:checked')].map(el=>Number(el.value));f.querySelector('button[type="submit"]').disabled=!!ref.crossBusy||!selected.length||selected.some(k=>ref.crossMedia[k]!=='ready');}}
 }
@@ -1521,12 +1521,20 @@ async function saveCrossMultiple(f){
  try{
   s.textContent='Checking publishing records…';const r=await request('dtrms_pub_calendar',{revision:String(state.revision||0)});if(modal!==ref)return;
   calendarRecords=Array.isArray(r.items)?r.items:[];calendarLoaded=true;calendarLimited=!!r.limited;
-  const previous=x.drafts.filter(d=>d.reusedFrom===source.id&&drafts.some(z=>z.kind===d.kind)),ids=new Set(previous.map(d=>d.id));
-  if(calendarLimited||previous.some(d=>d.manualHandoffAt||M.manualReminder(d))||calendarRecords.some(z=>z.campaign===x.id&&ids.has(z.draft)&&['uncertain','sending','scheduled','reminder','approval','error'].includes(M.publicationStatus(z.receipt)))){s.textContent='Check the earlier publishing attempt for the selected platform before making another copy.';return;}
+  const block=M.reusePublishingBlock(x,source,drafts.map(d=>d.kind),calendarRecords,Array.isArray(r.items),calendarLimited);
+  if(block){s.textContent=block;return;}if(busy||dirty||err||publishingBusy){s.textContent='Finish saving or publishing before continuing.';return;}
   x.drafts.push(...drafts);delete x.checked.c1;delete x.done.content;delete f.dataset.edited;
   await close(true);await confirmedChange(()=>{current=x.id;activeBatch=drafts[0].batchId;go('batch');});
  }catch(ex){if(modal===ref)s.textContent=ex.message;}
  finally{ref.crossBusy=false;if(f.isConnected){controls.forEach(el=>el.disabled=false);crossMultipleUpdate(f);}}
+}
+// Reuse has already been approved and saved. Respect an explicit phone preference
+// without another method picker; Buffer still requires an explicit final submit.
+async function continueReusedPost(x,d,prepared=null){
+ const arg=x.id+'|'+d.id,method=M.publishingPreference(d.kind,state.publishingPrefs);
+ if(front&&preferredPublishRoute(d)==='phone'){await phonePrepareShare(d.id,x.id);return;}
+ if(M.publishingMethods(d,calendarRecords,x.id,calendarLoaded,calendarLimited).server&&method!=='Use my phone'&&method!=='Remind me later'){await phoneStartScheduling(arg,true,prepared);return;}
+ await publishingChoice(arg);
 }
 async function flowQuickPublish(arg){
  const [cid,did]=arg.split('|'),x=state.campaigns.find(z=>z.id===cid),d=x?.drafts.find(z=>z.id===did);
@@ -1542,7 +1550,7 @@ async function crossPlatformTarget(kind){
  const video=isMusicKind(kind),story=kind==='Instagram / Facebook Story',caption=M.publicCaption(candidate),same=x.drafts.filter(d=>d.kind===kind).length;
  const tip=video?'Add your music or a finished video next.':story?'Add a link sticker in your social app if needed.':kind==='Instagram post'?'Check that your profile has the intended destination link.':'Your destination URL can be included in the caption.';
  show(kind,`<div class="ms-publish-context"><strong>${e(x.name)}</strong><small>Reused from ${e(source.kind)}</small></div>${same?'<p class="ms-muted">You have '+same+' saved '+e(kind.toLowerCase())+' version(s). This creates a separate copy.</p>':''}<form id="ms-cross-platform"><div id="ms-cross-preview" class="ms-reuse-preview"><p role="status">Preparing artwork…</p></div>${area('Caption','text',caption,'required maxlength="2200" rows="6"')}${crossChecks(candidate)}${crossAIButton('single')}<p class="ms-muted">${e(tip)} Check release dates before continuing.</p><p id="ms-cross-status" role="status"></p><button type="submit" class="ms-btn primary" disabled>${video?'Continue to video':story?'Continue to sharing':'Continue to publishing'}</button></form>`,btn('Choose another platform','cross-platform:'+x.id+'|'+source.id,'quiet')+btn('Cancel','close','quiet'),{lesson:false,simpleGuide:true,crossSource:source.id,crossCampaign:x.id,crossKind:kind,crossCandidate:candidate});
- const ref=modal;try{const cv=await savedPostCanvas(x,candidate);if(modal!==ref)return;
+ const ref=modal;try{const cv=await savedPostCanvas(x,candidate);if(modal!==ref){cv.width=cv.height=1;return;}
  ref.crossPrepared={image:cv.toDataURL('image/png'),preview:previewThumbnail(cv)};cv.width=cv.height=1;
  root.querySelector('#ms-cross-preview').innerHTML='<img class="ms-pub-preview" alt="Adapted artwork" src="'+e(ref.crossPrepared.image)+'">';
  root.querySelector('#ms-cross-platform button[type=submit]').disabled=false;
@@ -1563,11 +1571,11 @@ async function saveCrossPlatform(f,values){
   calendarRecords=Array.isArray(r.items)?r.items:[];calendarLoaded=true;calendarLimited=!!r.limited;
   // Never create a second copy while an earlier attempt for the same target
   // from this source is unresolved. Known published copies remain separate.
-  const previousIds=new Set(x.drafts.filter(z=>z.reusedFrom===source.id&&z.kind===kind).map(z=>z.id));
-  if(calendarLimited||calendarRecords.some(z=>z.campaign===x.id&&previousIds.has(z.draft)&&['uncertain','sending'].includes(M.publicationStatus(z.receipt)))||x.drafts.some(z=>previousIds.has(z.id)&&z.manualHandoffAt)){s.textContent='Check the previous attempt on this platform before creating another copy.';return;}
+  const block=M.reusePublishingBlock(x,source,[kind],calendarRecords,Array.isArray(r.items),calendarLimited);
+  if(block){s.textContent=block;return;}if(busy||dirty||err||publishingBusy){s.textContent='Finish saving or publishing before continuing.';return;}
   d.id=M.id();d.approved=!video;const prepared=ref.crossPrepared;x.drafts.push(d);delete x.checked.c1;delete x.done.content;
   delete f.dataset.edited;await close(true);
-  await confirmedChange(()=>{const arg=x.id+'|'+d.id;if(video){instagramForm(d,kind,true);modal.phoneIndividual=true;return;}const method=M.publishingPreference(kind,state.publishingPrefs);if(M.publishingMethods(d,calendarRecords,x.id,true,calendarLimited).server&&method!=='Use my phone'&&method!=='Remind me later')phoneStartScheduling(arg,true,prepared);else publishingChoice(arg);});
+  await confirmedChange(()=>{if(video){instagramForm(d,kind,true);modal.phoneIndividual=true;return;}continueReusedPost(x,d,prepared);});
  }catch(ex){if(modal===ref)s.textContent=ex.message;}finally{ref.crossBusy=false;if(send.isConnected)send.disabled=false;}
 }
 function reusePreviewDispose(ref){if(ref?.reuseVideoUrl){URL.revokeObjectURL(ref.reuseVideoUrl);ref.reuseVideoUrl='';}}
@@ -1596,9 +1604,10 @@ async function reuseAsIs(id){
  try{
   s.textContent='Checking saved publishing records…';const data=await request('dtrms_pub_calendar',{revision:String(state.revision||0)});if(modal!==ref)return;
   calendarRecords=Array.isArray(data.items)?data.items:[];calendarLoaded=true;calendarLimited=!!data.limited;
-  if(calendarLimited||calendarRecords.some(r=>r.campaign===x.id&&r.draft===id&&['uncertain','sending'].includes(M.publicationStatus(r.receipt)))||source.manualHandoffAt){s.textContent='Resolve the earlier publishing attempt before reusing this post.';return;}
+  const block=M.reusePublishingBlock(x,source,[source.kind],calendarRecords,Array.isArray(data.items),calendarLimited);
+  if(block){s.textContent=block;return;}if(busy||dirty||err||publishingBusy){s.textContent='Finish saving or publishing before continuing.';return;}
   const prepared=ref.reusePrepared,d=copyReuseDraft(source,true);x.drafts.push(d);delete x.checked.c1;delete x.done.content;await close(true);
-  await confirmedChange(()=>{const arg=x.id+'|'+d.id,method=M.publishingPreference(d.kind,state.publishingPrefs);if(M.publishingMethods(d,calendarRecords,x.id,true,calendarLimited).server&&method!=='Use my phone'&&method!=='Remind me later')phoneStartScheduling(arg,true,prepared);else publishingChoice(arg);});
+  await confirmedChange(()=>continueReusedPost(x,d,prepared));
  }catch(ex){if(modal===ref)s.textContent=ex.message;}finally{ref.reuseBusy=false;if(b?.isConnected)b.disabled=false;}
 }
 async function reuseModify(id){
