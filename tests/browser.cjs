@@ -156,6 +156,7 @@ await mobile.getByRole('button',{name:'Choose a colour theme',exact:true}).tap()
 assert.equal(await themePicker.isVisible(),true);
 assert.equal(await themePicker.locator('button').count(),4);
 const originalTheme=await mobile.locator('[name="postTheme"]').inputValue();
+assert.equal(await mobile.getByRole('button',{name:'View larger artwork',exact:true}).isVisible(),true,'The artwork step must expose the enlarged preview control');
 await mobile.getByRole('button',{name:'View larger artwork',exact:true}).tap();
 const enlarged=mobile.locator('dialog.ms-artwork-fullscreen');await enlarged.waitFor({state:'visible'});
 assert.deepEqual(await enlarged.locator('canvas').evaluate(el=>[el.width,el.height]),await mobile.locator('#ms-instagram-canvas').evaluate(el=>[el.width,el.height]));

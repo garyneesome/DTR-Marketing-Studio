@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.180.0
+Stable tag: 0.180.1
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -463,3 +463,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.179.0: Evidence-based home recommendations preselect missing platform formats, suppress unsafe reuse suggestions, show selection feedback and give existing campaign work a primary mobile action. No additional AI calls.
 
 0.180.0: Large non-destructive mobile artwork previews, transparent local audio-based video direction before rendering and cached excerpt analysis. No extra AI requests.
+
+0.180.1: Correct the wizard button visibility rule so the mobile artwork enlargement control is available at the artwork and review steps.

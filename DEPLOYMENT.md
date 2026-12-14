@@ -260,3 +260,6 @@ Open mobile Today with saved campaign work and no active creative journey; the r
 
 ### 0.180.0 creative workflow acceptance
 In the mobile artwork step, open the larger preview and return without changing the selected theme, artwork, caption or approval. Check portrait and square designs and keyboard dismissal. Select a music track and review the suggested visual direction and intensity before automatic creation; local analysis is reused for the same excerpt and recomputed when it changes. Check optional AI direction, rendering and final approval separately.
+
+### 0.180.1 preview visibility correction
+Build 256 identified the legacy wizard CSS rule hiding the artwork enlargement control. The control is excluded from that generic hide rule and explicitly displayed on artwork and review screens. Browser checks continue to exercise opening and closing the preview and preserving editor state.
