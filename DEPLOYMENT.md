@@ -234,3 +234,6 @@ Open a contact and save a message. The relationship screen recommends continuing
 
 ### 0.172.0 follow-up acceptance
 Plan a review using a date shortcut or a custom date. A due or overdue reminder opens a focused review with recent recorded conversations. Mark it complete without creating communication activity, or choose another date. Replanning a completed reminder reopens its task. Blocked and agreed/published contacts cannot create new follow-up reminders. Saving waits for confirmation.
+
+### 0.173.0 contact reuse acceptance
+Create two campaigns with matching genre and a contact in the first. In the second use Find existing contacts to search and reuse the public source. The new record starts unverified with no copied approval, evidence, reminders or communication history. Matching sources are flagged in search results; current-campaign duplicates cannot be added again. Explicit do-not-contact restrictions propagate to matching saved URL keys in this workspace and disable associated approvals. Different URLs may represent the same person; this is not identity resolution or an organisation-wide suppression list. Keep restriction records rather than deleting them.

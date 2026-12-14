@@ -1040,3 +1040,11 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-follow-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}
 #dtrms-app .ms-follow-options .ms-btn{min-height:46px;white-space:normal}
 #dtrms-app .ms-follow-history{padding:12px;margin:8px 0;border:1px solid var(--studio-line,#c9d9e8);border-radius:12px;overflow-wrap:anywhere}
+
+/* Reusable directory cards and touch-friendly mobile search. */
+#dtrms-app .ms-directory-grid{display:grid;gap:10px;margin:12px 0}
+#dtrms-app .ms-directory-card{padding:14px;border:1px solid var(--studio-line,#c9d9e8);border-radius:14px;background:var(--studio-panel,#fff);color:var(--ink);overflow-wrap:anywhere}
+#dtrms-app .ms-directory-card[hidden]{display:none!important}
+#dtrms-app .ms-directory-card strong,#dtrms-app .ms-directory-card small,#dtrms-app .ms-directory-card a{display:block;margin:4px 0}
+.dtrms-front #dtrms-app .ms-directory-card .ms-btn{min-height:48px;width:100%}
+#dtrms-app .ms-directory-rest{margin-top:12px}

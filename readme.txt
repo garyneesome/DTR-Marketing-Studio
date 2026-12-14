@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.172.0
+Stable tag: 0.173.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -445,3 +445,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.171.0: Guided relationship actions, saved message access and in-place draft editing, communication and collaboration sections, and follow-up review context.
 
 0.172.0: Guided follow-up reviews with recent conversation context, completion without sending, quick date choices and confirmed reminder saves.
+
+0.173.0: Searchable cross-campaign public contact directory, suggested reusable sources, campaign-specific verification, previous conversation awareness, duplicate detection and matching-source do-not-contact safeguards.
