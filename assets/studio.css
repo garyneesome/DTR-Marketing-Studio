@@ -1036,3 +1036,7 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-relationship-section{margin:10px 0;padding:12px;border:1px solid var(--studio-line,#c9d9e8);border-radius:12px;overflow-wrap:anywhere}
 #dtrms-app .ms-relationship-section summary{font-weight:650;min-height:32px;cursor:pointer}
 #dtrms-app .ms-relationship-guide{margin:12px 0}
+
+#dtrms-app .ms-follow-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}
+#dtrms-app .ms-follow-options .ms-btn{min-height:46px;white-space:normal}
+#dtrms-app .ms-follow-history{padding:12px;margin:8px 0;border:1px solid var(--studio-line,#c9d9e8);border-radius:12px;overflow-wrap:anywhere}

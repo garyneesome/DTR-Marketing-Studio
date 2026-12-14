@@ -231,3 +231,6 @@ Open a suitable contact and prepare a personalised message. Review the suggested
 
 ### 0.171.0 relationship acceptance
 Open a contact and save a message. The relationship screen recommends continuing the saved draft when no message has been recorded as sent. Reopen and save it; only one draft remains. Previous messages are clearly marked drafts rather than sent activity. Recorded due follow-ups and replies take priority, and restricted contacts cannot reopen a draft for outreach. Review history and collaborations in expandable sections.
+
+### 0.172.0 follow-up acceptance
+Plan a review using a date shortcut or a custom date. A due or overdue reminder opens a focused review with recent recorded conversations. Mark it complete without creating communication activity, or choose another date. Replanning a completed reminder reopens its task. Blocked and agreed/published contacts cannot create new follow-up reminders. Saving waits for confirmation.
