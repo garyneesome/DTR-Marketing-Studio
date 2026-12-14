@@ -332,18 +332,6 @@ function cinematicBackground(ctx,time,style,drive,seed,stage,bands,intensity,mea
  return richStyles.includes(style)?fluidBackground(ctx,time,style,clamp(measured*.65+bands.bass*.35),seed,stage,bands,intensity,profile):motionScene(ctx,time,style,drive,seed);
 }
 const transitionCanvases=new WeakMap();
-function blendBackground(ctx,plan,time,duration,baseStyle,drive,seed,bands,settings,measured){
- const idx=sceneAt(plan,time),style=settings.direction?.styles?.[idx]||baseStyle,stage=plan[idx].kind,look=cinematicBackground(ctx,time,style,drive,seed,stage,bands,settings.intensity,measured,settings.profile),transition=sceneTransition(plan,time,duration);
- if(!transition)return look;
- // A second canvas is allocated only during scene transitions and reused by this renderer.
- const w=ctx.canvas.width,h=ctx.canvas.height;
- let previous=transitionCanvases.get(ctx.canvas);if(!previous){previous=ctx.canvas.ownerDocument?.createElement('canvas');if(!previous)return look;transitionCanvases.set(ctx.canvas,previous);}
- if(previous.width!==w||previous.height!==h){previous.width=w;previous.height=h;}
- const old=previous.getContext('2d'),oldStyle=settings.direction?.styles?.[transition.previous]||baseStyle;
- cinematicBackground(old,time,oldStyle,drive,seed,plan[transition.previous].kind,bands,settings.intensity,measured,settings.profile);
- ctx.save();ctx.globalAlpha=1-transition.mix;ctx.drawImage(previous,0,0);ctx.restore();
- return look;
-}
 function footageTreatment(ctx,shot,time,accent,light,drive,intensity,psychedelic){
  const w=ctx.canvas.width,h=ctx.canvas.height,level=intensityValue(intensity),a=shot.opacity;
  ctx.save();ctx.globalAlpha=a*.88;fitImage(ctx,shot.image,0,0,w,h,1.035+.035*Math.sin(time*.8)+drive*.035);ctx.restore();
@@ -367,12 +355,12 @@ function revealArtwork(ctx,art,fade,accent,light,time,psychedelic){
  const sweep=(time*.32)%1;ctx.globalAlpha=fade*.65;ctx.strokeStyle=light;ctx.lineWidth=w*.006;ctx.beginPath();ctx.moveTo(x+aw*sweep,y-w*.01);ctx.lineTo(x+Math.min(1,sweep+.16)*aw,y-w*.01);ctx.stroke();
  ctx.restore();
 }
-function cinematicFrame(ctx,cover,frequency,time,duration,style,scene,settings={}){
- const w=ctx.canvas.width,h=ctx.canvas.height,plan=settings.plan||scenePlan(duration),idx=sceneAt(plan,time),stage=plan[idx].kind,local=time-plan[idx].start,until=(plan[idx+1]?.start??duration)-plan[idx].start;
+function cinematicScene(ctx,cover,frequency,time,duration,style,scene,settings,plan,idx){
+ const w=ctx.canvas.width,h=ctx.canvas.height,stage=plan[idx].kind,local=time-plan[idx].start,until=(plan[idx+1]?.start??duration)-plan[idx].start;
  let bass=0;for(let i=1;i<20;i++)bass+=frequency[i]||0;bass/=19*255;
  const measured=settings.analysis?.energy[Math.min((settings.analysis?.energy.length||1)-1,Math.max(0,Math.floor(time/.04)))]||0;
  const drive=clamp(.55*bass+.45*measured),seed=Number(settings.seed)||0,meta=settings.meta||{},art=settings.artwork;
- const baseStyle=style;style=settings.direction?.styles?.[idx]||style;const psychedelic=richStyles.includes(style),bands=soundBands(frequency),{dark,accent,light}=blendBackground(ctx,plan,time,duration,baseStyle,drive,seed,bands,settings,measured),pulse=energyAccent(settings.analysis?.peaks,time);
+ style=settings.direction?.styles?.[idx]||style;const psychedelic=richStyles.includes(style),bands=soundBands(frequency),{dark,accent,light}=cinematicBackground(ctx,time,style,drive,seed,stage,bands,settings.intensity,measured,settings.profile),pulse=energyAccent(settings.analysis?.peaks,time);
  const fade=smooth(local/Math.max(.08,Math.min(.32,until*.25)));
  const gradient=(top,bottom)=>{const g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,top);g.addColorStop(1,bottom);ctx.fillStyle=g;ctx.fillRect(0,0,w,h);};
  const text=(str,y,size,color='#fff',lines=3,align='left')=>{
@@ -409,7 +397,22 @@ function cinematicFrame(ctx,cover,frequency,time,duration,style,scene,settings={
   if(art&&meta.artworkMode==='background')text(title,h*.18,w*.055,'#fff',2);
   ctx.restore();
  }
- // Backgrounds cross-dissolve; text and artwork enter independently without a full-screen flash.
+ // Each complete scene is rendered into its own opaque surface.
+}
+function cinematicFrame(ctx,cover,frequency,time,duration,style,scene,settings={}){
+ const plan=settings.plan||scenePlan(duration),idx=sceneAt(plan,time),transition=sceneTransition(plan,time,duration);
+ cinematicScene(ctx,cover,frequency,time,duration,style,scene,settings,plan,idx);
+ if(!transition)return;
+ // Blend the whole outgoing scene, including artwork and typography, rather
+ // than dropping its foreground instantly at the scene boundary. The same
+ // bounded secondary canvas used for backgrounds is reused during transitions.
+ const w=ctx.canvas.width,h=ctx.canvas.height;
+ let previous=transitionCanvases.get(ctx.canvas);
+ if(!previous){previous=ctx.canvas.ownerDocument?.createElement('canvas');if(!previous)return;transitionCanvases.set(ctx.canvas,previous);}
+ if(previous.width!==w||previous.height!==h){previous.width=w;previous.height=h;}
+ const old=previous.getContext('2d');if(!old)return;
+ cinematicScene(old,cover,frequency,time,duration,style,scene,settings,plan,transition.previous);
+ ctx.save();ctx.globalAlpha=1-transition.mix;ctx.drawImage(previous,0,0);ctx.restore();
 }
 function frame(ctx,cover,frequency,time,duration,style,scene=null,settings={}){
  if(settings.direction||settings.footage?.length||cinematicStyle(style))return cinematicFrame(ctx,cover,frequency,time,duration,style,scene,settings);

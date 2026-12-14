@@ -269,3 +269,6 @@ Open a mentoring, merchandise and music-release campaign. Check the recommended 
 
 ### 0.182.0 contact verification acceptance
 Review an unverified source, open the contact verification form and use Show me the next check. Confirm that focus moves to the first unresolved field and that no field is automatically marked verified. Save an incomplete assessment and continue directly in the form, not through another AI request. Reopen a saved local or AI provisional assessment; only an explicit retry should start new external research. Contact permission and actual evidence remain required before outreach.
+
+### 0.183.0 cinematic transition acceptance
+Generate a four-scene video and review the opening-to-motion, motion-to-reveal and reveal-to-end transitions. Outgoing text, artwork and backgrounds should blend together instead of disappearing at the scene boundary. Check Lightweight and High quality output on a real device. Automated canvas regression compares the first transition frame against the complete outgoing scene. No new AI service or settings are introduced.
