@@ -288,12 +288,13 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  assert.equal(multiAdded.find(d=>d.kind==='TikTok video').resumeStep,'video');
  assert.equal(multiAdded.find(d=>d.kind==='TikTok video').approved,false);assert.equal(multiAdded.find(d=>d.kind==='TikTok video').post.postImageFit,'Preserve artwork');
  assert.equal(mobileRevision,11);assert.equal(mobilePublishes,0);
- // A ready Story can go straight to native sharing without copying first.
+ // A ready Story still requires caption preparation when its caption is nonempty.
  // The earlier workspace reload discarded the original navigator.share stub.
  // First cover the genuine no-native-share path, then install a fresh phone fixture.
  await mobile.evaluate(()=>{Object.defineProperty(navigator,'share',{configurable:true,value:undefined});Object.defineProperty(navigator,'canShare',{configurable:true,value:undefined});});
  await mobile.locator('.ms-flow-guide').getByRole('button',{name:'Share on my phone',exact:true}).tap();
  await mobile.getByRole('button',{name:'Download finished image',exact:true}).waitFor();
+ assert.equal(await mobile.getByRole('button',{name:'Download finished image',exact:true}).isDisabled(),true);
  assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).count(),0);
  assert.equal(await mobile.getByRole('button',{name:'I have published this post',exact:true}).isDisabled(),true);
  await mobile.getByRole('button',{name:'Cancel — nothing published',exact:true}).tap();
@@ -303,7 +304,14 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  await mobile.getByRole('dialog').getByRole('button',{name:'Share on my phone',exact:true}).tap();
  await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).waitFor();
  await mobile.getByText('This device supports file sharing.',{exact:false}).waitFor();
+ assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).isDisabled(),true);
+ assert.equal(await mobile.getByRole('button',{name:'Download finished image',exact:true}).isDisabled(),true);
+ await mobile.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.storyCopiedCaption=text;}}}));
+ await mobile.getByRole('button',{name:'Copy caption',exact:true}).tap();
+ await mobile.locator('#ms-share-status').filter({hasText:'Caption copied.'}).waitFor();
+ assert.equal(await mobile.evaluate(()=>window.storyCopiedCaption),multiAdded.find(d=>d.kind==='Instagram / Facebook Story').text);
  assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).isEnabled(),true);
+ assert.equal(await mobile.getByRole('button',{name:'Download finished image',exact:true}).isEnabled(),true);
  await mobile.getByRole('button',{name:'Cancel — nothing published',exact:true}).tap();
  await mobile.getByRole('heading',{name:'Instagram / Facebook Story',exact:true}).waitFor();
  assert.equal(mobileRevision,15);
@@ -311,6 +319,9 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  await mobile.evaluate(()=>Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true}));
  await mobile.getByRole('dialog').getByRole('button',{name:'Share on my phone',exact:true}).tap();
  await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).waitFor();
+ assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).isDisabled(),true);
+ await mobile.getByRole('button',{name:'Copy caption',exact:true}).tap();
+ await mobile.locator('#ms-share-status').filter({hasText:'Caption copied.'}).waitFor();
  assert.equal(await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).isEnabled(),true);
  assert.equal(await mobile.getByRole('button',{name:'I have published this post',exact:true}).isDisabled(),true);
  await mobile.getByRole('button',{name:'Open phone share sheet',exact:true}).tap();
