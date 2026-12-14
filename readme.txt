@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.162.0
+Stable tag: 0.163.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -423,3 +423,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.161.0: Add direct access to the saved phone handover decision and a contextual, read-only saved-content comparison with lazy artwork loading. Explicit confirmation remains required.
 
 0.162.0: Contextual publication confirmation, promotion progress counts, direct continuation to existing promotion and guided cross-platform reuse after standalone publication.
+
+0.163.0: Highlight the next platform card, remove its duplicate review or publishing action on mobile, and distinguish suggested dates from confirmed publishing times.

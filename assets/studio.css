@@ -987,3 +987,7 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-publication-counts>div{padding:10px;border-radius:10px;background:var(--studio-surface,#f1f5f9);color:var(--ink)}
 #dtrms-app .ms-publication-counts strong,#dtrms-app .ms-publication-counts small{display:block}
 #dtrms-app .ms-publication-counts strong{font-size:20px}
+
+/* The guide owns the recommended primary action; the matching card keeps preview access. */
+.dtrms-front #dtrms-app .ms-flow-recommended{border-color:var(--studio-accent,#135cc4);background:var(--studio-tint,#edf7f1)}
+.dtrms-front #dtrms-app .ms-flow-next-label{font-weight:700;color:var(--ink);margin-top:4px}

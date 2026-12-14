@@ -201,3 +201,6 @@ After choosing Check publication later, Check this post now opens the exact hand
 
 ### 0.162.0 mobile acceptance
 After recording a phone publication, confirm the campaign, platform and recorded date are visible. Existing promotion groups show progress and allow direct continuation regardless of the originating screen. Standalone eligible posts offer cross-platform reuse. No additional content is created or sent without user action.
+
+### 0.163.0 mobile acceptance
+The recommended platform is highlighted and the guide owns its review or publish action. Its card retains preview and reuse; other cards retain their independent actions and recovery controls. Suggested dates are explicitly not scheduled; manual reminders, handovers and recorded publications have distinct wording.
