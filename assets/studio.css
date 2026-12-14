@@ -991,3 +991,14 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 /* The guide owns the recommended primary action; the matching card keeps preview access. */
 .dtrms-front #dtrms-app .ms-flow-recommended{border-color:var(--studio-accent,#135cc4);background:var(--studio-tint,#edf7f1)}
 .dtrms-front #dtrms-app .ms-flow-next-label{font-weight:700;color:var(--ink);margin-top:4px}
+
+/* Guided, accessible audience choices with clear selection and restrained secondary controls. */
+#dtrms-app .ms-audience-targets{border:0;padding:0;margin:12px 0;display:grid;gap:8px;min-width:0}
+#dtrms-app .ms-audience-tile{display:flex;align-items:center;gap:12px;min-height:76px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--studio-panel,#fff);color:var(--ink);cursor:pointer}
+#dtrms-app .ms-audience-tile:has(input:checked){border:2px solid var(--studio-accent,#135cc4);background:var(--studio-tint,#edf7f1);padding:11px}
+#dtrms-app .ms-audience-tile input{flex:none;width:20px;height:20px;accent-color:var(--studio-accent,#135cc4)}
+#dtrms-app .ms-audience-tile strong,#dtrms-app .ms-audience-tile small{display:block;overflow-wrap:anywhere}
+#dtrms-app .ms-audience-tile .ms-audience-recommended{font-weight:700;color:var(--ink)}
+#dtrms-app .ms-audience-progress{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}
+#dtrms-app .ms-audience-progress>span{background:var(--studio-surface,#f1f5f9);padding:9px;border-radius:10px;font-size:12px;overflow-wrap:anywhere}
+#dtrms-app .ms-audience-progress strong{display:block;font-size:22px}

@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.164.0
+Stable tag: 0.165.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -427,3 +427,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.163.0: Highlight the next platform card, remove its duplicate review or publishing action on mobile, and distinguish suggested dates from confirmed publishing times.
 
 0.164.0: Recover unfinished promotion groups from saved campaign data even without local navigation history; identify the group on Today and remove repeated primary recommendations.
+
+0.165.0: Guided audience discovery by contact type, locally suggested search intent, free browser fallback, and a mobile research next-action dashboard.

@@ -207,3 +207,6 @@ The recommended platform is highlighted and the guide owns its review or publish
 
 ### 0.164.0 mobile acceptance
 Open Studio on a different device or clear local navigation history. Once complete publishing records load, Today can recommend a saved unfinished promotion, preferring the current campaign and skipping completed or future-only approved groups. Publishing issues and due reminders retain priority. Existing remembered navigation still works. No additional draft or submission is created.
+
+### 0.165.0 audience discovery acceptance
+Open the research stage on a phone. The guide shows the saved audience, outstanding reviews and one recommended next action. Select DJs/radio, creators, playlists, press or communities; the query changes locally without sending requests. Search only after choosing the route. Without Tavily use the free browser link and add a reviewed contact. Existing source checks, shortlist decisions and manual outreach remain required.
