@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.193.0
+Stable tag: 0.194.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -493,3 +493,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.192.0: One-tap help for common issues, direct best-answer opening, keyboard search submission and regression checks for manager-visible quick topics.
 
 0.193.0: Prevent repeated or alternate media transfers after phone sharing/download, require reconciliation before retrying, and test the transfer state policy.
+
+0.194.0: Guide caption copy before phone media transfer, with manual confirmation for unavailable clipboard access and caption-free support.

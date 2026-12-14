@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.193.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
+Release candidate 0.194.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
 
 ## Start your first campaign
 
@@ -265,7 +265,7 @@ Prepare an approved post and complete publication yourself in the intended socia
 
 1. Choose Approve & publish at final review, or open an approved post and choose Publish this post. Select Prepare for sharing.
 2. Studio prepares your media and saves the handover automatically. Wait for the single publishing screen; if the save fails, retry before sharing. Expand Preview the exact image or video to check the prepared file.
-3. Choose Copy caption. If clipboard access fails, copy the selected wording manually. Open phone share sheet or download the media. Select the correct app and account, and paste the caption if needed. Stories may need the app's text tool.
+3. Choose Copy caption first. If clipboard access fails, copy the selected wording manually and choose I copied the caption manually. Studio enables the transfer after this step, or immediately if there is no caption. Open phone share sheet or download the media. Select the correct app and account, and paste the caption if needed. Stories may need the app's text tool.
 4. Check both caption and media in the social app. Record publication only after confirming the exact post is live, or choose Check publication later. If sharing has an uncertain outcome, Studio blocks another file transfer until the saved handover is checked.
 
 **Example:** Share a finished TikTok video, paste its public caption and check the correct account before posting.

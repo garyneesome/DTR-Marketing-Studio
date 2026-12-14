@@ -349,4 +349,11 @@ assert.ok(!M.helpText(false).includes('RELEASE-CHECKLIST.md'));
  assert.equal(action({shareAttempted:false,shareUncertain:false}).transfer,true);
  }
 
+ // The caption step is required before either media transfer, but caption-free posts remain possible.
+ assert.equal(M.phoneCaptionReady({shareCaption:'Release out now'}),false);
+ assert.equal(M.phoneCaptionReady({shareCaption:'Release out now',captionReady:true}),true);
+ assert.equal(M.phoneCaptionReady({shareCaption:'Release out now',captionReady:'true'}),false);
+ assert.equal(M.phoneCaptionReady({shareCaption:'  '}),true);
+ assert.equal(M.phoneCaptionReady(),true);
+
 })();
