@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.175.0
+Stable tag: 0.175.1
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -451,3 +451,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.174.0: Unified mobile research next action, reuse-first suggestions, compact research tools and focused audience editing with contact recheck safeguards.
 
 0.175.0: Mobile campaign back navigation, one research action, simplified content creation controls and clearer individual post filter.
+
+0.175.1: Retain the direct single-post shortcut alongside Quick Create; move media library to secondary tools.

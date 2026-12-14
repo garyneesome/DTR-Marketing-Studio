@@ -243,3 +243,5 @@ Open mobile campaign research. One primary next action is shown; saved leads tak
 
 ### 0.175.0 mobile navigation acceptance
 On mobile, open a campaign and then Research. Only the audience guide owns the primary next action; the general guided checklist remains under Research checklist. Back to Campaign overview keeps the selected campaign. Content Studio displays one primary next action and keeps Quick Create available without duplication; alternative creation methods remain under More content tools. The Individual filter excludes grouped promotion posts; Review and Ready can still show matching grouped posts. Desktop navigation remains unchanged.
+
+0.175.1: Check that Create a post remains directly accessible and Quick Create appears only once. Other creation and media options are under More content tools.
