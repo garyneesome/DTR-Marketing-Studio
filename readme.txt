@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.167.0
+Stable tag: 0.167.1
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -433,3 +433,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.166.0: Clear recommendation labels, visible reasons and verification actions for research results, exact top-three selection and live review selection counts.
 
 0.167.0: Editable suggested contact decisions within the batch review screen, live decision totals and confirmed-save continuation. Conservative changes never approve outreach.
+
+0.167.1: Synchronise browser regression tests with the new Save decisions & continue label and wait for confirmed lead saves before beginning review. Retain save recovery.

@@ -216,3 +216,6 @@ Search for a contact type. Recommended new sources appear first with reasons and
 
 ### 0.167.0 audience review acceptance
 Save selected research leads. The next screen shows a recommended decision per lead with an editable choice and live decision counts. Source links are immediately available. Keep recommendations or defer, retain as reference or reject; individual verification remains separate. Saving waits for WordPress confirmation before advancing, including recovery on failure.
+
+### 0.167.1 regression correction
+Build #240 passed static and PHP checks but the browser smoke test targeted the obsolete Accept recommendations & continue label. Update the test to the current wording. Lead selection and the research-stage entry now wait for confirmed saves before opening the next review screen; decision saving uses the queued save and recovery path instead of silently returning while a save is pending.
