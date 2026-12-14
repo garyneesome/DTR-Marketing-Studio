@@ -1,0 +1,297 @@
+# DTR Marketing Studio — user guide
+
+Release candidate 0.189.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
+
+## Start your first campaign
+
+Start with one real release, event or service. Use the simple publishing flow for posts, or the full campaign guide for research and results.
+
+1. Open Today or Home and choose Create & publish. Select a saved campaign or Create a new campaign.
+2. Enter a name, date and optional release URL and genre. Add goal, budget and audience if helpful. Import website content can retrieve public posts, pages, WooCommerce products or a custom public REST collection; always confirm the campaign date and type.
+3. Choose the platforms and prepare the posts. Return to Today to resume your saved promotion.
+
+**Example:** For a jungle EP, aim for 100 outbound release-link clicks rather than vague exposure.
+
+**Important:** Practice campaign uses fictional data. No real publishing or external AI requests are made in practice mode.
+
+## What should I do today?
+
+Use the daily work list instead of opening every campaign.
+
+1. Open My daily marketing tasks.
+2. Review overdue work first and decide whether it is still relevant.
+3. Open the recommended action and confirm completion only after doing or reviewing the actual activity.
+
+**Example:** Review a post two days before its suggested date; schedule it when approved.
+
+**Important:** Publishing actions require loaded saved receipts. A task date is not a confirmed publishing time.
+
+## Find and review suitable contacts
+
+Find real sources and decide which are worth pursuing.
+
+1. Start recommended research. Use free search links or optional web search.
+2. Open original sources, save useful leads and review recommendations.
+3. Shortlist suitable verified contacts; keep submission pages and background research separate.
+
+**Example:** A radio submission form may be useful even if it is not an individual creator contact.
+
+**Important:** AI findings are suggestions, not verification. Public contact information is not consent.
+
+## Create and review a multi-platform promotion
+
+Use one promotion group for the same release and audience across your chosen platforms.
+
+1. Choose Create & publish, select your campaign and platforms, then check the suggested publishing day and promotion timing. Or use Ask Studio to prepare a complete teaser, launch and follow-up plan. Group name & audience is optional.
+2. Choose Prepare my selected posts. Review the first recommended post: public wording, destination, artwork and finished video where required.
+3. Choose Approve & publish to save and proceed to publishing, or Approve & save to review other platform drafts. Studio adapts untouched companion drafts. Each platform requires review; Save for later pauses the editor.
+4. Return to Today and choose Resume my promotion, or open the group in Content. Preview & publish is offered for a ready individual post.
+
+**Example:** Prepare a teaser, release announcement and follow-up using current release information.
+
+**Important:** Suggested dates are not bookings. Each post must be approved. Studio checks saved publishing records before sending.
+
+## Create and keep your artwork
+
+Use the free artwork designer, your own image or an optional generated background.
+
+1. Open an individual post or Artwork Studio under additional tools. For a public WordPress item, use Import website content and select source artwork or upload the original after confirming permission.
+2. Use the free campaign design, choose a colour theme, upload your own cleared image or generate an optional AI background. View larger artwork on mobile to check details. Restore previous artwork if a generated alternative is unsuitable.
+3. Save the draft or artwork. Download the final image for use outside Studio. The editable image project can be imported into the artwork designer to edit its layers later.
+
+**Example:** Use portrait artwork for a feed post and a vertical cover for Stories.
+
+**Important:** The editable project is not a social media image. Export a finished PNG for sharing. Workspace backups do not include private media bytes.
+
+## Create a free music video automatically
+
+Create a vertical promotional video with music-reactive cinematic scenes, your cover and optional real footage, using local rendering.
+
+1. Open a TikTok video or Short video idea. Check the public caption and cover before continuing to video.
+2. Upload cleared MP3/WAV music or choose a saved track. Listen to the suggested excerpt; use advanced settings only if you want to change it.
+3. Confirm usage rights, then choose Create my video automatically. AI creative direction is optional; free local recommendations work without it.
+4. Keep Studio visible during rendering. Watch and listen to the actual video, check its public caption and approve before saving.
+5. If you change artwork, creative settings or footage, create or import a replacement before approving again.
+
+**Example:** A 15-second drum & bass excerpt with psychedelic motion, release-art reveal and readable promotional ending.
+
+**Important:** The local engine creates motion graphics and can use selected real clips; it does not generate new filmed footage. Auto selects a device profile; both output modes retain 720 × 1280.
+
+## Contact creators and record collaborations
+
+Prepare appropriate personal outreach without sending automatically.
+
+1. Open a shortlisted contact and check preferences and platform rules.
+2. Prepare and review a personal message or brief. Send it yourself only when appropriate.
+3. Record actual replies, agreed fees, deliverables and follow-up dates.
+
+**Example:** Ask a suitable radio presenter about their stated submission process.
+
+**Important:** Do not treat a public email as permission; honour opt-outs. No messages, agreements or payments are sent automatically.
+
+## Schedule an approved post with Buffer
+
+Use optional server-side scheduling when the selected account and format support it.
+
+1. Connect Buffer once in Help & settings and check the account, permissions and plan.
+2. Choose Approve & publish or open a saved approved post, then select Review & schedule. Studio automatically opens your only Buffer workspace; choose a workspace if several exist.
+3. Choose the intended social account and delivery time. Review the exact caption and media, tick approval, and choose Send to Buffer. No second confirmation or draft save is needed.
+4. Check the receipt in Calendar. For a mobile reminder, finish the post in the social app.
+
+**Example:** Schedule a release announcement for your chosen release time.
+
+**Important:** A scheduling receipt is not proof of live publication. Provider plan, channel and media restrictions apply. Stories use manual publishing.
+
+## A post is missing or publishing is uncertain
+
+Check the previous attempt before doing anything else.
+
+1. Open Calendar and check saved publishing records.
+2. Refresh an existing Buffer receipt when offered, or open Buffer directly and check the correct account.
+3. If an earlier request was unconfirmed, do not submit another copy, even to another channel. Resolve the previous attempt first.
+4. For a saved phone handover, open Check phone publication. Record publication only if the post is live, or choose I checked — not published only after verifying that it was not sent.
+
+**Example:** A mobile reminder may be marked sent even though the post still needs publication.
+
+**Important:** Studio does not automatically resend uncertain posts. A manual confirmation is your record, not platform verification.
+
+## Publish a Story manually
+
+Prepare approved Story artwork, then post in the social app.
+
+1. Create and approve a Story with vertical artwork.
+2. Choose phone publishing, Prepare for sharing and Start phone handover. After the save is confirmed, share or download the media and copy any caption/link.
+3. Add optional stickers in the social app. Check the live Story, then record manual publication or choose Check publication later.
+
+**Example:** Add a listen-now link sticker on release day.
+
+**Important:** Manual publication is your confirmation, not independent platform verification.
+
+## Record and compare campaign results
+
+Use real numbers and comparable reporting periods.
+
+1. Open Review results and obtain platform reports.
+2. Enter actual figures, source, dates and metric definitions. Leave unknown figures blank.
+3. Record what worked and one improvement. Compare matching launch-relative periods using the experiment guide.
+
+**Example:** Compare outbound clicks in the first seven days of two similar releases.
+
+**Important:** An increase does not prove your experiment caused it. Do not add overlapping figures together.
+
+## Complete a weekly marketing review
+
+Choose one manageable priority for the coming week.
+
+1. Open Weekly marketing review and check saved publishing records.
+2. Review outstanding tasks, upcoming launches and recent reports.
+3. Save one weekly focus; return to daily tasks to carry out the work.
+
+**Example:** Prepare next week's release assets and test a clearer opening line.
+
+**Important:** Recording a weekly focus does not complete tasks.
+
+## AI unavailable, quota or rate limit
+
+The free local guide remains available when optional AI services fail.
+
+1. Optional AI shows generation progress and the provider/model. Writing uses an approved fallback where eligible. Artwork may try the next approved model after a definite model or quota rejection; Cloudflare account limits skip its other model. Pollinations requires confirmed free-credit eligibility. Uncertain responses stop rather than retry.
+2. For a writing suggestion, read the result and choose Use suggestion or Keep my wording. For captions and artwork, review the generated content before approving or saving.
+3. If the approved sequence cannot finish, continue with local tools or ask your administrator to check the provider allowance. Expand technical details only when troubleshooting.
+
+**Example:** If Gemini hits a rate limit, an eligible configured fallback may be tried within the approved sequence.
+
+**Important:** Only enabled services are tried within the approved sequence. Local caps do not guarantee zero charges; failed or timed-out calls may consume allowance.
+
+## Saving failed or a newer workspace exists
+
+Keep this tab open until changes are confirmed.
+
+1. Wait for All changes saved. If confirmation is missing, keep the tab open and choose Retry & continue when offered. A lost response may already have saved your work.
+2. If your session expired, sign in again with your original account in a separate tab and choose Check my session. Do not switch accounts in an open workspace.
+3. If a publishing check reports Your workspace has changed and all your changes are saved, choose Reload Studio. If you have unsaved changes or a save conflict, export a private backup and ask the administrator to reconcile changes first.
+
+**Example:** Retry an interrupted draft save rather than creating a second draft.
+
+**Important:** JSON backups contain workspace data and media references, not the media itself. They are not a one-click restore. Do not reload an editor with unsaved work.
+
+## Image, music or video will not upload or restore
+
+Keep original files and check library limits.
+
+1. Check file type, size and available private storage. Retry a failed upload from the same editor.
+2. If saved media cannot open, keep its references; export unsaved text and download any new media before reopening or deliberately replacing it.
+3. Only clear unused media after saving and downloading important assets. Saved draft and favourite references remain protected.
+
+**Example:** Audio up to 40 MB; finished video or individual footage clip up to 16 MB; three footage clips up to 36 MB combined.
+
+**Important:** Private storage: 100 images / 30 MB (5.5 MB per image) and 30 audio/video files / 160 MB per account. Browser and HTTPS requirements apply.
+
+## Back up the workspace and check system health
+
+Keep independent copies of important work.
+
+1. Export the workspace JSON and keep it private; it can contain contact data and media references.
+2. Download original media, final images, editable artwork projects and videos separately.
+3. Open Help & settings > Backup & support to export the workspace. Ask your administrator to arrange full WordPress backups and run the system check if troubleshooting.
+
+**Example:** Export before a plugin update or when troubleshooting a failed save.
+
+**Important:** A JSON export is not a full site backup and cannot automatically restore the workspace. Never share credentials in support messages.
+
+## Use Studio on your phone
+
+Open the private web app and use the five bottom navigation tabs.
+
+1. Sign in to your website's private Studio address using your assigned WordPress account.
+2. Use Today to resume work, Content for posts, Calendar for publishing, Campaigns for campaign details and More for tools.
+3. In More choose Install on my phone when available. Follow the device instructions or use your browser normally.
+
+**Example:** On the default unoccupied route, use your website address followed by /studio/.
+
+**Important:** The app is browser-based. Installation depends on device support; it is not an offline publishing service.
+
+## Resume or find your previous work
+
+Continue existing work without creating duplicate drafts.
+
+1. Open Today and choose Resume my promotion if shown.
+2. In Content, choose the campaign, open its promotion group or search individual posts.
+3. Use Review and Ready filters after loading saved records. Tap a post to preview its wording and status.
+
+**Example:** Find a previously saved release post by searching a word in its caption.
+
+**Important:** Remembered campaign/group navigation is browser-specific; saved drafts live in the WordPress workspace.
+
+## Check the public caption and destination link
+
+Check that the audience will see the right words rather than private writing instructions.
+
+1. Use the suggested wording, edit it or request optional AI wording.
+2. Check release timing, remove private prompts and placeholders, and verify the destination URL. Leave the URL blank if not ready.
+3. For a video, distinguish the private creative brief from the public video caption. Review the public caption and final media before approval.
+
+**Example:** A release that is not yet available should say when it is coming, not claim it is out now.
+
+**Important:** Studio checks common caption problems but cannot guarantee factual accuracy, rights or that a link reaches the intended page.
+
+## Add cinematic footage and creative direction
+
+Use optional real footage to complement locally generated motion graphics.
+
+1. Choose a music track, then Add or find video footage. Upload your own cleared MP4/WebM clips or select saved clips.
+2. Browse suggested Pexels or Pixabay searches; review the original video and applicable licence. Download and upload with its source information, or use in-app search if configured.
+3. Use automatic creative direction or Fine-tune the video. Preview and render again after any changes.
+
+**Example:** Combine a nightclub clip with neon animation and a clear cover-art reveal.
+
+**Important:** Up to three clips, 16 MB each, 36 MB total, 60 seconds per source. Studio does not establish usage rights or automatically download stock footage.
+
+## Reuse private media and favourites
+
+Save assets once and reuse them without repeated uploads.
+
+1. Open Media library from Content or More. Filter by media type or Favourites.
+2. Choose Keep as favourite for important reusable files. Download an original if you need an independent copy.
+3. In the editor, use Reuse campaign image or Reuse campaign track if there is one matching saved asset. Otherwise open the grouped library selector. Check it belongs to this campaign and confirm permission; review and save the new draft.
+
+**Example:** Keep a label logo and a favourite cleared video clip for future release campaigns.
+
+**Important:** Favourites are protected from unused-file cleanup; existing limits still apply. Finished videos are download-only in the library because they may contain old release details.
+
+## Publish using your phone
+
+Prepare an approved post and complete publication yourself in the intended social app.
+
+1. Choose Approve & publish at final review, or open an approved post and choose Publish this post. Select Prepare for sharing.
+2. Studio prepares your media and saves the handover automatically. Wait for the single publishing screen; if the save fails, retry before sharing. Expand Preview the exact image or video to check the prepared file.
+3. Choose Copy caption. If clipboard access fails, copy the selected wording manually. Open phone share sheet or download the media. Select the correct app and account, and paste the caption if needed. Stories may need the app's text tool.
+4. Check both caption and media in the social app. Record publication only after confirming the exact post is live, or choose Check publication later. If sharing has an uncertain outcome, Studio blocks another file transfer until the saved handover is checked.
+
+**Example:** Share a finished TikTok video, paste its public caption and check the correct account before posting.
+
+**Important:** Studio sends media and wording together when supported; receiving apps can ignore the wording. The clipboard is the fallback. A saved handover blocks duplicate publishing through Studio, including Buffer. Never resend an uncertain attempt.
+
+## Plan manual reminders and publishing preferences
+
+Choose how you normally publish without committing to automatic posting.
+
+1. In Help & settings choose a preferred publishing method for each platform and save.
+2. From an approved post, choose a manual reminder time if you want to publish yourself later.
+3. Review the reminder in Calendar. Download the calendar event if offered and finish the actual post when due.
+
+**Example:** Plan a phone reminder for Friday evening instead of scheduling automatically.
+
+**Important:** A manual reminder is not a Buffer booking or automatic publication. Device calendar notifications depend on your calendar app.
+
+## Video rendering is slow or interrupted
+
+Keep the previous output and reduce rendering load if needed.
+
+1. Keep the page visible, with the device awake, while Studio creates the video.
+2. In Fine-tune the video choose Lightweight if the render struggles, or use the offered retry button. Try a shorter excerpt or fewer clips.
+3. Preview the completed output. Save only after confirming the video and caption; download the finished video before leaving if needed.
+
+**Example:** Use Lightweight mode on a phone with several real footage clips.
+
+**Important:** Screen wake lock and media recording depend on browser support. Interrupted renders are not valid finished videos; actual app format acceptance must be tested.

@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.188.0
+Stable tag: 0.189.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -483,3 +483,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.187.0: Improved theme text contrast against actual tinted surfaces, consistent keyboard focus outlines, mobile form sizing and reduced-motion handling.
 
 0.188.0: Render saved draft thumbnails directly at bounded preview resolution; avoid replacing identical search/filter results and rehydrating their media. Full-size export remains unchanged.
+
+0.189.0: Refresh the integrated user and administrator guides, add current release handover documentation, simplify manager settings and retain unchanged help search results.

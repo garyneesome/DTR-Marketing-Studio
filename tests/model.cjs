@@ -282,4 +282,10 @@ a.drafts=[draft];assert.equal(M.resumableStandalone([a],[{campaign:'a',draft:'dr
  {const a='a'.repeat(64),b='b'.repeat(64),d='d'.repeat(64),state={campaigns:[{id:'one',name:'First',drafts:[{imageId:a,audioId:b,audioName:'Track'}]},{id:'two',name:'Second',drafts:[{imageId:d}]}]};
  let choices=M.mediaReuseChoices(state,'one',['Artwork','Logo'],'cover');assert.equal(choices.recommended.id,a);assert.equal(choices.other[0].id,d);assert.equal(M.mediaReuseChoices(state,'one',['Music track'],'track').recommended.id,b);assert.equal(M.mediaReuseChoices(state,'missing',['Artwork'],'cover').recommended,null);state.campaigns[0].drafts.push({imageId:d});assert.equal(M.mediaReuseChoices(state,'one',['Artwork'],'cover').recommended,null);}
 
+assert.ok(M.helpSearch('reuse campaign track').some(a=>a.id==='library'));
+assert.ok(M.helpSearch('preview the exact image').some(a=>a.id==='phone-publish'));
+assert.ok(M.helpSearch('pollinations').some(a=>a.id==='ai'));
+assert.ok(M.helpText(true).includes('RELEASE-CHECKLIST.md'));
+assert.ok(!M.helpText(false).includes('RELEASE-CHECKLIST.md'));
+
 })();

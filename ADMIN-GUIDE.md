@@ -1,0 +1,51 @@
+# DTR Marketing Studio — administrator guide
+
+Release candidate 0.189.0. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
+
+## Install, update and grant Studio access
+
+Install a successful release on a staging site first.
+
+1. Before updating, take a full site backup: database including the Studio media tables, WordPress files and configuration. Keep the backup and wp-config.php private; encrypted credentials depend on the original authentication keys and salts.
+2. On staging, upload the ZIP from a successful GitHub release through Plugins > Add New > Upload Plugin. Keep the previous successful ZIP.
+3. Open Marketing Studio in WordPress admin. Assign the Marketing Studio Manager role to the intended user. Check HTTPS, saved campaigns and media, permissions and the intended phone.
+4. If a release fails, stop publishing. A compatible plugin-only rollback can retain newer saved work; restore the database and matching configuration only if needed, after preserving newer work. Verify restoration on staging first.
+5. After any database restoration, compare publishing records against the actual Buffer queue and social accounts before enabling publishing again. Restore does not undo external posts.
+6. Before live use, complete RELEASE-CHECKLIST.md and the detailed DEPLOYMENT.md in the GitHub repository with the intended manager: test sign-in, save and resume, artwork and video, phone handover, account permissions and hosting recovery. Test live publishing only with explicit approval.
+
+**Example:** Use a separate manager account for Mike; test an update on your staging website first.
+
+**Important:** WordPress 6.4+ and PHP 7.4+ are declared minimums; use supported PHP in production. Confirm HTTPS including admin AJAX. A database restore can lose changes made after the backup. Do not rotate or expose authentication keys merely to recover credentials. Workspaces are per user. A successful automated build is not live-site sign-off.
+
+## Configure optional AI and stock services
+
+Keep credentials server-side and use optional providers only after checking their plans.
+
+1. Open the AI configuration wizard as an administrator. Enable only the providers needed and set appropriate attempt limits.
+2. Check provider-side quotas, model access and billing settings; test only the intended connection. Never place actual keys in a campaign or screenshot.
+3. Optional Pexels in-app search can be configured with DTRMS_PEXELS_KEY in wp-config.php. Manual stock browsing remains available without it.
+
+**Example:** Enable a writing provider for optional captions; keep free templates available if the provider fails.
+
+**Important:** Provider allowances can change. Studio attempt caps are not monetary guarantees; do not share API keys or real account tokens.
+
+## Diagnose problems and support a manager
+
+Use staging checks and minimal diagnostic information to investigate without exposing private content.
+
+1. Open System health and check the installed version, WordPress connection, HTTPS and optional service configuration.
+2. For a save conflict, keep the original tab open and export a private backup before reconciling revisions. Never ask a user to send credentials.
+3. For a publishing error, inspect the existing receipt and the destination social account before any further submission. No automatic retries should be made.
+4. Check relevant hosting PHP/security logs. Test updates as both an administrator and manager, and on the intended physical phones.
+
+**Example:** Collect the plugin version, operation, time and technical error text, not API credentials.
+
+**Important:** Health checks are not a penetration test, live provider billing check or confirmation of actual social publication.
+
+## Production handover
+
+- Confirm the manager has their own account and no administrator capabilities. Keep the actual Studio link private to the intended operator.
+- Check authenticated page and AJAX cache exclusions. Confirm logged-out requests cannot expose private content.
+- Record the approved optional provider plans, caps and actual billing controls privately. Pollinations credit checks are not a universal guarantee that all providers are free.
+- Keep the previous successful ZIP and verified database, files and matching configuration backups. Never distribute credentials in the guide.
+- Give the operator the user guide and demonstrate a harmless test campaign. Reconcile external queues before resuming after recovery.
