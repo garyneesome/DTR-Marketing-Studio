@@ -210,3 +210,6 @@ Open Studio on a different device or clear local navigation history. Once comple
 
 ### 0.165.0 audience discovery acceptance
 Open the research stage on a phone. The guide shows the saved audience, outstanding reviews and one recommended next action. Select DJs/radio, creators, playlists, press or communities; the query changes locally without sending requests. Search only after choosing the route. Without Tavily use the free browser link and add a reviewed contact. Existing source checks, shortlist decisions and manual outreach remain required.
+
+### 0.166.0 audience discovery acceptance
+Search for a contact type. Recommended new sources appear first with reasons and next checks visible. Reference-only and previously saved results are distinguished. Changing selections updates the count; Select top 3 resets to the recommended subset. Save selected leads opens the existing review process without authorising outreach.

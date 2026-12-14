@@ -1002,3 +1002,10 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-audience-progress{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}
 #dtrms-app .ms-audience-progress>span{background:var(--studio-surface,#f1f5f9);padding:9px;border-radius:10px;font-size:12px;overflow-wrap:anywhere}
 #dtrms-app .ms-audience-progress strong{display:block;font-size:22px}
+
+/* Plain-English lead guidance and visible recommended results. */
+#dtrms-app .ms-research-recommended{border:2px solid var(--studio-accent,#135cc4);background:var(--studio-panel,#fff)}
+#dtrms-app .ms-research-guidance{display:grid;gap:5px;background:var(--studio-surface,#f1f5f9);color:var(--ink);padding:12px;border-radius:12px;overflow-wrap:anywhere}
+#dtrms-app .ms-research-guidance strong:not(:first-child){margin-top:7px}
+#dtrms-app .ms-research-selection{font-weight:700;color:var(--ink)}
+.dtrms-front #dtrms-app .ms-research-check{min-height:48px;display:flex;align-items:center;gap:8px}
