@@ -1112,3 +1112,10 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app [data-share-file-player] :is(img,video){max-width:100%;max-height:46vh;object-fit:contain;border-radius:8px}
 .dtrms-front #dtrms-app .ms-mobile-share[data-share-stage=check] .ms-share-next{border-color:var(--studio-accent,#135cc4)}
 .dtrms-front #dtrms-app .ms-mobile-share[data-share-stage=check] .ms-share-steps .ms-btn:disabled{opacity:.55}
+
+/* 0.187 — final keyboard and small-screen form accessibility pass. */
+#dtrms-app :is(button,a[href],summary,input,select,textarea,[tabindex="0"]):focus-visible{outline:2px solid var(--studio-accent,#135cc4);outline-offset:2px}
+#dtrms-app :is(.ms-btn.primary,.ms-btn.danger,.ms-mobile-tile,.ms-mobile-campaign-tile):focus-visible{outline:3px solid #fff;outline-offset:-5px;box-shadow:0 0 0 2px var(--studio-accent,#135cc4)}
+#dtrms-app .ms-dialog-body{scroll-padding-block:12px 20px}
+@media(max-width:740px){.dtrms-front #dtrms-app :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=hidden]),select,textarea){font-size:16px;max-width:100%}.dtrms-front #dtrms-app .ms-dialog-body summary{min-height:44px;align-content:center}.dtrms-front #dtrms-app .ms-dialog-body :is(.ms-btn,.ms-form-actions button){min-height:44px;white-space:normal;overflow-wrap:anywhere}}
+@media(prefers-reduced-motion:reduce){#dtrms-app :is(.ms-ai-operation-spinner,.ms-save-spinner){animation:none!important}#dtrms-app :is(.ms-dialog-body,.ms-shell,.ms-mobile-deck-track){scroll-behavior:auto!important}}

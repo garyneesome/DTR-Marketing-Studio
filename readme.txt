@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.186.0
+Stable tag: 0.187.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -479,3 +479,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.185.0: Group reusable editor assets by campaign, with a direct mobile reuse action when one matching asset is available. Existing permission confirmation and private file reuse remain intact.
 
 0.186.0: Preview the exact prepared phone-sharing file without another upload or request. An uncertain native share outcome directs users to the saved handover and blocks a second file transfer until reviewed.
+
+0.187.0: Improved theme text contrast against actual tinted surfaces, consistent keyboard focus outlines, mobile form sizing and reduced-motion handling.

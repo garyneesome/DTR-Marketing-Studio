@@ -61,12 +61,18 @@ function studioColour(value,fallback=studioDefault){return /^#[0-9a-f]{6}$/i.tes
 function themeRGB(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));}
 function themeHex(rgb){return '#'+rgb.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');}
 function themeLuminance(rgb){return rgb.map(v=>{v/=255;return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4);}).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);}
-function readableRGB(rgb){while(1.05/(themeLuminance(rgb)+.05)<4.5)rgb=rgb.map(v=>Math.floor(v*.94));return rgb;}
+function readableRGB(rgb,background=[255,255,255]){
+ const lum=themeLuminance(background);
+ // Studio surfaces are light; darken the foreground until it passes against
+ // the actual surface, not just pure white. Keep the saved colour preference.
+ while((lum+.05)/(themeLuminance(rgb)+.05)<4.5&&rgb.some(v=>v>0))rgb=rgb.map(v=>Math.floor(v*.94));
+ return rgb;
+}
 function studioTheme(prefs=state.studioTheme||{}){
  const chosen=studioColour(prefs.accent),bg=studioColour(prefs.background,'#f1f5f9'),ink=studioColour(prefs.text,'#162333');
- const rgb=readableRGB(themeRGB(chosen)),textRGB=readableRGB(themeRGB(ink)),mix=(a,b,f)=>themeHex(a.map((v,i)=>v*(1-f)+b[i]*f)),white=[255,255,255];
+ const rgb=readableRGB(themeRGB(chosen)),mix=(a,b,f)=>themeHex(a.map((v,i)=>v*(1-f)+b[i]*f)),white=[255,255,255];
  const accent=themeHex(rgb),deep=themeHex(rgb.map(v=>v*.57)),surface=mix(white,themeRGB(bg),.34);
- const panel=mix(white,themeRGB(bg),.08);const values={'--studio-panel':panel,'--studio-accent':accent,'--studio-tint':mix(white,rgb,.085),'--studio-tint-strong':mix(white,rgb,.15),'--studio-line':mix(white,rgb,.23),'--studio-surface':surface,'--studio-deep':deep,'--studio-ink':themeHex(textRGB),'--studio-muted':themeHex(readableRGB(textRGB.map(v=>v*.75+255*.25))),'--studio-highlight':mix(white,rgb,.36)};
+ const panel=mix(white,themeRGB(bg),.08),textBackground=[surface,panel,mix(white,rgb,.15)].map(themeRGB).sort((a,b)=>themeLuminance(a)-themeLuminance(b))[0],textRGB=readableRGB(themeRGB(ink),textBackground);const values={'--studio-panel':panel,'--studio-accent':accent,'--studio-tint':mix(white,rgb,.085),'--studio-tint-strong':mix(white,rgb,.15),'--studio-line':mix(white,rgb,.23),'--studio-surface':surface,'--studio-deep':deep,'--studio-ink':themeHex(textRGB),'--studio-muted':themeHex(readableRGB(textRGB.map(v=>v*.75+255*.25),textBackground)),'--studio-highlight':mix(white,rgb,.36)};
  for(const [key,value] of Object.entries(values))if(root.style.getPropertyValue(key)!==value)root.style.setProperty(key,value);
  if(front){const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=deep;document.body.style.backgroundColor=surface;}
 }

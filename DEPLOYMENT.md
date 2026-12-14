@@ -284,3 +284,6 @@ Open an editor for a campaign with one saved artwork or track. A direct reuse ac
 
 ### 0.186.0 phone handover acceptance
 Open an approved post's phone share screen and expand the prepared media preview. Confirm the exact local file is displayed without altering the workspace or publishing. A cancelled native share remains retryable. An ambiguous native share error blocks further file transfer in that handover and highlights the existing check-later route. Check the intended social account before clearing a handover. Preview object URLs are released when the dialog closes. Real iOS/Android share-sheet behaviour still requires device testing.
+
+### 0.187.0 accessibility acceptance
+Test the theme editor with a very dark background preference and very light text preference. The rendered primary and muted text must maintain at least 4.5:1 contrast on the generated surface; the saved preference itself remains unchanged. Check keyboard navigation, focused primary controls, 44px dialog action targets and 16px mobile form text, including on a physical iPhone. Reduced-motion preference stops decorative progress spinners, not video previews or generation. This is a targeted accessibility improvement, not a complete WCAG conformance audit.
