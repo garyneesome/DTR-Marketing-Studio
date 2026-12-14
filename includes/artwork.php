@@ -39,6 +39,18 @@ final class DTRMS_Artwork {
         // A rate limit on Cloudflare applies to the shared account, not a particular model.
         return $code===404||($code===429&&$current!==self::POLLI&&$next===self::POLLI);
     }
+    // Continue only after a definite rejection. Never repeat a request whose
+    // outcome (and possible credit usage) is unknown. Each approved model is tried at most once.
+    public static function route($order,$attempt,$clock=null){
+        $clock=$clock?:function(){return microtime(true);};$start=$clock();$previous=null;$result=[];$attempts=0;
+        foreach(array_unique(array_slice($order,0,3)) as $model){
+            if($previous!==null&&(!self::next_allowed($previous,(int)($result['code']??0),$model)))continue;
+            if($attempts&&$clock()-$start>20)break;
+            $result=$attempt($model,++$attempts);$previous=$model;
+            if(($result['code']??0)===200)break;
+        }
+        return ['result'=>$result,'attempts'=>$attempts];
+    }
     public static function request_spec($model,$prompt,$format,$boundary=''){
         [$width,$height]=self::dimensions($format);
         if($model===self::KLEIN){
@@ -88,8 +100,11 @@ final class DTRMS_Artwork {
         if(!add_option($lock,time(),'','no')){if(time()-(int)get_option($lock)>180)delete_option($lock);wp_send_json_error(['message'=>'An image request is already active. Check again shortly.'],429);}
         $result=[];$attempts=0;
         try{
-            $first=array_shift($order);self::progress($job,$first,1);$result=self::call($first,$prompt,$format);$attempts++;
-            if($result['code']!==200){foreach($order as $next){if(self::next_allowed($first,$result['code'],$next)){self::progress($job,$next,2);$result=self::call($next,$prompt,$format);$attempts++;break;}}}
+            $route=self::route($order,function($model,$number)use($job,$prompt,$format){
+                self::progress($job,$model,$number);
+                return self::call($model,$prompt,$format);
+            });
+            $result=$route['result'];$attempts=$route['attempts'];
         }catch(Throwable $ex){$result=['code'=>0,'message'=>'WordPress could not complete image generation. Check the hosting error log.'];}
         finally{delete_option($lock);}
         $status=DTRMS_Providers::status();

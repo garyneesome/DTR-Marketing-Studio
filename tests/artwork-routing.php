@@ -24,3 +24,16 @@ echo "Image routing checks passed\n";
 
 check_image(DTRMS_Artwork::model_label(DTRMS_Artwork::KLEIN)===['provider'=>'Cloudflare','model'=>'FLUX.2 Klein 4B']);
 check_image(DTRMS_Artwork::model_label(DTRMS_Artwork::POLLI)['provider']==='Pollinations');
+
+function artwork_route_fixture($codes,$late=false){
+    $calls=[];$ticks=0;$order=[DTRMS_Artwork::KLEIN,DTRMS_Artwork::SCHNELL,DTRMS_Artwork::POLLI];
+    $result=DTRMS_Artwork::route($order,function($model,$number)use(&$calls,$codes){$calls[]=$model;return ['code'=>$codes[$number-1]??200];},function()use(&$ticks,$late){return $ticks++===0?0:($late?21:1);});
+    return [$result,$calls];
+}
+[$r,$calls]=artwork_route_fixture([404,429,200]);check_image($r['attempts']===3&&$r['result']['code']===200&&$calls===[DTRMS_Artwork::KLEIN,DTRMS_Artwork::SCHNELL,DTRMS_Artwork::POLLI]);
+[$r,$calls]=artwork_route_fixture([429,200]);check_image($r['attempts']===2&&$calls===[DTRMS_Artwork::KLEIN,DTRMS_Artwork::POLLI]);
+[$r,$calls]=artwork_route_fixture([404,404,200]);check_image($r['attempts']===3&&$r['result']['code']===200);
+foreach([0,400,401,403,500,503,200] as $code){[$r,$calls]=artwork_route_fixture([$code]);check_image(count($calls)===1);}
+[$r,$calls]=artwork_route_fixture([404,200],true);check_image(count($calls)===1);
+[$r,$calls]=artwork_route_fixture([404,0,200]);check_image(count($calls)===2);
+echo "Bounded image fallback checks passed\n";

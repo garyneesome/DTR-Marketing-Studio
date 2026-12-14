@@ -24,8 +24,9 @@ function imageAvailability(){
  const used=Number.isFinite(v.used)&&Number.isFinite(v.limit)&&v.limit>0?' Studio attempts: '+v.used+' / '+v.limit+' today.':'';
  if(v.ready)return 'AI artwork is available.';
  if(v.cooldown)return 'Image service is temporarily rate limited. Try again shortly.';
- if(v.reason==='local_cap'||v.configured&&v.ready===false)return 'Studio’s daily image limit has been reached.'+used+' Resets at midnight UTC. This does not mean Cloudflare is out of credits.'+(canConfigure?' Review the image limit in AI configuration.':' Ask your administrator to review the limit.');
  if(v.reason==='credentials')return 'Cloudflare artwork credentials are incomplete. '+(canConfigure?'Check your token and account ID in AI configuration.':'Ask your administrator to check the connection.');
+ if(v.reason==='local_cap')return 'Studio’s daily image limit has been reached.'+used+' Resets at midnight UTC. This does not mean Cloudflare is out of credits.'+(canConfigure?' Review the image limit in AI configuration.':' Ask your administrator to review the limit.');
+ if(v.configured&&v.ready===false)return 'The image service is not currently ready. Check availability again or continue with your existing artwork.';
  return 'Cloudflare artwork is not enabled. '+(canConfigure?'Enable Cloudflare artwork separately from Cloudflare text in AI configuration.':'Ask your administrator to enable it.');
 }
 const creativeStyles=['Automatic','Psychedelic','Dark underground','Futuristic','Photorealistic','Abstract'];

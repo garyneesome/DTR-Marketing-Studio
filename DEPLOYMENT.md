@@ -275,3 +275,6 @@ Generate a four-scene video and review the opening-to-motion, motion-to-reveal a
 
 ### 0.183.1 transition boundary correction
 Build 260 failed the new outgoing-frame equality test. At zero blend the renderer now draws the outgoing scene directly, avoiding an unnecessary secondary compositing pass. The browser test compares actual pixels with an independently rendered outgoing scene, allowing only minor raster rounding differences; the existing moving transition test remains.
+
+### 0.184.0 artwork fallback acceptance
+Exercise a definite model-not-found response followed by account quota rejection: the remaining approved alternate provider is eligible, subject to existing free-credit and allowance checks. A shared Cloudflare quota rejection skips the other Cloudflare model. Uncertain transport responses, invalid images and other errors stop rather than retrying. Each model is tried once and late fallback is prevented. Check that the editor retains artwork on failure and only displays the current engine/model during generation. Live provider availability is not guaranteed.
