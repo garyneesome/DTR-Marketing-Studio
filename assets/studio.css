@@ -1086,3 +1086,10 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-artwork-fullscreen-media canvas{display:block;max-width:100%;max-height:calc(100dvh - 190px);width:auto;height:auto;object-fit:contain}
 #dtrms-app .ms-artwork-fullscreen .ms-dialog-foot{display:block}
 #dtrms-app .ms-artwork-fullscreen .ms-dialog-foot .ms-btn{width:100%;min-height:48px}
+
+/* 0.181 — a single visible research route and editable audience suggestions. */
+#dtrms-app .ms-research-route{display:grid;gap:6px;padding:14px;border:1px solid var(--studio-line,#d8dee7);border-radius:14px;background:var(--studio-surface,#f1f5f9);color:var(--ink);margin:10px 0 14px;overflow-wrap:anywhere}
+#dtrms-app .ms-research-route p{margin:0;line-height:1.45}
+#dtrms-app .ms-research-route strong{font-size:1.05rem}
+#dtrms-app .ms-audience-suggestions{display:grid;gap:8px}
+#dtrms-app .ms-audience-suggestions .ms-btn{width:100%;white-space:normal;text-align:left;justify-content:flex-start;min-height:44px}

@@ -273,4 +273,7 @@ a.drafts=[draft];assert.equal(M.resumableStandalone([a],[{campaign:'a',draft:'dr
  c.drafts.push({id:'story',kind:'Instagram / Facebook Story',text:'Already planned'});
  assert.deepEqual(M.recommendedReuseTargets(c,source),['TikTok video']);}
 
+ {const education=M.audienceResearchPlan({type:'Mentoring',genre:'Music production',goal:'5 enquiries'}),merch=M.audienceResearchPlan({type:'Merchandise',genre:'Jungle'});assert.equal(education[0].id,'community');assert.match(education[0].query,/education learning communities/);assert.match(education.find(o=>o.id==='creators').query,/tutorial creators/);assert.equal(merch[0].id,'community');assert.match(merch[0].query,/merchandise public groups/);
+ assert.equal(new URL(M.freeResearchUrl('jungle & bass','Instagram')).searchParams.get('q'),'site:instagram.com jungle & bass');assert.equal(new URL(M.freeResearchUrl('test','YouTube')).searchParams.get('q'),'site:youtube.com test');assert.equal(new URL(M.freeResearchUrl('test','TikTok')).searchParams.get('q'),'site:tiktok.com test');assert.equal(new URL(M.freeResearchUrl('test')).searchParams.get('q'),'test');assert.equal(new URL(M.freeResearchUrl('test','invalid')).searchParams.get('q'),'test');}
+
 })();

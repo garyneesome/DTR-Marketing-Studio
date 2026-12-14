@@ -263,3 +263,6 @@ In the mobile artwork step, open the larger preview and return without changing 
 
 ### 0.180.1 preview visibility correction
 Build 256 identified the legacy wizard CSS rule hiding the artwork enlargement control. The control is excluded from that generic hide rule and explicitly displayed on artwork and review screens. Browser checks continue to exercise opening and closing the preview and preserving editor state.
+
+### 0.181.0 research acceptance
+Open a mentoring, merchandise and music-release campaign. Check the recommended route and its query; change route and verify the visible summary changes without automatically searching. For free browser search select a platform scope and check the domain filter in the link. In Change audience, add a suggested group and cancel (original unchanged), then save deliberately and verify the existing suitability recheck. Local suggestions are hypotheses, not verified contacts.
