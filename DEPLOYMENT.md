@@ -213,3 +213,6 @@ Open the research stage on a phone. The guide shows the saved audience, outstand
 
 ### 0.166.0 audience discovery acceptance
 Search for a contact type. Recommended new sources appear first with reasons and next checks visible. Reference-only and previously saved results are distinguished. Changing selections updates the count; Select top 3 resets to the recommended subset. Save selected leads opens the existing review process without authorising outreach.
+
+### 0.167.0 audience review acceptance
+Save selected research leads. The next screen shows a recommended decision per lead with an editable choice and live decision counts. Source links are immediately available. Keep recommendations or defer, retain as reference or reject; individual verification remains separate. Saving waits for WordPress confirmation before advancing, including recovery on failure.

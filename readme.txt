@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.166.0
+Stable tag: 0.167.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -431,3 +431,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.165.0: Guided audience discovery by contact type, locally suggested search intent, free browser fallback, and a mobile research next-action dashboard.
 
 0.166.0: Clear recommendation labels, visible reasons and verification actions for research results, exact top-three selection and live review selection counts.
+
+0.167.0: Editable suggested contact decisions within the batch review screen, live decision totals and confirmed-save continuation. Conservative changes never approve outreach.

@@ -1009,3 +1009,9 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-research-guidance strong:not(:first-child){margin-top:7px}
 #dtrms-app .ms-research-selection{font-weight:700;color:var(--ink)}
 .dtrms-front #dtrms-app .ms-research-check{min-height:48px;display:flex;align-items:center;gap:8px}
+
+/* Decisions remain on one screen, with accessible, large touch targets. */
+#dtrms-app .ms-audience-decisions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+#dtrms-app .ms-audience-decisions>span{border:1px solid var(--line);border-radius:10px;padding:9px;background:var(--studio-surface,#f1f5f9);color:var(--ink)}
+#dtrms-app .ms-batch-suggestion{display:block;font-weight:650;color:var(--ink)}
+#dtrms-app .ms-batch-item select[data-batch-decision]{min-height:48px;width:100%;font-size:16px}
