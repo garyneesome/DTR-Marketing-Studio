@@ -279,4 +279,7 @@ a.drafts=[draft];assert.equal(M.resumableStandalone([a],[{campaign:'a',draft:'dr
  {const p={name:'DJ',url:'https://example.org/dj',fit:{genre:'Yes',audience:'Yes',activity:'Yes',engagement:'Yes',format:'Yes'},evidence:'Checked original source',reviewedOn:'2026-01-01',permission:'Public business contact available'},day='2026-12-14';
  assert.equal(M.contactVerificationGuide({...p,name:''},day).field,'name');assert.equal(M.contactVerificationGuide({...p,url:''},day).field,'url');assert.equal(M.contactVerificationGuide({...p,fit:{genre:'Yes'}},day).field,'fit_audience');assert.equal(M.contactVerificationGuide({...p,evidence:''},day).field,'evidence');assert.equal(M.contactVerificationGuide({...p,reviewedOn:''},day).field,'reviewedOn');assert.equal(M.contactVerificationGuide({...p,permission:'Not checked'},day).field,'permission');assert.equal(M.contactVerificationGuide(p,day).field,'save');}
 
+ {const a='a'.repeat(64),b='b'.repeat(64),d='d'.repeat(64),state={campaigns:[{id:'one',name:'First',drafts:[{imageId:a,audioId:b,audioName:'Track'}]},{id:'two',name:'Second',drafts:[{imageId:d}]}]};
+ let choices=M.mediaReuseChoices(state,'one',['Artwork','Logo'],'cover');assert.equal(choices.recommended.id,a);assert.equal(choices.other[0].id,d);assert.equal(M.mediaReuseChoices(state,'one',['Music track'],'track').recommended.id,b);assert.equal(M.mediaReuseChoices(state,'missing',['Artwork'],'cover').recommended,null);state.campaigns[0].drafts.push({imageId:d});assert.equal(M.mediaReuseChoices(state,'one',['Artwork'],'cover').recommended,null);}
+
 })();

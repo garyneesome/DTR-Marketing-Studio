@@ -1098,3 +1098,9 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-contact-verification [data-action="contact-next-check"]{margin-top:8px;min-height:44px;white-space:normal}
 .dtrms-front #dtrms-app .ms-contact-verification [data-action="contact-next-check"]{width:100%}
 #dtrms-app #ms-contact-form :is(input,select,textarea):focus-visible{outline:2px solid var(--studio-accent,#365b83);outline-offset:2px}
+
+/* 0.185 — direct reuse of a single matching campaign asset. */
+#dtrms-app .ms-library-reuse{min-width:0}
+#dtrms-app .ms-library-reuse-card{display:grid;gap:6px;margin:10px 0;padding:12px;border:1px solid var(--studio-line,#d8dee7);border-radius:14px;background:var(--studio-surface,#f1f5f9);color:var(--ink);overflow-wrap:anywhere}
+#dtrms-app .ms-library-reuse-card .ms-btn{width:100%;min-height:48px;white-space:normal}
+#dtrms-app .ms-library-reuse>[data-library-status]:empty{display:none}

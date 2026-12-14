@@ -278,3 +278,6 @@ Build 260 failed the new outgoing-frame equality test. At zero blend the rendere
 
 ### 0.184.0 artwork fallback acceptance
 Exercise a definite model-not-found response followed by account quota rejection: the remaining approved alternate provider is eligible, subject to existing free-credit and allowance checks. A shared Cloudflare quota rejection skips the other Cloudflare model. Uncertain transport responses, invalid images and other errors stop rather than retrying. Each model is tried once and late fallback is prevented. Check that the editor retains artwork on failure and only displays the current engine/model during generation. Live provider availability is not guaranteed.
+
+### 0.185.0 campaign media reuse acceptance
+Open an editor for a campaign with one saved artwork or track. A direct reuse action appears on mobile for that matching asset; verify the existing permission confirmation and no duplicate media upload. If multiple distinct matching assets exist, the editor offers the grouped library instead of choosing one. Assets from other campaigns remain selectable but are never automatically recommended by the quick action. Verify previous drafts and approval remain unchanged until the user explicitly selects and saves the new draft.

@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.184.0
+Stable tag: 0.185.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -475,3 +475,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 0.183.1: Render the exact start of a cinematic cross-dissolve directly as the outgoing scene and compare decoded pixels against an independent reference canvas.
 
 0.184.0: Bounded image fallback across approved models after definite model-not-found or quota rejection. No retries after ambiguous responses; existing artwork retained. More accurate availability messages.
+
+0.185.0: Group reusable editor assets by campaign, with a direct mobile reuse action when one matching asset is available. Existing permission confirmation and private file reuse remain intact.
