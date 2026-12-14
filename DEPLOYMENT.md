@@ -222,3 +222,6 @@ Build #240 passed static and PHP checks but the browser smoke test targeted the 
 
 ### 0.168.0 contact verification acceptance
 After batch review, mobile Studio recommends one potential contact when no shortlisted contact is available. Open verification directly, check the original source, complete the five suitability questions and watch the progress indicator. The next check changes as evidence, date and permission are entered. Restricted contacts are excluded from the recommendation. Skipping verification and continuing promotion remains available; no automatic shortlist or outreach.
+
+### 0.169.0 audience planning acceptance
+Open guided research and expand suggested audience groups. Select a group to choose the corresponding search route without starting a search or changing the campaign's saved audience. Profiles are planning hypotheses, not measured demographics. Mobile shortlist guidance prioritises due follow-up reviews, then recorded replies, then a suitable new introduction; blocked contacts and previously sent introductions are excluded.
