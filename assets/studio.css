@@ -1073,3 +1073,14 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 /* 0.179 — clear, theme-aware selection feedback for platform reuse. */
 #dtrms-app .ms-cross-selection{padding:10px 12px;border-radius:12px;background:var(--studio-surface,#f1f5f9);color:var(--ink);font-weight:650;overflow-wrap:anywhere}
 .dtrms-front #dtrms-app .ms-cross-selection{font-size:14px;line-height:1.45}
+
+/* 0.180 — keep a large artwork review separate from the editable form. */
+.dtrms-front #dtrms-app .ms-artwork-enlarge{width:100%;min-height:48px;margin-top:8px}
+.dtrms-front #dtrms-app .ms-wizard-form[data-wizard-current=wording] .ms-artwork-enlarge{display:none}
+#dtrms-app dialog.ms-artwork-fullscreen{box-sizing:border-box;max-width:900px;width:calc(100% - 16px);max-height:calc(100dvh - 16px);padding:14px;overflow:auto;color:var(--ink);background:var(--studio-panel,#fff)}
+#dtrms-app dialog.ms-artwork-fullscreen[open]{display:flex;flex-direction:column;gap:12px}
+#dtrms-app .ms-artwork-fullscreen header h2,#dtrms-app .ms-artwork-fullscreen header p{margin:0}
+#dtrms-app .ms-artwork-fullscreen-media{display:flex;justify-content:center;align-items:center;min-height:0;background:var(--studio-surface,#f1f5f9);border-radius:12px;padding:8px}
+#dtrms-app .ms-artwork-fullscreen-media canvas{display:block;max-width:100%;max-height:calc(100dvh - 190px);width:auto;height:auto;object-fit:contain}
+#dtrms-app .ms-artwork-fullscreen .ms-dialog-foot{display:block}
+#dtrms-app .ms-artwork-fullscreen .ms-dialog-foot .ms-btn{width:100%;min-height:48px}

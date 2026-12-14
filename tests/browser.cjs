@@ -156,6 +156,11 @@ await mobile.getByRole('button',{name:'Choose a colour theme',exact:true}).tap()
 assert.equal(await themePicker.isVisible(),true);
 assert.equal(await themePicker.locator('button').count(),4);
 const originalTheme=await mobile.locator('[name="postTheme"]').inputValue();
+await mobile.getByRole('button',{name:'View larger artwork',exact:true}).tap();
+const enlarged=mobile.locator('dialog.ms-artwork-fullscreen');await enlarged.waitFor({state:'visible'});
+assert.deepEqual(await enlarged.locator('canvas').evaluate(el=>[el.width,el.height]),await mobile.locator('#ms-instagram-canvas').evaluate(el=>[el.width,el.height]));
+await enlarged.getByRole('button',{name:'Return to my artwork',exact:true}).tap();await enlarged.waitFor({state:'detached'});
+assert.equal(await mobile.locator('[name="postTheme"]').inputValue(),originalTheme);assert.equal(await themePicker.isVisible(),true);
 const changedTheme=originalTheme==='Purple pulse'?'Jungle green':'Purple pulse';
 const paintsBeforeTheme=await mobile.evaluate(()=>window.editorPaints);
 await themePicker.getByRole('button',{name:changedTheme,exact:true}).tap();
