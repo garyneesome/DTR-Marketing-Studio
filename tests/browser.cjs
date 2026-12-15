@@ -481,11 +481,27 @@ await pickerTabs.getByRole('button',{name:'Today',exact:true}).tap();
 await pickerPage.getByRole('button',{name:'Quick Create',exact:true}).tap();
 await pickerPage.getByRole('button',{name:'Create a new campaign',exact:true}).tap();
 await pickerPage.locator('#ms-flow-new [name="name"]').fill('Third release');
+const genrePicker=pickerPage.locator('#ms-flow-new [data-choice-key="genre"]');
+await genrePicker.locator('[data-choice-picker]').selectOption('DJ mixing');
+assert.equal(await genrePicker.locator('[name="genre"]').inputValue(),'DJ mixing');
+await pickerPage.locator('#ms-flow-new details').filter({has:pickerPage.locator('summary').filter({hasText:'Additional campaign details'})}).locator('summary').first().tap();
+const audiencePicker=pickerPage.locator('#ms-flow-new [data-choice-key="audience"]');
+await audiencePicker.locator('[data-choice-picker]').selectOption('__custom__');
+await audiencePicker.locator('[name="audience"]').fill('Independent UK DJ tutors');
+await audiencePicker.getByRole('button',{name:'Remember this answer for next time'}).tap();
+await pickerPage.locator('.ms-confirm-dialog [data-confirm-yes]').tap();
+await pickerPage.waitForFunction(()=>document.querySelector('#ms-status')?.dataset.saveState==='saved');
+assert.equal(await audiencePicker.locator('[data-choice-picker]').inputValue(),'Independent UK DJ tutors');
+assert.deepEqual(newCampaignState.choiceLibrary.audience,['Independent UK DJ tutors']);
 await pickerPage.getByRole('button',{name:'Save campaign & choose platforms',exact:true}).tap();
 await pickerPage.getByRole('heading',{name:'Quick Create',exact:true}).waitFor();
 assert.match(await pickerPage.locator('.ms-flow-context').innerText(),/Third release/);
 assert.equal(await pickerPage.locator('#ms-flow-platforms details').first().evaluate(el=>el.open),false);
-assert.equal(pickerWrites,1);assert.equal(newCampaignState.campaigns.length,3);
+assert.equal(pickerWrites,2);assert.equal(newCampaignState.campaigns.length,3);
+assert.equal(newCampaignState.campaigns.at(-1).genre,'DJ mixing');
+assert.equal(newCampaignState.campaigns.at(-1).audience,'Independent UK DJ tutors');
+assert.equal(await pickerPage.locator('#ms-flow-platforms [data-choice-key="audience"] [data-choice-picker]').inputValue(),'Independent UK DJ tutors');
+assert.equal(await pickerPage.locator('#ms-flow-platforms [data-choice-key="label"] [data-choice-picker] option[value="Course launch"]').count(),1);
 assert.deepEqual(pickerErrors,[]);await pickerPage.close();
 // Installed app update detection: authenticated same-site version check,
 // deferred while editing, no save or publish, manual update after closing editor.
