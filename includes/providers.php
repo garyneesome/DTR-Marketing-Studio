@@ -66,8 +66,12 @@ final class DTRMS_Providers {
             $used=self::usage($p);$cap=self::cap($p);
             $out[$p]=['configured'=>(bool)$configured,'ready'=>$configured&&self::within_cap($used,$cap),'used'=>$used,'limit'=>$cap,'period'=>$p==='tavily'?'month':'day'];
             if(in_array($p,['gemini','groq','cloudflare'],true))$out[$p]['model']=self::model($p);
-            if(in_array($p,['cloudflare_image','pollinations_image'],true)&&get_transient('dtrms_image_cooldown_'.$p)){$out[$p]['ready']=false;$out[$p]['cooldown']=true;}
-            if($p==='cloudflare_image'){$out[$p]['reason']=self::image_reason(self::enabled($p),self::val('DTRMS_CLOUDFLARE_TOKEN')!==''&&preg_match('/^[a-f0-9]{32}$/iD',self::val('DTRMS_CLOUDFLARE_ACCOUNT_ID')),$used,$cap);$out[$p]['resetUtc']=gmdate('Y-m-d\TH:i:s\Z',strtotime('tomorrow 00:00 UTC'));}
+            if(in_array($p,['cloudflare_image','pollinations_image'],true)){
+                $credentials=$p==='cloudflare_image'?self::val('DTRMS_CLOUDFLARE_TOKEN')!==''&&preg_match('/^[a-f0-9]{32}$/iD',self::val('DTRMS_CLOUDFLARE_ACCOUNT_ID')):preg_match('/^sk_[A-Za-z0-9_.-]+$/D',self::val('DTRMS_POLLINATIONS_IMAGE_KEY'));
+                $out[$p]['reason']=self::image_reason(self::enabled($p),$credentials,$used,$cap);
+                if(get_transient('dtrms_image_cooldown_'.$p)){$out[$p]['ready']=false;$out[$p]['cooldown']=true;if($out[$p]['reason']==='ready')$out[$p]['reason']='provider_rate_limit';}
+                $out[$p]['resetUtc']=gmdate('Y-m-d\TH:i:s\Z',strtotime('tomorrow 00:00 UTC'));
+            }
         }
         return $out;
     }

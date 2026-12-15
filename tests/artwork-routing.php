@@ -33,7 +33,22 @@ function artwork_route_fixture($codes,$late=false){
 [$r,$calls]=artwork_route_fixture([404,429,200]);check_image($r['attempts']===3&&$r['result']['code']===200&&$calls===[DTRMS_Artwork::KLEIN,DTRMS_Artwork::SCHNELL,DTRMS_Artwork::POLLI]);
 [$r,$calls]=artwork_route_fixture([429,200]);check_image($r['attempts']===2&&$calls===[DTRMS_Artwork::KLEIN,DTRMS_Artwork::POLLI]);
 [$r,$calls]=artwork_route_fixture([404,404,200]);check_image($r['attempts']===3&&$r['result']['code']===200);
-foreach([0,400,401,403,500,503,200] as $code){[$r,$calls]=artwork_route_fixture([$code]);check_image(count($calls)===1);}
+foreach([0,400,403,500,503,200] as $code){[$r,$calls]=artwork_route_fixture([$code]);check_image(count($calls)===1);}
 [$r,$calls]=artwork_route_fixture([404,200],true);check_image(count($calls)===1);
 [$r,$calls]=artwork_route_fixture([404,0,200]);check_image(count($calls)===2);
 echo "Bounded image fallback checks passed\n";
+
+
+// Distinguish an intentional local skip (no generation sent) from an
+// ambiguous timeout. Account failures must skip the other Cloudflare model.
+foreach(['local_cap','not_configured','provider_rate_limit'] as $reason){
+    $calls=[];$r=DTRMS_Artwork::route([DTRMS_Artwork::KLEIN,DTRMS_Artwork::SCHNELL,DTRMS_Artwork::POLLI],function($model,$n)use(&$calls,$reason){$calls[]=$model;return $n===1?['code'=>0,'reason'=>$reason]:['code'=>200];});
+    check_image($calls===[DTRMS_Artwork::KLEIN,DTRMS_Artwork::POLLI]&&$r['result']['code']===200);
+}
+foreach([401,402,429] as $code){[$r,$calls]=artwork_route_fixture([$code,200]);check_image($calls===[DTRMS_Artwork::KLEIN,DTRMS_Artwork::POLLI]&&$r['result']['code']===200);}
+check_image(DTRMS_Artwork::order(['cloudflare_image'=>['ready'=>false,'reason'=>'local_cap'],'pollinations_image'=>['ready'=>true]],'Automatic','square')===[DTRMS_Artwork::POLLI]);
+$message=DTRMS_Artwork::unavailable_message(['cloudflare_image'=>['reason'=>'local_cap','used'=>3,'limit'=>3],'pollinations_image'=>['reason'=>'disabled']]);
+check_image(strpos($message,'3 / 3 attempts')!==false&&strpos($message,'not the provider credit balance')!==false&&strpos($message,'Pollinations: not enabled')!==false);
+$message=DTRMS_Artwork::unavailable_message(['cloudflare_image'=>['reason'=>'provider_rate_limit'],'pollinations_image'=>['reason'=>'credentials']]);
+check_image(strpos($message,'provider reported a rate or quota limit')!==false&&strpos($message,'connection details incomplete')!==false);
+echo "Independent fallback and quota explanation checks passed\n";

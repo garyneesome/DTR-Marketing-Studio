@@ -1,6 +1,6 @@
 # DTR Marketing Studio — administrator guide
 
-Release candidate 0.205.0. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
+Release candidate 0.206.0. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
 
 ## Install, update and grant Studio access
 
@@ -53,3 +53,7 @@ Use staging checks and minimal diagnostic information to investigate without exp
 ## Updating from the Studio prompt
 
 Studio checks the official public GitHub release on opening, with cached server requests. Only completed version-tagged releases containing the installer and checksum file are offered. Back up the site and finish work on other devices before choosing Install latest version. The authorised administrator is redirected to the native WordPress upgrader; hosting may request filesystem credentials. Managers can see the notification but cannot install plugin code. Choose Later to defer during the current tab session; Help & settings can check again. If the release service is unavailable, keep working and use the manual ZIP procedure above. The updater verifies the downloaded ZIP against the official SHA-256 checksum before WordPress installs it. Missing or mismatched checksums stop installation.
+
+## Artwork allowances and fallback
+
+The Studio counter counts attempts, not external credits. In AI configuration, open Cloudflare artwork or Pollinations artwork. If your account has billing disabled or a verified hard spending limit, select **Use provider allowance** (0) and save. Dedicated Pollinations keys need account:usage permission and eligible earned credits; Studio checks the balance before generation. Keep paid balance and automatic top-ups disabled. Existing Studio attempt limits are not changed automatically.
