@@ -1119,3 +1119,81 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-dialog-body{scroll-padding-block:12px 20px}
 @media(max-width:740px){.dtrms-front #dtrms-app :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=hidden]),select,textarea){font-size:16px;max-width:100%}.dtrms-front #dtrms-app .ms-dialog-body summary{min-height:44px;align-content:center}.dtrms-front #dtrms-app .ms-dialog-body :is(.ms-btn,.ms-form-actions button){min-height:44px;white-space:normal;overflow-wrap:anywhere}}
 @media(prefers-reduced-motion:reduce){#dtrms-app :is(.ms-ai-operation-spinner,.ms-save-spinner){animation:none!important}#dtrms-app :is(.ms-dialog-body,.ms-shell,.ms-mobile-deck-track){scroll-behavior:auto!important}}
+
+/* Put the working area first and reserve strong colour for the next action. */
+#dtrms-app .ms-admin-dashboard .ms-dashboard-hero,
+.dtrms-front #dtrms-app .ms-phone-home {
+ background:radial-gradient(ellipse at top right,transparent 35%,#0002),linear-gradient(120deg,var(--studio-deep),var(--studio-accent));
+ color:white;
+}
+#dtrms-app .ms-admin-dashboard .ms-dashboard-tile,
+#dtrms-app .ms-admin-dashboard .ms-dashboard-campaign,
+#dtrms-app .ms-admin-dashboard .ms-dashboard-status {
+ border-color:color-mix(in srgb,var(--studio-ink) 15%,transparent);
+}
+#dtrms-app .ms-admin-dashboard [aria-labelledby="ms-work-heading"] .ms-dashboard-tile {
+ background:linear-gradient(120deg,var(--studio-panel) 35%,var(--tint));
+ border-top:3px solid var(--tone);
+}
+#dtrms-app .ms-admin-dashboard .ms-dashboard-tile:hover {outline:2px solid var(--tone);outline-offset:1px}
+#dtrms-app .ms-title-actions a.ms-front-launch {margin:0 10px 0 0;display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:var(--studio-accent)}
+.dtrms-front #dtrms-app .ms-campaign-launch,
+.dtrms-front #dtrms-app .ms-mobile-content-guide .ms-campaign-workspace-links {
+ padding:0;border:none;background:transparent;margin:0 0 12px;
+}
+.dtrms-front #dtrms-app .ms-mobile-content-guide [data-action="jump-posts"] {
+ width:100%;min-height:44px;margin:8px 0 0;
+}
+.dtrms-front #dtrms-app .ms-phone-library h3 {scroll-margin-top:16px}
+.dtrms-front #dtrms-app .ms-layout-choice {display:flex;gap:4px;background:var(--studio-tint);padding:4px;border-radius:14px}
+.dtrms-front #dtrms-app .ms-layout-choice .ms-btn {
+ flex:1;min-height:44px;margin:0;border:none;background:transparent;color:var(--ink);
+}
+.dtrms-front #dtrms-app .ms-layout-choice [aria-pressed="true"] {
+ background:var(--studio-panel);color:var(--studio-accent);box-shadow:0 1px 5px #0002;
+}
+.dtrms-front #dtrms-app .ms-layout-list .ms-mobile-post-grid {grid-template-columns:1fr}
+.dtrms-front #dtrms-app .ms-layout-list .ms-mobile-post-grid .ms-phone-post-open {
+ flex-direction:row;align-items:center;gap:12px;padding:10px;
+}
+.dtrms-front #dtrms-app .ms-layout-list .ms-mobile-post-grid .ms-phone-thumb,
+.dtrms-front #dtrms-app .ms-phone-agenda .ms-phone-agenda-post .ms-phone-thumb {
+ width:clamp(54px,17vw,84px);height:auto;min-height:0;aspect-ratio:1;flex:none;
+}
+.dtrms-front #dtrms-app .ms-layout-list .ms-mobile-post-grid .ms-phone-post:only-child .ms-phone-thumb {aspect-ratio:1}
+.dtrms-front #dtrms-app .ms-phone-agenda>section {background:transparent;padding:0;border:0}
+.dtrms-front #dtrms-app .ms-phone-agenda>section>h3 {color:var(--studio-muted);font-size:14px}
+.dtrms-front #dtrms-app .ms-phone-filters .ms-btn {
+ flex:1 1 max-content;min-width:0;min-height:46px;padding:8px 10px;
+ font-size:14px;word-break:normal;overflow-wrap:normal;
+}
+.dtrms-front #dtrms-app .ms-phone-filters.ms-agenda-statuses {
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr));
+}
+@media(max-width:740px){
+ .dtrms-front #dtrms-app .ms-titleline {gap:4px;margin-bottom:12px;align-items:center}
+ .dtrms-front #dtrms-app .ms-titleline h1 {font-size:23px;margin:0}
+ .dtrms-front #dtrms-app .ms-title-actions {width:auto;gap:4px}
+ .dtrms-front #dtrms-app .ms-title-actions .ms-btn.quiet {padding:6px 8px;font-size:13px}
+ .dtrms-front #dtrms-app .ms-title-actions .ms-status[data-save-state=saved] {background:none;font-size:11px;padding:4px}
+ .dtrms-front #dtrms-app .ms-phone-home {padding:16px}
+ .dtrms-front #dtrms-app .ms-phone-home h2 {font-size:22px;text-wrap:balance}
+ .dtrms-front #dtrms-app .ms-phone-home p {font-size:15px;line-height:1.4}
+ .dtrms-front #dtrms-app .ms-mobile-launcher .ms-mobile-tile {min-height:122px;gap:10px}
+ .dtrms-front #dtrms-app .ms-mobile-tile-grid .ms-mobile-tile:last-child:nth-child(odd) {
+  grid-column:1/-1;min-height:72px;flex-direction:row;align-items:center;justify-content:flex-start;padding-right:34px;
+ }
+ .dtrms-front #dtrms-app .ms-mobile-tile-grid .ms-mobile-tile.soft {
+  background:var(--studio-panel);box-shadow:0 2px 6px #10203409;
+ }
+ .dtrms-front #dtrms-app .ms-mobile-tile-grid .ms-mobile-tile.soft svg {
+  background:var(--studio-tint);border-radius:10px;padding:6px;width:38px;height:38px;
+ }
+ .dtrms-front #dtrms-app .ms-phone-home-stats button {justify-content:flex-start;min-height:84px;gap:5px}
+ .dtrms-front #dtrms-app .ms-panel:has(>.ms-mobile-tile-grid) {border:0;padding:0;background:none}
+ .dtrms-front #dtrms-app .ms-panel>.ms-mobile-tile-grid {grid-template-columns:1fr}
+ .dtrms-front #dtrms-app .ms-panel>.ms-mobile-tile-grid .ms-mobile-tile {
+  min-height:72px;flex-direction:row;align-items:center;justify-content:flex-start;padding:10px 32px 10px 12px;
+ }
+ .dtrms-front #dtrms-app .ms-front-more {margin-top:10px}
+}

@@ -1,6 +1,10 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.200.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
+Release candidate 0.201.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
+
+## Find a saved post on your phone
+
+Open Content and tap **View my posts**. Use **List** to scan captions and dates or **Gallery** to compare artwork. Switching views keeps your search and filters. Tap a post to preview it. Grouped promotions have their own **Open group** button above My posts.
 
 ## Start your first campaign
 

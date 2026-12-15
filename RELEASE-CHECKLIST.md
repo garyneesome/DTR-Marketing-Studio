@@ -1,6 +1,6 @@
 # DTR Marketing Studio — release acceptance checklist
 
-Candidate: 0.200.0. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
+Candidate: 0.201.0. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 Record site, installed version, CI run, tester/date, WordPress/PHP versions, phone/OS/browser, backup and rollback reference. Record each outcome as pass, fail, blocked or not applicable (reason required). Keep the record private and omit credentials.
 
@@ -60,7 +60,7 @@ Do not replace pending results with assumptions. Record separate rows for each i
 
 For each failed or blocked check, record the specific checklist item, device/browser, expected behaviour, actual behaviour and safe reproduction steps. Do not include API tokens, real customer data or credentials. Mark a route not applicable only if the owner has agreed it is outside the intended release scope.
 
-### Additional phone handover regression (0.200.0)
+### Additional phone handover regression (0.201.0)
 
 - [ ] After a completed share or requested download, verify both transfer options are disabled; caption copying remains available. Check and clear the handover before attempting another transfer.
 - [ ] A cancelled native share can be retried. An uncertain outcome cannot be recorded as publication directly from the transfer screen; reconcile the actual social account first.

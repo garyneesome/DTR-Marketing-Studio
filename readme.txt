@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.200.0
+Stable tag: 0.201.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -506,4 +506,5 @@ Release candidate for staging. Install via Plugins > Add New > Upload Plugin, us
 
 0.199.0: Correct the isolated PHP test environment by providing bounded temporary storage for checksum tests; assert cleanup of invalid downloads and no download without a checksum.
 
+0.201.0: Simplify Today and the WordPress dashboard, add post list and gallery views, and improve phone calendar filters and navigation.
 0.200.0: Exercise release discovery and permissions, WordPress update hooks and SHA-256 verification against the actual candidate ZIP on both WordPress integration environments.
