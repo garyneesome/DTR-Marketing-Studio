@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.206.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
+Release candidate 0.207.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
 
 ## Find a saved post on your phone
 
@@ -104,7 +104,7 @@ Use optional server-side scheduling when the selected account and format support
 
 **Example:** Schedule a release announcement for your chosen release time.
 
-**Important:** A scheduling receipt is not proof of live publication. Provider plan, channel and media restrictions apply. Stories use manual publishing.
+**Important:** A scheduling receipt is not proof of live publication. Provider plan, channel and media restrictions apply. Eligible Facebook Pages and Instagram business accounts can send artwork-only Stories via Buffer. Manual publishing is needed for stickers and other unsupported features.
 
 ## A post is missing or publishing is uncertain
 
@@ -119,17 +119,17 @@ Check the previous attempt before doing anything else.
 
 **Important:** Studio does not automatically resend uncertain posts. A manual confirmation is your record, not platform verification.
 
-## Publish a Story manually
+## Publish a Story
 
-Prepare approved Story artwork, then post in the social app.
+Prepare approved vertical artwork, then choose direct Buffer publishing or manual phone sharing.
 
 1. Create and approve a Story with vertical artwork.
-2. Choose phone publishing, Prepare for sharing and Start phone handover. After the save is confirmed, share or download the media and copy any caption/link.
-3. Add optional stickers in the social app. Check the live Story, then record manual publication or choose Check publication later.
+2. For a connected Facebook Page or Instagram business account, use Buffer and confirm artwork-only publishing. Otherwise choose phone sharing; the finished file is already prepared.
+3. For manual sharing, add optional stickers in the social app. If a photo picker interrupts sharing, dismiss it and recover the interrupted share in Studio. Check the live Story before recording or retrying.
 
 **Example:** Add a listen-now link sticker on release day.
 
-**Important:** Manual publication is your confirmation, not independent platform verification.
+**Important:** Manual publication is your confirmation, not independent platform verification. Separate captions, stickers and music are not published in an artwork-only Story.
 
 ## Record and compare campaign results
 

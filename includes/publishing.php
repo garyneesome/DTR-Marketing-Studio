@@ -82,7 +82,10 @@ final class DTRMS_Publishing {
         return 'automatic';
     }
     public static function matches($kind,$service) {
-        return ($kind==='Instagram post'&&$service==='instagram')||($kind==='Facebook post'&&$service==='facebook')||($kind==='TikTok video'&&$service==='tiktok')||($kind==='Short video idea'&&in_array($service,['instagram','tiktok'],true));
+        return ($kind==='Instagram / Facebook Story'&&in_array($service,['facebook','instagram'],true))||($kind==='Instagram post'&&$service==='instagram')||($kind==='Facebook post'&&$service==='facebook')||($kind==='TikTok video'&&$service==='tiktok')||($kind==='Short video idea'&&in_array($service,['instagram','tiktok'],true));
+    }
+    public static function story_channel($channel) {
+        return self::delivery($channel)==='automatic'&&(($channel['service']??'')==='facebook'&&($channel['type']??'')==='page'||($channel['service']??'')==='instagram'&&($channel['type']??'')==='business');
     }
     private static function draft($campaign,$draft) {
         $state=get_user_meta(get_current_user_id(),DTR_Marketing_Studio::META,true);
@@ -285,6 +288,8 @@ final class DTRMS_Publishing {
         $target=null;foreach(($rows['channels']??[]) as $row) if(($row['id']??null)===$channel) {$target=$row;break;}
         $delivery=self::delivery($target??[]);
         if(!$target||!self::matches($d['kind']??'',$target['service']??'')||!$delivery||$delivery!==self::input('delivery')) wp_send_json_error(['retrySafe'=>true,'message'=>'The selected channel or publishing method changed. Reopen publishing and check the channel.']);
+        $story=($d['kind']??'')==='Instagram / Facebook Story';
+        if($story&&(!self::story_channel($target)||self::input('storyArtworkOnly')!=='yes'))wp_send_json_error(['retrySafe'=>true,'message'=>'Stories require a connected Facebook Page or Instagram business account with automatic publishing enabled. Confirm that only the finished artwork will be published.']);
         if($delivery==='notification'&&empty($target['hasActiveMemberDevice'])) wp_send_json_error(['retrySafe'=>true,'message'=>'Set up the Buffer mobile app for reminders before scheduling this channel.']);
         $image=$video?DTRMS_AV::video($d['videoId']??''):DTRMS_Media::validate(self::input('image'));
         if(!$image) wp_send_json_error(['retrySafe'=>true,'message'=>$video?'Save and approve a finished video before scheduling.':'The reviewed artwork could not be read. Try a smaller image.']);
@@ -305,10 +310,12 @@ final class DTRMS_Publishing {
         wp_cache_delete(get_current_user_id(),'user_meta');
         $latest=self::draft($campaign,$draft);
         if($latest!==$d){delete_option($lock);delete_option($attempt);wp_send_json_error(['retrySafe'=>true,'message'=>'The saved draft changed during upload. No post creation was attempted. Reload and review the latest version.'],409);}
+        // Standard Story artwork is the entire publication; captions and stickers cannot be sent.
+        if($story)$text='';
         $input=['text'=>$text,'channelId'=>$channel,'schedulingType'=>$delivery,'mode'=>$send_now?'shareNow':'addToQueue','assets'=>[[$assetType=>['id'=>$asset['id']]]]];
         // Facebook requires an explicit channel-specific post type even for ordinary image posts.
-        if($target['service']==='facebook') $input['metadata']=['facebook'=>['type'=>$video?'reel':'post']];
-        if($target['service']==='instagram') $input['metadata']=['instagram'=>['type'=>$video?'reel':'post','shouldShareToFeed'=>true]];
+        if($target['service']==='facebook') $input['metadata']=['facebook'=>['type'=>$story?'story':($video?'reel':'post')]];
+        if($target['service']==='instagram') $input['metadata']=['instagram'=>['type'=>$story?'story':($video?'reel':'post'),'shouldShareToFeed'=>!$story]];
         if($target['service']==='tiktok')$input['metadata']=['tiktok'=>['isAiGenerated'=>self::input('aiGenerated')==='yes','isBrandOrganic'=>self::input('brandOrganic')==='yes','isBrandedContent'=>self::input('brandedContent')==='yes']];
         if($when!=='') {
             if(!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/D',$when)||strtotime($when)<time()+60) {delete_option($lock);delete_option($attempt);wp_send_json_error(['retrySafe'=>true,'message'=>'Choose a future publishing time.']);}

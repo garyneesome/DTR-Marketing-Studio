@@ -195,7 +195,7 @@ if($mode==='seed'){
  // sends CRLF even though the saved JSON caption contains LF.
  $other=dtrms_ci_existing('studio-other');wp_set_current_user($other);
  $caption="Discover Underground Frequencies EP (example)\n\nComing soon — Mike's release.\n\nFind out more: https://darktrooperrecordings.co.uk/\n\nWhat are you listening to?";
- $fixture=['revision'=>0,'campaigns'=>[['id'=>'buffer-ci','name'=>'Buffer CI','drafts'=>[['id'=>'multiline','kind'=>'Facebook post','approved'=>true,'text'=>$caption]]]]];
+ $fixture=['revision'=>0,'campaigns'=>[['id'=>'buffer-ci','name'=>'Buffer CI','drafts'=>[['id'=>'multiline','kind'=>'Facebook post','approved'=>true,'text'=>$caption],['id'=>'story','kind'=>'Instagram / Facebook Story','approved'=>true,'text'=>$caption]]]]];
  update_user_meta($other,DTRMS_Publishing::KEY,$expected['buffer']);
  dtrms_ci_check(dtrms_ci_ajax('save',['state'=>wp_json_encode($fixture)])['revision']===1,'Buffer fixture save failed');
  $calls=[];
@@ -211,6 +211,11 @@ if($mode==='seed'){
      if(strpos($request['query'],'query { channels')===0)return $http(200,['data'=>['channels'=>[['id'=>'fixture-channel','name'=>'Test page','service'=>'facebook','type'=>'page']]]]);
      dtrms_ci_check(strpos($request['query'],'mutation CreatePost')===0,'Unexpected Buffer query');
      $input=$request['variables']['input'];
+     // Only artwork is sent for a Story, with explicit story metadata and no feed caption.
+     if(($input['metadata']['facebook']['type']??null)==='story'){
+         dtrms_ci_check($input['text']===''&&$input['channelId']==='fixture-channel'&&$input['mode']==='shareNow'&&$input['assets']===[['image'=>['id'=>'fixture-asset']]],'Story did not send exact artwork-only payload');
+         return $http(200,['data'=>['createPost'=>['post'=>['id'=>'fixture-story','channelId'=>'fixture-channel','text'=>'','dueAt'=>'','status'=>'sent','assets'=>[['id'=>'fixture-asset']]]]]]);
+     }
      // Mirror Buffer's actual validation: a Facebook image post needs metadata.facebook.type.
      if(($input['metadata']['facebook']['type']??null)!=='post')return $http(200,['data'=>['createPost'=>['message'=>'Invalid post: Facebook posts require a type (post, story, or reel).']]]);
      dtrms_ci_check($input['metadata']===['facebook'=>['type'=>'post']],'Wrong Facebook metadata');
@@ -227,12 +232,20 @@ if($mode==='seed'){
      dtrms_ci_check($receipt['id']==='fixture-post'&&$receipt['contentVerified']===true&&count($calls)===3,'Multiline caption did not complete verified Buffer publishing');
      dtrms_ci_ajax('pub_schedule',$fields,false);
      dtrms_ci_check(count($calls)===4,'Duplicate attempt reached upload or mutation');
+     $storyFields=array_merge($fields,['draft'=>'story']);
+     dtrms_ci_ajax('pub_schedule',$storyFields,false);
+     dtrms_ci_check(count($calls)===5,'Unconfirmed artwork-only Story reached upload or mutation');
+     $storyReceipt=dtrms_ci_ajax('pub_schedule',array_merge($storyFields,['storyArtworkOnly'=>'yes']))['receipt'];
+     dtrms_ci_check($storyReceipt['id']==='fixture-story'&&$storyReceipt['contentVerified']===true&&count($calls)===8,'Story did not complete verified Buffer submission');
  }finally{
      remove_filter('pre_http_request',$mock,PHP_INT_MAX);
      $receiptKey='dtrms_pub_'.hash('sha256',$other.'|buffer-ci|multiline|fixture-channel');
      delete_option($receiptKey);
      delete_option('dtrms_calendar_'.$other.'_'.substr($receiptKey,10));
      delete_option('dtrms_attempt_'.hash('sha256',wp_json_encode([$other,'buffer-ci','multiline'])));
+     $storyKey='dtrms_pub_'.hash('sha256',$other.'|buffer-ci|story|fixture-channel');
+     delete_option($storyKey);delete_option('dtrms_calendar_'.$other.'_'.substr($storyKey,10));
+     delete_option('dtrms_attempt_'.hash('sha256',wp_json_encode([$other,'buffer-ci','story'])));
      delete_user_meta($other,DTR_Marketing_Studio::META);delete_user_meta($other,DTRMS_Publishing::KEY);
      wp_set_current_user($uid);
  }

@@ -12,6 +12,14 @@ pubcheck(DTRMS_Publishing::matches('Short video idea','instagram'));
 pubcheck(DTRMS_Publishing::matches('TikTok video','tiktok'));
 pubcheck(DTRMS_Publishing::matches('Facebook post','facebook'));
 pubcheck(!DTRMS_Publishing::matches('Instagram post','facebook'));
+pubcheck(DTRMS_Publishing::matches('Instagram / Facebook Story','facebook'));
+pubcheck(DTRMS_Publishing::matches('Instagram / Facebook Story','instagram'));
+pubcheck(!DTRMS_Publishing::matches('Instagram / Facebook Story','tiktok'));
+pubcheck(DTRMS_Publishing::story_channel(['service'=>'facebook','type'=>'page']));
+pubcheck(DTRMS_Publishing::story_channel(['service'=>'instagram','type'=>'business']));
+pubcheck(!DTRMS_Publishing::story_channel(['service'=>'facebook','type'=>'group']));
+pubcheck(!DTRMS_Publishing::story_channel(['service'=>'instagram','type'=>'profile']));
+pubcheck(!DTRMS_Publishing::story_channel(['service'=>'instagram','type'=>'business','metadata'=>['defaultToReminders'=>true]]));
 echo "Publishing validation checks passed\n";
 
 pubcheck(DTRMS_Publishing::status_label(['state'=>'queued','status'=>'sent','delivery'=>'notification','notificationStatus'=>'notified'])==='reminder');
