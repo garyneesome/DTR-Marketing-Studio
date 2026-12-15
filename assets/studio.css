@@ -1197,3 +1197,33 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
  }
  .dtrms-front #dtrms-app .ms-front-more {margin-top:10px}
 }
+
+/* Campaign dates and the publishing timeline share the active Studio palette. */
+.dtrms-front #dtrms-app .ms-upcoming {
+ display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;
+ width:100%;padding:12px 16px;margin:0 0 14px;background:var(--studio-panel);
+ border:1px solid var(--line);border-left:4px solid var(--studio-accent);
+ border-radius:14px;font:inherit;color:var(--ink);cursor:pointer;
+}
+.ms-upcoming strong,.ms-upcoming small {display:block;overflow-wrap:anywhere}
+.ms-upcoming small:first-child {color:var(--studio-accent);font-weight:700}
+.ms-upcoming small:last-child {color:var(--studio-muted)}
+.ms-upcoming span:last-child {font-size:24px;color:var(--studio-accent)}
+.ms-mobile-campaign-tile:has(.ms-deck-cover) {grid-template-columns:minmax(0,1fr) 72px}
+.ms-deck-cover {grid-column:2;grid-row:1/4;align-self:center;display:grid;place-items:center;aspect-ratio:1;border-radius:12px;background:var(--studio-tint);overflow:hidden}
+.ms-deck-cover img {width:100%;height:100%;object-fit:cover}
+.ms-mobile-campaign-tile :is(.ms-progress,.ms-campaign-tile-footer) {grid-column:1/-1}
+.dtrms-front #dtrms-app .ms-phone-agenda {gap:0}
+.dtrms-front #dtrms-app .ms-phone-agenda>section {
+ position:relative;margin-left:5px;border-left:2px solid var(--studio-line);
+ border-radius:0;padding:0 0 12px 12px;
+}
+.ms-phone-agenda>section>h3::before {
+ content:"";position:absolute;left:-6px;top:4px;width:10px;height:10px;
+ background:var(--studio-accent);border-radius:50%;
+}
+.dtrms-front #dtrms-app .ms-phone-agenda-post {border-left:4px solid var(--stage,var(--studio-muted))}
+.ms-phone-agenda-post:is([data-stage="ready"],[data-stage="manual"]) {--stage:var(--studio-accent)}
+.ms-phone-agenda-post:is([data-stage="scheduled"],[data-stage="sending"],[data-stage="manualPlanned"]) {--stage:#7552b1}
+.ms-phone-agenda-post:is([data-stage="published"],[data-stage="marked"],[data-stage="manualDone"]) {--stage:#168453}
+.ms-phone-agenda-post:is([data-stage="error"],[data-stage="uncertain"],[data-stage="manualCheck"],[data-stage="reminder"]) {--stage:#bd481d}
