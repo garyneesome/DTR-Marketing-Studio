@@ -490,7 +490,9 @@ await audiencePicker.locator('[data-choice-picker]').selectOption('__custom__');
 await audiencePicker.locator('[name="audience"]').fill('Independent UK DJ tutors');
 await audiencePicker.getByRole('button',{name:'Remember this answer for next time'}).tap();
 await pickerPage.locator('.ms-confirm-dialog [data-confirm-yes]').tap();
-await pickerPage.waitForFunction(()=>document.querySelector('#ms-status')?.dataset.saveState==='saved');
+// The native dialog's close event resolves the confirmation asynchronously.
+// Wait for the new choice as well as the save, not the previous idle save state.
+await pickerPage.waitForFunction(()=>document.querySelector('#ms-flow-new [data-choice-key="audience"] [data-choice-picker]')?.value==='Independent UK DJ tutors'&&document.querySelector('#ms-status')?.dataset.saveState==='saved'&&!document.querySelector('.ms-confirm-dialog'));
 assert.equal(await audiencePicker.locator('[data-choice-picker]').inputValue(),'Independent UK DJ tutors');
 assert.deepEqual(newCampaignState.choiceLibrary.audience,['Independent UK DJ tutors']);
 await pickerPage.getByRole('button',{name:'Save campaign & choose platforms',exact:true}).tap();
