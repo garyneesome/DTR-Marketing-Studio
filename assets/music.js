@@ -265,7 +265,8 @@ function fluidPixels(data,width,height,time,style,drive=0,seed=0,intensity='Bala
     const a1=sin(u1),a2=sin(u2),a3=cos(u3);
     const pool=clamp(1-abs(a1*.49+a2*.36+a3*.15));
     const ripple=sin(p*3.1+q*5.4+phase+turn);
-    f=.40+.18*a1+.14*a2+.10*a3+.10*ripple+.035*bass;
+    const refraction=cos(p*17+q*12+2.6*ripple-phase*.7);
+    f=.40+.16*a1+.13*a2+.10*a3+.10*ripple+.045*refraction+.035*bass;
     shine=pool*pool*pool*pool*pool*(.50+.18*bass);
     depth=.66+.34*(ripple*.5+.5);
    }else if(material==='Liquid Marble'){
@@ -274,7 +275,8 @@ function fluidPixels(data,width,height,time,style,drive=0,seed=0,intensity='Bala
     const fold=sin(p*7.1+q*3.3+2.8*curl+phase*.85);
     const vein=sin((p+q*.62)*21+5.5*curl+3.2*fold-phase);
     const pigment=.5+.5*sin(p*3.5-q*3.2+curl*2+turn);
-    f=.48+.26*fold+.17*pigment+.055*vein+.025*bass;
+    const mineral=cos(q*29-p*12+4*curl+phase*.35);
+    f=.48+.24*fold+.17*pigment+.055*vein+.025*mineral+.025*bass;
     const ridge=clamp(1-abs(vein));shine=ridge*ridge*ridge*ridge*ridge*(.20+.14*treble)+(.5+.5*fold)*.08;
     depth=.69+.31*pigment;
    }else if(material==='Solar Nebula'){
@@ -283,7 +285,8 @@ function fluidPixels(data,width,height,time,style,drive=0,seed=0,intensity='Bala
     const billow=sin(cx*4.6+cy*3.9+phase+2.2*swirl)*cos(cy*5.6-cx*2.2-phase*.8);
     const fine=sin(cx*15.8+cy*10.3+turn)*cos(cy*14.7-cx*9.8+phase);
     const core=clamp(1-rr*.83),plasma=clamp(.52+.34*billow+.13*fine+.13*core);
-    f=.29+.43*plasma+.10*cos(rr*8-phase)+.06*bass;
+    const halo=sin(rr*12+2.1*billow-phase*.65);
+    f=.29+.40*plasma+.10*cos(rr*8-phase)+.045*halo+.06*bass;
     shine=plasma*plasma*plasma*(.39+.16*bass)+core*core*.10;
     depth=.63+.37*plasma;
    }else if(water){
@@ -298,10 +301,12 @@ function fluidPixels(data,width,height,time,style,drive=0,seed=0,intensity='Bala
     shine=Math.pow(clamp(1-abs(plume*.7+fold*.3)),9)*(.23+.18*mid)+Math.pow(clamp(1-abs(filament)),10)*.10;depth=.59+.41*(eddy*.5+.5);
    }else if(cosmic){
     const cloud=sin(p*5.2+q*4.4+phase+2.0*swirl)*cos(q*4.9-p*2.5-phase*.7),detail=sin(p*12.5+q*9.0+turn)*cos(q*14.1-p*8.7+phase);
-    f=.47+.32*cloud+.12*detail+.12*cos(r*7-phase);shine=Math.pow(clamp(cloud*.5+.5),5)*(.28+.19*mid);depth=.47+.53*(cloud*.5+.5);
+    const dust=sin(p*23+q*19+3*cloud+turn)*cos(q*17-p*13-phase*.4);
+    f=.47+.29*cloud+.12*detail+.12*cos(r*7-phase)+.035*dust;shine=Math.pow(clamp(cloud*.5+.5),5)*(.28+.19*mid);depth=.47+.53*(cloud*.5+.5);
    }else{
     const curtain=sin(p*8.4+q*2.2+phase+2.8*sin(q*2.6-phase*.4)),ripple=cos(p*17.2+q*6.8+phase*.8);
-    f=.48+.26*curtain+.11*ripple+.12*sin(q*4+row+turn);shine=Math.pow(clamp(curtain*.5+.5),5)*(.26+.22*mid);depth=.48+.52*(curtain*.5+.5);
+    const silk=sin(p*21+q*3+3.2*curtain-phase*.7);
+    f=.48+.23*curtain+.11*ripple+.12*sin(q*4+row+turn)+.045*silk;shine=Math.pow(clamp(curtain*.5+.5),5)*(.26+.22*mid);depth=.48+.52*(curtain*.5+.5);
    }
    const ix=((Math.floor((f+.045*sin(phase*.6)+.035*energy)*256)%256+256)%256)*3;
    const edge=clamp(1-.22*(u*u/(aspect*aspect)+v*v),.48,1),grain=.985+.015*sin(x*17.13+y*31.37+seed),light=depth*edge*grain;
