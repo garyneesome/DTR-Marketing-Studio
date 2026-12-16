@@ -293,8 +293,9 @@ function fluidPixels(data,width,height,time,style,drive=0,seed=0,intensity='Bala
     shine=Math.pow(clamp(caustic),7)*(.39+.19*bass)+Math.pow(clamp(1-abs(ribbon)),12)*.13;depth=.52+.48*(fold*.5+.5);
    }else if(ink){
     const plume=sin(p*5.5+q*3.6+2.3*sin(q*2.9-phase*.7)+phase),fold=cos(q*7.8-p*5.8+1.6*swirl+turn);
-    f=.52+.27*plume+.17*fold+.11*sin((p+q)*9+phase*.65);
-    shine=Math.pow(clamp(1-abs(plume*.7+fold*.3)),9)*(.25+.20*mid);depth=.67+.33*(fold*.5+.5);
+    const eddy=sin(p*3.7-q*4.1+phase*.48+2.4*plume),filament=sin((p+q)*13+4.1*eddy+phase*.65);
+    f=.50+.23*plume+.15*fold+.13*eddy+.055*filament;
+    shine=Math.pow(clamp(1-abs(plume*.7+fold*.3)),9)*(.23+.18*mid)+Math.pow(clamp(1-abs(filament)),10)*.10;depth=.59+.41*(eddy*.5+.5);
    }else if(cosmic){
     const cloud=sin(p*5.2+q*4.4+phase+2.0*swirl)*cos(q*4.9-p*2.5-phase*.7),detail=sin(p*12.5+q*9.0+turn)*cos(q*14.1-p*8.7+phase);
     f=.47+.32*cloud+.12*detail+.12*cos(r*7-phase);shine=Math.pow(clamp(cloud*.5+.5),5)*(.28+.19*mid);depth=.47+.53*(cloud*.5+.5);
