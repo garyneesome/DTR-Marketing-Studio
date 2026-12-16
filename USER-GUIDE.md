@@ -1,12 +1,16 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.237.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
+Release candidate 0.238.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
 
 When promoting a local shop product, Studio remembers its product ID for new campaigns. If the link changes, review the campaign link and saved captions; existing drafts are not changed automatically. The product picker shows saved campaigns. In Settings, Check AI availability refreshes the enabled provider status without generating content.
 
 For a linked native WooCommerce campaign, open Shop product (phone) or Review shop product (desktop) to compare the current product link, visibility and stock. A change is optional; it updates only the campaign link for future content. Review existing publications and drafts separately. Password-protected or unpublished products have no suggested customer link.
 
 If a linked product campaign changes its destination, Studio remembers up to 20 previous links from this version onwards. Review outdated links opens a list of affected social captions or saved destinations; complete publishing records are required before opening an editable draft. Scheduled and published records stay protected.
+
+## Use the publishing calendar
+
+Choose a campaign or All campaigns. Check shows publishing problems, due Buffer status checks and unresolved phone handovers; Review shows drafts and Ready shows approved posts without publishing records. Queued, Reminders and Published show those saved records separately. Mobile week-view counts match the selected week. A dash means the publishing records are still being checked or incomplete. The recommended action checks previous attempts first; no filter or review publishes anything.
 
 ## Find a saved post on your phone
 

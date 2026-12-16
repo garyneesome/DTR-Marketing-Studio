@@ -1320,3 +1320,9 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-shop-issue-card>span:last-child{min-width:0;flex:1}
 #dtrms-app .ms-shop-issue-card>span:last-child :is(strong,small){display:block}
 #dtrms-app [data-action^="shop-link-issues:"]{min-height:44px;white-space:normal}
+
+/* Calendar status counts are distinct; All is a single reset control on phones. */
+@media(max-width:740px){
+ .dtrms-front #dtrms-app .ms-phone-filters.ms-agenda-statuses{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dtrms-front #dtrms-app .ms-agenda-statuses [data-action="phone-cal-filter:all"]{grid-column:1/-1}
+}

@@ -425,3 +425,19 @@ console.log('Shop link review checks passed');
  assert.equal(JSON.stringify(c),snapshot,'Review must not mutate campaigns or posts');
 }
 console.log('Shop link history and affected post review checks passed');
+
+// Calendar tiles and agenda filters must select the same work without conflating drafts and publication checks.
+{
+ const assert=require('node:assert/strict'),M=require('../assets/model.js');
+ const day='2027-02-10',now=Date.parse(day+'T12:00:00Z');
+ const row=(draft,status,extra={})=>({draft,status,...extra});
+ const rows=[row('draft','draft'),row('ready','ready'),row('error','error',{receipt:{id:'err'}}),row('due','scheduled',{receipt:{id:'due'},due:'2027-02-09T12:00:00Z'}),row('future','scheduled',{receipt:{id:'future'},due:'2027-02-12T12:00:00Z'}),row('manual','manualCheck'),row('reminder','manualPlanned',{due:'2027-02-09T12:00:00Z'}),row('later','manualPlanned',{due:'2027-02-14T12:00:00Z'}),row('done','manualDone')];
+ const snapshot=JSON.stringify(rows),pick=key=>M.publishingWorkRows(rows,key,day,now).map(r=>r.draft).sort();
+ assert.deepEqual(pick('check'),['due','error','manual','reminder']);
+ assert.deepEqual(pick('review'),['draft']);assert.deepEqual(pick('ready'),['ready']);
+ assert.deepEqual(pick('priority'),['draft','due','error','manual','ready','reminder']);
+ assert.deepEqual(pick('scheduled'),['due','future']);assert.deepEqual(pick('manual'),['later','manual','reminder']);assert.deepEqual(pick('published'),['done']);
+ for(const key of ['check','review','ready','scheduled','manual','published','priority','all'])assert.deepEqual(M.publishingAgenda(rows,key,day,now).flatMap(g=>g.items.map(r=>r.draft)).sort(),pick(key));
+ assert.equal(M.nextPublishingAction(rows,day,now).draft,'error');assert.equal(JSON.stringify(rows),snapshot);
+}
+console.log('Distinct calendar work filters passed');
