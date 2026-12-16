@@ -1266,3 +1266,12 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
  .dtrms-front #dtrms-app .ms-mobile-launcher .ms-mobile-tile[data-tile-kind]{min-height:138px;padding:14px;gap:10px}
  .dtrms-front #dtrms-app .ms-mobile-launcher .ms-mobile-tile[data-tile-kind]:last-child:nth-child(odd){min-height:76px}
 }
+
+/* 0.209 — friendly assistant identity, with no additional service dependency. */
+#dtrms-app .ms-ask-entry{background:var(--studio-panel,#fff);border:1px solid var(--studio-line);border-left:4px solid var(--studio-accent);color:var(--ink)}
+#dtrms-app .ms-dex-avatar{display:grid;place-items:center;width:58px;height:58px;border-radius:18px;background:linear-gradient(145deg,#7040a1,#345b83);color:#fff;margin-bottom:6px}
+#dtrms-app .ms-dex-avatar svg{width:44px;height:44px}
+#dtrms-app .ms-dex-greeting{padding:14px;border-radius:14px;background:var(--studio-tint);color:var(--ink);margin-bottom:12px}
+#dtrms-app .ms-dex-greeting strong{font-size:1.2rem}
+#dtrms-app .ms-dex-greeting p{margin:4px 0 0}
+@media(max-width:600px){#dtrms-app .ms-ask-entry .ms-home-actions .ms-btn{min-height:48px;width:100%}}
