@@ -794,10 +794,7 @@ function startMarketingVoice(button){
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopMarketingVoice();});
 window.addEventListener('pagehide',()=>stopMarketingVoice());
 function marketingAssistantEntry(){
- const known=calendarLoaded&&!calendarLimited;
- const recommendation=M.homeRecommendation(state.campaigns,calendarRecords,M.today(),known,state.weeklyReviews||[]);
- const tip=known&&recommendation&&recommendation.kind!=='load'?'<div class="ms-dex-tip"><span class="ms-eyebrow">DEX SUGGESTS</span><strong>'+e(recommendation.title)+'</strong><p>'+e(recommendation.detail)+'</p>'+homeWorkAction(recommendation)+'</div>':'';
- return '<section class="ms-ask-entry" aria-label="Dex, your marketing assistant"><div><span class="ms-dex-avatar" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><rect x="9" y="14" width="30" height="24" rx="10"/><path d="M24 14V7m-3 0h6M18 30q6 5 12 0M5 22v8m38-8v8"/><circle cx="18" cy="23" r="2" fill="currentColor"/><circle cx="30" cy="23" r="2" fill="currentColor"/></svg></span><span class="ms-eyebrow">MEET DEX · YOUR MARKETING ASSISTANT</span><strong>What would you like to do?</strong><p>I can help you create posts, find saved content or plan your next promotion.</p></div>'+ '<div class="ms-home-actions">'+btn('Ask Studio','marketing-assistant','primary')+btn('Import website content','website-import','quiet')+'</div>'+tip+'</section>';
+ return '<section class="ms-ask-entry" aria-label="Dex, your marketing assistant"><div><span class="ms-dex-avatar" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><rect x="9" y="14" width="30" height="24" rx="10"/><path d="M24 14V7m-3 0h6M18 30q6 5 12 0M5 22v8m38-8v8"/><circle cx="18" cy="23" r="2" fill="currentColor"/><circle cx="30" cy="23" r="2" fill="currentColor"/></svg></span><span class="ms-eyebrow">MEET DEX · YOUR MARKETING ASSISTANT</span><strong>What would you like to do?</strong><p>I can help you create posts, find saved content or plan your next promotion.</p></div>'+ '<div class="ms-home-actions">'+btn('Ask Studio','marketing-assistant','primary')+btn('Import website content','website-import','quiet')+'</div></section>';
 }
 function marketingAssistant(query='',contextId=''){
  const context=state.campaigns.find(c=>c.id===contextId);
@@ -932,7 +929,7 @@ function homeSuggestions(r,known,skipPrimary=false){
  const learned=known&&!urgent?M.proactiveLearning(state.campaigns):null;
  const learning=learned?'<article class="ms-home-recommendation"><div><span class="ms-eyebrow">LEARN FROM RESULTS</span><strong>Try one improvement on '+e(learned.campaignName)+'</strong><p>'+e(learned.action)+' · Baseline: '+e(learned.baseline)+'</p></div>'+btn('Review experiment','performance-open:'+learned.campaignId,'quiet')+'</article>':'';
  const extras=creative+scheduling+learning,count=(urgent?0:actions.length)+Number(!!schedule)+Number(!!learned);
- return primary||extras?'<section class="ms-dashboard-section ms-home-recommendations" aria-label="Recommended next actions"><h2>Recommended for you</h2>'+primary+(front&&extras?'<details class="ms-panel ms-home-more-recommendations" data-tool-group="home-recommendations"><summary>More suggestions <span class="ms-recommendation-count">'+count+'</span></summary><div>'+extras+'</div></details>':extras)+'</section>':'';
+ return primary||extras?'<section class="ms-dashboard-section ms-home-recommendations" aria-label="Recommended next actions"><h2>Recommended for you</h2><p class="ms-muted">Dex suggests these next steps based on your saved campaigns.</p>'+primary+(front&&extras?'<details class="ms-panel ms-home-more-recommendations" data-tool-group="home-recommendations"><summary>More suggestions <span class="ms-recommendation-count">'+count+'</span></summary><div>'+extras+'</div></details>':extras)+'</section>':'';
 }
 function home(){
  if(front)return phoneHome();
