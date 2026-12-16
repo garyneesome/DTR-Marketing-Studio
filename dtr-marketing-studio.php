@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.222.0
+ * Version: 0.223.0
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -25,7 +25,7 @@ require_once __DIR__.'/includes/av.php';
 require_once __DIR__.'/includes/stock.php';
 require_once __DIR__.'/includes/publishing.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.222.0';
+    const VERSION = '0.223.0';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('init', ['DTRMS_Access','register_role']);
@@ -39,6 +39,7 @@ final class DTR_Marketing_Studio {
         add_action('admin_post_dtrms_install_release',['DTRMS_Updates','install']);
         $actions=[
             'save'=>[__CLASS__,'save'],
+            'shop_products'=>[__CLASS__,'shop_products'],
             'session'=>[__CLASS__,'session'],
             'release_status'=>['DTRMS_Updates','status'],
             'diagnostics'=>[__CLASS__,'diagnostics'],
@@ -90,7 +91,7 @@ final class DTR_Marketing_Studio {
     }
     private static function configuration($front=false) {
         $state=get_user_meta(get_current_user_id(),self::META,true);
-        return ['ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('dtrms_save'),'state'=>is_array($state)?$state:null,'name'=>wp_get_current_user()->display_name,'stockReady'=>(bool)DTRMS_Stock::ready(),'aiReady'=>DTRMS_Assistant::ready(),'providers'=>DTRMS_Providers::status(),'version'=>self::VERSION,'releaseCheck'=>true,'front'=>$front,'canConfigure'=>DTRMS_Access::can_configure(),'siteUrl'=>home_url('/'),'studioUrl'=>self::studio_url(),'sessionUser'=>get_current_user_id(),'loginUrl'=>DTRMS_Login::url(),'pwaWorker'=>$front?self::pwa_worker_url():'','pwaIcon'=>DTRMS_PWA::endpoint('icon-192'),'logoutUrl'=>wp_specialchars_decode(wp_logout_url(self::studio_url()),ENT_QUOTES)];
+        return ['ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('dtrms_save'),'state'=>is_array($state)?$state:null,'name'=>wp_get_current_user()->display_name,'nativeShop'=>function_exists('wc_get_products')&&current_user_can('edit_products'),'stockReady'=>(bool)DTRMS_Stock::ready(),'aiReady'=>DTRMS_Assistant::ready(),'providers'=>DTRMS_Providers::status(),'version'=>self::VERSION,'releaseCheck'=>true,'front'=>$front,'canConfigure'=>DTRMS_Access::can_configure(),'siteUrl'=>home_url('/'),'studioUrl'=>self::studio_url(),'sessionUser'=>get_current_user_id(),'loginUrl'=>DTRMS_Login::url(),'pwaWorker'=>$front?self::pwa_worker_url():'','pwaIcon'=>DTRMS_PWA::endpoint('icon-192'),'logoutUrl'=>wp_specialchars_decode(wp_logout_url(self::studio_url()),ENT_QUOTES)];
     }
     public static function front_request($wp) {
         self::pwa_request($wp);
@@ -147,6 +148,22 @@ final class DTR_Marketing_Studio {
             $out[$k]=self::clean($v,$depth+1);
         }
         return $out;
+    }
+    public static function shop_products() {
+        check_ajax_referer('dtrms_save','nonce');
+        nocache_headers();
+        header('Cache-Control: private, no-store, max-age=0',true);
+        if(!DTRMS_Access::allowed()||!current_user_can('edit_products'))wp_send_json_error(['message'=>'Product access denied.'],403);
+        if(!function_exists('wc_get_products'))wp_send_json_error(['message'=>'WooCommerce is not available.'],404);
+        $page=isset($_POST['page'])&&is_scalar($_POST['page'])?max(1,min(100,absint($_POST['page']))):1;
+        $products=wc_get_products(['status'=>['publish','private','draft','pending','future'],'limit'=>24,'page'=>$page,'orderby'=>'date','order'=>'DESC']);
+        $rows=[];
+        foreach($products as $product){
+            $id=$product->get_id();
+            if(!current_user_can('edit_post',$id))continue;
+            $rows[]=['id'=>$id,'title'=>$product->get_name(),'status'=>$product->get_status(),'visibility'=>$product->get_catalog_visibility(),'link'=>$product->get_permalink(),'summary'=>wp_trim_words(wp_strip_all_tags($product->get_short_description()?:$product->get_description()),60),'price'=>$product->get_price(),'regularPrice'=>$product->get_regular_price(),'salePrice'=>$product->get_sale_price(),'image'=>wp_get_attachment_image_url($product->get_image_id(),'woocommerce_thumbnail')?:''];
+        }
+        wp_send_json_success(['products'=>$rows,'page'=>$page,'more'=>count($products)===24]);
     }
     public static function provider_status() {
         if(!DTRMS_Access::allowed())wp_send_json_error(['message'=>'Access denied.'],403);
