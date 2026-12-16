@@ -1275,3 +1275,10 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-dex-greeting strong{font-size:1.2rem}
 #dtrms-app .ms-dex-greeting p{margin:4px 0 0}
 @media(max-width:600px){#dtrms-app .ms-ask-entry .ms-home-actions .ms-btn{min-height:48px;width:100%}}
+
+/* Native catalogue: responsive, touch-friendly product cards. */
+#dtrms-app .ms-shop-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;min-width:0}
+#dtrms-app .ms-shop-grid .ms-flow-campaign{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:6px;min-width:0;overflow-wrap:anywhere;padding:12px}
+#dtrms-app .ms-shop-grid img,#dtrms-app .ms-shop-no-image{width:100%;height:150px;object-fit:contain;border-radius:8px;background:rgba(128,128,128,.08)}
+#dtrms-app .ms-shop-no-image{display:grid;place-items:center;font-size:12px}
+@media(max-width:480px){#dtrms-app .ms-shop-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#dtrms-app .ms-shop-grid .ms-flow-campaign{padding:9px}#dtrms-app .ms-shop-grid img,#dtrms-app .ms-shop-no-image{height:112px}}
