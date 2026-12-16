@@ -365,3 +365,19 @@ assert.ok(!M.helpText(false).includes('RELEASE-CHECKLIST.md'));
  assert.equal(M.phoneCaptionReady(),true);
 
 })();
+
+// Shop campaign identity survives a rename, permalink change and pre-launch state.
+{
+ const assert=require("node:assert/strict"),M=require("../assets/model.js");
+ const rows=[{id:'early',nativeProductId:22,link:''},{id:'previous',nativeProductId:22,link:'https://example.com/old'},{id:'legacy',link:'https://example.com/new'},{id:'other-product',nativeProductId:23,link:'https://example.com/new'},{id:'no-link',link:''}];
+ assert.deepEqual(M.websiteCampaignMatches({nativeProductId:22,link:''},rows).map(c=>c.id),['early','previous']);
+ assert.deepEqual(M.websiteCampaignMatches({nativeProductId:22,link:'https://example.com/new'},rows).map(c=>c.id),['early','previous','legacy']);
+ assert.deepEqual(M.websiteCampaignMatches({id:22,link:''},rows),[],'Public product ID is not a native product identity');
+ assert.equal(M.nativeProductId('22'),0);assert.equal(M.nativeProductId(-1),0);assert.equal(M.nativeProductId(1.5),0);
+ assert.equal(M.shopCampaignType('DTR one-to-one mentoring'),'Mentoring');
+ assert.equal(M.shopCampaignType('DJ production masterclass'),'Education course');
+ assert.equal(M.shopCampaignType('Academy hoodie'),'Merchandise');
+ assert.equal(M.shopCampaignType('Dark Trooper unknown product'),'Merchandise');
+ assert.equal(M.normalize(M.newCampaign({nativeProductId:22})).nativeProductId,22);
+}
+console.log('Native product identity and classification checks passed');

@@ -1299,3 +1299,9 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
  .dtrms-front #dtrms-app #ms-shop-results .ms-home-actions .ms-btn{flex:1;min-height:48px}
  .dtrms-front #dtrms-app #ms-native-shop :is(input,select){min-height:48px}
 }
+
+/* 0.235: surface saved promotions without shrinking the product tap target. */
+#dtrms-app .ms-shop-existing{font-weight:700;color:var(--studio-accent);border-top:1px solid var(--line);padding-top:5px}
+#dtrms-app #ms-marketing-campaign .ms-platform-copy strong{text-wrap:balance}
+#dtrms-app #ms-marketing-campaign .ms-platform-grid{margin-block:12px}
+@media(max-width:480px){.dtrms-front #dtrms-app .ms-shop-grid :is(img,.ms-shop-no-image){grid-row:1/6}}
