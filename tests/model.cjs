@@ -441,3 +441,19 @@ console.log('Shop link history and affected post review checks passed');
  assert.equal(M.nextPublishingAction(rows,day,now).draft,'error');assert.equal(JSON.stringify(rows),snapshot);
 }
 console.log('Distinct calendar work filters passed');
+
+// Calendar reads fail closed, and a bulk read is bounded to confirmed due references.
+{
+ const assert=require('node:assert/strict'),M=require('../assets/model.js');
+ const record={key:'key-1',campaign:'campaign',draft:'draft',receipt:{state:'queued',id:'id-1'}};
+ assert.deepEqual(M.calendarSnapshot({items:[record],limited:false}),{items:[record],limited:false});
+ assert.deepEqual(M.calendarSnapshot({items:[],limited:true}),{items:[],limited:true});
+ for(const bad of [null,{}, {items:[]},{items:[],limited:'false'},{items:[null],limited:false},{items:[{...record,receipt:null}],limited:false},{items:[record,record],limited:false}])assert.equal(M.calendarSnapshot(bad),null);
+ const day='2027-02-10',now=Date.parse(day+'T12:00:00Z');
+ const due={...record,status:'scheduled',due:'2027-02-09T12:00:00Z'};
+ const candidates=[{...due,key:'missing-id',receipt:{state:'pending'}},{...due,key:'future',due:'2027-02-12T12:00:00Z'},{...due,key:'recent',receipt:{...record.receipt,checkedAt:'2027-02-10T11:55:00Z'}},{...due,key:'published',status:'published'},...Array.from({length:8},(_,i)=>({...due,key:'due-'+i,receipt:{...record.receipt,id:'id-'+i}}))];
+ const snapshot=JSON.stringify(candidates);
+ assert.deepEqual(M.dueBufferChecks(candidates,day,now).map(r=>r.key),['due-0','due-1','due-2','due-3','due-4']);
+ assert.equal(M.dueBufferChecks(candidates,day,now,2).length,2);assert.equal(M.dueBufferChecks(candidates,day,now,200).length,5);assert.equal(JSON.stringify(candidates),snapshot);
+}
+console.log('Publishing snapshot and bounded read-only checks passed');

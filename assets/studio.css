@@ -1326,3 +1326,8 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
  .dtrms-front #dtrms-app .ms-phone-filters.ms-agenda-statuses{grid-template-columns:repeat(2,minmax(0,1fr))}
  .dtrms-front #dtrms-app .ms-agenda-statuses [data-action="phone-cal-filter:all"]{grid-column:1/-1}
 }
+
+/* Clearly show read-only check progress and retained statuses. */
+.dtrms-wrap [data-bulk-progress]{display:block;width:100%;height:12px;accent-color:var(--studio-accent,#18834d);margin:12px 0 16px}
+.dtrms-wrap .ms-bulk-result{display:grid;gap:5px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.dtrms-wrap .ms-bulk-result .ms-publish-state{justify-self:start}
