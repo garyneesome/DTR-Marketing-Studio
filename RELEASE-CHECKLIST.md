@@ -1,6 +1,6 @@
 # DTR Marketing Studio — release acceptance checklist
 
-Candidate: 0.241.0. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
+Candidate: 0.242.0. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 Record site, installed version, CI run, tester/date, WordPress/PHP versions, phone/OS/browser, backup and rollback reference. Record each outcome as pass, fail, blocked or not applicable (reason required). Keep the record private and omit credentials.
 
@@ -76,3 +76,5 @@ For each failed or blocked check, record the specific checklist item, device/bro
 - [ ] Verify the WordPress updater rejects a missing or mismatched SHA-256 checksum, without replacing installed files. Confirm the valid release installs on staging.
 
 - Automated WordPress integration includes mocked release discovery, manager/admin access, invalid nonce rejection, caching, native update filter and verified download of the actual candidate ZIP. The simulated version is not installed through the remote updater; live GitHub delivery and hosting-specific installation still require staging verification.
+
+- [ ] Live Dex plan: confirm only eligible public/in-stock shop products are recommended, selected draft groups save once, and no publication occurs. Regenerate with a product changed to hidden or out of stock before approval and verify the stale plan is rejected.

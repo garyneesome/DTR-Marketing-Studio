@@ -476,3 +476,23 @@ console.log('Publishing snapshot and bounded read-only checks passed');
  assert.ok(M.quickPostBlock(c,{...source,approved:true},false,[],true,false));assert.equal(M.quickPostBlock(c,{...source,approved:true},true,[],true,false),'');
 }
 console.log('Quick edit safety and exact caption link checks passed');
+{
+ const assert=require('node:assert/strict'),M=require('../assets/model.js');
+ const day='2026-12-16',opts={start:day,days:7,platforms:['Facebook post']},product={id:50,title:'DTR Hoodie',status:'publish',visibility:'visible',passwordProtected:false,inStock:true,link:'https://shop.example/hoodie',onSale:true};
+ assert.equal(M.marketingIntent('Plan next week’s marketing',[],day).intent,'autopilot');
+ assert.equal(M.marketingIntent('Plan next week’s marketing',[],day).autopilot.start,'2026-12-21');
+ assert.equal(M.marketingIntent('Promote my mentoring courses over the next two weeks',[],day).autopilot.days,14);
+ assert.equal(M.marketingIntent('Do not plan next week’s marketing',[],day).intent,'unknown');
+ const existing=[{id:'launch',name:'Upcoming EP',type:'Music release',date:'2026-12-18',drafts:[]},{id:'recent',name:'Recent EP',type:'Music release',date:'2026-12-12',drafts:[{id:'d',kind:'Facebook post',packageDate:day,approved:false}]},{id:'hidden',name:'Hidden course',type:'Education course',date:day,nativeProductId:51,link:'https://shop.example/hidden',drafts:[]}];
+ const products=[product,{...product,id:51,title:'Hidden course',link:'https://shop.example/hidden',visibility:'hidden'},{...product,id:52,passwordProtected:true},{...product,id:53,inStock:false},{...product,id:54,status:'draft'},{...product,id:55,passwordProtected:undefined}];
+ const plan=M.autopilotPlan(existing,products,[],opts,{},day);
+ assert.deepEqual(plan.map(r=>r.key),['campaign:launch','product:50']);
+ assert.equal(plan[0].date,'2026-12-18');assert.notEqual(plan[1].date,day);assert.notEqual(plan[0].date,plan[1].date);
+ assert.deepEqual(M.autopilotPlan(existing,products,[],{...opts,type:'Mentoring'},{},day),[]);
+ assert.deepEqual(M.autopilotPlan(existing,products,[],{...opts,ids:['launch']},{},day).map(r=>r.key),['campaign:launch']);
+ assert.equal(M.autopilotProduct({...product,link:'https://user:pw@shop.example/'}),false);
+ const prepared=M.promotionBatch(existing[0],'DTR',{kinds:plan[0].platforms,date:plan[0].date,phase:plan[0].phase,label:'Dex weekly promotion'});
+ assert.ok(prepared.every(d=>!d.approved));
+ assert.ok(!M.autopilotPlan([...existing,{id:'new',name:product.title,type:'Merchandise',nativeProductId:50,date:day,link:product.link,drafts:[{id:'recent-product',kind:'Facebook post',packageDate:plan[1].date}]}],products,[],opts,{},day).some(r=>r.productId===50));
+ console.log('Dex autopilot intent, product eligibility, duplicate avoidance and planning checks passed');
+}

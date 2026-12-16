@@ -1,6 +1,9 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.241.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
+Release candidate 0.242.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
+
+Choose **Plan my marketing week** on Today, or ask Dex “Plan next week’s marketing”. Review up to five suggestions and select the ones to prepare. Dex checks the recent published shop catalogue (up to 48 items), saved campaigns and complete local publishing records. Hidden, protected and unavailable products are excluded; linked product campaigns require a current matching product link. The plan uses saved platform preferences or Facebook and Instagram by default. It creates unapproved drafts in one save, not finished media or publishing bookings. Review each draft in the normal content workflow.
+
 
 When promoting a local shop product, Studio remembers its product ID for new campaigns. If the link changes, review the campaign link and saved captions; existing drafts are not changed automatically. The product picker shows saved campaigns and SKU. Search by product name or enter `sku:ABC123` to find an exact product or variation SKU. A variation opens its parent product; existing product access, visibility and category filters still apply. Clear filters to browse all accessible products. In Settings, Check AI availability refreshes the enabled provider status without generating content.
 

@@ -1344,3 +1344,12 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app #ms-native-shop .ms-home-actions .ms-btn{flex:1;min-width:120px}
 #dtrms-app .ms-shop-sku{overflow-wrap:anywhere;color:var(--ink)}
 @media(max-width:480px){.dtrms-front #dtrms-app .ms-shop-grid :is(img,.ms-shop-no-image){grid-row:1/7}}
+
+/* Dex weekly plan: full-width, thumb-friendly review cards. */
+#dtrms-app .ms-autopilot-grid{display:grid;gap:10px;margin:14px 0}
+#dtrms-app .ms-autopilot-choice{display:flex;gap:14px;align-items:flex-start;padding:15px;border:1px solid var(--line);border-radius:15px;background:var(--studio-panel);cursor:pointer;min-height:76px}
+#dtrms-app .ms-autopilot-choice:has(input:checked){border-color:var(--studio-accent);background:var(--studio-tint)}
+#dtrms-app .ms-autopilot-choice input{width:22px;height:22px;flex:none;accent-color:var(--studio-accent)}
+#dtrms-app .ms-autopilot-choice span{min-width:0;flex:1;overflow-wrap:anywhere}
+#dtrms-app .ms-autopilot-choice :is(strong,small){display:block;margin-bottom:4px}
+#dtrms-app #ms-autopilot .ms-btn[type=submit]{width:100%;min-height:50px}

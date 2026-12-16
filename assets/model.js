@@ -1282,6 +1282,64 @@ function contextualMarketingIntent(value,campaigns=[],contextId='',day=today()){
  if(/\b(?:for|about|on|of)\s+(?!this\b|my\b|the\b|our\b|facebook\b|instagram\b|tiktok\b|stories\b|a\b|an\b)[\w"“]/i.test(q))return plan;
  return {...plan,campaignId:contextId};
 }
+// Autopilot is an advisory, bounded draft planner. It never books publication.
+function autopilotRequest(value,campaigns=[],day=today()){
+ const q=String(value||'').trim().toLowerCase().replace(/[’‘]/g,"'");
+ if(!offsetDate(day,0)||marketingRestricted(q))return null;
+ const matches=marketingCampaignMatches(q,campaigns),type=/\b(?:mentoring|mentorship|coaching)\b/.test(q)?'Mentoring':/\b(?:merchandise|merch|clothing)\b/.test(q)?'Merchandise':/\b(?:course|courses|education|academy)\b/.test(q)?'Education course':'';
+ const products=/\b(?:products?|shop|woocommerce|merchandise|merch|mentoring|courses?)\b/.test(q);
+ const weekly=/\b(?:autopilot|weekly (?:marketing|promotion|plan)|(?:this|next) week(?:'s)? (?:marketing|promotion|posts|campaign)|(?:plan|prepare) (?:my |the |next |this )?week|week's worth of posts|what haven't we promoted recently)\b/.test(q);
+ const twoWeeks=/\b(?:next|coming) two weeks\b/.test(q);
+ if(!weekly&&!(twoWeeks&&(matches.length||type||products)))return null;
+ const start=/\bnext week(?:'s)?\b/.test(q)?offsetDate(day,((8-new Date(day+'T12:00:00Z').getUTCDay())%7)||7):day;
+ return {start,days:twoWeeks?14:7,type,products,ids:matches.map(c=>c.id)};
+}
+function autopilotProduct(p){
+ if(!p||!nativeProductId(p.id)||p.status!=='publish'||p.visibility!=='visible'||p.passwordProtected!==false||p.inStock!==true||typeof p.title!=='string'||!p.title.trim())return false;
+ try{const u=new URL(p.link);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=1000;}catch{return false;}
+}
+function autopilotPlan(campaigns=[],products=[],records=[],options={},prefs={},day=today()){
+ const start=offsetDate(options.start||day,0),days=options.days===14?14:7,end=offsetDate(start,days-1);
+ if(!start||start<day||!end)return [];
+ const ids=Array.isArray(options.ids)?options.ids:[],eligible=products.filter(autopilotProduct),all=Array.isArray(campaigns)?campaigns:[],recent=offsetDate(start,-7);
+ const rows=publishingRows(all,records),dateFor=r=>localDay(r.due)||r.suggested||r.manualPublishedOn||'',occupied=new Set();
+ for(const r of rows){const d=dateFor(r);if(d>=start&&d<=end)occupied.add(d+'|'+(publishingPlatformKeys[r.kind]||r.kind));}
+ const recentCampaign=c=>rows.some(r=>r.campaign===c.id&&(!dateFor(r)&&!['published','marked','manualDone'].includes(r.status)||dateFor(r)>=recent&&dateFor(r)<=end));
+ const candidates=[];
+ for(const c of all){
+  if(ids.length&&!ids.includes(c.id)||options.type&&c.type!==options.type||options.products&&!nativeProductId(c.nativeProductId)&&!['Merchandise','Mentoring','Education course'].includes(c.type))continue;
+  if(!offsetDate(c.date,0)||c.date>end||recentCampaign(c)||c.drafts?.length>=100||!c.name)continue;
+  const id=nativeProductId(c.nativeProductId),linked=products.find(p=>id?nativeProductId(p.id)===id:!!p.link&&p.link===c.link);
+  if((id||linked||['Merchandise','Mentoring','Education course'].includes(c.type))&&(!autopilotProduct(linked)||linked.link!==c.link))continue;
+  candidates.push({key:'campaign:'+c.id,campaignId:c.id,productId:linked?.id||0,title:c.name,type:c.type,link:c.link||'',release:c.date,reason:c.date>=start?'Upcoming campaign':'No dated promotion in the recent planning window',priority:c.date>=start?0:2,capacity:100-(c.drafts?.length||0)});
+ }
+ if(!ids.length&&all.length<100){
+  for(const p of eligible){
+   const type=shopCampaignType(p.title);
+   if(options.type&&type!==options.type||websiteCampaignMatches({...p,nativeProductId:p.id},all).length)continue;
+   candidates.push({key:'product:'+p.id,campaignId:'',productId:p.id,title:p.title,type,link:p.link,release:'',reason:p.onSale?'Available shop product currently on sale; verify offer details':'Available shop product without a saved campaign',priority:p.onSale?1:3,capacity:4});
+  }
+ }
+ candidates.sort((a,b)=>a.priority-b.priority||(a.release||end).localeCompare(b.release||end)||String(a.title).localeCompare(String(b.title)));
+ const plan=[],seen=new Set();let newCount=0;
+ for(const c of candidates){
+  if(seen.has(c.key)||c.productId&&seen.has('product-id:'+c.productId)||!c.campaignId&&all.length+newCount>=100)continue;
+  const requested=batchPlatforms.filter(k=>Array.isArray(options.platforms)&&options.platforms.includes(k));
+  const preferred=creationDefaults(prefs).platforms;
+  // Default to two text/image channels unless the user has chosen other platforms.
+  const kinds=(requested.length?requested:preferred.length?preferred:['Facebook post','Instagram post']).slice(0,c.capacity);
+  if(!kinds.length)continue;
+  let slot='',slots=[];
+  for(let i=0;i<days;i++)slots.push(offsetDate(start,i));
+  if(c.release>=start&&c.release<=end)slots=[c.release,...slots.filter(d=>d!==c.release)];
+  for(const d of slots){if(kinds.every(k=>!occupied.has(d+'|'+(publishingPlatformKeys[k]||k)))){slot=d;break;}}
+  if(!slot)continue;
+  for(const k of kinds)occupied.add(slot+'|'+(publishingPlatformKeys[k]||k));
+  plan.push({...c,date:slot,platforms:kinds,phase:c.release&&slot<c.release?instagramPhases[0]:instagramPhases[1]});seen.add(c.key);if(c.productId)seen.add('product-id:'+c.productId);if(!c.campaignId)newCount++;
+  if(plan.length>=5)break;
+ }
+ return plan;
+}
 function marketingIntent(value,campaigns=[],day=today()){
  const raw=String(value||'').trim().slice(0,500),q=raw.toLowerCase().replace(/[’‘]/g,"'");
  const has=re=>re.test(q),platforms=batchPlatforms.filter(k=>k==='Facebook post'?has(/\bfacebook\b|\bfb\b/):k==='Instagram post'?has(/\binstagram\b|\binsta\b|\big\b/)&&!has(/\b(?:instagram|insta|ig)\s+stor(?:y|ies)\b/):k==='TikTok video'?has(/\btik\s*tok\b|\bmusic video\b|\bvideo\b/):has(/\bstor(?:y|ies)\b/));
@@ -1290,6 +1348,7 @@ function marketingIntent(value,campaigns=[],day=today()){
  const result=(intent,extra={})=>({intent,campaignId,platforms,...extra});
  if(!raw||marketingRestricted(raw))return result('unknown');
  if(has(/\b(?:failed|failure|error|not working|quota|problem|trouble)\b/))return result('help');
+ const auto=autopilotRequest(raw,campaigns,day);if(auto)return result('autopilot',{autopilot:{...auto,platforms}});
  if(has(/\b(?:import|promote|use|find|fetch|bring)\b/)&&has(/\b(?:website|wordpress|woocommerce|web site)\b/))return result('website');
  if(has(/\b(?:reuse|repurpose|adapt|recycle|same post|another platform)\b/))return result('reuse');
  if(has(/\b(?:new campaign|start a campaign|plan a campaign|create (?:a |my )?(?:marketing )?campaign|prepare (?:a |my )?(?:marketing )?campaign|new (?:music |drum and bass |drum & bass |jungle |dnb )?release|new radio show|new event)\b/)){
@@ -1368,5 +1427,5 @@ function previewQueue(limit=2){
  }
  return function(run,valid=()=>true){return new Promise((resolve,reject)=>{waiting.push({run,valid,resolve,reject});drain();});};
 }
-return {captionLinkChange,quickPostBlock,calendarSnapshot,dueBufferChecks,publishingWorkRows,nativeProductId,websiteCampaignMatches,shopLinkHistory,shopDraftLinkIssues,shopLinkReview,shopCampaignType,phoneCaptionReady,phoneTransferActions,helpQuickTopics,contextualMarketingIntent,marketingCampaignMatches,nextPlatformDraft,canChangeSuggestedDay,suggestedDayChange,websiteCustomCollection,promotionalComparisons,preferenceEvidence,proactiveLearning,websiteBase,websiteEndpoint,websiteItems,websiteText,schedulingInsights,marketingDate,marketingCampaignPlatforms,marketingCampaignPlan,marketingCampaignDrafts,marketingIntent,marketingRestricted,marketingFollowup,parseMarketingRoute,validLogoId,campaignIdentity,campaignIdentityFromForm,identityChoices,campaignCreationDefaults,homeCreativeActions,recommendedReuseTargets,previewQueue,operationRecovery,phonePostStatus,phonePostStatuses,phoneStudioPriority,savedDraftStep,resumableStandalone,resumablePromotion,phoneLibrary,promotionGuidance,resumeWorkspace,batchJourney,videoNeedsRender,resumePromotionStep,mediaKinds,mediaRecord,mediaCatalogue,mediaReuseChoices,captionIssue,cleanAICaption,publicCaption,draftCaptionIssue,batchPlatforms,creativeThemes,creationDefaults,quickCreationPlan,promotionBatch,batchGroups,seedBatch,contactGroups,publishingPreferenceOptions,publishingPlatformKeys,publishingPreference,manualReminder,reminderTime,reminderICS,publishingMethods,publishingAgenda,nextPublishingAction,publishingReceiptNeedsCheck,postReady,studioPosts,quickPost,reuseTargets,adaptedDraft,crossPlatformTargets,crossPlatformDraft,crossPlatformBatch,reusePublishingBlock,crossCaption,crossCompatibility,videoCompatibility,relatedReuseTrack,draftGroups,promotionReviewReady,guideAction,helpArticles,helpSearch,editorHelp,helpText,stageDraft,homeRecommendation,weeklyReview,reusableStyles,applyPromotionStyle,pendingPackage,learningBaseline,learningSuggestions,experimentResult,localDay,publicationAction,promotionalPackage,packageDraft,publicationStatus,publishingRows,promotionProfile,promotionOptions,promotionCTA,promotionText,usablePromotion,instagramLink,instagramTones,instagramPhases,instagramOptions,instagramCTA,instagramCaption,usableInstagram,audienceProfiles,shortlistNextAction,audienceResearchPlan,freeResearchUrl,searchPurpose,submissionRoute,researchDecision,refinementAvailable,researchSuggestions,researchDecisionOptions,suggestedResearch,researchResultGuide,recoveryPlan,parseRecoveryPlan,marketingLesson,campaignLesson,leadType,leadNextSearch,leadRisk,targetedSearch,leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,researchWorkspaceAction,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,focusTasks,outreachKinds,communicationKinds,collaborationStages,canOutreach,suggestedOutreachKind,outreachMessageIssue,outreachMessageGuide,outreachDraft,sentCount,followupReviewState,followupTasks,collaborationTotals,relationshipDrafts,relationshipGuide,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,contactVerificationGuide,nextPotentialContact,shortlist,rankedContacts,contactDirectory,restrictedContactSource,applyContactRestrictions,reuseContact,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
+return {autopilotRequest,autopilotProduct,autopilotPlan,captionLinkChange,quickPostBlock,calendarSnapshot,dueBufferChecks,publishingWorkRows,nativeProductId,websiteCampaignMatches,shopLinkHistory,shopDraftLinkIssues,shopLinkReview,shopCampaignType,phoneCaptionReady,phoneTransferActions,helpQuickTopics,contextualMarketingIntent,marketingCampaignMatches,nextPlatformDraft,canChangeSuggestedDay,suggestedDayChange,websiteCustomCollection,promotionalComparisons,preferenceEvidence,proactiveLearning,websiteBase,websiteEndpoint,websiteItems,websiteText,schedulingInsights,marketingDate,marketingCampaignPlatforms,marketingCampaignPlan,marketingCampaignDrafts,marketingIntent,marketingRestricted,marketingFollowup,parseMarketingRoute,validLogoId,campaignIdentity,campaignIdentityFromForm,identityChoices,campaignCreationDefaults,homeCreativeActions,recommendedReuseTargets,previewQueue,operationRecovery,phonePostStatus,phonePostStatuses,phoneStudioPriority,savedDraftStep,resumableStandalone,resumablePromotion,phoneLibrary,promotionGuidance,resumeWorkspace,batchJourney,videoNeedsRender,resumePromotionStep,mediaKinds,mediaRecord,mediaCatalogue,mediaReuseChoices,captionIssue,cleanAICaption,publicCaption,draftCaptionIssue,batchPlatforms,creativeThemes,creationDefaults,quickCreationPlan,promotionBatch,batchGroups,seedBatch,contactGroups,publishingPreferenceOptions,publishingPlatformKeys,publishingPreference,manualReminder,reminderTime,reminderICS,publishingMethods,publishingAgenda,nextPublishingAction,publishingReceiptNeedsCheck,postReady,studioPosts,quickPost,reuseTargets,adaptedDraft,crossPlatformTargets,crossPlatformDraft,crossPlatformBatch,reusePublishingBlock,crossCaption,crossCompatibility,videoCompatibility,relatedReuseTrack,draftGroups,promotionReviewReady,guideAction,helpArticles,helpSearch,editorHelp,helpText,stageDraft,homeRecommendation,weeklyReview,reusableStyles,applyPromotionStyle,pendingPackage,learningBaseline,learningSuggestions,experimentResult,localDay,publicationAction,promotionalPackage,packageDraft,publicationStatus,publishingRows,promotionProfile,promotionOptions,promotionCTA,promotionText,usablePromotion,instagramLink,instagramTones,instagramPhases,instagramOptions,instagramCTA,instagramCaption,usableInstagram,audienceProfiles,shortlistNextAction,audienceResearchPlan,freeResearchUrl,searchPurpose,submissionRoute,researchDecision,refinementAvailable,researchSuggestions,researchDecisionOptions,suggestedResearch,researchResultGuide,recoveryPlan,parseRecoveryPlan,marketingLesson,campaignLesson,leadType,leadNextSearch,leadRisk,targetedSearch,leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,researchWorkspaceAction,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,focusTasks,outreachKinds,communicationKinds,collaborationStages,canOutreach,suggestedOutreachKind,outreachMessageIssue,outreachMessageGuide,outreachDraft,sentCount,followupReviewState,followupTasks,collaborationTotals,relationshipDrafts,relationshipGuide,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,contactVerificationGuide,nextPotentialContact,shortlist,rankedContacts,contactDirectory,restrictedContactSource,applyContactRestrictions,reuseContact,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
 });

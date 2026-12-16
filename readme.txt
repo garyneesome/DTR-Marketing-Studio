@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.241.0
+Stable tag: 0.242.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -19,6 +19,8 @@ License: GPL-2.0-or-later
 0.240.0: mobile quick-edit improvements, exact caption URL changes, new copies without inherited suggested dates, and fresh publishing-history checks before editing or creating modified copies.
 
 0.241.0: exact product/variation SKU lookup, visible SKU and overlapping product status labels, clearer filter reset and loading feedback in the native product picker.
+
+0.242.0: Dex weekly marketing autopilot, local conversational routing, bounded recommendations from saved campaigns and verified visible shop products, batch preparation with fresh product and publishing record checks. Drafts only; no unattended publishing.
 
 Release candidate for staging. Install via Plugins > Add New > Upload Plugin, using the latest successful release ZIP. Open Marketing Studio as administrator or use the private Studio link with the Marketing Studio Manager role over HTTPS. Includes guided campaign creation, local and optional AI content tools, artwork and video creation, manual phone handover and optional Buffer scheduling. The built-in Help centre provides searchable, role-specific instructions and a downloadable guide. External provider terms and allowances apply; no automatic retries of uncertain publishing requests. Back up before updating. Live phone, hosting and social account acceptance testing is required before production deployment. Historical release notes follow.
 
