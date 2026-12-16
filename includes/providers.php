@@ -59,13 +59,22 @@ final class DTRMS_Providers {
         if (!$credentials) return 'credentials';
         return self::within_cap($used,$cap)?'ready':'local_cap';
     }
+    public static function writing_cooldown_seconds($code) {
+        return (int)$code===429?120:((int)$code===503?30:0);
+    }
+    private static function writing_cooling($p) {
+        return in_array($p,['gemini','groq','cloudflare'],true)&&get_transient('dtrms_writing_cooldown_'.$p);
+    }
     public static function status() {
         $out=[];
         foreach (['gemini','groq','cloudflare','tavily','cloudflare_image','pollinations_image'] as $p) {
             $configured=self::configured($p);
             $used=self::usage($p);$cap=self::cap($p);
             $out[$p]=['configured'=>(bool)$configured,'ready'=>$configured&&self::within_cap($used,$cap),'used'=>$used,'limit'=>$cap,'period'=>$p==='tavily'?'month':'day'];
-            if(in_array($p,['gemini','groq','cloudflare'],true))$out[$p]['model']=self::model($p);
+            if(in_array($p,['gemini','groq','cloudflare'],true)){
+                $out[$p]['model']=self::model($p);
+                if(self::writing_cooling($p)){$out[$p]['ready']=false;$out[$p]['cooldown']=true;}
+            }
             if(in_array($p,['cloudflare_image','pollinations_image'],true)){
                 $credentials=$p==='cloudflare_image'?self::val('DTRMS_CLOUDFLARE_TOKEN')!==''&&preg_match('/^[a-f0-9]{32}$/iD',self::val('DTRMS_CLOUDFLARE_ACCOUNT_ID')):preg_match('/^sk_[A-Za-z0-9_.-]+$/D',self::val('DTRMS_POLLINATIONS_IMAGE_KEY'));
                 $out[$p]['reason']=self::image_reason(self::enabled($p),$credentials,$used,$cap);
@@ -104,6 +113,7 @@ final class DTRMS_Providers {
         return $config;
     }
     public static function call($p,$system,$prompt,$test=false,$structured=false) {
+        if (!$test&&self::writing_cooling($p)) return new WP_Error('provider_busy','Provider is temporarily cooling down after a rate limit. No request sent.');
         if (!self::configured($p)||!self::reserve($p)) return new WP_Error('provider_cap','Provider not available or Studio cap reached. No request sent.');
         $model=self::model($p);
         $headers=['Content-Type'=>'application/json','Accept'=>'application/json'];
@@ -131,7 +141,12 @@ final class DTRMS_Providers {
         if (is_wp_error($res)) return new WP_Error('transport','No response within the '.self::timeout($p,$test).'-second provider network window, or outbound HTTPS failed. The request may have been processed.');
         $code=wp_remote_retrieve_response_code($res);
         $code=(int)$code;
-        if ($code!==200) return self::http_error($code);
+        if ($code!==200) {
+            $cooldown=self::writing_cooldown_seconds($code);
+            if($cooldown&&!$test) set_transient('dtrms_writing_cooldown_'.$p,1,$cooldown);
+            return self::http_error($code);
+        }
+        if($test&&in_array($p,['gemini','groq','cloudflare'],true)) delete_transient('dtrms_writing_cooldown_'.$p);
         $data=json_decode(wp_remote_retrieve_body($res),true);
         if (!is_array($data)) return new WP_Error('provider_empty','Provider returned an unreadable response.');
         $finish=$p==='gemini'?($data['candidates'][0]['finishReason']??''):($p==='groq'?($data['choices'][0]['finish_reason']??''):'');

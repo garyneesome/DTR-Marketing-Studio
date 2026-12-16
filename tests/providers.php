@@ -49,3 +49,7 @@ check(DTRMS_Providers::resolve_cap('cloudflare_image',200,3)===200,'Expanded ima
 check(DTRMS_Providers::resolve_cap('tavily',0,100)===1,'Research retains local cap');
 check(DTRMS_Providers::within_cap(500,0),'Provider managed readiness');
 check(DTRMS_Providers::image_reason(true,true,500,0)==='ready','Provider managed image status');
+
+check(DTRMS_Providers::writing_cooldown_seconds(429)===120,'Rate-limit cooldown');
+check(DTRMS_Providers::writing_cooldown_seconds(503)===30,'Temporary outage cooldown');
+foreach([200,400,401,403,404,500] as $code)check(DTRMS_Providers::writing_cooldown_seconds($code)===0,'Unexpected provider cooldown');

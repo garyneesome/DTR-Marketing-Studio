@@ -1282,3 +1282,20 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-shop-grid img,#dtrms-app .ms-shop-no-image{width:100%;height:150px;object-fit:contain;border-radius:8px;background:rgba(128,128,128,.08)}
 #dtrms-app .ms-shop-no-image{display:grid;place-items:center;font-size:12px}
 @media(max-width:480px){#dtrms-app .ms-shop-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#dtrms-app .ms-shop-grid .ms-flow-campaign{padding:9px}#dtrms-app .ms-shop-grid img,#dtrms-app .ms-shop-no-image{height:112px}}
+
+/* 0.234 — readable catalogue and comfortable touch actions. */
+#dtrms-app .ms-shop-grid .ms-flow-campaign strong{text-wrap:balance;line-height:1.35}
+#dtrms-app .ms-shop-grid img{outline:1px solid #80808030;outline-offset:-1px}
+#dtrms-app .ms-shop-state{display:block;font-weight:700;color:var(--studio-accent);line-height:1.35}
+#dtrms-app .ms-shop-state[data-stock="out"]{color:var(--ink);border-left:3px solid #c47725;padding-left:6px}
+#dtrms-app .ms-shop-price{font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink)}
+#dtrms-app #ms-native-shop{display:grid;gap:8px}
+#dtrms-app #ms-native-shop .ms-btn{min-height:48px}
+@media(max-width:480px){
+ .dtrms-front #dtrms-app .ms-shop-grid{grid-template-columns:1fr}
+ .dtrms-front #dtrms-app .ms-shop-grid .ms-flow-campaign{display:grid;grid-template-columns:84px minmax(0,1fr);gap:5px 12px;padding:12px;min-height:108px}
+ .dtrms-front #dtrms-app .ms-shop-grid :is(img,.ms-shop-no-image){grid-column:1;grid-row:1/5;align-self:center;height:84px}
+ .dtrms-front #dtrms-app .ms-shop-grid .ms-flow-campaign>:not(img):not(.ms-shop-no-image){grid-column:2}
+ .dtrms-front #dtrms-app #ms-shop-results .ms-home-actions .ms-btn{flex:1;min-height:48px}
+ .dtrms-front #dtrms-app #ms-native-shop :is(input,select){min-height:48px}
+}
