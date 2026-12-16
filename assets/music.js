@@ -288,8 +288,9 @@ function fluidPixels(data,width,height,time,style,drive=0,seed=0,intensity='Bala
     depth=.63+.37*plasma;
    }else if(water){
     const wave=sin(p*10.5+q*4.1+phase*1.65+sin(q*4.5-phase)*1.4),cross=cos(q*11.3-p*3.4-phase*1.25+sin(p*7.0+phase));
-    const caustic=1-abs(wave*.56+cross*.44);f=.48+.20*wave+.16*cross+.12*sin(q*3.6+p*5.0+turn);
-    shine=Math.pow(clamp(caustic),7)*(.48+.23*bass);depth=.55+.45*(wave*.5+.5);
+    const caustic=1-abs(wave*.56+cross*.44),fold=sin(p*3.2-q*4.6+phase*.55+2.1*sin(q*2.7+phase*.4)),ribbon=cos(p*15.2+q*8.1+3.8*fold-phase*1.1);
+    f=.46+.17*wave+.13*cross+.16*fold+.055*ribbon;
+    shine=Math.pow(clamp(caustic),7)*(.39+.19*bass)+Math.pow(clamp(1-abs(ribbon)),12)*.13;depth=.52+.48*(fold*.5+.5);
    }else if(ink){
     const plume=sin(p*5.5+q*3.6+2.3*sin(q*2.9-phase*.7)+phase),fold=cos(q*7.8-p*5.8+1.6*swirl+turn);
     f=.52+.27*plume+.17*fold+.11*sin((p+q)*9+phase*.65);
