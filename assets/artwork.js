@@ -29,7 +29,10 @@ function drawImageOnly(canvas,format,theme,image,fit,maxEdge){
 }
 function draw(canvas,raw,background,logo,maxEdge){const d=clean(raw),[w,h]=formats[d.format];const ctx=artworkSurface(canvas,w,h,maxEdge),unit=Math.min(w,h),safe=raw.fit==='Preserve artwork'&&h/w>1.65,margin=Math.round(unit*(safe ? .13 : .085)),[dark,accent]=themes[d.theme];
 const grad=ctx.createLinearGradient(0,0,w,h);grad.addColorStop(0,dark);grad.addColorStop(1,accent);ctx.fillStyle=grad;ctx.fillRect(0,0,w,h);
-if(background){if(raw.fit==='Preserve artwork')fitImage(ctx,background,w,h,d.theme,safe);else cover(ctx,background,w,h);}else{ctx.save();ctx.globalAlpha=.16;ctx.strokeStyle='#ffffff';ctx.lineWidth=unit*.009;for(let i=0;i<7;i++){ctx.beginPath();ctx.arc(w*.85,h*.24,unit*(.15+i*.09),0,Math.PI*2);ctx.stroke();}ctx.restore();}
+if(background){if(raw.fit==='Preserve artwork')fitImage(ctx,background,w,h,d.theme,safe);else cover(ctx,background,w,h);}else{ctx.save();
+const glow=ctx.createRadialGradient(w*.78,h*.35,0,w*.78,h*.35,unit*.8);glow.addColorStop(0,accent);glow.addColorStop(1,'rgba(0,0,0,0)');ctx.globalAlpha=.7;ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
+for(let i=0;i<18;i++){const t=i/17;ctx.beginPath();ctx.strokeStyle=i%4===0?'#ffffff':accent;ctx.globalAlpha=.08+.22*(1-t);ctx.lineWidth=unit*(.003+.009*t);for(let j=0;j<=80;j++){const u=j/80,px=w*u,py=h*(.32+t*.45)+unit*(.10+.04*t)*Math.sin(u*7+t*5)+unit*.055*Math.sin(u*15-t*3);if(j===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}ctx.stroke();}
+ctx.restore();}
 const overlay=ctx.createLinearGradient(0,0,0,h);overlay.addColorStop(0,'rgba(0,0,0,'+Math.min(.92,d.shade/100+.12)+')');overlay.addColorStop(.45,'rgba(0,0,0,'+d.shade/100*.50+')');overlay.addColorStop(1,'rgba(0,0,0,'+Math.min(.95,d.shade/100+.16)+')');ctx.fillStyle=overlay;ctx.fillRect(0,0,w,h);
 const align=d.align==='Centre'?'center':'left',x=align==='center'?w/2:margin,usable=w-2*margin,white='#ffffff';let top=safe?Math.max(margin,Math.round(h*.12)):margin;
 if(logo){const ratio=Math.min(unit*.18/logo.naturalWidth,unit*.105/logo.naturalHeight),lw=logo.naturalWidth*ratio,lh=logo.naturalHeight*ratio;ctx.drawImage(logo,align==='center'?(w-lw)/2:margin,top,lw,lh);top+=lh+unit*.025;}
