@@ -1663,7 +1663,10 @@ function crossMultipleUpdate(f){
   if(!chosen&&ref.crossMedia[i]==='error')delete ref.crossMedia[i];if(chosen&&!ref.crossMedia[i])crossMultiplePreview(ref,f,i,section);
  }
  const button=f.querySelector('button[type="submit"]'),selection=f.querySelector('[data-cross-selection]');button.disabled=!!ref.crossBusy||!selected.length||selected.some(i=>ref.crossMedia[i]!=='ready');
- if(selection)selection.textContent=selected.length?selected.length+' platform'+(selected.length===1?'':'s')+' selected — review the artwork and wording below.':'Choose at least one platform.';
+ if(selection){
+ const pending=selected.filter(i=>ref.crossMedia[i]==='loading').length,failed=selected.some(i=>ref.crossMedia[i]==='error');
+ selection.textContent=selected.length?selected.length+' platform'+(selected.length===1?'':'s')+' selected — '+(failed?'retry the unavailable artwork below.':pending?'preparing artwork ('+pending+' remaining)…':'review the artwork and wording below.'):'Choose at least one platform.';
+ }
 }
 async function crossMultiplePreview(ref,f,i,section){
  ref.crossMedia[i]='loading';const host=section.querySelector('[data-cross-image]');
@@ -1672,7 +1675,7 @@ async function crossMultiplePreview(ref,f,i,section){
   const image=previewThumbnail(cv,true);
   host.innerHTML='<img class="ms-pub-preview" alt="Adapted artwork preview" src="'+e(image)+'">';ref.crossMedia[i]='ready';
  }catch(ex){if(modal===ref){host.textContent='Artwork unavailable. Deselect and select again to retry. '+ex.message;ref.crossMedia[i]='error';}}
- finally{if(modal===ref){const selected=[...f.querySelectorAll('[name="platform"]:checked')].map(el=>Number(el.value));f.querySelector('button[type="submit"]').disabled=!!ref.crossBusy||!selected.length||selected.some(k=>ref.crossMedia[k]!=='ready');}}
+ finally{if(modal===ref&&f.isConnected)crossMultipleUpdate(f);}
 }
 async function saveCrossMultiple(f){
  const ref=modal,x=c(),source=x?.drafts.find(z=>z.id===ref?.crossSource),s=f.querySelector('#ms-cross-multiple-status');
