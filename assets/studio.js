@@ -882,7 +882,7 @@ function marketingCampaignValues(f){const {platform,...data}=Object.fromEntries(
 function marketingCampaignPreview(){
  const f=root.querySelector('#ms-marketing-campaign'),host=f?.querySelector('#ms-marketing-campaign-preview');if(!host)return;
  const v=marketingCampaignValues(f),rows=M.marketingCampaignPlan(v,v.platforms,savedCreationDefaults(null));
- host.innerHTML=rows.length?'<strong>Suggested content plan</strong><p><strong>'+rows.reduce((n,r)=>n+r.platforms.length,0)+' drafts</strong> across '+v.platforms.length+' selected platform'+(v.platforms.length===1?'':'s')+'.</p><div class="ms-assistant-plan">'+rows.map(r=>'<div><strong>'+e(r.label)+' · '+e(date(r.date))+'</strong><small>'+e(r.platforms.join(' · '))+'</small></div>').join('')+'</div><p>'+'Nothing will be published automatically. Review your drafts first. Videos need music and rendering before approval.</p>':'<strong>Choose a release date and at least one platform to see your plan.</strong>';
+ host.innerHTML=rows.length?'<strong>Suggested content plan</strong><p><strong>'+rows.reduce((n,r)=>n+r.platforms.length,0)+' editable drafts</strong> across '+v.platforms.length+' selected platform'+(v.platforms.length===1?'':'s')+'.</p><div class="ms-assistant-plan">'+rows.map(r=>'<div><strong>'+e(r.label)+' · '+e(date(r.date))+'</strong><small>'+e(r.platforms.join(' · '))+'</small></div>').join('')+'</div><p>'+'Nothing will be published automatically. Review your drafts first. Videos need music and rendering before approval.</p>':'<strong>Choose a release date and at least one platform to see your plan.</strong>';
  const submit=f.querySelector('button[type="submit"]');submit.disabled=!rows.length||!v.name;
 }
 async function saveMarketingCampaign(f){
