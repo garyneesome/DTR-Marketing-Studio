@@ -1278,6 +1278,10 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 
 /* Dex recommendations use the existing local priority engine. */
 #dtrms-app .ms-ask-entry{flex-wrap:wrap}
-#dtrms-app .ms-ask-entry>.ms-dex-tip{flex:1 0 100%;box-sizing:border-box;padding:12px;border-radius:12px;background:var(--studio-tint);color:var(--ink);gap:8px}
+#dtrms-app .ms-ask-entry>.ms-dex-tip{flex:1 1 100%;min-width:0;max-width:100%;box-sizing:border-box;padding:12px;border-radius:12px;background:var(--studio-tint);color:var(--ink);gap:8px}
 #dtrms-app .ms-dex-tip .ms-btn{justify-self:start;min-height:44px}
 @media(max-width:600px){#dtrms-app .ms-dex-tip .ms-btn{width:100%}}
+
+#dtrms-app .ms-ask-entry{min-width:0;max-width:100%;box-sizing:border-box}
+#dtrms-app .ms-ask-entry>div{min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+#dtrms-app .ms-dex-tip .ms-btn{max-width:100%;white-space:normal;overflow-wrap:anywhere}
