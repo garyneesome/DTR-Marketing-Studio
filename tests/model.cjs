@@ -385,7 +385,7 @@ console.log('Native product identity and classification checks passed');
 // Shop product review is read-only and rejects mismatched or unsafe product links.
 {
  const assert=require('node:assert/strict'),M=require('../assets/model.js');
- const campaign={nativeProductId:22,link:'https://example.com/old',drafts:[{kind:'Facebook post',text:'Visit https://example.com/old',approved:true},{kind:'TikTok video',videoCaption:'Visit https://example.com/old'},{kind:'Instagram post',text:'Other text'}]};
+ const campaign={nativeProductId:22,link:'https://example.com/old',drafts:[{id:'facebook-old',kind:'Facebook post',text:'Visit https://example.com/old',approved:true},{id:'video-old',kind:'TikTok video',videoCaption:'Visit https://example.com/old'},{id:'clean',kind:'Instagram post',text:'Other text'}]};
  const snapshot=JSON.stringify(campaign);
  const p={id:22,status:'publish',visibility:'hidden',passwordProtected:false,link:'https://example.com/new'};
  const r=M.shopLinkReview(campaign,p);
@@ -402,3 +402,26 @@ console.log('Native product identity and classification checks passed');
  assert.equal(JSON.stringify(campaign),snapshot,'Review must not edit saved posts or campaign');
 }
 console.log('Shop link review checks passed');
+
+// Remember previous links without changing drafts or confusing URL prefixes.
+{
+ const assert=require('node:assert/strict'),M=require('../assets/model.js');
+ const c={nativeProductId:22,link:'https://example.com/new',shopLinkHistory:['https://example.com/old','https://example.com/old','https://example.com/new','javascript:bad','https://name:pass@example.com/secret'],drafts:[
+  {id:'caption',kind:'Facebook post',text:'See (https://example.com/old).',approved:true},
+  {id:'destination',kind:'Instagram post',text:'No link here',post:{postLink:'https://example.com/old'}},
+  {id:'prefix',kind:'Facebook post',text:'https://example.com/older'},
+  {id:'current',kind:'Facebook post',text:'https://example.com/new'},
+  {id:'video',kind:'TikTok video',videoCaption:'Visit https://example.com/old!'},
+  {id:'unrelated',kind:'Creator outreach',text:'https://example.com/old'}
+ ]};
+ const snapshot=JSON.stringify(c);
+ assert.deepEqual(M.shopLinkHistory(c,c.link),['https://example.com/old']);
+ assert.deepEqual(M.shopDraftLinkIssues(c).map(x=>x.id),['caption','destination','video']);
+ assert.equal(M.shopDraftLinkIssues(c)[1].destination,true);
+ assert.deepEqual(M.shopLinkHistory(c,'https://example.com/newer'),['https://example.com/old','https://example.com/new']);
+ assert.deepEqual(M.shopDraftLinkIssues(c,'https://example.com/newer').map(x=>x.id),['caption','destination','current','video']);
+ assert.equal(M.shopDraftLinkIssues({...c,nativeProductId:0}).length,0);
+ assert.equal(M.shopLinkHistory({...c,shopLinkHistory:Array.from({length:25},(_,i)=>'https://example.com/'+i)},c.link).length,20);
+ assert.equal(JSON.stringify(c),snapshot,'Review must not mutate campaigns or posts');
+}
+console.log('Shop link history and affected post review checks passed');

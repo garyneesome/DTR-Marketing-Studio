@@ -1314,3 +1314,9 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-shop-review-links{display:grid;gap:6px;margin:12px 0;padding:12px;border-radius:14px;background:var(--studio-tint)}
 #dtrms-app .ms-shop-review-links dt{font-weight:700;color:var(--ink)}
 #dtrms-app .ms-shop-review-links dd{margin:0 0 8px;overflow-wrap:anywhere;color:var(--ink)}
+
+/* 0.237: focused review queue with visually distinct platform marks. */
+#dtrms-app .ms-shop-issue-card{display:flex;flex-direction:row;align-items:center;gap:12px;min-height:84px;text-align:left;padding:12px;overflow-wrap:anywhere}
+#dtrms-app .ms-shop-issue-card>span:last-child{min-width:0;flex:1}
+#dtrms-app .ms-shop-issue-card>span:last-child :is(strong,small){display:block}
+#dtrms-app [data-action^="shop-link-issues:"]{min-height:44px;white-space:normal}
