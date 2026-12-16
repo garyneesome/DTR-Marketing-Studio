@@ -52,3 +52,6 @@ check_image(strpos($message,'3 / 3 attempts')!==false&&strpos($message,'not the 
 $message=DTRMS_Artwork::unavailable_message(['cloudflare_image'=>['reason'=>'provider_rate_limit'],'pollinations_image'=>['reason'=>'credentials']]);
 check_image(strpos($message,'provider reported a rate or quota limit')!==false&&strpos($message,'connection details incomplete')!==false);
 echo "Independent fallback and quota explanation checks passed\n";
+
+$r=DTRMS_Artwork::route([DTRMS_Artwork::KLEIN,DTRMS_Artwork::POLLI],function($model,$n){return $n===1?['code'=>429,'message'=>'Quota reached.']:['code'=>0,'reason'=>'credit_unavailable','message'=>'Free credits unconfirmed.'];});
+check_image($r['attempts']===2&&strpos($r['result']['message'],'Quota reached.')!==false&&strpos($r['result']['message'],'Free credits unconfirmed.')!==false);

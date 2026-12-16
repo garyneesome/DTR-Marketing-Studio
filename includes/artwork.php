@@ -60,13 +60,15 @@ final class DTRMS_Artwork {
     // Continue only after a definite rejection. Never repeat a request whose
     // outcome (and possible credit usage) is unknown. Each approved model is tried at most once.
     public static function route($order,$attempt,$clock=null){
-        $clock=$clock?:function(){return microtime(true);};$start=$clock();$previous=null;$result=[];$attempts=0;
+        $clock=$clock?:function(){return microtime(true);};$start=$clock();$previous=null;$result=[];$attempts=0;$failures=[];
         foreach(array_unique(array_slice($order,0,3)) as $model){
             if($previous!==null&&(!self::next_allowed($previous,(int)($result['code']??0),$model,$result['reason']??'')))continue;
             if($attempts&&$clock()-$start>20)break;
             $result=$attempt($model,++$attempts);$previous=$model;
             if(($result['code']??0)===200)break;
+            if(!empty($result['message']))$failures[]=self::model_label($model)['provider'].': '.$result['message'];
         }
+        if(($result['code']??0)!==200&&count($failures)>1)$result['message']=implode(' ',array_unique($failures));
         return ['result'=>$result,'attempts'=>$attempts];
     }
     public static function request_spec($model,$prompt,$format,$boundary=''){
