@@ -25,7 +25,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker pull "$PHP_IMAGE"
+          # The test image is a public Docker Official Image. Isolate the disposable
+          # runner's registry configuration from stale preinstalled credentials.
+          export DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/dtrms-docker.XXXXXX")"
+          printf '%s\n' '{"auths":{}}' > "$DOCKER_CONFIG/config.json"
+          pull_official_image() {
+            local image="$1"
+            if docker pull "docker.io/library/$image"; then
+              docker tag "docker.io/library/$image" "$image"
+            else
+              echo "::warning::Docker Hub unavailable for $image; trying Docker's public ECR namespace."
+              docker pull "public.ecr.aws/docker/library/$image"
+              docker tag "public.ecr.aws/docker/library/$image" "$image"
+            fi
+            docker image inspect "$image" --format 'Using image ID {{.Id}} ({{json .RepoDigests}})'
+          }
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          pull_official_image "$PHP_IMAGE"
           docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777 \
             --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/studio,readonly" \
             -w /studio "$PHP_IMAGE" sh -ec '
