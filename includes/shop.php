@@ -7,12 +7,23 @@ final class DTRMS_Shop {
     public static function allowed_status($status) {
         return in_array($status,['publish','private','draft','pending','future'],true);
     }
+    // A SKU is looked up exactly, including variations. Only the accessible parent
+    // product is returned; the existing catalogue status and tax filters still apply.
+    public static function search_args($args,$query) {
+        if(strncasecmp($query,'sku:',4)!==0){$args['s']=$query;return $args;}
+        unset($args['s']);
+        $sku=trim(substr($query,4));
+        $id=$sku!==''&&function_exists('wc_get_product_id_by_sku')?(int)wc_get_product_id_by_sku($sku):0;
+        if($id>0&&get_post_type($id)==='product_variation')$id=(int)wp_get_post_parent_id($id);
+        $args['post__in']=[self::accessible($id)?$id:0];
+        return $args;
+    }
     public static function row($product) {
         $id=$product->get_id();
         $status=$product->get_status();
         $protected=(string)get_post_field('post_password',$id)!=='';
         return [
-            'id'=>$id,'title'=>$product->get_name(),'status'=>$status,
+            'id'=>$id,'title'=>$product->get_name(),'status'=>$status,'sku'=>$product->get_sku(),
             'visibility'=>$product->get_catalog_visibility(),'passwordProtected'=>$protected,
             'link'=>$status==='publish'&&!$protected?$product->get_permalink():'',
             'summary'=>wp_trim_words(wp_strip_all_tags($product->get_short_description()?:$product->get_description()),60),

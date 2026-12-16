@@ -632,6 +632,11 @@ await importPage.route('https://import.test/save',async route=>{
  const request=route.request(),raw=request.postData()||'',multipart=(request.headers()['content-type']||'').includes('multipart/form-data'),p=new URLSearchParams(raw);
  if(multipart){for(const match of raw.matchAll(/name="(action|image)"\r\n\r\n([^\r\n]*)/g))p.set(match[1],match[2]);}
  const action=p.get('action');
+ if(action==='dtrms_shop_products'){
+  const query=p.get('query')||'',visibility=p.get('visibility')||'All products',category=p.get('category')||'';
+  const product={id:17,title:'Hidden mentoring product',sku:'MENTOR',status:'draft',visibility:'hidden',passwordProtected:false,link:'',summary:'A pre-launch product.',inStock:true};
+  return route.fulfill({json:{success:true,data:{products:query&&query!=='sku:MENTOR-RED'?[]:[product],categories:[{id:42,name:'Mentoring'}],page:1,more:false}}});
+ }
  if(action==='dtrms_media_read')return route.fulfill({json:{success:true,data:{data:importPng}}});
  if(action==='dtrms_media_store'){importUploads++;assert.match(p.get('image'),/^data:image\/png;base64,/);return route.fulfill({json:{success:true,data:{id:'a'.repeat(64)}}});}
  if(action==='dtrms_save'){importedState=JSON.parse(p.get('state'));return route.fulfill({json:{success:true,data:{revision:importedState.revision+1}}});}
@@ -641,8 +646,32 @@ await importPage.route('https://import.test/save',async route=>{
 });
 await importPage.goto('https://import.test/');await importPage.addStyleTag({path:path.resolve('assets/studio.css')});
 importPng=await importPage.evaluate(()=>{const cv=document.createElement('canvas');cv.width=64;cv.height=64;cv.getContext('2d').fillRect(0,0,64,64);return cv.toDataURL('image/png');});
-await importPage.evaluate(()=>{window.DTRMS={front:true,canConfigure:false,version:'0.124.1',ajax:'https://import.test/save',nonce:'test',providers:{},state:{revision:0,campaigns:[],brand:'DTR',welcome:true,onboarding:{stage:'complete'},mediaFavourites:[{kind:'Logo',id:'b'.repeat(64),name:'Saved test logo'}]}};});
+await importPage.evaluate(()=>{window.DTRMS={front:true,canConfigure:false,nativeShop:true,version:'0.124.1',ajax:'https://import.test/save',nonce:'test',providers:{},state:{revision:0,campaigns:[],brand:'DTR',welcome:true,onboarding:{stage:'complete'},mediaFavourites:[{kind:'Logo',id:'b'.repeat(64),name:'Saved test logo'}]}};});
 for(const name of ['model','artwork','av','music','training','studio'])await importPage.addScriptTag({path:path.resolve('assets/'+name+'.js')});
+// Native picker: hidden/pre-launch state, SKU search and retained filters after returning.
+await importPage.getByRole('button',{name:'Promote a shop product',exact:true}).tap();
+await importPage.locator('#ms-shop-results').getByRole('button',{name:/Hidden mentoring product/}).waitFor();
+await importPage.locator('#ms-native-shop [name="query"]').fill('sku:MENTOR-RED');
+await importPage.locator('#ms-native-shop [name="visibility"]').selectOption('Hidden');
+await importPage.locator('#ms-native-shop [name="category"]').selectOption('42');
+const shopRequest=importPage.waitForRequest(r=>r.url()==='https://import.test/save'&&new URLSearchParams(r.postData()||'').get('query')==='sku:MENTOR-RED');
+await importPage.getByRole('button',{name:'Find products',exact:true}).tap();
+const shopParams=new URLSearchParams((await shopRequest).postData());
+assert.equal(shopParams.get('visibility'),'Hidden');assert.equal(shopParams.get('category'),'42');
+await importPage.locator('#ms-shop-results').getByText('Pre-launch · Hidden product',{exact:true}).waitFor();
+await importPage.locator('#ms-shop-results').getByText('SKU: MENTOR',{exact:true}).waitFor();
+await importPage.locator('#ms-shop-results').getByRole('button',{name:/Hidden mentoring product/}).tap();
+assert.equal(await importPage.locator('#ms-marketing-campaign [name="link"]').inputValue(),'');
+await importPage.getByRole('button',{name:'Back to products',exact:true}).tap();
+await importPage.locator('#ms-shop-results').getByText('SKU: MENTOR',{exact:true}).waitFor();
+assert.equal(await importPage.locator('#ms-native-shop [name="query"]').inputValue(),'sku:MENTOR-RED');
+assert.equal(await importPage.locator('#ms-native-shop [name="visibility"]').inputValue(),'Hidden');
+assert.equal(await importPage.locator('#ms-native-shop [name="category"]').inputValue(),'42');
+await importPage.getByRole('button',{name:'Clear filters',exact:true}).tap();
+await importPage.locator('#ms-shop-results').getByText('SKU: MENTOR',{exact:true}).waitFor();
+assert.equal(await importPage.locator('#ms-native-shop [name="query"]').inputValue(),'');
+assert.equal(await importPage.locator('#ms-native-shop [name="visibility"]').inputValue(),'All products');
+await importPage.getByRole('button',{name:'Close',exact:true}).tap();
 await importPage.getByRole('button',{name:'Import website content',exact:true}).tap();
 await importPage.locator('#ms-website-import [name="collection"]').selectOption('Custom content');
 await importPage.locator('#ms-website-import [name="custom"]').fill('releases');

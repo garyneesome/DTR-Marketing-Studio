@@ -1338,3 +1338,9 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
  .dtrms-front #dtrms-app #ms-quick-post button[type="submit"]{display:block;width:100%;min-height:48px;margin:8px 0 0;white-space:normal}
  .dtrms-front #dtrms-app #ms-quick-post .ms-quick-preview summary{min-height:44px;align-content:center}
 }
+
+/* Native product search: keep SKU and overlapping catalogue states legible on phones. */
+#dtrms-app #ms-native-shop .ms-home-actions{display:flex;flex-wrap:wrap;gap:8px}
+#dtrms-app #ms-native-shop .ms-home-actions .ms-btn{flex:1;min-width:120px}
+#dtrms-app .ms-shop-sku{overflow-wrap:anywhere;color:var(--ink)}
+@media(max-width:480px){.dtrms-front #dtrms-app .ms-shop-grid :is(img,.ms-shop-no-image){grid-row:1/7}}

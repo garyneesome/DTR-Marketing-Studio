@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.240.0
+ * Version: 0.241.0
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -26,7 +26,7 @@ require_once __DIR__.'/includes/stock.php';
 require_once __DIR__.'/includes/shop.php';
 require_once __DIR__.'/includes/publishing.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.240.0';
+    const VERSION = '0.241.0';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('init', ['DTRMS_Access','register_role']);
@@ -160,7 +160,8 @@ final class DTR_Marketing_Studio {
         $page=isset($_POST['page'])&&is_scalar($_POST['page'])?max(1,min(100,absint($_POST['page']))):1;
         $query=isset($_POST['query'])&&is_string($_POST['query'])?substr(sanitize_text_field(wp_unslash($_POST['query'])),0,100):'';
         $visibility=isset($_POST['visibility'])&&is_string($_POST['visibility'])?wp_unslash($_POST['visibility']):'All products';
-        $args=['post_type'=>'product','post_status'=>['publish','private','draft','pending','future'],'posts_per_page'=>24,'paged'=>$page,'orderby'=>'date','order'=>'DESC','fields'=>'ids','s'=>$query];
+        $args=['post_type'=>'product','post_status'=>['publish','private','draft','pending','future'],'posts_per_page'=>24,'paged'=>$page,'orderby'=>'date','order'=>'DESC','fields'=>'ids'];
+        $args=DTRMS_Shop::search_args($args,$query);
         if($visibility==='Published')$args['post_status']=['publish'];
         if($visibility==='Unpublished')$args['post_status']=['private','draft','pending','future'];
         if($visibility==='Hidden')$args['tax_query']=['relation'=>'AND',['taxonomy'=>'product_visibility','field'=>'slug','terms'=>['exclude-from-catalog','exclude-from-search'],'operator'=>'AND']];
