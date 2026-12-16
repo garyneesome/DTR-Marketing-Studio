@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.235.0
+Stable tag: 0.236.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -7,6 +7,8 @@ License: GPL-2.0-or-later
 0.234.0: product review on mobile, unpublished product link protection, automatic AI cooldown after rate limits and conservative publishing recovery when history is incomplete.
 
 0.235.0: remember native product IDs, show existing campaigns even when a product is unpublished or renamed, suggest campaign types, use platform tiles and refresh AI availability without reloading.
+
+0.236.0: check linked WooCommerce products from a campaign, review current link and stock, and explicitly update the campaign link without altering existing content. Protect password-protected product links.
 
 Release candidate for staging. Install via Plugins > Add New > Upload Plugin, using the latest successful release ZIP. Open Marketing Studio as administrator or use the private Studio link with the Marketing Studio Manager role over HTTPS. Includes guided campaign creation, local and optional AI content tools, artwork and video creation, manual phone handover and optional Buffer scheduling. The built-in Help centre provides searchable, role-specific instructions and a downloadable guide. External provider terms and allowances apply; no automatic retries of uncertain publishing requests. Back up before updating. Live phone, hosting and social account acceptance testing is required before production deployment. Historical release notes follow.
 

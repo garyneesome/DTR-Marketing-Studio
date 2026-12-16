@@ -381,3 +381,24 @@ assert.ok(!M.helpText(false).includes('RELEASE-CHECKLIST.md'));
  assert.equal(M.normalize(M.newCampaign({nativeProductId:22})).nativeProductId,22);
 }
 console.log('Native product identity and classification checks passed');
+
+// Shop product review is read-only and rejects mismatched or unsafe product links.
+{
+ const assert=require('node:assert/strict'),M=require('../assets/model.js');
+ const campaign={nativeProductId:22,link:'https://example.com/old',drafts:[{kind:'Facebook post',text:'Visit https://example.com/old',approved:true},{kind:'TikTok video',videoCaption:'Visit https://example.com/old'},{kind:'Instagram post',text:'Other text'}]};
+ const snapshot=JSON.stringify(campaign);
+ const p={id:22,status:'publish',visibility:'hidden',passwordProtected:false,link:'https://example.com/new'};
+ const r=M.shopLinkReview(campaign,p);
+ assert.equal(r.link,'https://example.com/new');assert.equal(r.saved,campaign.link);assert.equal(r.changed,true);assert.equal(r.hidden,true);assert.equal(r.affected,2);
+ assert.equal(M.shopLinkReview(campaign,{...p,id:21}),null);
+ assert.equal(M.shopLinkReview(campaign,{...p,link:'javascript:alert(1)'}),null);
+ assert.equal(M.shopLinkReview(campaign,{...p,link:'https://user:pass@example.com/new'}),null);
+ assert.equal(M.shopLinkReview(campaign,{...p,link:''}),null);
+ assert.equal(M.shopLinkReview(campaign,{...p,status:'trash'}),null);
+ assert.equal(M.shopLinkReview(campaign,{...p,status:'draft'}).link,'');
+ assert.equal(M.shopLinkReview(campaign,{...p,passwordProtected:true}).unavailable,true);
+ assert.equal(M.shopLinkReview(campaign,{...p,passwordProtected:true}).link,'');
+ assert.equal(M.shopLinkReview(campaign,{...p,link:campaign.link}).changed,false);
+ assert.equal(JSON.stringify(campaign),snapshot,'Review must not edit saved posts or campaign');
+}
+console.log('Shop link review checks passed');

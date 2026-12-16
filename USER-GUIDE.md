@@ -1,8 +1,10 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.235.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
+Release candidate 0.236.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
 
 When promoting a local shop product, Studio remembers its product ID for new campaigns. If the link changes, review the campaign link and saved captions; existing drafts are not changed automatically. The product picker shows saved campaigns. In Settings, Check AI availability refreshes the enabled provider status without generating content.
+
+For a linked native WooCommerce campaign, open Shop product (phone) or Review shop product (desktop) to compare the current product link, visibility and stock. A change is optional; it updates only the campaign link for future content. Review existing publications and drafts separately. Password-protected or unpublished products have no suggested customer link.
 
 ## Find a saved post on your phone
 

@@ -1305,3 +1305,12 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app #ms-marketing-campaign .ms-platform-copy strong{text-wrap:balance}
 #dtrms-app #ms-marketing-campaign .ms-platform-grid{margin-block:12px}
 @media(max-width:480px){.dtrms-front #dtrms-app .ms-shop-grid :is(img,.ms-shop-no-image){grid-row:1/6}}
+
+/* 0.236: live product comparison, readable even on narrow phone screens. */
+#dtrms-app .ms-shop-review-head{display:flex;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--studio-panel)}
+#dtrms-app .ms-shop-review-head img{width:84px;height:84px;object-fit:contain;border-radius:8px;outline:1px solid #80808030;outline-offset:-1px;flex:none}
+#dtrms-app .ms-shop-review-head div{min-width:0}
+#dtrms-app .ms-shop-review-head :is(strong,small){display:block;overflow-wrap:anywhere}
+#dtrms-app .ms-shop-review-links{display:grid;gap:6px;margin:12px 0;padding:12px;border-radius:14px;background:var(--studio-tint)}
+#dtrms-app .ms-shop-review-links dt{font-weight:700;color:var(--ink)}
+#dtrms-app .ms-shop-review-links dd{margin:0 0 8px;overflow-wrap:anywhere;color:var(--ink)}
