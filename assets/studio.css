@@ -1241,3 +1241,28 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-focus button:is(:hover,:focus-visible) {background:var(--studio-tint)}
 #dtrms-app .ms-focus small {display:block;color:var(--studio-muted)}
 #dtrms-app .ms-focus button span:last-child {color:var(--studio-accent);font-size:22px}
+
+/* 0.208 — semantic, high-contrast Windows-style action tiles. */
+.dtrms-front #dtrms-app .ms-mobile-tile[data-tile-kind] {
+ --tile-colour:var(--studio-deep,#173b63);
+ background:var(--tile-colour);color:#fff;border-color:transparent;
+ box-shadow:0 3px 9px #0002;
+}
+.dtrms-front #dtrms-app .ms-mobile-tile[data-tile-kind=create]{--tile-colour:#1759a8}
+.dtrms-front #dtrms-app .ms-mobile-tile[data-tile-kind=quick]{--tile-colour:#7040a1}
+.dtrms-front #dtrms-app .ms-mobile-tile[data-tile-kind=tasks]{--tile-colour:#08736b}
+.dtrms-front #dtrms-app .ms-mobile-tile[data-tile-kind=calendar]{--tile-colour:#a34b16}
+.dtrms-front #dtrms-app .ms-mobile-tile[data-tile-kind=library]{--tile-colour:#ad3266}
+.dtrms-front #dtrms-app .ms-mobile-tile[data-tile-kind=review]{--tile-colour:#267343}
+.dtrms-front #dtrms-app .ms-mobile-tile[data-tile-kind=content]{--tile-colour:#345b83}
+.dtrms-front #dtrms-app .ms-mobile-tile[data-tile-kind=help]{--tile-colour:#5c4785}
+.dtrms-front #dtrms-app .ms-mobile-tile[data-tile-kind] :is(svg,strong,small,.ms-tile-chevron){color:#fff}
+.dtrms-front #dtrms-app .ms-mobile-tile[data-tile-kind] svg{background:#ffffff20;border-radius:10px;padding:6px;box-sizing:content-box;width:26px;height:26px}
+.dtrms-front #dtrms-app .ms-mobile-tile[data-tile-kind]:focus-visible{outline:3px solid white;outline-offset:-5px;box-shadow:0 0 0 2px var(--studio-accent)}
+@media(hover:hover) and (pointer:fine){
+ .dtrms-front #dtrms-app .ms-mobile-tile[data-tile-kind]:hover{box-shadow:0 4px 12px #0004,inset 0 0 0 2px #ffffff70}
+}
+@media(max-width:740px){
+ .dtrms-front #dtrms-app .ms-mobile-launcher .ms-mobile-tile[data-tile-kind]{min-height:138px;padding:14px;gap:10px}
+ .dtrms-front #dtrms-app .ms-mobile-launcher .ms-mobile-tile[data-tile-kind]:last-child:nth-child(odd){min-height:76px}
+}

@@ -1,10 +1,12 @@
 === DTR Marketing Studio ===
-Stable tag: 0.207.0
+Stable tag: 0.208.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
 Release candidate for staging. Install via Plugins > Add New > Upload Plugin, using the latest successful release ZIP. Open Marketing Studio as administrator or use the private Studio link with the Marketing Studio Manager role over HTTPS. Includes guided campaign creation, local and optional AI content tools, artwork and video creation, manual phone handover and optional Buffer scheduling. The built-in Help centre provides searchable, role-specific instructions and a downloadable guide. External provider terms and allowances apply; no automatic retries of uncertain publishing requests. Back up before updating. Live phone, hosting and social account acceptance testing is required before production deployment. Historical release notes follow.
+
+0.208.0: Colour-coded mobile action tiles with consistent icons, keyboard focus and larger touch targets. Existing actions are unchanged.
 
 0.207.0: Adds eligible Facebook Page and Instagram business Story publishing via Buffer with artwork-only approval, plus interruption recovery for native phone sharing. Existing duplicate-publication checks remain in effect.
 
