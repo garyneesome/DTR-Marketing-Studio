@@ -1331,3 +1331,10 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-wrap [data-bulk-progress]{display:block;width:100%;height:12px;accent-color:var(--studio-accent,#18834d);margin:12px 0 16px}
 .dtrms-wrap .ms-bulk-result{display:grid;gap:5px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .dtrms-wrap .ms-bulk-result .ms-publish-state{justify-self:start}
+
+/* Quick-edit actions stay comfortable to tap without opening an artwork editor. */
+@media(max-width:740px){
+ .dtrms-front #dtrms-app #ms-quick-post textarea[name="text"]{min-height:176px;font-size:16px;line-height:1.5}
+ .dtrms-front #dtrms-app #ms-quick-post button[type="submit"]{display:block;width:100%;min-height:48px;margin:8px 0 0;white-space:normal}
+ .dtrms-front #dtrms-app #ms-quick-post .ms-quick-preview summary{min-height:44px;align-content:center}
+}

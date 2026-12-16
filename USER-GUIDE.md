@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.239.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
+Release candidate 0.240.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
 
 When promoting a local shop product, Studio remembers its product ID for new campaigns. If the link changes, review the campaign link and saved captions; existing drafts are not changed automatically. The product picker shows saved campaigns. In Settings, Check AI availability refreshes the enabled provider status without generating content.
 
@@ -11,6 +11,10 @@ If a linked product campaign changes its destination, Studio remembers up to 20 
 ## Use the publishing calendar
 
 Choose a campaign or All campaigns. Check shows publishing problems, due Buffer status checks and unresolved phone handovers; Review shows drafts and Ready shows approved posts without publishing records. Queued, Reminders and Published show those saved records separately. Mobile week-view counts match the selected week. A dash means the publishing records are still being checked or incomplete. The recommended action checks previous attempts first; no filter or review publishes anything. **Check due Buffer posts** checks up to five confirmed references for the selected campaign, or all campaigns, in one read-only operation. It stops on the first error; Stop after this check lets the current read finish and skips the rest. Recently checked references (within 10 minutes) are omitted from the batch, but can still be checked individually. If WordPress returns incomplete history, earlier records remain visible and publishing is blocked until a valid check succeeds.
+
+## Quickly reuse a saved post
+
+Open a saved post and choose Reuse this post. Send as is makes a separate copy and continues to your chosen publishing method; Modify opens the wording first for image posts, or the video editor for video posts. The original is unchanged. New versions have no inherited suggested publishing day. Changing a destination replaces only an exact matching full URL in the caption, not a similar product link. Studio checks fresh publishing records before saving quick edits and modified copies. If the check fails, your typed wording stays in the editor so you can retry without starting again.
 
 ## Find a saved post on your phone
 

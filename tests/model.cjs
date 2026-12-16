@@ -457,3 +457,22 @@ console.log('Distinct calendar work filters passed');
  assert.equal(M.dueBufferChecks(candidates,day,now,2).length,2);assert.equal(M.dueBufferChecks(candidates,day,now,200).length,5);assert.equal(JSON.stringify(candidates),snapshot);
 }
 console.log('Publishing snapshot and bounded read-only checks passed');
+
+// Quick edits and copies use fresh history and replace only complete destination URLs.
+{
+ const assert=require('node:assert/strict'),M=require('../assets/model.js');
+ const old='https://example.com/product',next='https://example.com/new',text='Visit ('+old+'). or '+old+'/variant and '+old+'?colour=blue.';
+ assert.deepEqual(M.captionLinkChange(text,old,next),{text:'Visit ('+next+'). or '+old+'/variant and '+old+'?colour=blue.',matches:1});
+ assert.equal(M.captionLinkChange('Visit '+old+'/variant',old,'').matches,0);
+ assert.equal(M.captionLinkChange('Visit '+old+'!',old,'').matches,1);
+ assert.equal(M.captionLinkChange(text,old,'javascript:bad').text,text);
+ const source={id:'source',kind:'Facebook post',text,post:{postLink:old,postPhase:M.instagramPhases[1]},approved:false},c={id:'campaign',drafts:[source],link:old};
+ const data={date:'',link:next,phase:M.instagramPhases[1],text};
+ const value=M.quickPost(c,source,data);assert.equal(value.text,M.captionLinkChange(text,old,next).text);assert.equal(value.packageDate,'');
+ assert.equal(M.quickPost(c,source,{...data,link:'',text:'Visit '+old+'/variant'}).text,'Visit '+old+'/variant');assert.equal(M.quickPost(c,source,{...data,link:''}),null);
+ assert.equal(M.quickPostBlock(c,source,false,[],true,false),'');assert.ok(M.quickPostBlock(c,source,false,[],false,false));assert.ok(M.quickPostBlock(c,source,true,[],true,true));
+ const receipt={campaign:c.id,draft:source.id,receipt:{state:'pending'}};
+ assert.ok(M.quickPostBlock(c,source,false,[receipt],true,false));assert.ok(M.quickPostBlock(c,source,true,[receipt],true,false));
+ assert.ok(M.quickPostBlock(c,{...source,approved:true},false,[],true,false));assert.equal(M.quickPostBlock(c,{...source,approved:true},true,[],true,false),'');
+}
+console.log('Quick edit safety and exact caption link checks passed');
