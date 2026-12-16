@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.227.0
+ * Version: 0.228.0
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -25,7 +25,7 @@ require_once __DIR__.'/includes/av.php';
 require_once __DIR__.'/includes/stock.php';
 require_once __DIR__.'/includes/publishing.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.227.0';
+    const VERSION = '0.228.0';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('init', ['DTRMS_Access','register_role']);
@@ -162,6 +162,11 @@ final class DTR_Marketing_Studio {
         if($visibility==='Published')$args['post_status']=['publish'];
         if($visibility==='Unpublished')$args['post_status']=['private','draft','pending','future'];
         if($visibility==='Hidden')$args['tax_query']=['relation'=>'AND',['taxonomy'=>'product_visibility','field'=>'name','terms'=>['exclude-from-catalog','exclude-from-search'],'operator'=>'AND']];
+        $category=isset($_POST['category'])&&is_scalar($_POST['category'])?absint($_POST['category']):0;
+        if($category)$args['tax_query'][]=['taxonomy'=>'product_cat','field'=>'term_id','terms'=>[$category]];
+        $terms=get_terms(['taxonomy'=>'product_cat','hide_empty'=>false,'number'=>200,'orderby'=>'name','order'=>'ASC']);
+        $categories=[];
+        if(!is_wp_error($terms))foreach($terms as $term)$categories[]=['id'=>$term->term_id,'name'=>$term->name];
         $result=new WP_Query($args);
         $products=array_filter(array_map('wc_get_product',$result->posts));
         $rows=[];
@@ -170,7 +175,7 @@ final class DTR_Marketing_Studio {
             if(!current_user_can('edit_post',$id))continue;
             $rows[]=['id'=>$id,'title'=>$product->get_name(),'status'=>$product->get_status(),'visibility'=>$product->get_catalog_visibility(),'link'=>$product->get_permalink(),'summary'=>wp_trim_words(wp_strip_all_tags($product->get_short_description()?:$product->get_description()),60),'onSale'=>$product->is_on_sale(),'inStock'=>$product->is_in_stock(),'priceLabel'=>html_entity_decode(wp_strip_all_tags($product->get_price_html()),ENT_QUOTES,'UTF-8'),'price'=>$product->get_price(),'regularPrice'=>$product->get_regular_price(),'salePrice'=>$product->get_sale_price(),'image'=>wp_get_attachment_image_url($product->get_image_id(),'woocommerce_thumbnail')?:''];
         }
-        wp_send_json_success(['products'=>$rows,'page'=>$page,'more'=>$page<(int)$result->max_num_pages]);
+        wp_send_json_success(['products'=>$rows,'categories'=>$categories,'page'=>$page,'more'=>$page<(int)$result->max_num_pages]);
     }
     public static function provider_status() {
         if(!DTRMS_Access::allowed())wp_send_json_error(['message'=>'Access denied.'],403);
