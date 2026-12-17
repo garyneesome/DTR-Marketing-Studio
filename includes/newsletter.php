@@ -173,6 +173,8 @@ final class DTRMS_Newsletter {
             return $items;
         });
         add_shortcode('dtr_newsletter_signup',[__CLASS__,'form']);
+        add_action('woocommerce_account_dashboard',[__CLASS__,'account']);
+        add_action('wp_footer',[__CLASS__,'popup']);
         add_action('template_redirect',[__CLASS__,'route'],-10);
         if(get_option('dtrms_mail_checkout') && get_option('dtrms_mail_enabled')){
             add_action('woocommerce_after_order_notes',[__CLASS__,'checkout']);
@@ -243,15 +245,54 @@ final class DTRMS_Newsletter {
         foreach(self::TOPICS as $key=>$label)$out.='<label style="display:block;padding:6px"><input type="checkbox" name="dtr_topics[]" value="'.$key.'" '.checked(in_array($key,$selected,true),true,false).'> '.esc_html($label).'</label>';
         return $out.'</fieldset>';
     }
-    static function form(){
+    static function popup(){
+        if(!get_option('dtrms_mail_popup')||!get_option('dtrms_mail_enabled')||!is_ssl()||is_user_logged_in()||!is_front_page()||is_preview()||is_customize_preview())return;
+        foreach(['is_checkout','is_cart','is_account_page'] as $condition)if(function_exists($condition)&&$condition())return;
+        $key=wp_json_encode('dtrms-newsletter-'.get_current_blog_id());
+        echo '<dialog id="dtrms-join-dialog" aria-label="Dark Trooper newsletter" style="padding:0;border:1px solid #344239;border-radius:18px;color:white;background:#101913;width:min(92vw,480px);max-height:88vh;overflow:auto"><form method="dialog" style="text-align:right;margin:0"><button autofocus style="background:transparent;color:white;padding:12px 18px;border:0;cursor:pointer">Close ×</button></form>'.self::form(['origin'=>'popup']).'</dialog>';
+        echo '<script>(function(){
+            const box=document.getElementById("dtrms-join-dialog"),key='.$key.';
+            if(!box||!box.showModal)return;
+            try{
+                if(sessionStorage.getItem(key))return;
+                setTimeout(function(){
+                    if(document.hidden||document.activeElement!==document.body||document.querySelector("dialog[open],[aria-modal=true]")||location.hash)return;
+                    try{sessionStorage.setItem(key,"shown");box.showModal();}catch(ignore){}
+                },12000);
+            }catch(ignore){}
+        })();</script>';
+    }
+    static function account(){
+        if(!is_ssl()||!is_user_logged_in()||!get_option('dtrms_mail_enabled'))return;
+        echo '<details style="margin:20px 0"><summary style="cursor:pointer">Newsletter preferences</summary><p>Already subscribed? We can email a private link to your account address to change interests or unsubscribe.</p><form method="post" action="'.esc_url(self::url('account')).'">'.wp_nonce_field('dtrms-mail-account','account_key',false,false).'<button type="submit">Email my preferences link</button></form>'.self::form(['layout'=>'compact','origin'=>'account']).'</details>';
+    }
+    private static function send_preferences(){
+        global $wpdb;
+        if(!is_user_logged_in()||!get_option('dtrms_mail_enabled'))return false;
+        $email=wp_get_current_user()->user_email;
+        if(!is_email($email))return false;
+        $key='dtrms_prefs_'.hash_hmac('sha256',strtolower($email),wp_salt());
+        if(get_transient($key))return false;
+        set_transient($key,1,15*MINUTE_IN_SECONDS);
+        $table=self::table();
+        $row=$wpdb->get_row($wpdb->prepare("SELECT id,proof FROM $table WHERE email=%s AND status='active'",$email));
+        if(!$row)return false;
+        $link=add_query_arg(['member'=>$row->id,'key'=>self::signature($row)],self::url('manage'));
+        return wp_mail($email,'Your Dark Trooper newsletter preferences',"Use this private link to change your interests or unsubscribe. If you did not request it, ignore this email.\n\n".$link);
+    }
+    static function form($atts=[]){
         if(!get_option('dtrms_mail_enabled')||!is_ssl())return '';
-        return '<form method="post" action="'.esc_url(self::url('join')).'" style="background:#101913;color:white;padding:24px;border-radius:16px;max-width:580px;margin:auto">
+        $compact=($atts['layout']??'')==='compact';
+        $origin=in_array($atts['origin']??'',['popup','account'],true)?$atts['origin']:($compact?'footer':'signup');
+        $form='<form method="post" action="'.esc_url(self::url('join')).'" style="background:#101913;color:white;padding:24px;border-radius:16px;max-width:580px;margin:auto">
         <strong style="color:#9ced72;font-size:1.35em">Join the Dark Trooper community</strong>
-        <p><label>First name (optional)<input style="display:block;width:100%" name="first" maxlength="100" autocomplete="given-name"></label></p>
+        '.($compact?'':'<p><label>First name (optional)<input style="display:block;width:100%" name="first" maxlength="100" autocomplete="given-name"></label></p>').'
+        <input type="hidden" name="origin" value="'.$origin.'">
         <p><label>Email address<input style="display:block;width:100%" name="email" type="email" required maxlength="191" autocomplete="email"></label></p>
         <input type="text" name="contact_site" hidden tabindex="-1" autocomplete="off">'.
         self::choices().'<p><label><input type="checkbox" required name="agree" value="yes"> '.esc_html(self::CONSENT).'</label></p>'.
-        get_the_privacy_policy_link().wp_nonce_field('dtr-join','join_key',false,false).'<p><button style="background:#9ced72;color:#111;padding:14px 20px;border-radius:10px">Join the mailing list</button></p></form>';
+        get_the_privacy_policy_link().'<input type="hidden" name="join_key" value="'.esc_attr(wp_create_nonce('dtr-join-'.$origin)).'">'.'<p><button style="background:#9ced72;color:#111;padding:14px 20px;border-radius:10px">Join the mailing list</button></p></form>';
+        return $compact?'<details style="background:#101913;border-radius:12px;margin:12px 0"><summary style="padding:14px;color:#9ced72;cursor:pointer">Join the mailing list</summary>'.$form.'</details>':$form;
     }
     static function checkout(){
         echo '<p><label><input type="checkbox" name="dtr_join" value="yes"> Email me Dark Trooper Recordings news about music, merchandise, offers, radio and education. I can unsubscribe at any time.</label></p>';
@@ -314,10 +355,17 @@ final class DTRMS_Newsletter {
             self::desk($post);
         }
         $home='<p><a href="'.esc_url(home_url('/')).'">Return to website</a></p>';
+        if($mode==='account'&&$post){
+            if(!is_user_logged_in()||!wp_verify_nonce(self::field('account_key'),'dtrms-mail-account'))wp_die('Reopen My Account to continue.',403);
+            self::send_preferences();
+            self::page('Newsletter preferences','If your account email has an active subscription, look for a private link in your inbox. Please allow 15 minutes before requesting another.'.$home);
+        }
         if($mode==='join'&&$post){
-            if(!wp_verify_nonce(self::field('join_key'),'dtr-join')||!get_option('dtrms_mail_enabled'))self::page('Refresh the signup page','Please reload the form and try again.'.$home);
+            $origin=self::field('origin');
+            if(!in_array($origin,['footer','account','popup','signup'],true))$origin='signup';
+            if(!wp_verify_nonce(self::field('join_key'),'dtr-join-'.$origin)||!get_option('dtrms_mail_enabled'))self::page('Refresh the signup page','Please reload the form and try again.'.$home);
             if(self::field('agree')!=='yes'||!self::interests()||!is_email(self::field('email')))self::page('Check your details','Go back and enter a valid email, select a topic and confirm your consent.'.$home);
-            if(!self::field('contact_site'))self::request(self::field('email'),self::field('first'),self::interests(),'signup');
+            if(!self::field('contact_site'))self::request(self::field('email'),self::field('first'),self::interests(),$origin);
             self::page('Check your inbox','If a new confirmation is needed, look for our email. Check spam too. If nothing arrives, try again in an hour.'.$home);
         }
         $token=is_string($_GET['key']??null)?$_GET['key']:'';
@@ -613,6 +661,7 @@ final class DTRMS_Newsletter {
             if($admin&&$task==='settings'){
                 if(self::field('enable')&&!self::install())wp_die('Could not create the local mailing list.');
                 update_option('dtrms_mail_enabled',self::field('enable')==='yes');
+                update_option('dtrms_mail_popup',self::field('popup')==='yes');
                 update_option('dtrms_mail_checkout',self::field('checkout')==='yes');
                 $enabled=self::field('enable')==='yes'&&self::field('delivery')==='yes';
                 update_option('dtrms_mail_limits',$enabled?['hour'=>min(60,max(1,absint(self::field('hour')))),'day'=>min(500,max(1,absint(self::field('day'))))]:false,false);
@@ -666,7 +715,7 @@ final class DTRMS_Newsletter {
         $nonce=wp_nonce_field('dtr-mail-desk','_wpnonce',false,false);
         $on=get_option('dtrms_mail_enabled');$limits=get_option('dtrms_mail_limits');
         $out='<a href="'.esc_url(DTR_Marketing_Studio::studio_url()).'">← Studio</a><p role="status">'.esc_html($notice).'</p>';
-        if($admin)$out.='<details '.(!$on?'open':'').'><summary>Newsletter setup</summary><form method="post">'.$nonce.'<p><label><input type="checkbox" name="enable" value="yes" '.checked($on,true,false).'> Enable local signup</label></p><p><label><input type="checkbox" name="checkout" value="yes" '.checked(get_option('dtrms_mail_checkout'),true,false).'> Offer signup at classic WooCommerce checkout</label></p><p><label><input type="checkbox" name="delivery" value="yes" '.checked((bool)$limits,true,false).'> Enable real subscriber sending. I have checked mail provider limits.</label></p><label>Hourly limit<input type="number" min="1" max="60" name="hour" value="'.(int)($limits['hour']??10).'"></label><label>Daily limit<input type="number" min="1" max="500" name="day" value="'.(int)($limits['day']??50).'"></label><button name="task" value="settings">Save settings</button><p>Paste this into an Elementor Shortcode widget</p><code>[dtr_newsletter_signup]</code></form></details>';
+        if($admin)$out.='<details '.(!$on?'open':'').'><summary>Newsletter setup</summary><form method="post">'.$nonce.'<p><label><input type="checkbox" name="enable" value="yes" '.checked($on,true,false).'> Enable local signup</label></p><p><label><input type="checkbox" name="popup" value="yes" '.checked(get_option('dtrms_mail_popup'),true,false).'> Show a homepage signup invitation to guests once per tab</label></p><p><label><input type="checkbox" name="checkout" value="yes" '.checked(get_option('dtrms_mail_checkout'),true,false).'> Offer signup at classic WooCommerce checkout</label></p><p><label><input type="checkbox" name="delivery" value="yes" '.checked((bool)$limits,true,false).'> Enable real subscriber sending. I have checked mail provider limits.</label></p><label>Hourly limit<input type="number" min="1" max="60" name="hour" value="'.(int)($limits['hour']??10).'"></label><label>Daily limit<input type="number" min="1" max="500" name="day" value="'.(int)($limits['day']??50).'"></label><button name="task" value="settings">Save settings</button><p>Paste this into an Elementor Shortcode widget</p><code>[dtr_newsletter_signup]</code></form></details>';
         if($monthly&&!$copy)$out.='<section><strong>'.esc_html($monthly['subject']).'</strong><p>Dex prepared '.count($monthly['sections']).' promotions from your saved plans.</p><a href="'.esc_url(add_query_arg('monthly',hash('sha256',wp_json_encode($monthly)),self::url())).'">Review monthly newsletter</a></section>';
         if($on)$out.=self::report($admin);
         if(self::shop_available())$out.=self::picker($nonce,$task==='search');
