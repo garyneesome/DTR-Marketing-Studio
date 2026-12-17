@@ -11,15 +11,33 @@ final class DTRMS_Newsletter {
         if(empty($draft['sections']))return [$draft['topic']];
         return array_values(array_unique(array_column($draft['sections'],'topic')));
     }
-    private static function audience($topic){
+    private static function personalised($draft){
+        return !empty($draft['sections'])&&!empty($draft['personalised']);
+    }
+    private static function recipients($draft){
+        return self::audience(self::topics_for($draft),self::personalised($draft));
+    }
+    private static function edition($draft,$allowed){
+        if(!self::personalised($draft))return array_diff(self::topics_for($draft),$allowed)?null:$draft;
+        $draft['sections']=array_values(array_filter($draft['sections'],static function($section)use($allowed){
+            return in_array($section['topic'],$allowed,true);
+        }));
+        if(!$draft['sections'])return null;
+        $draft['topic']=$draft['sections'][0]['topic'];
+        return $draft;
+    }
+    private static function audience($topic,$any=false){
         global $wpdb;
         $topics=(array)$topic;
         if(!$topics||array_diff($topics,array_keys(self::TOPICS)))return [];
-        $filters=implode(' AND ',array_fill(0,count($topics),'FIND_IN_SET(%s,topics)'));
+        $filters=implode($any?' OR ':' AND ',array_fill(0,count($topics),'FIND_IN_SET(%s,topics)'));
         $table=self::table();
-        $rows=$wpdb->get_results($wpdb->prepare("SELECT id,proof FROM $table WHERE status='active' AND $filters ORDER BY id LIMIT 501",$topics));
+        $rows=$wpdb->get_results($wpdb->prepare("SELECT id,proof,topics FROM $table WHERE status='active' AND ($filters) ORDER BY id LIMIT 501",$topics));
         $ids=[];
-        foreach((array)$rows as $row)$ids[$row->id]=hash('sha256',$row->proof);
+        foreach((array)$rows as $row){
+            $digest=hash('sha256',$row->proof);
+            $ids[$row->id]=$any?['digest'=>$digest,'topics'=>array_values(array_intersect($topics,explode(',',$row->topics)))]:$digest;
+        }
         return $ids;
     }
     private static function fingerprint($draft,$ids){
@@ -52,7 +70,7 @@ final class DTRMS_Newsletter {
             if($task==='queue'){
                 if($active)return 'Finish or cancel the current campaign first.';
                 if(!get_option('dtrms_mail_enabled')||!get_option('dtrms_mail_limits')||empty($draft['subject'])||empty($draft['body'])||$start<$now-60||$start>$now+90*DAY_IN_SECONDS)return 'Check sending settings and date.';
-                $ids=self::audience(self::topics_for($draft));
+                $ids=self::recipients($draft);
                 if(!$ids||count($ids)>500||!hash_equals(self::fingerprint($draft,$ids),$version))return 'Audience or draft changed. Review the latest preview.';
                 $owner=get_current_user_id();
                 if(!self::fresh_product($draft,$owner))return 'Product changed. Prepare a new draft.';
@@ -96,17 +114,23 @@ final class DTRMS_Newsletter {
             if(count($hour)>=$limits['hour']||count($job['attempts'])>=$limits['day'])return;
             $id=array_key_first($job['pending']);$digest=$job['pending'][$id];
             $table=self::table();
-            $row=$wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE id=%d AND status='active' AND FIND_IN_SET(%s,topics)",$id,$draft['topic']));
+            $row=$wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE id=%d AND status='active'",$id));
             if($wpdb->last_error)return;
             unset($job['pending'][$id]);
-            if(!$row||array_diff(self::topics_for($draft),explode(',',$row->topics))||!hash_equals($digest,hash('sha256',$row->proof))||!is_email($row->email)){
+            $allowed=$row?explode(',',$row->topics):[];
+            if(self::personalised($draft)){
+                $allowed=array_intersect($allowed,$digest['topics']??[]);
+                $digest=$digest['digest']??'';
+            }
+            $edition=self::edition($draft,$allowed);
+            if(!$row||!$edition||!hash_equals($digest,hash('sha256',$row->proof))||!is_email($row->email)){
                 $job['skipped']++;
             }else{
                 // Persist the claim before SMTP. An interrupted send is never retried.
                 $job['uncertain']++;$job['attempts'][]=$now;
                 if(!update_option(self::JOB,$job,false))return;
                 $url=add_query_arg(['member'=>$id,'key'=>self::signature($row)],self::url('manage'));
-                $html=self::preview($draft,$url);
+                $html=self::preview($edition,$url);
                 $ok=wp_mail($row->email,sanitize_text_field($draft['subject']),$html,['Content-Type: text/html; charset=UTF-8']);
                 $job['uncertain']--;
                 if($ok)$job['accepted']++;
@@ -132,10 +156,10 @@ final class DTRMS_Newsletter {
             $out.='</section>';
         }
         if(!$limits||!$can_send||!get_option('dtrms_mail_enabled')||empty($draft['subject']))return $out;
-        $ids=self::audience(self::topics_for($draft));
+        $ids=self::recipients($draft);
         if(!$ids||count($ids)>500)return $out.'<p>Choose an audience with 1 to 500 confirmed subscribers.</p>';
         $count=count($ids);
-        return $out.'<details><summary>Schedule saved newsletter</summary><form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr(self::fingerprint($draft,$ids)).'"><p>'.esc_html($draft['subject']).' · '.esc_html(implode(' + ',array_intersect_key(self::TOPICS,array_flip(self::topics_for($draft))))).'</p><label>Start time ('.esc_html(wp_timezone_string()).', blank for next queue run)<input type="datetime-local" name="start"></label><p><label><input type="checkbox" name="approve" value="yes" required> I checked the saved preview and approve sending to '.$count.' confirmed subscribers.</label></p><button name="task" value="queue">Queue for '.$count.' subscribers</button></form></details>';
+        return $out.'<details><summary>Schedule saved newsletter</summary><form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr(self::fingerprint($draft,$ids)).'"><p>'.esc_html($draft['subject']).' · '.esc_html(implode(self::personalised($draft)?' or ':' + ',array_intersect_key(self::TOPICS,array_flip(self::topics_for($draft))))).'</p><label>Start time ('.esc_html(wp_timezone_string()).', blank for next queue run)<input type="datetime-local" name="start"></label><p><label><input type="checkbox" name="approve" value="yes" required> I checked the saved preview and approve sending to '.$count.' confirmed subscribers.</label></p><button name="task" value="queue">Queue for '.$count.' subscribers</button></form></details>';
     }
     static function init(){
         add_action(self::TICK,[__CLASS__,'tick'],10,0);
@@ -409,7 +433,7 @@ final class DTRMS_Newsletter {
             else $item['subject']=$item['product']['title'];
             $sections[]=$item;
         }
-        return ['subject'=>'Dark Trooper Recordings | Your roundup','body'=>'Here’s what’s happening at Dark Trooper Recordings.','url'=>'','topic'=>$sections[0]['topic'],'sections'=>$sections];
+        return ['subject'=>'Dark Trooper Recordings | Your roundup','body'=>'Here’s what’s happening at Dark Trooper Recordings.','url'=>'','topic'=>$sections[0]['topic'],'sections'=>$sections,'personalised'=>true];
     }
     private static function section_key($data){
         return hash_hmac('sha256',get_current_blog_id().':'.get_current_user_id().':'.$data,wp_salt());
@@ -498,7 +522,7 @@ final class DTRMS_Newsletter {
         if(!$post&&isset($_GET['roundup'])){
             $copy=self::roundup($workspace,json_decode(wp_unslash((string)$_GET['roundup']),true));
             if(!$copy)self::page('Reopen your marketing plan','Check the selected campaigns and shop availability.');
-            $notice='Review each section. Only subscribers who chose every included topic qualify. Save to check the audience.';
+            $notice='Review each section. Save to check the audience and preview each topic.';
         }elseif(!$post&&isset($_GET['promotion'],$_GET['batch'])){
             $copy=self::plan_copy($workspace,wp_unslash($_GET['promotion']),wp_unslash($_GET['batch']));
             if(!$copy)self::page('Promotion unavailable','Check the saved plan, product and permissions. <a href="'.esc_url(self::url()).'">Open email marketing</a>');
@@ -552,6 +576,7 @@ final class DTRMS_Newsletter {
                 if(!$draft['subject']||!$draft['body']||!isset(self::TOPICS[$draft['topic']])||strlen($draft['body'])>30000||($draft['url']&&!wp_http_validate_url($draft['url'])))wp_die('Check subject, message and link.');
                 if(self::field('stories')){
                     $draft['sections']=self::read_sections();
+                    $draft['personalised']=self::field('personalised')==='yes';
                     $draft['topic']=$draft['sections'][0]['topic'];
                     $draft['url']='';
                 }elseif(self::field('product_id')){
@@ -603,12 +628,19 @@ final class DTRMS_Newsletter {
             if($product['image'])$extra.='<p><label><input type="checkbox" name="art" value="yes" '.checked(!empty($draft['art']),true,false).'> Include the shop image. I have permission to use it.</label></p>';
             $out.='<form method="post">'.$nonce.'<button name="task" value="blank">Start a plain newsletter</button></form>';
         }
-        $out.='<section><strong>Your newsletter draft</strong><p>Save and preview before testing. '.($admin&&$limits?'Scheduling uses the saved preview only.':'Subscriber sending is unavailable.').'</p><form method="post">'.$nonce.($multi?'<input type="hidden" name="topic" value="'.esc_attr($draft['topic']).'"><p>Subscribers must have selected every included topic.</p>':'<label>Audience<select name="topic">'.$options.'</select></label>').'<label>Subject<input name="subject" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="7">'.esc_textarea($draft['body']).'</textarea></label>'.$extra.($multi?'':'<label>Button link<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label>').'<button name="task" value="save">Save and preview</button></form></section>';
+        $out.='<section><strong>Your newsletter draft</strong><p>Save and preview before testing. '.($admin&&$limits?'Scheduling uses the saved preview only.':'Subscriber sending is unavailable.').'</p><form method="post">'.$nonce.($multi?'<input type="hidden" name="topic" value="'.esc_attr($draft['topic']).'"><p><label><input type="checkbox" name="personalised" value="yes" '.checked(self::personalised($draft),true,false).'> Personalise sections by subscriber interests</label></p><small>Everyone receives the same subject and introduction. Keep both general. Turn this off to reach only subscribers who chose every topic.</small>':'<label>Audience<select name="topic">'.$options.'</select></label>').'<label>Subject<input name="subject" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="7">'.esc_textarea($draft['body']).'</textarea></label>'.$extra.($multi?'':'<label>Button link<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label>').'<button name="task" value="save">Save and preview</button></form></section>';
         if(!$copy&&$multi&&$on){
-            $eligible=count(self::audience(self::topics_for($draft)));
-            $out.='<p>Saved audience · '.esc_html(implode(' + ',array_intersect_key(self::TOPICS,array_flip(self::topics_for($draft))))).' · '.($eligible>500?'over 500':$eligible).' confirmed</p>';
+            $eligible=count(self::recipients($draft));
+            $out.='<p>Saved audience · '.esc_html(implode(self::personalised($draft)?' or ':' + ',array_intersect_key(self::TOPICS,array_flip(self::topics_for($draft))))).' · '.($eligible>500?'over 500':$eligible).' confirmed</p>';
         }
         if(!$copy&&$draft['subject'])$out.='<section><strong>Saved preview</strong>'.self::preview($draft).'<form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr(hash('sha256',wp_json_encode($draft))).'"><button name="task" value="test">Email saved preview to myself</button></form></section>';
+        if(!$copy&&self::personalised($draft)&&count(self::topics_for($draft))>1){
+            $out.='<details><summary>Preview by subscriber interest</summary>';
+            foreach(self::topics_for($draft) as $topic){
+                $out.='<details><summary>'.esc_html(self::TOPICS[$topic]).' only</summary>'.self::preview(self::edition($draft,[$topic])).'</details>';
+            }
+            $out.='</details>';
+        }
         if($admin)$out.=self::queue_panel($draft,$nonce,!$copy);
         if($admin&&$on){
             $page=max(1,absint($_GET['pg']??1));$offset=($page-1)*25;
