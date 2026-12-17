@@ -144,7 +144,7 @@ final class DTRMS_Newsletter {
                 [$ok,$hint]=self::mail_result($row->email,sanitize_text_field($draft['subject']),$html);
                 $job['uncertain']--;
                 if($ok)$job['accepted']++;
-                else{$job['failed']++;$job['state']='paused';$job['note']='WordPress rejected a message. '.$hint.' If using FluentSMTP, review Email Logs before resuming. Do not resend the whole campaign.';}
+                else{$job['failed']++;$job['state']='paused';$job['note']='WordPress rejected a message. '.$hint.' If using FluentSMTP, review Email Logs before taking further action. Do not resend the whole campaign.';}
             }
             if(!$job['pending'])$job['state']='complete';
             update_option(self::JOB,$job,false);
@@ -180,11 +180,31 @@ final class DTRMS_Newsletter {
         if(preg_match('/\b5\.1\.1\b/',$message))return 'Possible invalid mailbox. Confirm the recipient in the provider log before blocking.';
         return 'Check the mail connection and provider response.';
     }
+    private static function queue_status($job){
+        $waiting=count($job['pending']);
+        $review=!empty($job['failed'])||!empty($job['uncertain']);
+        switch($job['state']){
+            case 'queued':
+                return ['Queued','WordPress processes the queue in the background. Sending limits can delay the next email.'];
+            case 'paused':
+                return ['Paused','Only the '.$waiting.' waiting '.($waiting===1?'email can':'emails can').' continue when you resume. Failed or uncertain attempts are not retried.'];
+            case 'cancelled':
+                return ['Cancelled','Remaining emails were cancelled. Messages already handed to the mailer cannot be recalled.'];
+            case 'complete':
+                return $review
+                    ? ['Finished · review needed','No emails are waiting. Check failed or uncertain attempts in your mail logs, and do not resend the whole campaign.']
+                    : ['Finished','No emails are waiting. A mailer handoff does not confirm inbox delivery.'];
+            default:
+                return ['Status unavailable','Refresh the page before taking any action.'];
+        }
+    }
     private static function queue_panel($draft,$nonce,$can_send){
         $job=get_option(self::JOB,[]);$limits=get_option('dtrms_mail_limits');
         $out='';
         if($job){
-            $out.='<section><strong>'.esc_html($job['draft']['subject']).'</strong><p>'.esc_html(ucfirst($job['state']).' · '.wp_date('d M Y H:i',$job['start'])).'</p><p>'.count($job['pending']).' waiting · '.$job['accepted'].' handed to mailer · '.$job['skipped'].' skipped · '.$job['failed'].' failed · '.$job['uncertain'].' uncertain</p><p>'.esc_html($job['note']).'</p>';
+            [$label,$advice]=self::queue_status($job);
+            $out.='<section><strong>'.esc_html($job['draft']['subject']).'</strong><p><b>'.esc_html($label).'</b> · Start: '.esc_html(wp_date('d M Y H:i',$job['start'])).'</p><p>'.count($job['pending']).' waiting · '.$job['accepted'].' handed to mailer · '.$job['skipped'].' skipped · '.$job['failed'].' failed · '.$job['uncertain'].' uncertain</p><p>'.esc_html($advice).'</p>';
+            if(!empty($job['note'])&&$job['state']!=='cancelled')$out.='<p>'.esc_html($job['note']).'</p>';
             if(in_array($job['state'],['queued','paused'],true)){
                 $action=$job['state']==='queued'?'pause':'resume';
                 $out.='<form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr($job['id']).'"><button name="task" value="'.$action.'">'.ucfirst($action).'</button><details><summary>Stop campaign</summary><button name="task" value="cancel">Cancel remaining emails</button></details></form></section>';

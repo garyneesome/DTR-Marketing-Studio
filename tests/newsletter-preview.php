@@ -59,3 +59,39 @@ $threw=false;
 try{$method->invoke(null,$to,$draft);}catch(RuntimeException $e){$threw=true;}
 verify($threw&&empty($GLOBALS['hooks']['wp_mail_failed']),'Transport exception left the failure handler attached');
 echo "Newsletter preview handoff and failure diagnostics passed\n";
+
+$status=new ReflectionMethod(DTRMS_Newsletter::class,'queue_status');
+$status->setAccessible(true);
+$job=['state'=>'complete','pending'=>[],'failed'=>0,'uncertain'=>0];
+[$label,$advice]=$status->invoke(null,$job);
+verify($label==='Finished'&&strpos($advice,'does not confirm inbox delivery')!==false,'Finished overstates delivery');
+foreach(['failed','uncertain'] as $field){
+    [$label,$advice]=$status->invoke(null,array_replace($job,[$field=>1]));
+    verify($label==='Finished · review needed'&&strpos($advice,'do not resend')!==false,'Finished queue hid a delivery problem');
+}
+[$label,$advice]=$status->invoke(null,array_replace($job,['state'=>'paused','pending'=>[17=>'test']]));
+verify($label==='Paused'&&strpos($advice,'Only the 1 waiting email can continue')!==false,'Paused status could mislead about retries');
+[$label,$advice]=$status->invoke(null,array_replace($job,['state'=>'cancelled']));
+verify($label==='Cancelled'&&strpos($advice,'cannot be recalled')!==false,'Cancellation overstates what was stopped');
+[$label,$advice]=$status->invoke(null,array_replace($job,['state'=>'queued']));
+verify($label==='Queued'&&strpos($advice,'Sending limits can delay')!==false,'Queued status promises a send time');
+echo "Newsletter status fixtures passed\n";
+
+// Exercise the rendered queue panel as well as its status calculation.
+function get_option($key,$fallback=false){return $key===DTRMS_Newsletter::JOB?$GLOBALS['queue']:$fallback;}
+function wp_date($format,$stamp){return gmdate($format,$stamp);}
+$GLOBALS['queue']=array_replace($job,[
+    'draft'=>['subject'=>'<script>bad</script>'],
+    'start'=>1700000000,
+    'failed'=>1,
+    'accepted'=>2,
+    'skipped'=>0,
+    'note'=>'Check FluentSMTP Email Logs.'
+]);
+$panel=new ReflectionMethod(DTRMS_Newsletter::class,'queue_panel');
+$panel->setAccessible(true);
+$html=$panel->invoke(null,[],'',true);
+verify(strpos($html,'Finished · review needed')!==false&&strpos($html,'1 failed')!==false,'Rendered queue does not flag a failed campaign');
+verify(strpos($html,'<script>')===false&&strpos($html,'FluentSMTP')!==false,'Queue rendering lost escaping or guidance');
+verify(strpos($html,'<button')===false,'Finished queue unexpectedly shows send controls');
+echo "Newsletter queue rendering passed\n";
