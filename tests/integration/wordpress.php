@@ -256,6 +256,10 @@ if($mode==='seed'){
  dtrms_ci_check($invoke('csv_cell'," =1+1")==="' =1+1"&&$invoke('csv_cell','normal')==='normal','Unsafe spreadsheet cell');
  dtrms_ci_check(!get_option('dtrms_mail_visits')&&DTRMS_Newsletter::install_visits(),'Visit analytics default or schema');
  update_option('dtrms_mail_visits',true);
+ dtrms_ci_check(DTRMS_Newsletter::install_sales(),'Sales table unavailable');
+ update_option('dtrms_mail_sales_ready',true);
+ update_option('dtrms_mail_sales',true);
+ update_option('dtrms_mail_opens',true);
  $fingerprint=$invoke('fingerprint',$draftMail,$audience);
  $invoke('transition','queue',$draftMail,$fingerprint,time());
  dtrms_ci_check(!get_option($jobKey),'Sending enabled by default');
@@ -283,6 +287,27 @@ if($mode==='seed'){
  parse_str(wp_parse_url($tagged['url'],PHP_URL_QUERY),$params);
  $outside=['url'=>'https://offsite.invalid/test']+$draftMail;
  dtrms_ci_check($invoke('tag_links',$outside,$archived['id'])===$outside&&isset($params['dtrms_visit']),'Visit scope');
+ $withSales=$invoke('tag_links',$linkDraft,$archived['id'],true);
+ dtrms_ci_check(strpos($withSales['url'],'utm_campaign='.$archived['id'])!==false,'Missing WooCommerce campaign tag');
+ $orderFixture=new class {
+  public $ref;public $refund=0;
+  public function get_id(){return 99123;}
+  public function get_currency(){return 'GBP';}
+  public function is_paid(){return true;}
+  public function get_total(){return 50;}
+  public function get_total_refunded(){return $this->refund;}
+  public function get_meta($key){return ['_wc_order_attribution_utm_source'=>'dtrms','_wc_order_attribution_utm_medium'=>'email','_wc_order_attribution_utm_campaign'=>$this->ref][$key]??'';}
+ };
+ $orderFixture->ref=$archived['id'];
+ $invoke('save_sale',$orderFixture);
+ $orderFixture->refund=10;
+ $invoke('save_sale',$orderFixture);
+ dtrms_ci_check($invoke('sales_report')[$archived['id']][0]==='1 paid · GBP 40.00','Wrong order count or refund');
+ $orderFixture->refund=50;$invoke('save_sale',$orderFixture);
+ dtrms_ci_check(!$invoke('sales_report'),'Full refund retained');
+ dtrms_ci_check($invoke('open_image',$archived,$member)==='','Tracking without opt in');
+ $image=$invoke('open_image',$archived,(object)['open_consent'=>time()]);
+ dtrms_ci_check(strpos($image,'dtrms_visit')!==false&&strpos($image,$addr)===false,'Opt-in image');
  $oldMethod=$_SERVER['REQUEST_METHOD']??'GET';$_SERVER['REQUEST_METHOD']='GET';
  $_GET['dtrms_visit']=$params['dtrms_visit'].'x';
  DTRMS_Newsletter::record_visit();
@@ -293,7 +318,7 @@ if($mode==='seed'){
  dtrms_ci_check(($totals[$archived['id']]['music']??0)===1,'Signed campaign visit');
  $report=$invoke('report',false);
  dtrms_ci_check(strpos($report,'Website visits')!==false&&strpos($report,'Dex suggests')!==false,'Engagement report');
- delete_option('dtrms_mail_visits');
+ delete_option('dtrms_mail_visits');delete_option('dtrms_mail_opens');delete_option('dtrms_mail_sales');
  dtrms_ci_check(strpos($report,'Signup form · 1')!==false&&strpos($report,'1 active subscriber')!==false&&strpos($report,'Queue fixture')===false&&strpos($report,$addr)===false,'Manager report privacy');
  $testJob=get_option($jobKey);$testJob['start']=time()-1;$testJob['attempts']=[time()-90];update_option($jobKey,$testJob);
  DTRMS_Newsletter::tick();

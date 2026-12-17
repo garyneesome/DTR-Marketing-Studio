@@ -81,7 +81,7 @@ final class DTRMS_Newsletter {
                 if(isset($history[$hash]))return 'This newsletter was already queued within 24 hours.';
                 $history[$hash]=$now;
                 $archive=$job?array_slice(array_merge([self::summary($job)],$job['archive']??[]),0,29):[];
-                $job=['tracked'=>(bool)get_option('dtrms_mail_visits'),'archive'=>$archive,'id'=>wp_generate_uuid4(),'owner'=>$owner,'draft'=>$draft,'state'=>'queued','start'=>max($now+10,$start),'pending'=>$ids,'attempts'=>$job['attempts']??[],'history'=>$history,'total'=>count($ids),'accepted'=>0,'failed'=>0,'skipped'=>0,'uncertain'=>0,'note'=>''];
+                $job=['opens'=>(bool)get_option('dtrms_mail_opens'),'sales'=>(bool)get_option('dtrms_mail_sales'),'tracked'=>(bool)get_option('dtrms_mail_visits'),'archive'=>$archive,'id'=>wp_generate_uuid4(),'owner'=>$owner,'draft'=>$draft,'state'=>'queued','start'=>max($now+10,$start),'pending'=>$ids,'attempts'=>$job['attempts']??[],'history'=>$history,'total'=>count($ids),'accepted'=>0,'failed'=>0,'skipped'=>0,'uncertain'=>0,'note'=>''];
             }elseif(!$active)return 'No active campaign.';
             elseif($task!=='tick'){
                 if(!hash_equals($job['id'],$version))return 'Refresh the campaign first.';
@@ -97,6 +97,7 @@ final class DTRMS_Newsletter {
                 if($saved&&$task==='queue'&&$job['tracked']){
                     $keep=array_merge([$job['id']],array_column($job['archive'],'id'));
                     $marks=implode(',',array_fill(0,count($keep),'%s'));
+                    if(get_option('dtrms_mail_sales_ready'))$wpdb->query($wpdb->prepare("DELETE FROM ".self::sales_table()." WHERE campaign NOT IN ($marks)",$keep));
                     $table=self::visits_table();
                     $wpdb->query($wpdb->prepare("DELETE FROM $table WHERE campaign NOT IN ($marks)",$keep));
                 }
@@ -138,8 +139,8 @@ final class DTRMS_Newsletter {
                 $job['uncertain']++;$job['attempts'][]=$now;
                 if(!update_option(self::JOB,$job,false))return;
                 $url=add_query_arg(['member'=>$id,'key'=>self::signature($row)],self::url('manage'));
-                if(!empty($job['tracked'])&&get_option('dtrms_mail_visits'))$edition=self::tag_links($edition,$job['id']);
-                $html=self::preview($edition,$url);
+                if(!empty($job['tracked'])&&get_option('dtrms_mail_visits'))$edition=self::tag_links($edition,$job['id'],!empty($job['sales'])&&get_option('dtrms_mail_sales'));
+                $html=self::preview($edition,$url).self::open_image($job,$row);
                 $ok=wp_mail($row->email,sanitize_text_field($draft['subject']),$html,['Content-Type: text/html; charset=UTF-8']);
                 $job['uncertain']--;
                 if($ok)$job['accepted']++;
@@ -171,6 +172,8 @@ final class DTRMS_Newsletter {
         return $out.'<details><summary>Schedule saved newsletter</summary><form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr(self::fingerprint($draft,$ids)).'"><p>'.esc_html($draft['subject']).' · '.esc_html(implode(self::personalised($draft)?' or ':' + ',array_intersect_key(self::TOPICS,array_flip(self::topics_for($draft))))).'</p><label>Start time ('.esc_html(wp_timezone_string()).', blank for next queue run)<input type="datetime-local" name="start"></label><p><label><input type="checkbox" name="approve" value="yes" required> I checked the saved preview and approve sending to '.$count.' confirmed subscribers.</label></p><button name="task" value="queue">Queue for '.$count.' subscribers</button></form></details>';
     }
     static function init(){
+        foreach(['woocommerce_order_status_changed','woocommerce_order_refunded','woocommerce_payment_complete','woocommerce_update_order'] as $hook)add_action($hook,[__CLASS__,'update_sale'],99,1);
+        foreach(['woocommerce_delete_order','woocommerce_trash_order'] as $hook)add_action($hook,[__CLASS__,'forget_order'],10,1);
         add_action(self::TICK,[__CLASS__,'tick'],10,0);
         add_filter('wp_privacy_personal_data_exporters',static function($items){
             $items['dtrms-newsletter']=['exporter_friendly_name'=>'DTR newsletter','callback'=>[__CLASS__,'export']];
@@ -234,6 +237,7 @@ final class DTRMS_Newsletter {
             requested bigint(20) NOT NULL,
             confirmed bigint(20) NOT NULL DEFAULT 0,
             withdrawn bigint(20) NOT NULL DEFAULT 0,
+            open_consent bigint(20) NOT NULL DEFAULT 0,
             proof char(64) NOT NULL,
             PRIMARY KEY  (id),
             UNIQUE KEY email (email),
@@ -332,6 +336,7 @@ final class DTRMS_Newsletter {
         $old=$wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE email=%s",$email));
         if($old){
             if(in_array($old->status,['active','blocked'],true)||$old->requested>$now-3600)return false;
+            if(property_exists($old,'open_consent'))$record['open_consent']=0;
             $ok=$wpdb->update($table,$record,['id'=>$old->id,'status'=>$old->status,'requested'=>$old->requested]);
         }else $ok=$wpdb->insert($table,$record);
         if(!$ok)return false;
@@ -391,6 +396,11 @@ final class DTRMS_Newsletter {
         nocache_headers();header('Referrer-Policy: no-referrer');header('X-Robots-Tag: noindex, nofollow');header('X-Frame-Options: DENY');
         if(!is_ssl())wp_die('HTTPS required.',403);
         $mode=$_GET['dtrms_mail'];$post=$_SERVER['REQUEST_METHOD']==='POST';
+        if($mode==='image'){
+            self::record_visit();
+            header('Content-Type: image/gif');
+            echo base64_decode('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==');exit;
+        }
         if($mode==='desk'){
             if(!DTRMS_Access::allowed())wp_die('Studio access required.',403);
             self::desk($post);
@@ -428,11 +438,13 @@ final class DTRMS_Newsletter {
         if($post){
             if(self::field('task')==='stop')self::page(self::withdraw($row->id,$proof)?'You’re unsubscribed':'Reopen your link',$home);
             if(self::interests()){
-                $ok=$wpdb->update($table,['topics'=>self::interests()],['id'=>$row->id,'status'=>'active','proof'=>$proof]);
+                $changes=['topics'=>self::interests()];
+                if(property_exists($row,'open_consent'))$changes['open_consent']=get_option('dtrms_mail_opens')&&self::field('count_images')==='yes'?time():0;
+                $ok=$wpdb->update($table,$changes,['id'=>$row->id,'status'=>'active','proof'=>$proof]);
                 self::page($ok===false?'Please try again':'Preferences saved',$home);
             }
         }
-        self::page('Email preferences','<form method="post">'.$nonce.self::choices(explode(',',$row->topics)).'<button>Save selected topics</button><hr><button name="task" value="stop">Unsubscribe from all emails</button></form>');
+        self::page('Email preferences','<form method="post">'.$nonce.self::choices(explode(',',$row->topics)).(get_option('dtrms_mail_opens')?'<p><label><input type="checkbox" name="count_images" value="yes" '.checked(!empty($row->open_consent),true,false).'> Allow a small image in future newsletters so Dark Trooper can count image loads by campaign. Optional. Untick and save to stop future inclusion.</label></p>':'').'<button>Save selected topics</button><hr><button name="task" value="stop">Unsubscribe from all emails</button></form>');
     }
     private static function shop_available(){
         return function_exists('wc_get_product')&&current_user_can('edit_products');
@@ -586,6 +598,67 @@ final class DTRMS_Newsletter {
         }
         return null;
     }
+    private static function sales_table(){
+        global $wpdb;
+        return $wpdb->prefix.'dtrms_newsletter_sales';
+    }
+    static function install_sales(){
+        global $wpdb;
+        $table=self::sales_table();
+        require_once ABSPATH.'wp-admin/includes/upgrade.php';
+        dbDelta("CREATE TABLE $table (
+            order_id bigint(20) unsigned NOT NULL,
+            campaign char(36) NOT NULL,
+            currency varchar(8) NOT NULL,
+            amount decimal(22,6) NOT NULL,
+            PRIMARY KEY  (order_id),
+            KEY campaign (campaign)
+        ) ".$wpdb->get_charset_collate().";");
+        return $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table)))===$table;
+    }
+    static function forget_order($id){
+        global $wpdb;
+        if(get_option('dtrms_mail_sales_ready'))$wpdb->delete(self::sales_table(),['order_id'=>absint($id)]);
+    }
+    static function update_sale($id){
+        if(!function_exists('wc_get_order')||!get_option('dtrms_mail_sales_ready'))return;
+        $order=wc_get_order($id);
+        if($order&&$order->get_type()==='shop_order')self::save_sale($order);
+    }
+    private static function save_sale($order){
+        global $wpdb;
+        $id=$order->get_id();
+        if(!$order->is_paid()){self::forget_order($id);return;}
+        $meta='_wc_order_attribution_utm_';
+        $code=(string)$order->get_meta($meta.'campaign');
+        if($order->get_meta($meta.'source')!=='dtrms'||$order->get_meta($meta.'medium')!=='email'||!wp_is_uuid($code)){
+            self::forget_order($id);return;
+        }
+        $job=get_option(self::JOB,[]);
+        if(!$job)return;
+        foreach(array_merge([self::summary($job)],$job['archive']??[]) as $item){
+            if(empty($item['sales'])||($item['id']??'')!==$code)continue;
+            $table=self::sales_table();
+            $amount=max(0,(float)$order->get_total()-(float)$order->get_total_refunded());
+            if(!$amount){self::forget_order($id);return;}
+            if(!get_option('dtrms_mail_sales')||!get_option('dtrms_mail_enabled')){
+                $wpdb->update($table,['amount'=>$amount],['order_id'=>$id,'campaign'=>$code]);
+                return;
+            }
+            $wpdb->replace($table,['order_id'=>$id,'campaign'=>$code,'currency'=>$order->get_currency(),'amount'=>$amount]);
+            return;
+        }
+    }
+    private static function sales_report(){
+        global $wpdb;
+        $totals=[];
+        if(!get_option('dtrms_mail_sales'))return $totals;
+        $table=self::sales_table();
+        foreach((array)$wpdb->get_results("SELECT campaign,currency,COUNT(*) AS orders_count,SUM(amount) AS amount FROM $table GROUP BY campaign,currency") as $row){
+            $totals[$row->campaign][]=(int)$row->orders_count.' paid · '.$row->currency.' '.number_format_i18n((float)$row->amount,2);
+        }
+        return $totals;
+    }
     private static function visits_table(){
         global $wpdb;
         return $wpdb->prefix.'dtrms_newsletter_visits';
@@ -606,25 +679,32 @@ final class DTRMS_Newsletter {
         $key=$id.'.'.$topic;
         return $key.'.'.hash_hmac('sha256',get_current_blog_id().'|'.$key,wp_salt('auth'));
     }
-    private static function tag_links($draft,$id){
+    private static function tag_links($draft,$id,$sales=false){
         if(!empty($draft['sections'])){
-            foreach($draft['sections'] as $i=>$section)$draft['sections'][$i]=self::tag_links($section,$id);
+            foreach($draft['sections'] as $i=>$section)$draft['sections'][$i]=self::tag_links($section,$id,$sales);
         }elseif(!empty($draft['url'])&&wp_parse_url($draft['url'],PHP_URL_SCHEME)==='https'&&
             strtolower((string)wp_parse_url($draft['url'],PHP_URL_HOST))===strtolower((string)wp_parse_url(home_url(),PHP_URL_HOST))){
+            if($sales&&!preg_match('/[?&]utm_/i',$draft['url']))$draft['url']=add_query_arg(['utm_source'=>'dtrms','utm_medium'=>'email','utm_campaign'=>$id,'utm_content'=>$draft['topic']],$draft['url']);
             $draft['url']=add_query_arg('dtrms_visit',self::visit_key($id,$draft['topic']),$draft['url']);
         }
         return $draft;
+    }
+    private static function open_image($job,$row){
+        if(empty($job['opens'])||empty($row->open_consent)||!get_option('dtrms_mail_opens')||!get_option('dtrms_mail_visits'))return '';
+        $src=add_query_arg('dtrms_visit',self::visit_key($job['id'],'loads'),self::url('image'));
+        return '<img width="1" height="1" alt="" src="'.esc_url($src).'">';
     }
     static function record_visit(){
         global $wpdb;
         if(!isset($_GET['dtrms_visit'])||!is_string($_GET['dtrms_visit'])||($_SERVER['REQUEST_METHOD']??'')!=='GET'||is_404()||is_preview()||!get_option('dtrms_mail_visits')||!get_option('dtrms_mail_enabled'))return;
         $key=$_GET['dtrms_visit'];
         $parts=explode('.',$key);
-        if(count($parts)!==3||!wp_is_uuid($parts[0])||!isset(self::TOPICS[$parts[1]])||!hash_equals(self::visit_key($parts[0],$parts[1]),$key))return;
+        if(count($parts)!==3||!wp_is_uuid($parts[0])||(!isset(self::TOPICS[$parts[1]])&&$parts[1]!=='loads')||!hash_equals(self::visit_key($parts[0],$parts[1]),$key))return;
         $job=get_option(self::JOB,[]);
         if(!$job)return;
         foreach(array_merge([self::summary($job)],$job['archive']??[]) as $item){
             if(($item['id']??'')!==$parts[0]||empty($item['tracked'])||$item['start']<time()-90*DAY_IN_SECONDS)continue;
+            if($parts[1]==='loads'&&(!get_option('dtrms_mail_opens')||empty($item['opens'])||($_GET['dtrms_mail']??'')!=='image'))return;
             $table=self::visits_table();
             $wpdb->query($wpdb->prepare("INSERT INTO $table (campaign,topic,visits) VALUES (%s,%s,1) ON DUPLICATE KEY UPDATE visits=visits+1",$parts[0],$parts[1]));
             return;
@@ -664,7 +744,7 @@ final class DTRMS_Newsletter {
         return '';
     }
     private static function summary($job){
-        return ['id'=>$job['id'],'tracked'=>!empty($job['tracked']),'topics'=>self::topics_for($job['draft']),'start'=>$job['start'],'state'=>$job['state'],'total'=>$job['total'],'accepted'=>$job['accepted'],'failed'=>$job['failed'],'skipped'=>$job['skipped'],'uncertain'=>$job['uncertain'],'subject'=>$job['draft']['subject']];
+        return ['id'=>$job['id'],'opens'=>!empty($job['opens']),'sales'=>!empty($job['sales']),'tracked'=>!empty($job['tracked']),'topics'=>self::topics_for($job['draft']),'start'=>$job['start'],'state'=>$job['state'],'total'=>$job['total'],'accepted'=>$job['accepted'],'failed'=>$job['failed'],'skipped'=>$job['skipped'],'uncertain'=>$job['uncertain'],'subject'=>$job['draft']['subject']];
     }
     private static function report($admin){
         global $wpdb;
@@ -683,6 +763,8 @@ final class DTRMS_Newsletter {
         $job=get_option(self::JOB,[]);
         $items=$job?array_merge([self::summary($job)],$job['archive']??[]):[];
         $counts=self::visit_totals();
+        $sales=$admin?self::sales_report():[];
+        $loads=get_option('dtrms_mail_opens')?$wpdb->get_results("SELECT campaign,visits FROM ".self::visits_table()." WHERE topic='loads'",OBJECT_K):[];
         $advice=self::advice($items,$counts);
         if($advice)$out.='<p><strong>Dex suggests</strong><br>'.esc_html($advice).'</p>';
         if($job){
@@ -690,6 +772,8 @@ final class DTRMS_Newsletter {
             $out.='<p>Recent campaigns · mailer acceptance does not confirm inbox delivery.</p>';
             foreach($items as $item){
                 $out.='<p><strong>'.esc_html(wp_date('d M Y',$item['start']).' · '.$item['state']).'</strong>'.($admin?'<br>'.esc_html($item['subject']):'').'<br>'.(int)$item['accepted'].' of '.(int)$item['total'].' handed to mailer · '.(int)$item['failed'].' failed · '.(int)$item['skipped'].' skipped · '.(int)$item['uncertain'].' uncertain</p>';
+                if(isset($loads[$item['id']??'']))$out.='<p>Opt-in image loads · '.(int)$loads[$item['id']]->visits.' (includes preloads and repeats)</p>';
+                if(isset($sales[$item['id']??'']))$out.='<p>Attributed orders · '.esc_html(implode(' / ',$sales[$item['id']])).'</p>';
                 if(!empty($item['tracked'])&&get_option('dtrms_mail_visits')){
                     $lines=[];
                     foreach($counts[$item['id']]??[] as $topic=>$number)$lines[]=self::TOPICS[$topic].' · '.$number;
@@ -835,6 +919,11 @@ final class DTRMS_Newsletter {
                 update_option('dtrms_mail_enabled',self::field('enable')==='yes');
                 $visits=self::field('visits')==='yes';
                 if($visits&&!self::install_visits())wp_die('Could not create the local visit report.');
+                $sales=$visits&&self::field('sales')==='yes';
+                if($sales&&!self::install_sales())wp_die('Unable to create the sales report table.');
+                if($sales)update_option('dtrms_mail_sales_ready',true);
+                update_option('dtrms_mail_sales',$sales);
+                update_option('dtrms_mail_opens',$visits&&self::field('opens')==='yes');
                 update_option('dtrms_mail_visits',$visits);
                 update_option('dtrms_mail_popup',self::field('popup')==='yes');
                 update_option('dtrms_mail_checkout',self::field('checkout')==='yes');
@@ -901,7 +990,7 @@ final class DTRMS_Newsletter {
         $nonce=wp_nonce_field('dtr-mail-desk','_wpnonce',false,false);
         $on=get_option('dtrms_mail_enabled');$limits=get_option('dtrms_mail_limits');
         $out='<a href="'.esc_url(DTR_Marketing_Studio::studio_url()).'">← Studio</a><p role="status">'.esc_html($notice).'</p>';
-        if($admin)$out.='<details '.(!$on?'open':'').'><summary>Newsletter setup</summary><form method="post">'.$nonce.'<p><label><input type="checkbox" name="enable" value="yes" '.checked($on,true,false).'> Enable local signup</label></p><p><label><input type="checkbox" name="popup" value="yes" '.checked(get_option('dtrms_mail_popup'),true,false).'> Show a homepage signup invitation to guests once per tab</label></p><p><label><input type="checkbox" name="checkout" value="yes" '.checked(get_option('dtrms_mail_checkout'),true,false).'> Offer signup at classic WooCommerce checkout</label></p><p><label><input type="checkbox" name="visits" value="yes" '.checked(get_option('dtrms_mail_visits'),true,false).'> Count visits to this website from new newsletter campaigns by topic</label></p><p><label><input type="checkbox" name="delivery" value="yes" '.checked((bool)$limits,true,false).'> Enable real subscriber sending. I have checked mail provider limits.</label></p><label>Hourly limit<input type="number" min="1" max="60" name="hour" value="'.(int)($limits['hour']??10).'"></label><label>Daily limit<input type="number" min="1" max="500" name="day" value="'.(int)($limits['day']??50).'"></label><button name="task" value="settings">Save settings</button><p>Paste this into an Elementor Shortcode widget</p><code>[dtr_newsletter_signup]</code></form></details>';
+        if($admin)$out.='<details '.(!$on?'open':'').'><summary>Newsletter setup</summary><form method="post">'.$nonce.'<p><label><input type="checkbox" name="enable" value="yes" '.checked($on,true,false).'> Enable local signup</label></p><p><label><input type="checkbox" name="popup" value="yes" '.checked(get_option('dtrms_mail_popup'),true,false).'> Show a homepage signup invitation to guests once per tab</label></p><p><label><input type="checkbox" name="checkout" value="yes" '.checked(get_option('dtrms_mail_checkout'),true,false).'> Offer signup at classic WooCommerce checkout</label></p><p><label><input type="checkbox" name="visits" value="yes" '.checked(get_option('dtrms_mail_visits'),true,false).'> Count visits to this website from new newsletter campaigns by topic</label></p><p><label><input type="checkbox" name="opens" value="yes" '.checked(get_option('dtrms_mail_opens'),true,false).'> Offer optional campaign image counting in subscriber preferences (requires visit counting)</label></p><p><label><input type="checkbox" name="sales" value="yes" '.checked(get_option('dtrms_mail_sales'),true,false).'> Match newsletter visits to paid WooCommerce orders (requires visit counting and WooCommerce order attribution)</label></p><p><label><input type="checkbox" name="delivery" value="yes" '.checked((bool)$limits,true,false).'> Enable real subscriber sending. I have checked mail provider limits.</label></p><label>Hourly limit<input type="number" min="1" max="60" name="hour" value="'.(int)($limits['hour']??10).'"></label><label>Daily limit<input type="number" min="1" max="500" name="day" value="'.(int)($limits['day']??50).'"></label><button name="task" value="settings">Save settings</button><p>Paste this into an Elementor Shortcode widget</p><code>[dtr_newsletter_signup]</code></form></details>';
         if($monthly&&!$copy)$out.='<section><strong>'.esc_html($monthly['subject']).'</strong><p>Dex prepared '.count($monthly['sections']).' promotions from your saved plans.</p><a href="'.esc_url(add_query_arg('monthly',hash('sha256',wp_json_encode($monthly)),self::url())).'">Review monthly newsletter</a></section>';
         if($on)$out.=self::report($admin);
         if(!$post&&!$copy&&self::shop_available())$out.=self::ideas($nonce);

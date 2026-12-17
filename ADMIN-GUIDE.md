@@ -1,6 +1,6 @@
 # DTR Marketing Studio — administrator guide
 
-Release candidate 0.271.0. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
+Release candidate 0.272.0. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
 
 ## Install, update and grant Studio access
 
@@ -72,3 +72,8 @@ Under Newsletter setup, enable the guest homepage invitation only if wanted. It 
 Website visit counting is off by default. Review the site's privacy notice and analytics settings before enabling it in Newsletter setup. Newly queued newsletters use the same signed campaign and topic parameter for all recipients on local HTTPS buttons. No tracking pixels or recipient identifiers are added to those buttons. The site stores aggregate counts in the dtrms_newsletter_visits table. Links count for up to 90 days while a campaign remains in the last 30. Older counters are pruned on the next tracked campaign. Disabling stops recording. Other site logs and analytics may still record URLs.
 
 Under Subscribers, administrators can look up an exact email and export a private CSV of every status. Never use the full export as a send list. Keep it secure and respect withdrawn and blocked records. After confirming a permanent failure with the mail provider, use Manage → Confirmed hard bounce. Blocking removes the active subscription and prevents new signups at that address. Erasure also removes the block.
+
+### Optional order and email measurement
+Both settings start off and require visit counting. Review site notices, consent settings, logs and cache rules before enabling. Paid order matching requires WooCommerce order attribution. New campaigns add UTM tags to same-host HTTPS buttons without existing UTM parameters. Administrator reports group paid order totals including tax and delivery less refunds by currency. The site-prefix dtrms_newsletter_sales table stores the order ID, amount, currency and campaign. Totals rely on WooCommerce attribution and order updates. They are estimates, not proof of a sale caused by an email. Test with an actual staging checkout and refund.
+
+Campaign image counting requires separate subscriber permission in their private preferences. Existing subscriptions start without permission. The same image URL is used across a campaign. It contains no recipient identifier. Mail clients and proxies can preload or block it. Saving preferences without permission stops inclusion in future sends. Images already delivered can still load. Turning counting off stops recording. Exclude dtrms_mail pages from caching.
