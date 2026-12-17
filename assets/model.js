@@ -1334,6 +1334,17 @@ function autopilotPlan(campaigns=[],products=[],records=[],options={},prefs={},d
  const rows=publishingRows(all,records),dateFor=r=>localDay(r.due)||r.suggested||r.manualPublishedOn||'',occupied=new Set();
  for(const r of rows){const d=dateFor(r);if(d>=start&&d<=end)occupied.add(d+'|'+(publishingPlatformKeys[r.kind]||r.kind));}
  const recentCampaign=c=>rows.some(r=>r.campaign===c.id&&(!dateFor(r)&&!['published','marked','manualDone'].includes(r.status)||dateFor(r)>=recent&&dateFor(r)<=end));
+ const history=new Map(),blocked=new Set();
+ for(const c of all){
+  const id=nativeProductId(c.nativeProductId)||products.find(p=>p.link&&p.link===c.link)?.id;
+  if(!id)continue;
+  if(recentCampaign(c))blocked.add(id);
+  for(const r of rows){
+   if(r.campaign!==c.id)continue;
+   const d=dateFor(r);
+   if(d&&d<start&&d>(history.get(id)||''))history.set(id,d);
+  }
+ }
  const candidates=[];
  for(const c of all){
   if(ids.length&&!ids.includes(c.id)||options.type&&c.type!==options.type||options.products&&!nativeProductId(c.nativeProductId)&&!['Merchandise','Mentoring','Education course'].includes(c.type))continue;
@@ -1349,7 +1360,24 @@ function autopilotPlan(campaigns=[],products=[],records=[],options={},prefs={},d
    candidates.push({key:'product:'+p.id,campaignId:'',productId:p.id,visibility:p.visibility,title:p.title,type,link:p.link,release:'',reason:p.onSale?'Available shop product currently on sale; verify offer details':'Available shop product without a saved campaign',priority:p.onSale?1:3,capacity:4});
   }
  }
- candidates.sort((a,b)=>a.priority-b.priority||(a.release||end).localeCompare(b.release||end)||String(a.title).localeCompare(String(b.title)));
+ for(let i=candidates.length-1;i>=0;i--){
+  const c=candidates[i],p=eligible.find(p=>p.id===c.productId);
+  if(!p)continue;
+  if(blocked.has(p.id)){candidates.splice(i,1);continue;}
+  if(c.priority===0)continue;
+  const last=history.get(p.id),created=offsetDate(p.createdOn||'',0);
+  const saleEnd=offsetDate(p.saleEndsOn||'',0);
+  if(p.onSale&&(!saleEnd||saleEnd>=start)){
+   c.priority=1;c.reason=saleEnd?'Offer ends '+saleEnd+' · verify before posting':'On sale now · verify the offer before posting';
+   c.offerUntil=saleEnd;
+  }else if(created&&created<=day&&created>=offsetDate(start,-14)){
+   c.priority=1.5;c.reason='Added to the shop in the last two weeks';
+  }else{
+   c.priority=last?3:2;
+   c.reason=last?'Last recorded promotion '+last:'No dated promotion recorded for this product';
+  }
+ }
+ candidates.sort((a,b)=>a.priority-b.priority||(history.get(a.productId)||'').localeCompare(history.get(b.productId)||'')||(a.release||end).localeCompare(b.release||end)||String(a.title).localeCompare(String(b.title)));
  const plan=[],seen=new Set();let newCount=0;
  const target=Math.min(8,new Set(candidates.map(c=>c.productId||c.key)).size);
  const usedTypes=new Map();
@@ -1376,7 +1404,7 @@ function autopilotPlan(campaigns=[],products=[],records=[],options={},prefs={},d
    slots.sort((a,b)=>distance(a)-distance(b));
   }
   if(c.release>=start&&c.release<=end)slots=[c.release,...slots.filter(d=>d!==c.release)];
-  for(const d of slots){if(kinds.every(k=>!occupied.has(d+'|'+(publishingPlatformKeys[k]||k)))){slot=d;break;}}
+  for(const d of slots){if(c.offerUntil&&d>c.offerUntil)continue;if(kinds.every(k=>!occupied.has(d+'|'+(publishingPlatformKeys[k]||k)))){slot=d;break;}}
   if(!slot)continue;
   for(const k of kinds)occupied.add(slot+'|'+(publishingPlatformKeys[k]||k));
   plan.push({...c,date:slot,platforms:kinds,phase:c.release&&slot<c.release?instagramPhases[0]:instagramPhases[1]});seen.add(c.key);if(c.productId)seen.add('product-id:'+c.productId);if(!c.campaignId)newCount++;

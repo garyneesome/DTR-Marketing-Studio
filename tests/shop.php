@@ -13,7 +13,7 @@ class ShopFixture {
     public $status='publish';
     public function __call($name,$args){
         $values=[
-            'get_id'=>22,'get_name'=>'Course','get_status'=>$this->status,'get_catalog_visibility'=>'hidden','get_permalink'=>'https://shop.test/product/course/',
+            'get_date_created'=>new class {public function date($format){return '2026-12-01';}},'get_date_on_sale_to'=>null,'get_id'=>22,'get_name'=>'Course','get_status'=>$this->status,'get_catalog_visibility'=>'hidden','get_permalink'=>'https://shop.test/product/course/',
             'get_short_description'=>'<p>Test product</p>','get_description'=>'Description','is_on_sale'=>false,'is_in_stock'=>true,
             'get_price_html'=>'<span>&pound;550</span>','get_price'=>'550','get_regular_price'=>'550','get_sale_price'=>'','get_image_id'=>15
         ];
@@ -21,6 +21,7 @@ class ShopFixture {
     }
 }
 $p=new ShopFixture();
+shop_check(DTRMS_Shop::row($p)['createdOn']==='2026-12-01','Missing creation date');
 shop_check(DTRMS_Shop::accessible(22),'Editable product denied');
 shop_check(!DTRMS_Shop::accessible(0)&&!DTRMS_Shop::accessible(21),'Missing or unauthorised product allowed');
 $GLOBALS['shop_edit']=false;shop_check(!DTRMS_Shop::accessible(22),'Unauthorised product allowed');$GLOBALS['shop_edit']=true;

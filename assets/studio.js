@@ -1083,6 +1083,23 @@ async function dexSend(f,checkOnly=false){
  if(!jobs.length){s.textContent='Choose at least one account.';return;}
  publishingBusy=true;ref.working=true;lockMediaForm(f,true);let count=0,attempt=false;
  try{
+  const shopChecks=new Map();
+  for(const {x} of jobs){
+   const id=M.nativeProductId(x.nativeProductId);
+   if(!id)continue;
+   s.textContent='Checking shop availability…';
+   if(!shopChecks.has(id)){
+    const result=await request('dtrms_shop_product_review',{id:String(id)});
+    if(modal!==ref||!f.isConnected)return;
+    shopChecks.set(id,result?.product);
+   }
+   const product=shopChecks.get(id);
+   if(!M.autopilotProduct(product)||product.id!==id||product.link!==x.link){
+    lockMediaForm(f,false);
+    s.textContent='Check stock and the shop link for '+x.name+'. Nothing sent. Skip this product or review it in the shop.';
+    return;
+   }
+  }
   const records=await dexCheck(jobs);
   if(modal!==ref||!f.isConnected)return;
   const reserved=new Set();
@@ -1210,7 +1227,7 @@ async function applyAutopilot(f){
    for(const p of prepared.filter(z=>z.product)){
     const checked=(await request('dtrms_shop_product_review',{id:String(p.product.id)}))?.product;
     if(modal!==ref||!f.isConnected)return;
-    if(!M.autopilotProduct(checked)||['id','title','link','visibility','image'].some(k=>checked[k]!==p.product[k]))throw Error('A selected product changed while preparing artwork. Regenerate the plan before saving.');
+    if(!M.autopilotProduct(checked)||['id','title','link','visibility','image','onSale','saleEndsOn'].some(k=>checked[k]!==p.product[k]))throw Error('A selected product changed while preparing artwork. Regenerate the plan before saving.');
    }
    const latest=M.calendarSnapshot(await request('dtrms_pub_calendar',{}));
    if(!latest||latest.limited||chosen.some(r=>!M.autopilotPlan(state.campaigns,products,latest.items,ref.autopilotOptions,savedCreationDefaults(null)).some(n=>JSON.stringify(n)===JSON.stringify(r))))throw Error('Your plan changed while preparing artwork. Regenerate the plan before saving.');

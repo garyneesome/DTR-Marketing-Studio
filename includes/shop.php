@@ -21,12 +21,16 @@ final class DTRMS_Shop {
     public static function row($product) {
         $id=$product->get_id();
         $status=$product->get_status();
+        $created=$product->get_date_created();
+        $sale_end=$product->get_date_on_sale_to();
         $protected=(string)get_post_field('post_password',$id)!=='';
         return [
             'id'=>$id,'title'=>$product->get_name(),'status'=>$status,'sku'=>$product->get_sku(),
             'visibility'=>$product->get_catalog_visibility(),'passwordProtected'=>$protected,
             'link'=>$status==='publish'&&!$protected?$product->get_permalink():'',
             'summary'=>wp_trim_words(wp_strip_all_tags($product->get_short_description()?:$product->get_description()),60),
+            'createdOn'=>$created?$created->date('Y-m-d'):'',
+            'saleEndsOn'=>$sale_end?$sale_end->date('Y-m-d'):'',
             'onSale'=>$product->is_on_sale(),'inStock'=>$product->is_in_stock(),
             'priceLabel'=>html_entity_decode(wp_strip_all_tags($product->get_price_html()),ENT_QUOTES,'UTF-8'),
             'price'=>$product->get_price(),'regularPrice'=>$product->get_regular_price(),'salePrice'=>$product->get_sale_price(),
