@@ -789,7 +789,7 @@ assert.equal(importPublishes,0);
 assert.deepEqual(importErrors,[]);await importPage.close();
 // Dex review-based automation: hidden products are opt-in; fresh check before one save.
 const dexPage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
-let dexCalendar=[],dexSaved=null,dexPublishes=0,dexReviews=0,dexUploads=0;
+let dexLive=null,dexCalendar=[],dexSaved=null,dexPublishes=0,dexReviews=0,dexUploads=0;
 const dexProduct={id:61,title:'Dex fixture hoodie',status:'publish',visibility:'visible',passwordProtected:false,inStock:true,link:'https://dex.test/product/hoodie/',image:'https://dex.test/hoodie.png',onSale:false};
 const dexHidden={...dexProduct,id:62,title:'Hidden course fixture',visibility:'hidden',link:'https://dex.test/hidden/',image:'https://dex.test/missing.png'};
 await dexPage.route('https://dex.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
@@ -808,6 +808,7 @@ await dexPage.route('https://dex.test/save',r=>{
  if(a==='dtrms_pub_orgs')return r.fulfill({json:{success:true,data:{organizations:[{id:'other',name:'Other workspace'},{id:'org',name:'Dex workspace'}]}}});
  if(a==='dtrms_pub_channels')return r.fulfill({json:{success:true,data:{channels:['instagram','facebook'].map(service=>({service,id:service,name:service,type:service==='facebook'?'page':'business'}))}}});
  if(a==='dtrms_save'){dexSaved=JSON.parse(p.get('state'));return r.fulfill({json:{success:true,data:{revision:dexSaved.revision+1}}});}
+ if(a==='dtrms_pub_slots')return r.fulfill({json:{success:true,data:!dexLive?{}:p.get('cursor')==='second'?{slots:[dexLive],cursor:''}:{slots:[],cursor:'second'}}});
  if(a==='dtrms_pub_calendar')return r.fulfill({json:{success:true,data:{limited:false,items:dexCalendar}}});
  if(a==='dtrms_pub_schedule'){dexPublishes++;return r.fulfill({json:{success:true,data:{receipt:{id:'post',state:'queued',status:'scheduled'}}}});}
  return r.fulfill({json:{success:true,data:{limited:false,items:[]}}});
@@ -879,10 +880,14 @@ await dexPage.locator('[data-action="dex-prefs:apply"]').tap();
 assert.equal(await dexSelects.nth(2).inputValue(),'');assert.equal(dexPublishes,0);
 const dexAccount=await dexSelects.first().evaluate(el=>el.selectedOptions[0].textContent.split(' · ').pop());
 const occupied=await dexDue.first().evaluate(el=>new Date(el.value).getTime());
+await dexPage.getByRole('button',{name:'Schedule selected posts'}).tap();
+await dexPage.getByText(/Could not check the full Buffer schedule/).waitFor();
+assert.equal(dexPublishes,0);
+dexLive={channelId:dexAccount,dueAt:new Date(occupied+3600000).toISOString()};
 dexCalendar=[0,30].map(offset=>({key:'existing'+offset,campaign:'other',draft:'other'+offset,channelId:dexAccount,receipt:{state:'queued',status:'scheduled',dueAt:new Date(occupied+offset*60000).toISOString()}}));
 await dexPage.getByRole('button',{name:'Schedule selected posts'}).tap();
 await dexPage.locator('[data-action="dex-space"]').tap();
-assert.equal(await dexDue.first().inputValue(),firstSlot.slice(0,10)+'T15:30');
+assert.equal(await dexDue.first().inputValue(),firstSlot.slice(0,10)+'T16:00');
 assert.equal(dexPublishes,0);
 await dexPage.getByRole('button',{name:'Schedule selected posts'}).tap();
 await dexPage.getByRole('heading',{name:'Buffer schedule confirmed'}).waitFor();

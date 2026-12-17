@@ -70,6 +70,32 @@ final class DTRMS_Publishing {
         if (!preg_match('/^[A-Za-z0-9_-]{1,100}$/D',$org)) return new WP_Error('invalid','Select a Buffer workspace.');
         return self::graph('query { channels(input: { organizationId: '.wp_json_encode($org).' }) { id name service type hasActiveMemberDevice metadata { ... on InstagramMetadata { defaultToReminders } ... on TiktokMetadata { defaultToReminders } } } }');
     }
+    public static function slots() {
+        self::guard();
+        $org=self::input('org');
+        $ids=array_unique(explode(',',self::input('accounts')));
+        $cursor=self::input('cursor');
+        foreach(array_merge([$org],$ids) as $id){
+            if(!preg_match('/^[A-Za-z0-9_-]{1,100}$/D',$id))wp_send_json_error(['message'=>'Select valid Buffer accounts.'],400);
+        }
+        if(count($ids)>50||strlen($cursor)>2048)wp_send_json_error(['message'=>'Check a smaller selection.'],400);
+        $after=$cursor===''?'':' after: '.wp_json_encode($cursor);
+        $result=self::graph('query { posts(first: 50'.$after.' input: { organizationId: '.wp_json_encode($org).' filter: { status: [scheduled] channelIds: '.wp_json_encode(array_values($ids)).' } }) { edges { node { channelId dueAt } } pageInfo { hasNextPage endCursor } } }');
+        $failure=['message'=>'Could not verify scheduled times with Buffer.'];
+        if(is_wp_error($result))wp_send_json_error($failure,502);
+        $page=$result['posts']??null;
+        $more=$page['pageInfo']['hasNextPage']??null;
+        $next=$page['pageInfo']['endCursor']??'';
+        if(!is_array($page['edges']??null)||!is_bool($more)||($more&&(!is_string($next)||$next===''||$next===$cursor)))wp_send_json_error($failure,502);
+        $slots=[];
+        foreach($page['edges'] as $edge){
+            $id=$edge['node']['channelId']??null;
+            $due=$edge['node']['dueAt']??null;
+            if(!in_array($id,$ids,true)||!is_string($due)||strtotime($due)===false)wp_send_json_error($failure,502);
+            $slots[]=['channelId'=>$id,'dueAt'=>$due];
+        }
+        wp_send_json_success(['slots'=>$slots,'cursor'=>$more?$next:'']);
+    }
     public static function channels() {
         self::guard();$r=self::channel_rows(self::input('org'));
         if(is_wp_error($r)) wp_send_json_error(['message'=>$r->get_error_message()]);
