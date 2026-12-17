@@ -799,6 +799,7 @@ await dexPage.route('https://dex.test/save',r=>{
  const raw=r.request().postData()||'',p=new URLSearchParams(raw);
  if((r.request().headers()['content-type']||'').includes('multipart/form-data')){for(const match of raw.matchAll(/name="(action|image)"\r\n\r\n([^\r\n]*)/g))p.set(match[1],match[2]);}
  const a=p.get('action');
+ if(a==='dtrms_ai'){const ctx=JSON.parse(p.get('context'));return r.fulfill({json:{success:true,data:{text:ctx.name==='Dex fixture hoodie'?'Wear the Dex fixture hoodie on your next night out.':'Get a 50% discount on Hidden course fixture today.'}}});}
  if(a==='dtrms_shop_products')return r.fulfill({json:{success:true,data:{products:[dexProduct,dexHidden,{...dexHidden,id:63,title:'Protected course fixture',passwordProtected:true}],more:false}}});
  if(a==='dtrms_shop_product_review'){dexReviews++;assert.ok(['61','62'].includes(p.get('id')));return r.fulfill({json:{success:true,data:{product:p.get('id')==='62'?dexHidden:dexProduct}}});}
  if(a==='dtrms_media_store'){dexUploads++;assert.match(p.get('image'),/^data:image\/png;base64,/);return r.fulfill({json:{success:true,data:{id:'a'.repeat(64)}}});}
@@ -807,7 +808,7 @@ await dexPage.route('https://dex.test/save',r=>{
  return r.fulfill({json:{success:true,data:{limited:false,items:[]}}});
 });
 await dexPage.goto('https://dex.test/');await dexPage.addStyleTag({path:path.resolve('assets/studio.css')});
-await dexPage.evaluate(()=>{window.DTRMS={front:true,nativeShop:true,canConfigure:false,version:'0.241.0',ajax:'https://dex.test/save',nonce:'test',providers:{},state:{revision:0,campaigns:[],brand:'DTR',welcome:true,onboarding:{stage:'complete'}}};});
+await dexPage.evaluate(()=>{window.DTRMS={front:true,nativeShop:true,canConfigure:false,version:'0.241.0',ajax:'https://dex.test/save',nonce:'test',providers:{gemini:{ready:true}},state:{revision:0,campaigns:[],brand:'DTR',welcome:true,onboarding:{stage:'complete'}}};});
 for(const name of ['model','artwork','av','music','training','studio'])await dexPage.addScriptTag({path:path.resolve('assets/'+name+'.js')});
 await dexPage.getByRole('button',{name:'Ask Studio',exact:true}).tap();
 await dexPage.locator('#ms-marketing-assistant [name="query"]').fill('Plan next week’s marketing');
@@ -818,6 +819,7 @@ assert.equal(await dexPage.getByText('Protected course fixture',{exact:true}).co
 const hiddenChoice=dexPage.locator('.ms-autopilot-choice').filter({hasText:'Hidden course fixture'}).locator('input');
 assert.equal(await hiddenChoice.isChecked(),false);
 await hiddenChoice.check();
+const dexAI=dexPage.locator('[name=dexAI]');assert.equal(await dexAI.isChecked(),false);await dexAI.check();
 const artworkChoice=dexPage.locator('[name=reuseShopArtwork]');assert.equal(await artworkChoice.isChecked(),false);await artworkChoice.check();
 assert.equal(dexSaved,null);
 await dexPage.getByRole('button',{name:'Prepare selected promotions',exact:true}).tap();
@@ -826,6 +828,8 @@ assert.equal(dexReviews,4);assert.equal(dexUploads,1);assert.equal(dexPublishes,
 assert.ok(dexSaved.campaigns.find(c=>c.nativeProductId===61).drafts.every(d=>d.imageId==='a'.repeat(64)));
 assert.ok(dexSaved.campaigns.find(c=>c.nativeProductId===62).drafts.every(d=>!d.imageId));
 assert.ok(dexSaved.campaigns.every(c=>c.drafts.every(d=>d.text.includes(c.name))));
+assert.ok(dexSaved.campaigns.find(c=>c.nativeProductId===61).drafts.some(d=>d.text.includes('next night out')));
+assert.ok(dexSaved.campaigns.every(c=>c.drafts.every(d=>!d.text.includes('50%'))));
 await dexPage.close();
 console.log('Desktop, mobile and private front-end browser smoke checks passed');
 }finally{await browser.close();}

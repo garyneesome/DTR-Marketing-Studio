@@ -908,7 +908,7 @@ async function autopilotOpen(options={}){
 function showAutopilotPlan(rows,products,opts,shopNote){
  const end=M.offsetDate(opts.start,opts.days===14?13:6),total=rows.reduce((n,r)=>n+r.platforms.length,0);
  const list=rows.map((r,i)=>'<label class="ms-autopilot-choice"><input type="checkbox" name="opportunity" value="'+i+'"'+(r.visibility&&r.visibility!=='visible'?'':' checked')+'><span><strong>'+e(r.title)+'</strong>'+(r.visibility&&r.visibility!=='visible'?'<small><strong>'+ (r.visibility==='hidden'?'Hidden from shop':'Limited shop visibility')+' · select only if you intend to promote this direct link</strong></small>':'')+'<small>'+e(date(r.date))+' · '+e(r.platforms.join(', '))+'</small><small>'+e(r.reason)+'</small><small>'+ (r.campaignId?'Existing campaign':'New shop campaign')+'</small></span></label>').join('');
- show('Dex · Your marketing plan','<div class="ms-context-guide"><strong>'+e(date(opts.start))+' – '+e(date(end))+'</strong><p>'+ (rows.length?rows.length+' opportunities · '+total+' editable drafts':'No suitable new opportunities in this period')+'</p><p>'+e(shopNote)+'</p></div>'+(rows.length?'<form id="ms-autopilot"><p>Choose what to prepare. Dex uses your saved brand and platform preferences. Dates are suggestions, not bookings.</p><div class="ms-autopilot-grid">'+list+'</div>'+(rows.some(r=>r.productId&&products.some(p=>p.id===r.productId&&p.image))?'<label class="ms-task"><input type="checkbox" name="reuseShopArtwork"> Use the selected products’ shop images (I have permission to use them in promotions)</label>':'')+'<p class="ms-muted">Dex prepares platform-specific wording and editable designs. If permitted, available shop images are reused; otherwise a free Studio design is ready to review. Videos still require rendering.</p><p id="ms-autopilot-status" role="status"></p>'+submit('Prepare selected promotions')+'</form>':'<p>Existing dated promotions, unavailable products and occupied platform dates are skipped. You can create a specific promotion manually.</p>'+btn('Choose a shop product','website-import:products','primary')),btn('Ask Dex','marketing-assistant','quiet')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true,autopilotRows:rows,autopilotProducts:products,autopilotOptions:opts});
+ show('Dex · Your marketing plan','<div class="ms-context-guide"><strong>'+e(date(opts.start))+' – '+e(date(end))+'</strong><p>'+ (rows.length?rows.length+' opportunities · '+total+' editable drafts':'No suitable new opportunities in this period')+'</p><p>'+e(shopNote)+'</p></div>'+(rows.length?'<form id="ms-autopilot"><p>Choose what to prepare. Dex uses your saved brand and platform preferences. Dates are suggestions, not bookings.</p><div class="ms-autopilot-grid">'+list+'</div>'+(rows.some(r=>r.productId&&products.some(p=>p.id===r.productId&&p.image))?'<label class="ms-task"><input type="checkbox" name="reuseShopArtwork"> Use the selected products’ shop images (I have permission to use them in promotions)</label>':'')+(writing().length&&rows.some(r=>r.productId&&r.platforms.some(k=>['Facebook post','Instagram post'].includes(k)))?'<label class="ms-task"><input type="checkbox" name="dexAI"> Improve shop feed captions with AI. Send product titles, brand and campaign settings only if your writing providers have billing disabled.</label>':'')+'<p class="ms-muted">Dex prepares platform-specific wording and editable designs. If permitted, available shop images are reused; otherwise a free Studio design is ready to review. Videos still require rendering.</p><p id="ms-autopilot-status" role="status"></p>'+submit('Prepare selected promotions')+'</form>':'<p>Existing dated promotions, unavailable products and occupied platform dates are skipped. You can create a specific promotion manually.</p>'+btn('Choose a shop product','website-import:products','primary')),btn('Ask Dex','marketing-assistant','quiet')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true,autopilotRows:rows,autopilotProducts:products,autopilotOptions:opts});
 }
 async function applyAutopilot(f){
  const ref=modal,rows=ref?.autopilotRows;
@@ -939,7 +939,22 @@ async function applyAutopilot(f){
    prepared.push({x,existing,drafts,product});
   }
   if(state.campaigns.length+prepared.filter(p=>!p.existing).length>100)throw Error('Campaign limit reached. Select fewer new products.');
-  let imported=0,fallback=0;
+  let imported=0,fallback=0,enhanced=0;
+  const targets=prepared.filter(p=>p.product&&p.drafts.some(d=>['Facebook post','Instagram post'].includes(d.kind)));
+  const useAI=formData.has('dexAI')&&targets.length>0&&writing().length>0;
+  if(useAI){
+   for(const p of targets){
+    if(modal!==ref||!f.isConnected)return;
+    const feeds=p.drafts.filter(d=>['Facebook post','Instagram post'].includes(d.kind)),o=feeds[0].post;
+    const name=M.websiteText(p.product.title,120);
+    const ctx={...M.context({name,type:p.x.type,date:p.x.date},brand(p.x),'instagram_post'),postTone:o.postTone,postPhase:o.postPhase,draftKind:'Instagram post',postDetail:'Write a short caption including the exact product name. No pricing, claims, offers, links or calls to action.'};
+    const result=await guidedAI(ctx,ref,t=>M.dexCaption(t,name,o.postPhase),status);
+    if(modal!==ref||!f.isConnected)return;
+    if(!result)break;
+    for(const d of feeds)d.text=result.value+'\n\n'+M.promotionCTA(d.kind,d.post);
+    enhanced++;
+   }
+  }
   if(reuseArtwork){
    mediaSaving=true;
    try{
@@ -957,7 +972,9 @@ async function applyAutopilot(f){
      }catch(ex){if(modal!==ref||!f.isConnected)return;fallback++;}
     }
    }finally{mediaSaving=false;}
-   // Downloads can take time. Do not use stale publishing history to save the plan.
+  }
+  if(reuseArtwork||useAI){
+   // Downloads and writing can take time. Do not use stale publishing history to save the plan.
    for(const p of prepared.filter(z=>z.product)){
     const checked=(await request('dtrms_shop_product_review',{id:String(p.product.id)}))?.product;
     if(modal!==ref||!f.isConnected)return;
@@ -969,7 +986,7 @@ async function applyAutopilot(f){
   if(modal!==ref||!f.isConnected||busy||dirty||err||mediaSaving||publishingBusy)return;
   for(const p of prepared){p.x.drafts.push(...p.drafts);if(!p.existing)state.campaigns.push(p.x);}
   current=prepared[0].x.id;state.welcome=true;close(true);
-  await confirmedChange(()=>show('Dex · Promotions prepared','<div class="ms-context-guide"><strong>'+prepared.reduce((n,p)=>n+p.drafts.length,0)+' drafts ready for review</strong><p>Nothing has been approved, scheduled or published.</p>'+(reuseArtwork?'<p>'+imported+' shop images reused'+(fallback?' · '+fallback+' using editable Studio designs instead':'')+'.</p>':'')+'</div><div class="ms-flow-picker">'+prepared.map(p=>'<button type="button" class="ms-flow-campaign" data-action="flow-open:'+e(p.x.id+'|'+p.drafts[0].batchId)+'"><strong>'+e(p.x.name)+'</strong><small>'+p.drafts.length+' drafts · '+e(date(p.drafts[0].packageDate))+'</small></button>').join('')+'</div>',btn('Review first promotion','flow-open:'+prepared[0].x.id+'|'+prepared[0].drafts[0].batchId,'primary')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true}));
+  await confirmedChange(()=>show('Dex · Promotions prepared','<div class="ms-context-guide"><strong>'+prepared.reduce((n,p)=>n+p.drafts.length,0)+' drafts ready for review</strong><p>Nothing has been approved, scheduled or published.</p>'+(useAI?'<p>'+enhanced+' of '+targets.length+' products used AI wording. Other captions keep their local wording.</p>':'')+(reuseArtwork?'<p>'+imported+' shop images reused'+(fallback?' · '+fallback+' using editable Studio designs instead':'')+'.</p>':'')+'</div><div class="ms-flow-picker">'+prepared.map(p=>'<button type="button" class="ms-flow-campaign" data-action="flow-open:'+e(p.x.id+'|'+p.drafts[0].batchId)+'"><strong>'+e(p.x.name)+'</strong><small>'+p.drafts.length+' drafts · '+e(date(p.drafts[0].packageDate))+'</small></button>').join('')+'</div>',btn('Review first promotion','flow-open:'+prepared[0].x.id+'|'+prepared[0].drafts[0].batchId,'primary')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true}));
  }catch(ex){if(modal===ref)status.textContent=ex.message;}
  finally{ref.autopilotBusy=false;if(f.isConnected)lockMediaForm(f,false);}
 }

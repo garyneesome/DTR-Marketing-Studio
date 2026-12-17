@@ -515,3 +515,10 @@ console.log('Quick edit safety and exact caption link checks passed');
  assert.match(ig.text,/mentoring programme/);
  console.log('Dex verified product captions, platform link handling and approval checks passed');
 }
+
+{
+ const M=require('../assets/model.js'),assert=require('node:assert/strict');
+ const title='DTR hoodie',good='Wear your DTR hoodie on the way to the next gig.';
+ assert.equal(M.dexCaption(good,title),good);
+ for(const bad of [good+' Save 20% today.',good+' Visit https://example.org',good.replace(title,'other item'),null])assert.equal(M.dexCaption(bad,title),null);
+}
