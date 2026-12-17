@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.248.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
+Release candidate 0.249.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
 
 Optional AI wording shares selected shop product titles, brand, type, date and tone with configured writing providers. Check billing is disabled first. Dex reuses one accepted caption per product across Facebook and Instagram with separate calls to action. If no provider returns usable wording, remaining drafts retain local text. Review every claim before publishing.
 
@@ -322,3 +322,5 @@ Keep the previous output and reduce rendering load if needed.
 After Dex prepares drafts, choose Review feed posts together. Check each caption, artwork and rights, select Facebook and Instagram posts, then approve. Finish saves approvals only. Choose Buffer accounts, then select a workspace if you have several. Fill blank posts copies the account and time to unassigned posts on the same platform, preserving their dates. Check the list and clear any accounts you want to skip before confirming. Select an automatic account per post and check device-local times (initially 18:00). Blank accounts are skipped. Check Buffer before retrying interrupted requests. Review Stories and videos individually.
 
 In Preferences on this device, remember one selected account and time per platform. Saving replaces this workspace’s previous choices for your user in this browser. Use saved accounts and times fills only unassigned posts with matching automatic accounts. Check times and clear any skips afterwards. Forget removes saved preferences without changing this batch.
+
+If two selected posts have the same account and time, choose Move duplicate times to keep the first and shift later duplicates in 30-minute steps. Dex checks this batch only. If a move would change the day, adjust the time manually. Review the changes and tap Schedule selected posts again.
