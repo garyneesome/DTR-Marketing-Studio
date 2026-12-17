@@ -182,10 +182,62 @@ final class DTRMS_Newsletter {
         }
         self::page('Email preferences','<form method="post">'.$nonce.self::choices(explode(',',$row->topics)).'<button>Save selected topics</button><hr><button name="task" value="stop">Unsubscribe from all emails</button></form>');
     }
+    private static function shop_available(){
+        return function_exists('wc_get_product')&&current_user_can('edit_products');
+    }
+    private static function product($id){
+        if(!self::shop_available()||!DTRMS_Shop::accessible($id))return null;
+        $item=wc_get_product($id);
+        if(!$item)return null;
+        $row=DTRMS_Shop::row($item);
+        $row['priceLabel']='';
+        if($item->is_type('simple')&&$item->get_price()!==''){
+            $amount=wc_get_price_to_display($item);
+            $row['priceLabel']=html_entity_decode(wp_strip_all_tags(wc_price($amount)),ENT_QUOTES,'UTF-8');
+        }
+        $row['image']=wp_get_attachment_image_url($item->get_image_id(),'medium_large')?:'';
+        return self::product_copy($row);
+    }
+    static function product_copy($p){
+        if(($p['status']??'')!=='publish'||($p['passwordProtected']??true)!==false||empty($p['inStock'])||empty($p['title'])||empty($p['id'])||
+            !in_array($p['visibility']??'',['visible','catalog','search','hidden'],true)||strpos($p['link']??'','https://')!==0)return null;
+        $name=sanitize_text_field($p['title']);
+        $topic=preg_match('/\b(mentoring|coaching|course|academy|tuition|lessons?)\b/i',$name)?'education':(preg_match('/\b(vinyl|album|ep|single|remix|download|track)\b/i',$name)?'music':'shop');
+        $leads=['education'=>'Interested in developing your skills?','music'=>'Looking for your next listen?','shop'=>'Take a closer look at the Dark Trooper collection.'];
+        $actions=['education'=>'Explore the course','music'=>'Explore the release','shop'=>'View product'];
+        $description=sanitize_textarea_field(strip_shortcodes($p['summary']??''));
+        $body=$leads[$topic]."\n\n".$name.($description?"\n\n".$description:'')."\n\n".'Follow the link below for current pricing and availability.';
+        $card=['id'=>(int)$p['id'],'title'=>$name,'visibility'=>$p['visibility'],'price'=>sanitize_text_field($p['priceLabel']??''),'sale'=>!empty($p['onSale']),'action'=>$actions[$topic],
+            'image'=>strpos($p['image']??'','https://')===0?esc_url_raw($p['image'],['https']):''];
+        return ['subject'=>wp_html_excerpt($name.' | Dark Trooper Recordings',150),'topic'=>$topic,'body'=>$body,'url'=>$p['link'],'product'=>$card,
+            'snapshot'=>hash('sha256',wp_json_encode([$card,$p['link'],$description,$p['price']??'',$p['saleEndsOn']??'']))];
+    }
+    private static function picker($nonce,$search){
+        $out='<details '.($search?'open':'').'><summary>Let Dex write a product email</summary><form method="post">'.$nonce.'<label>Product name or sku:code<input name="product_query" maxlength="100" value="'.esc_attr(self::field('product_query')).'"></label><button name="task" value="search">Find products</button></form>';
+        if($search){
+            $query=DTRMS_Shop::search_args(['post_type'=>'product','post_status'=>'publish','has_password'=>false,'numberposts'=>24,'fields'=>'ids'],sanitize_text_field(self::field('product_query')));
+            $options='';
+            foreach(get_posts($query) as $id){
+                $candidate=self::product($id);
+                if(!$candidate)continue;
+                $card=$candidate['product'];
+                $label=$card['visibility']==='visible'?'':($card['visibility']==='hidden'?'Hidden · ':'Limited visibility · ');
+                $options.='<option value="'.(int)$id.'">'.esc_html($label.$card['title']).'</option>';
+            }
+            $out.=$options?'<form method="post">'.$nonce.'<select required name="product_id" aria-label="Product"><option value="">Choose a product</option>'.$options.'</select><button name="task" value="generate">Prepare email</button></form>':'<p>No eligible products here. Try a more specific name or SKU.</p>';
+        }
+        return $out.'</details>';
+    }
+    private static function card($draft){
+        $p=$draft['product']??null;
+        if(!$p)return '';
+        $image=!empty($draft['art'])&&$p['image']?'<img src="'.esc_url($p['image']).'" alt="'.esc_attr($p['title']).'" style="width:100%;max-width:480px;height:auto;display:block;margin:16px auto">':'';
+        return $image.'<p style="color:#a2f481">'.esc_html($p['price']?($p['sale']?'Offer price · ':'').$p['price']:'See current prices in the shop').'</p>';
+    }
     private static function preview($draft){
         $url=$draft['url'];
         return '<div style="padding:24px;background:#111c16;color:#fff;font:17px/1.6 Arial,sans-serif"><b style="color:#a2f481">DARK TROOPER RECORDINGS</b><h2>'.esc_html($draft['subject']).'</h2><p>'.nl2br(esc_html($draft['body'])).'</p>'.
-            ($url?'<a style="display:inline-block;background:#9ced72;color:#111;padding:12px 20px;text-decoration:none" href="'.esc_url($url).'">Find out more</a>':'').'<p>Preview only · No subscribers will receive this test.</p></div>';
+            self::card($draft).($url?'<a style="display:inline-block;background:#9ced72;color:#111;padding:12px 20px;text-decoration:none" href="'.esc_url($url).'">'.esc_html($draft['product']['action']??'Find out more').'</a>':'').'<p>Preview only · No subscribers will receive this test.</p></div>';
     }
     static function sources($state){
         $sources=[];
@@ -207,7 +259,7 @@ final class DTRMS_Newsletter {
         $admin=current_user_can('manage_options');
         $table=self::table();$uid=get_current_user_id();$notice='';
         $sources=self::sources(get_user_meta($uid,DTR_Marketing_Studio::META,true));
-        $copy=null;
+        $copy=null;$task='';
         $key='_dtrms_newsletter_draft_'.get_current_blog_id();
         $draft=get_user_meta($uid,$key,true);
         if(!is_array($draft))$draft=['subject'=>'','body'=>'','url'=>'','topic'=>'music'];
@@ -224,6 +276,11 @@ final class DTRMS_Newsletter {
                 $n=self::withdraw(absint(self::field('subscriber')),self::field('proof'));
                 $notice=$n?'Subscription stopped.':'No change.';
             }
+            if($task==='blank')$copy=['subject'=>'','body'=>'','url'=>'','topic'=>'music'];
+            if($task==='generate'){
+                $copy=self::product(absint(self::field('product_id')));
+                $notice=$copy?'Dex prepared a draft. Check the wording, audience and price before saving.':'Product unavailable. Check stock and access.';
+            }
             if($task==='reuse'){
                 $copy=$sources[self::field('source')]??null;
                 $notice=$copy?'Review the wording, audience and link. Your saved draft changes only when you save.':'This post changed. Choose another post.';
@@ -231,10 +288,22 @@ final class DTRMS_Newsletter {
             if($task==='save'){
                 $draft=['subject'=>wp_html_excerpt(sanitize_text_field(self::field('subject')),150),'body'=>sanitize_textarea_field(self::field('body')),'url'=>esc_url_raw(self::field('url'),['https']),'topic'=>self::field('topic')];
                 if(!$draft['subject']||!$draft['body']||!isset(self::TOPICS[$draft['topic']])||strlen($draft['body'])>30000||($draft['url']&&!wp_http_validate_url($draft['url'])))wp_die('Check subject, message and link.');
-                update_user_meta($uid,$key,$draft);
+                if(self::field('product_id')){
+                    $fresh=self::product(absint(self::field('product_id')));
+                    if(!$fresh||!hash_equals($fresh['snapshot'],self::field('snapshot'))||$draft['url']!==$fresh['url'])wp_die('The product changed or is unavailable. Prepare the email again before saving.');
+                    if($fresh['product']['visibility']!=='visible'&&self::field('direct')!=='yes')wp_die('Confirm the limited visibility link before saving.');
+                    $draft['product']=$fresh['product'];
+                    $draft['snapshot']=$fresh['snapshot'];
+                    $draft['art']=self::field('art')==='yes';
+                }
+                update_user_meta($uid,$key,wp_slash($draft));
                 $notice=get_user_meta($uid,$key,true)===$draft?'Saved your draft.':'Could not save. Please try again.';
             }
             if($task==='test'&&$draft['subject']&&hash_equals(hash('sha256',wp_json_encode($draft)),self::field('version'))){
+                if(!empty($draft['product'])){
+                    $fresh=self::product($draft['product']['id']);
+                    if(!$fresh||!hash_equals($fresh['snapshot'],$draft['snapshot']))wp_die('The shop details changed. Prepare a fresh product email before testing.');
+                }
                 if(get_transient('dtrms_test_'.$uid))$notice='Wait one minute between tests.';
                 else{
                     set_transient('dtrms_test_'.$uid,1,60);
@@ -246,6 +315,8 @@ final class DTRMS_Newsletter {
         $on=get_option('dtrms_mail_enabled');
         $out='<a href="'.esc_url(DTR_Marketing_Studio::studio_url()).'">← Studio</a><p role="status">'.esc_html($notice).'</p>';
         if($admin)$out.='<details '.(!$on?'open':'').'><summary>Newsletter setup</summary><form method="post">'.$nonce.'<p><label><input type="checkbox" name="enable" value="yes" '.checked($on,true,false).'> Enable local signup</label></p><p><label><input type="checkbox" name="checkout" value="yes" '.checked(get_option('dtrms_mail_checkout'),true,false).'> Offer signup at classic WooCommerce checkout</label></p><button name="task" value="settings">Save settings</button><p>Paste this into an Elementor Shortcode widget</p><code>[dtr_newsletter_signup]</code></form></details>';
+        if(self::shop_available())$out.=self::picker($nonce,$task==='search');
+        if($copy)$draft=$copy+['topic'=>$draft['topic']];
         $options='';
         foreach(self::TOPICS as $topic=>$label){
             $count=$on?(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $table WHERE status='active' AND FIND_IN_SET(%s,topics)",$topic)):0;
@@ -256,8 +327,15 @@ final class DTRMS_Newsletter {
             foreach($sources as $id=>$item)$out.='<option value="'.esc_attr($id).'">'.esc_html($item['subject'].' · '.$item['kind'].' · '.wp_html_excerpt($item['body'],45)).'</option>';
             $out.='</select><button name="task" value="reuse">Use this post</button></form></details>';
         }
-        if($copy)$draft=array_merge($draft,$copy);
-        $out.='<section><strong>Your newsletter draft</strong><p>Save and preview before testing. Subscriber sending is off.</p><form method="post">'.$nonce.'<label>Audience<select name="topic">'.$options.'</select></label><label>Subject<input name="subject" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="7">'.esc_textarea($draft['body']).'</textarea></label><label>Button link (optional)<input type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label><button name="task" value="save">Save and preview</button></form></section>';
+        $extra='';
+        if(!empty($draft['product'])){
+            $product=$draft['product'];
+            $extra='<input type="hidden" name="product_id" value="'.(int)$product['id'].'"><input type="hidden" name="snapshot" value="'.esc_attr($draft['snapshot']).'"><p>'.esc_html($product['title'].' · '.($product['price']?:'See shop for current prices')).'</p>';
+            if($product['visibility']!=='visible')$extra.='<p><label><input type="checkbox" name="direct" value="yes" required> I intend to promote this hidden or limited-visibility product by direct link.</label></p>';
+            if($product['image'])$extra.='<p><label><input type="checkbox" name="art" value="yes" '.checked(!empty($draft['art']),true,false).'> Include the shop image. I have permission to use it.</label></p>';
+            $out.='<form method="post">'.$nonce.'<button name="task" value="blank">Start a plain newsletter</button></form>';
+        }
+        $out.='<section><strong>Your newsletter draft</strong><p>Save and preview before testing. Subscriber sending is off.</p><form method="post">'.$nonce.'<label>Audience<select name="topic">'.$options.'</select></label><label>Subject<input name="subject" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="7">'.esc_textarea($draft['body']).'</textarea></label>'.$extra.'<label>Button link<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label><button name="task" value="save">Save and preview</button></form></section>';
         if(!$copy&&$draft['subject'])$out.='<section><strong>Saved preview</strong>'.self::preview($draft).'<form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr(hash('sha256',wp_json_encode($draft))).'"><button name="task" value="test">Email saved preview to myself</button></form></section>';
         if($admin&&$on){
             $page=max(1,absint($_GET['pg']??1));$offset=($page-1)*25;

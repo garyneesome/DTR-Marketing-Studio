@@ -159,6 +159,16 @@ if($mode==='seed'){
  dtrms_ci_release_update();
  // Exercise local double opt-in with all outgoing mail intercepted.
  global $wpdb;
+ $shopItem=['id'=>42,'title'=>'Mentoring course','status'=>'publish','visibility'=>'hidden','passwordProtected'=>false,'inStock'=>true,'link'=>'https://example.org/course','summary'=>'<b>Guided sessions</b>','priceLabel'=>'£125','onSale'=>true,'image'=>'https://example.org/course.jpg'];
+ $emailCopy=DTRMS_Newsletter::product_copy($shopItem);
+ dtrms_ci_check($emailCopy['topic']==='education'&&$emailCopy['product']['visibility']==='hidden'&&strpos($emailCopy['body'],'Guided sessions')!==false,'Newsletter product draft');
+ foreach([['status'=>'draft'],['inStock'=>false],['passwordProtected'=>true],['link'=>'']] as $invalid)
+  dtrms_ci_check(!DTRMS_Newsletter::product_copy($invalid+$shopItem),'Unavailable newsletter product accepted');
+ $revised=DTRMS_Newsletter::product_copy(['priceLabel'=>'£135']+$shopItem);
+ dtrms_ci_check($revised['snapshot']!==$emailCopy['snapshot'],'Stale price not detected');
+ $renderMail=new ReflectionMethod(DTRMS_Newsletter::class,'preview');
+ if(PHP_VERSION_ID<80100)$renderMail->setAccessible(true);
+ dtrms_ci_check(strpos($renderMail->invoke(null,$emailCopy),'<img')===false&&strpos($renderMail->invoke(null,['art'=>true]+$emailCopy),'course.jpg')!==false,'Newsletter artwork permission');
  $mailbox=[];
  $capture=function($unused,$args)use(&$mailbox){$mailbox[]=$args;return true;};
  add_filter('pre_wp_mail',$capture,999,2);
