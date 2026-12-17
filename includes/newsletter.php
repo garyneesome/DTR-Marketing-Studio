@@ -141,15 +141,7 @@ final class DTRMS_Newsletter {
                 $url=add_query_arg(['member'=>$id,'key'=>self::signature($row)],self::url('manage'));
                 if(!empty($job['tracked'])&&get_option('dtrms_mail_visits'))$edition=self::tag_links($edition,$job['id'],!empty($job['sales'])&&get_option('dtrms_mail_sales'));
                 $html=self::preview($edition,$url).self::open_image($job,$row);
-                $hint=self::failure_hint('');
-                $capture=static function($error)use(&$hint,$row){
-                    if(!is_wp_error($error))return;
-                    $data=$error->get_error_data();
-                    if(is_array($data)&&array_values((array)($data['to']??[]))===[$row->email])$hint=self::failure_hint($error->get_error_message());
-                };
-                add_action('wp_mail_failed',$capture);
-                try{$ok=wp_mail($row->email,sanitize_text_field($draft['subject']),$html,['Content-Type: text/html; charset=UTF-8']);}
-                finally{remove_action('wp_mail_failed',$capture);}
+                [$ok,$hint]=self::mail_result($row->email,sanitize_text_field($draft['subject']),$html);
                 $job['uncertain']--;
                 if($ok)$job['accepted']++;
                 else{$job['failed']++;$job['state']='paused';$job['note']='WordPress rejected a message. '.$hint.' If using FluentSMTP, review Email Logs before resuming. Do not resend the whole campaign.';}
@@ -160,6 +152,27 @@ final class DTRMS_Newsletter {
     }
     private static function signature($row){
         return hash_hmac('sha256','newsletter:'.$row->id.':'.$row->proof,wp_salt('auth'));
+    }
+    private static function mail_result($to,$subject,$html){
+        $hint=self::failure_hint('');
+        $capture=static function($error)use(&$hint,$to,$subject){
+            if(!is_wp_error($error))return;
+            $data=$error->get_error_data();
+            if(is_array($data)&&array_values((array)($data['to']??[]))===[$to]&&($data['subject']??null)===$subject){
+                $hint=self::failure_hint($error->get_error_message());
+            }
+        };
+        add_action('wp_mail_failed',$capture);
+        try{$ok=wp_mail($to,$subject,$html,['Content-Type: text/html; charset=UTF-8']);}
+        finally{remove_action('wp_mail_failed',$capture);}
+        return [(bool)$ok,$hint];
+    }
+    private static function preview_test_notice($to,$draft){
+        if(!is_email($to))return 'Your WordPress account needs a valid email address before you can send yourself a test.';
+        [$ok,$hint]=self::mail_result($to,'[Test] '.sanitize_text_field($draft['subject']),self::preview($draft));
+        return $ok
+            ? 'Test accepted by WordPress. Check your inbox and junk folder. No subscribers were contacted.'
+            : 'WordPress could not send the test. '.$hint.' If using FluentSMTP, review Email Logs. No subscribers were contacted.';
     }
     public static function failure_hint($message){
         if(preg_match('/\b(?:535|5\.7\.8)\b/i',$message))return 'Check mail account authentication.';
@@ -1015,7 +1028,7 @@ final class DTRMS_Newsletter {
                 if(get_transient('dtrms_test_'.$uid))$notice='Wait one minute between tests.';
                 else{
                     set_transient('dtrms_test_'.$uid,1,60);
-                    $notice=wp_mail(wp_get_current_user()->user_email,'[Test] '.sanitize_text_field($draft['subject']),self::preview($draft),['Content-Type: text/html; charset=UTF-8'])?'Test handed to WordPress for delivery.':'WordPress could not send the test.';
+                    $notice=self::preview_test_notice(wp_get_current_user()->user_email,$draft);
                 }
             }
         }
@@ -1056,7 +1069,7 @@ final class DTRMS_Newsletter {
             $eligible=count(self::recipients($draft));
             $out.='<p>Saved audience · '.esc_html(implode(self::personalised($draft)?' or ':' + ',array_intersect_key(self::TOPICS,array_flip(self::topics_for($draft))))).' · '.($eligible>500?'over 500':$eligible).' confirmed</p>';
         }
-        if(!$copy&&$draft['subject'])$out.='<section><strong>Saved preview</strong>'.self::preview($draft).'<form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr(hash('sha256',wp_json_encode($draft))).'"><button name="task" value="test">Email saved preview to myself</button></form></section>';
+        if(!$copy&&$draft['subject'])$out.='<section><strong>Saved preview</strong>'.self::preview($draft).'<p>The test goes only to your WordPress account email. You can test with subscriber sending turned off.</p><form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr(hash('sha256',wp_json_encode($draft))).'"><button name="task" value="test">Email saved preview to myself</button></form></section>';
         if(!$copy&&self::personalised($draft)&&count(self::topics_for($draft))>1){
             $out.='<details><summary>Preview by subscriber interest</summary>';
             foreach(self::topics_for($draft) as $topic){

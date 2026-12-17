@@ -84,3 +84,5 @@ For each failed or blocked check, record the specific checklist item, device/bro
 - [ ] On staging, choose an account with an existing scheduled Buffer post. Select its time and tap Check times without scheduling. Verify the conflict, move the duplicate and check again. Close without scheduling and verify the Buffer queue is unchanged.
 
 - [ ] Verify newsletter opt-in, cached signup pages, manager privacy, confirmation, unsubscribe, test delivery and classic checkout on staging. Check that no email is sent to the list.
+
+- [ ] With subscriber sending off on staging, send the saved preview to the operator’s controlled account email. Verify inbox or junk delivery and no subscriber queue. Confirm a rejected test shows guidance, without revealing provider details or changing subscriber status.

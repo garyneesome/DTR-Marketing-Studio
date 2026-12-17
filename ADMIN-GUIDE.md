@@ -84,3 +84,7 @@ Without a compatible sender keep using manual suppression. A trusted server adap
 Background captions require working WP-Cron. Check dtrms_background_copy for the manager ID. Stop and clear captions before uninstalling. No external AI or mail service is used.
 
 For rejected newsletter attempts check FluentSMTP → Email Logs and the sending provider. Dex uses available WordPress failure codes for guidance only. Avoid resending from logs because consent may have changed. Restrict log access and retention as newsletter links can manage subscriptions. Later bounces still require authenticated provider events.
+
+### Test newsletter delivery with FluentSMTP
+
+Leave real subscriber sending off. On staging, open Email marketing, save a preview with a recognisable subject and choose **Email saved preview to myself**. Check the WordPress account inbox and junk folder. A WordPress acceptance message only means the mailer accepted the send. If it fails, match the test subject and time in **FluentSMTP → Email Logs** and check the selected connection. Do not resend a campaign from this log. A later provider bounce is a separate event; neither a failed preview nor a successful handoff blocks any subscriber.
