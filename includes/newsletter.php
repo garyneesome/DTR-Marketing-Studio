@@ -5,12 +5,48 @@ final class DTRMS_Newsletter {
     const TOPICS=['music'=>'Music releases','shop'=>'Merchandise and offers','radio'=>'Radio and events','education'=>'Mentoring and education'];
     const CONSENT='I agree to receive marketing emails from Dark Trooper Recordings about my selected topics. I can unsubscribe at any time.';
     static function init(){
+        add_filter('wp_privacy_personal_data_exporters',static function($items){
+            $items['dtrms-newsletter']=['exporter_friendly_name'=>'DTR newsletter','callback'=>[__CLASS__,'export']];
+            return $items;
+        });
+        add_filter('wp_privacy_personal_data_erasers',static function($items){
+            $items['dtrms-newsletter']=['eraser_friendly_name'=>'DTR newsletter','callback'=>[__CLASS__,'erase']];
+            return $items;
+        });
         add_shortcode('dtr_newsletter_signup',[__CLASS__,'form']);
         add_action('template_redirect',[__CLASS__,'route'],-10);
         if(get_option('dtrms_mail_checkout') && get_option('dtrms_mail_enabled')){
             add_action('woocommerce_after_order_notes',[__CLASS__,'checkout']);
             add_action('woocommerce_checkout_order_processed',[__CLASS__,'order'],10,3);
         }
+    }
+    private static function exists(){
+        global $wpdb;
+        $table=self::table();
+        return $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table)))===$table;
+    }
+    static function export($email,$page=1){
+        global $wpdb;
+        $data=[];
+        if(self::exists()){
+            $table=self::table();
+            $row=$wpdb->get_row($wpdb->prepare("SELECT id,email,first_name,topics,status,source,wording,requested,confirmed,withdrawn FROM $table WHERE email=%s",$email),ARRAY_A);
+            if($row){
+                $fields=[];
+                foreach($row as $name=>$value){
+                    if($name==='id')continue;
+                    if(in_array($name,['requested','confirmed','withdrawn'],true))$value=$value?gmdate('Y-m-d H:i:s',$value).' UTC':'';
+                    $fields[]=['name'=>ucfirst(str_replace('_',' ',$name)),'value'=>esc_html($value)];
+                }
+                $data[]=['group_id'=>'dtrms-newsletter','group_label'=>'DTR newsletter','item_id'=>'subscription-'.$row['id'],'data'=>$fields];
+            }
+        }
+        return ['data'=>$data,'done'=>true];
+    }
+    static function erase($email,$page=1){
+        global $wpdb;
+        $deleted=self::exists()?$wpdb->delete(self::table(),['email'=>$email]):0;
+        return ['items_removed'=>(bool)$deleted,'items_retained'=>$deleted===false,'messages'=>$deleted===false?['Newsletter erasure failed. Check database access.']:[],'done'=>true];
     }
     static function table(){global $wpdb;return $wpdb->prefix.'dtrms_newsletter';}
     static function install(){
@@ -151,10 +187,27 @@ final class DTRMS_Newsletter {
         return '<div style="padding:24px;background:#111c16;color:#fff;font:17px/1.6 Arial,sans-serif"><b style="color:#a2f481">DARK TROOPER RECORDINGS</b><h2>'.esc_html($draft['subject']).'</h2><p>'.nl2br(esc_html($draft['body'])).'</p>'.
             ($url?'<a style="display:inline-block;background:#9ced72;color:#111;padding:12px 20px;text-decoration:none" href="'.esc_url($url).'">Find out more</a>':'').'<p>Preview only · No subscribers will receive this test.</p></div>';
     }
+    static function sources($state){
+        $sources=[];
+        foreach(array_reverse((array)($state['campaigns']??[])) as $campaign){
+            foreach(array_reverse((array)($campaign['drafts']??[])) as $draft){
+                if(!in_array($draft['kind']??'',['Facebook post','Instagram post'],true)||empty($draft['approved'])||!is_string($draft['text']??null)||!trim($draft['text']))continue;
+                $subject=wp_html_excerpt(sanitize_text_field($campaign['name']??''),150);
+                $link=$draft['post']['postLink']??$campaign['link']??'';
+                $body=sanitize_textarea_field($draft['text']);
+                $id=hash('sha256',wp_json_encode([$subject,$body,$link,$draft['kind']]));
+                $sources[$id]=['subject'=>$subject,'body'=>$body,'url'=>is_string($link)&&strpos($link,'https://')===0?esc_url_raw($link,['https']):'','kind'=>$draft['kind']];
+                if(count($sources)>=30)return $sources;
+            }
+        }
+        return $sources;
+    }
     private static function desk($post){
         global $wpdb;
         $admin=current_user_can('manage_options');
         $table=self::table();$uid=get_current_user_id();$notice='';
+        $sources=self::sources(get_user_meta($uid,DTR_Marketing_Studio::META,true));
+        $copy=null;
         $key='_dtrms_newsletter_draft_'.get_current_blog_id();
         $draft=get_user_meta($uid,$key,true);
         if(!is_array($draft))$draft=['subject'=>'','body'=>'','url'=>'','topic'=>'music'];
@@ -170,6 +223,10 @@ final class DTRMS_Newsletter {
             if($admin&&$task==='remove'){
                 $n=self::withdraw(absint(self::field('subscriber')),self::field('proof'));
                 $notice=$n?'Subscription stopped.':'No change.';
+            }
+            if($task==='reuse'){
+                $copy=$sources[self::field('source')]??null;
+                $notice=$copy?'Review the wording, audience and link. Your saved draft changes only when you save.':'This post changed. Choose another post.';
             }
             if($task==='save'){
                 $draft=['subject'=>wp_html_excerpt(sanitize_text_field(self::field('subject')),150),'body'=>sanitize_textarea_field(self::field('body')),'url'=>esc_url_raw(self::field('url'),['https']),'topic'=>self::field('topic')];
@@ -194,8 +251,14 @@ final class DTRMS_Newsletter {
             $count=$on?(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $table WHERE status='active' AND FIND_IN_SET(%s,topics)",$topic)):0;
             $options.='<option value="'.$topic.'" '.selected($draft['topic'],$topic,false).'>'.esc_html($label).($on?' · '.$count.' confirmed':'').'</option>';
         }
+        if($sources){
+            $out.='<details><summary>Start from an approved social post</summary><form method="post">'.$nonce.'<select aria-label="Approved post" name="source">';
+            foreach($sources as $id=>$item)$out.='<option value="'.esc_attr($id).'">'.esc_html($item['subject'].' · '.$item['kind'].' · '.wp_html_excerpt($item['body'],45)).'</option>';
+            $out.='</select><button name="task" value="reuse">Use this post</button></form></details>';
+        }
+        if($copy)$draft=array_merge($draft,$copy);
         $out.='<section><strong>Your newsletter draft</strong><p>Save and preview before testing. Subscriber sending is off.</p><form method="post">'.$nonce.'<label>Audience<select name="topic">'.$options.'</select></label><label>Subject<input name="subject" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="7">'.esc_textarea($draft['body']).'</textarea></label><label>Button link (optional)<input type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label><button name="task" value="save">Save and preview</button></form></section>';
-        if($draft['subject'])$out.='<section><strong>Saved preview</strong>'.self::preview($draft).'<form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr(hash('sha256',wp_json_encode($draft))).'"><button name="task" value="test">Email saved preview to myself</button></form></section>';
+        if(!$copy&&$draft['subject'])$out.='<section><strong>Saved preview</strong>'.self::preview($draft).'<form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr(hash('sha256',wp_json_encode($draft))).'"><button name="task" value="test">Email saved preview to myself</button></form></section>';
         if($admin&&$on){
             $page=max(1,absint($_GET['pg']??1));$offset=($page-1)*25;
             $out.='<details><summary>Subscribers · page '.$page.'</summary>';

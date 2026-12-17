@@ -178,7 +178,15 @@ if($mode==='seed'){
  $member=$read();
  dtrms_ci_check(count($mailbox)===2&&$member->status==='active'&&$member->topics==='music,shop','Unexpected mail or topic changes');
  dtrms_ci_check(DTRMS_Newsletter::withdraw($member->id,hash('sha256',$extract($mailbox[1])))&&$read()->status==='unsubscribed','Unsubscribe failure');
- $wpdb->delete($tbl,['email'=>$addr]);delete_option('dtrms_mail_enabled');
+ $exported=DTRMS_Newsletter::export($addr);
+ dtrms_ci_check(count($exported['data'])===1&&strpos(wp_json_encode($exported),$addr)!==false&&strpos(wp_json_encode($exported),'proof')===false,'Newsletter privacy export');
+ dtrms_ci_check(DTRMS_Newsletter::erase($addr)['items_removed']&&!$read(),'Newsletter privacy erasure');
+ $copies=DTRMS_Newsletter::sources(['campaigns'=>[['name'=>'New release','link'=>'https://example.org/listen','drafts'=>[
+  ['kind'=>'Facebook post','text'=>'Listen now','approved'=>true],
+  ['kind'=>'Instagram post','text'=>'Unapproved','approved'=>false]
+ ]]]]);
+ dtrms_ci_check(count($copies)===1&&reset($copies)['body']==='Listen now','Email reuse included unapproved content');
+ delete_option('dtrms_mail_enabled');
  remove_filter('pre_wp_mail',$capture,999);
 
  // Existing pre-0.93 receipt has no draft-wide claim. A new manual action must still be refused.

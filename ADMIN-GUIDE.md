@@ -1,6 +1,6 @@
 # DTR Marketing Studio — administrator guide
 
-Release candidate 0.260.0. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
+Release candidate 0.261.0. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
 
 ## Install, update and grant Studio access
 
@@ -62,4 +62,4 @@ The Studio counter counts attempts, not external credits. In AI configuration, o
 
 On HTTPS, visit Today → Email marketing or /?dtrms_mail=desk as an administrator. Verify mail delivery and the site privacy notice first. Enable local signup and insert [dtr_newsletter_signup] in an Elementor Shortcode widget. Optionally enable the unchecked all-topic box on classic WooCommerce checkout. Checkout Blocks are unsupported. No customer import occurs. Exclude the signup page and dtrms_mail requests from page caching. Keep token URLs out of logs and analytics. Confirm the mail provider can deliver confirmation, welcome and test messages.
 
-Back up the site-prefixed dtrms_newsletter table and user metadata with the WordPress database. The Studio workspace export does not include this list. Administrators can review addresses and stop active subscriptions. Managers see topic counts only. Disabling signup leaves records and existing unsubscribe links in place. Plan manual retention and erasure procedures for pending, withdrawn and active addresses before public rollout. Restoring an older backup can undo opt-outs. Reconcile suppressions before using restored data. No bulk delivery, tracking or background jobs are enabled.
+Back up the site-prefixed dtrms_newsletter table and user metadata with the WordPress database. The Studio workspace export does not include this list. Administrators can review addresses and stop active subscriptions. Managers see topic counts only. Disabling signup leaves records and existing unsubscribe links in place. WordPress Tools → Export Personal Data and Erase Personal Data include local subscriber records by email. Erasure removes the whole row, including opt-out history. Set retention rules before rollout and never rebuild the list from customer records. Restoring an older backup can undo opt-outs. Reconcile suppressions before using restored data. No bulk delivery, tracking or background jobs are enabled.
