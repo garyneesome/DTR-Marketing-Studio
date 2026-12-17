@@ -354,6 +354,18 @@ final class DTRMS_Newsletter {
         self::subscriber_mail($row->email,'Welcome to Dark Trooper Recordings','Thanks for joining us. Your subscription is confirmed.',$row->topics,add_query_arg('key',$manage,self::url('manage')),'Change interests or unsubscribe','Keep this private link for future changes.');
         return true;
     }
+    // A trusted server adapter must verify its provider event before signing this payload.
+    private static function bounce($body,$signature,$secret){
+        global $wpdb;
+        if(!is_string($secret)||strlen($secret)<32||!is_string($body)||strlen($body)>2048||!is_string($signature)||!hash_equals(hash_hmac('sha256',$body,$secret),$signature))return false;
+        $event=json_decode($body,true);
+        if(!is_array($event)||($event['type']??'')!=='hard_bounce'||!is_int($event['timestamp']??null)||abs(time()-$event['timestamp'])>300||
+            !is_string($event['email']??null)||!is_email($event['email'])||!is_int($event['failed_at']??null)||$event['failed_at']>$event['timestamp'])return false;
+        $table=self::table();
+        $row=$wpdb->get_row($wpdb->prepare("SELECT id,proof FROM $table WHERE email=%s AND status='active' AND confirmed>0 AND confirmed<=%d",strtolower($event['email']),$event['failed_at']));
+        if($wpdb->last_error)return false;
+        return !$row||self::block($row->id,$row->proof)!==false;
+    }
     private static function block($id,$proof){
         global $wpdb;
         return $wpdb->update(self::table(),['status'=>'blocked','proof'=>'','first_name'=>''],['id'=>$id,'proof'=>$proof,'status'=>'active']);
@@ -396,6 +408,12 @@ final class DTRMS_Newsletter {
         nocache_headers();header('Referrer-Policy: no-referrer');header('X-Robots-Tag: noindex, nofollow');header('X-Frame-Options: DENY');
         if(!is_ssl())wp_die('HTTPS required.',403);
         $mode=$_GET['dtrms_mail'];$post=$_SERVER['REQUEST_METHOD']==='POST';
+        if($mode==='bounce'){
+            if(!$post||!defined('DTRMS_BOUNCE_SECRET')||!get_option('dtrms_mail_enabled')){status_header(404);exit;}
+            $raw=file_get_contents('php://input',false,null,0,2049);
+            $ok=self::bounce($raw,$_SERVER['HTTP_X_DTRMS_SIGNATURE']??'',DTRMS_BOUNCE_SECRET);
+            status_header($ok?204:403);exit;
+        }
         if($mode==='image'){
             self::record_visit();
             header('Content-Type: image/gif');

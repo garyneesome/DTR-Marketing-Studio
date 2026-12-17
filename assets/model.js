@@ -1458,7 +1458,8 @@ function autopilotPlan(campaigns=[],products=[],records=[],options={},prefs={},d
   const requested=batchPlatforms.filter(k=>Array.isArray(options.platforms)&&options.platforms.includes(k));
   const preferred=creationDefaults(prefs).platforms;
   // Default to two text/image channels unless the user has chosen other platforms.
-  const kinds=(requested.length?requested:preferred.length?preferred:['Facebook post','Instagram post']).slice(0,c.capacity);
+  const baseKinds=requested.length?requested:preferred.length?preferred:['Facebook post','Instagram post'];
+  const kinds=[...new Set([...baseKinds,...(options.vertical===true?['Instagram / Facebook Story','TikTok video']:[])])].slice(0,c.capacity);
   if(!kinds.length)continue;
   let slot='',slots=[];
   for(let i=0;i<days;i++)slots.push(offsetDate(start,i));

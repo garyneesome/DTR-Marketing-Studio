@@ -928,15 +928,17 @@ function dexRepeatSave(mode){
   else{
    const day=M.today();
    const next=mode==='month'?M.autopilotRequest('Plan next month',[],day).start:M.offsetDate(day,7);
-   localStorage.setItem(key,JSON.stringify({mode,next}));
+   const opts=modal.autopilotOptions;
+   const autoDraft=(opts.repeatDue?.mode===mode&&opts.repeatDue?.autoDraft===true)||!!box.querySelector('[name=autoDraft]:checked');
+   localStorage.setItem(key,JSON.stringify({mode,next,vertical:opts.vertical===true,autoDraft}));
   }
   box.innerHTML=dexRepeatControls(modal.autopilotOptions);
  }catch{box.textContent='Could not save this setting. You can still plan manually.';}
 }
 function dexRepeatControls(opts){
  const pref=dexRepeatRead(),mode=opts.monthly?'month':'week';
- return (pref?'<p>Next automatic plan from '+e(date(pref.next))+' · '+(pref.mode==='month'?'monthly':'weekly')+'</p>'+btn('Turn off automatic plans','dex-repeat:off'):'')+
- (pref?.mode===mode?'':'<p>Dex can open new ideas when you visit Today on this device. Nothing is published.</p>'+btn((pref?'Switch to ':'Start ')+(mode==='month'?'monthly':'weekly')+' planning','dex-repeat:'+mode));
+ return (pref?'<p>Next automatic plan from '+e(date(pref.next))+' · '+(pref.mode==='month'?'monthly':'weekly')+(pref.autoDraft?' · prepares drafts':' · suggestions only')+(pref.vertical?' · includes Stories and TikTok':'')+'</p>'+btn('Turn off automatic plans','dex-repeat:off'):'')+
+ (pref?.mode===mode?'':'<p>Dex can open new ideas when you visit Today on this device. Nothing is published.</p><label class="ms-task"><input type="checkbox" name="autoDraft"> Prepare visible promotions as drafts automatically when due. No AI calls or shop image imports.</label>'+btn((pref?'Switch to ':'Start ')+(mode==='month'?'monthly':'weekly')+' planning','dex-repeat:'+mode));
 }
 let dexRepeatAttempted=false;
 function dexRepeatDue(){
@@ -945,7 +947,7 @@ function dexRepeatDue(){
  if(!pref||pref.next>day)return;
  dexRepeatAttempted=true;
  const opts=pref.mode==='month'?M.autopilotRequest('Plan next month',[],day):{start:day,days:7};
- autopilotOpen({...opts,repeatDue:pref});
+ autopilotOpen({...opts,vertical:pref.vertical===true,repeatDue:pref});
 }
 async function autopilotOpen(options={}){
  if(busy||dirty||err||mediaSaving||publishingBusy){studioAlert('Finish saving your work first.');return;}
@@ -971,7 +973,15 @@ async function autopilotOpen(options={}){
   if(modal!==ref)return;
   const rows=M.autopilotPlan(state.campaigns,products,snapshot.items,opts,savedCreationDefaults(null));
   showAutopilotPlan(rows,products,opts,shopNote);
-  if(opts.repeatDue&&JSON.stringify(dexRepeatRead())===JSON.stringify(opts.repeatDue))dexRepeatSave(opts.repeatDue.mode);
+  if(opts.repeatDue&&JSON.stringify(dexRepeatRead())===JSON.stringify(opts.repeatDue)){
+   dexRepeatSave(opts.repeatDue.mode);
+   if(modal?.autopilotOptions)modal.autopilotOptions={...opts,repeatDue:null};
+   const form=root.querySelector('#ms-autopilot');
+   if(opts.repeatDue.autoDraft===true&&dexRepeatRead()?.next>M.today()&&form&&form.querySelector('[name=opportunity]:checked')){
+    for(const name of ['dexAI','reuseShopArtwork'])if(form.elements[name])form.elements[name].checked=false;
+    await applyAutopilot(form);
+   }
+  }
  }catch(ex){if(modal===ref)show('Dex · Plan unavailable','<p>'+e(ex.message)+'</p>',btn('Try again',opts.monthly?'dex-month':'autopilot','primary')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true});}
 }
 function showAutopilotPlan(rows,products,opts,shopNote){
@@ -3058,9 +3068,12 @@ function unsavedRecovery(){let recovery=null;const allowed=['ms-campaign-form','
 function exportData(){const snapshot={...state},recovery=unsavedRecovery();if(recovery)snapshot.recovery=recovery;const blob=new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'});const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='dtr-marketing-backup-'+M.today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
 async function unsavedPage(){const f=root.querySelector('#ms-results-form[data-edited],#ms-settings-form[data-edited],#ms-training-form[data-edited],#ms-website-preferences[data-edited],#ms-creation-preferences[data-edited],#ms-publishing-preferences[data-edited]');return !f||await studioQuestion('You have unsaved changes. Continue without saving?',false,!!unsavedRecovery());}
 root.addEventListener('click',async ev=>{if(root.querySelector('.ms-confirm-dialog'))return;const b=ev.target.closest('[data-action]');if(!b||b.disabled)return;if(b.dataset.action==='screen-help'){screenHelp();return;}if(!modal&&!['session-check','app-update-check','app-update-apply','ai-availability-check'].includes(b.dataset.action)&&!b.dataset.action.startsWith('training-')&&!b.dataset.action.startsWith('multi-add:')&&!b.dataset.action.startsWith('choice-remember:')&&!['export','retry','diagnostics'].includes(b.dataset.action)&&!await unsavedPage())return;const a=b.dataset.action,i=a.indexOf(':'),op=i<0?a:a.slice(0,i),arg=i<0?'':a.slice(i+1),x=c();if(modal?.saveProgress&&busy&&!['export'].includes(op))return;switch(op){
-case 'dex-check-times':await dexSend(root.querySelector('#ms-dex-schedule'),true);break;case 'dex-space':dexSpace();break;case 'dex-prefs':dexPreferences(arg);break;case 'dex-org':{const org=modal?.dexOrgs?.[Number(arg)];if(org)await dexAccounts(modal.dexApproved,org.id);break;}case 'dex-time':dexTimeHint(Number(arg),true);break;case 'dex-fill':dexFill(Number(arg));break;case 'dex-review':await dexReview(modal?.dexItems);break;case 'dex-accounts':await dexAccounts(modal?.dexApproved);break;case 'dex-repeat':if(['week','month','off'].includes(arg))dexRepeatSave(arg);break;case 'dex-period':if(await close())show('How far ahead should Dex plan?','<p>Choose a period. You can review the ideas before Dex creates any drafts.</p><div class="ms-home-actions">'+btn('This week · next 7 days','autopilot','primary')+btn('Next month','dex-month','quiet')+'</div>',btn('Close','close'),{lesson:false,simpleGuide:true});break;
-case 'dex-month':if(await close())await autopilotOpen(M.autopilotRequest('Plan next month',[],M.today()));break;
-case 'autopilot':if(await close())await autopilotOpen();break;case 'shop-link-issues':if(await close())await shopLinkIssues(arg);break;case 'shop-link-detail':shopLinkDetail(arg);break;case 'shop-link-edit':await editShopLinkDraft(arg);break;case 'shop-review':if(await close())await reviewShopProduct(arg);break;case 'shop-review-apply':await applyShopProductLink();break;case 'ai-availability-check':await refreshAIAvailability();break;case 'learned-preferences':reviewLearnedPreferences();break;case 'website-import':if(await close())websiteImportForm(arg==='products'?'Products':'Posts');break;case 'native-shop-reset':if(!modal?.websiteBusy)await nativeShop();break;case 'native-shop':{const q=modal?.shopQuery||'',v=modal?.shopVisibility||'All products',cat=modal?.shopCategory||'';if(await close())await nativeShop(Math.max(1,Number(arg)||1),q,v,cat);break;}case 'website-select':websiteSelect(arg);break;case 'website-new':{const r=modal?.websiteNew;if(r)marketingCampaignForm({name:r.title,type:r.type,link:r.status&&r.status!=='publish'?'':r.link,source:r,platforms:[]});break;}case 'marketing-open':if(await close()){current=arg;go('overview');}break;case 'marketing-voice':startMarketingVoice(b);break;case 'marketing-assistant':if(await close())marketingAssistant('',arg);break;case 'marketing-example':if(front)marketingAnswer(arg);else marketingAssistant(arg,modal?.marketingContext||'');break;case 'marketing-choose':{const p=modal?.marketingPlan,q=modal?.marketingQuery;if(p&&q)marketingAnswer(q,{...p,campaignId:''});break;}case 'marketing-go':await marketingGo(arg);break;case 'marketing-ai':await marketingAI();break;case 'wizard-show-next':showWizardNext();break;case 'wizard-caption-preview':setWizardCaptionPreview(!modal?.wizard?.captionPreview);break;case 'wizard-next':wizardMove(1);break;case 'wizard-back':wizardMove(-1);break;case 'wizard-later':wizardLater();break;case 'package-review':packageReview();break;
+case 'dex-check-times':await dexSend(root.querySelector('#ms-dex-schedule'),true);break;case 'dex-space':dexSpace();break;case 'dex-prefs':dexPreferences(arg);break;case 'dex-org':{const org=modal?.dexOrgs?.[Number(arg)];if(org)await dexAccounts(modal.dexApproved,org.id);break;}case 'dex-time':dexTimeHint(Number(arg),true);break;case 'dex-fill':dexFill(Number(arg));break;case 'dex-review':await dexReview(modal?.dexItems);break;case 'dex-accounts':await dexAccounts(modal?.dexApproved);break;case 'dex-repeat':if(['week','month','off'].includes(arg))dexRepeatSave(arg);break;case 'dex-period':if(await close())show('How far ahead should Dex plan?','<p>Choose a period. You can review the ideas before Dex creates any drafts.</p><label class="ms-task"><input id="ms-dex-vertical" type="checkbox"> Include Stories and TikTok drafts</label><div class="ms-home-actions">'+btn('This week · next 7 days','autopilot','primary')+btn('Next month','dex-month','quiet')+'</div>',btn('Close','close'),{lesson:false,simpleGuide:true});break;
+case 'dex-month':case 'autopilot':{
+ const vertical=!!root.querySelector('#ms-dex-vertical:checked');
+ const options=op==='dex-month'?M.autopilotRequest('Plan next month',[],M.today()):{};
+ if(await close())await autopilotOpen({...options,vertical});break;
+}case 'shop-link-issues':if(await close())await shopLinkIssues(arg);break;case 'shop-link-detail':shopLinkDetail(arg);break;case 'shop-link-edit':await editShopLinkDraft(arg);break;case 'shop-review':if(await close())await reviewShopProduct(arg);break;case 'shop-review-apply':await applyShopProductLink();break;case 'ai-availability-check':await refreshAIAvailability();break;case 'learned-preferences':reviewLearnedPreferences();break;case 'website-import':if(await close())websiteImportForm(arg==='products'?'Products':'Posts');break;case 'native-shop-reset':if(!modal?.websiteBusy)await nativeShop();break;case 'native-shop':{const q=modal?.shopQuery||'',v=modal?.shopVisibility||'All products',cat=modal?.shopCategory||'';if(await close())await nativeShop(Math.max(1,Number(arg)||1),q,v,cat);break;}case 'website-select':websiteSelect(arg);break;case 'website-new':{const r=modal?.websiteNew;if(r)marketingCampaignForm({name:r.title,type:r.type,link:r.status&&r.status!=='publish'?'':r.link,source:r,platforms:[]});break;}case 'marketing-open':if(await close()){current=arg;go('overview');}break;case 'marketing-voice':startMarketingVoice(b);break;case 'marketing-assistant':if(await close())marketingAssistant('',arg);break;case 'marketing-example':if(front)marketingAnswer(arg);else marketingAssistant(arg,modal?.marketingContext||'');break;case 'marketing-choose':{const p=modal?.marketingPlan,q=modal?.marketingQuery;if(p&&q)marketingAnswer(q,{...p,campaignId:''});break;}case 'marketing-go':await marketingGo(arg);break;case 'marketing-ai':await marketingAI();break;case 'wizard-show-next':showWizardNext();break;case 'wizard-caption-preview':setWizardCaptionPreview(!modal?.wizard?.captionPreview);break;case 'wizard-next':wizardMove(1);break;case 'wizard-back':wizardMove(-1);break;case 'wizard-later':wizardLater();break;case 'package-review':packageReview();break;
 case 'package-create':packageCreate();break;
 case 'package-next':packageNext();break;case 'package-skip':packageNext(arg);break;case 'reuse-style':styleReview();break;
 case 'art-new':artForm();break;

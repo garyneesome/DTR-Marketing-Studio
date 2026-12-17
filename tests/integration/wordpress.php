@@ -342,7 +342,15 @@ if($mode==='seed'){
  $wpdb->update($tbl,['topics'=>'radio'],['id'=>$member->id]);
  DTRMS_Newsletter::tick();
  dtrms_ci_check(count($mailbox)===5&&strpos($mailbox[4]['message'],'Test EP')===false&&strpos($mailbox[4]['message'],'Breakbeat Kulture')!==false,'Removed topic still delivered');
- dtrms_ci_check($invoke('block',$member->id,$member->proof)&&!$invoke('audience','music')&&!DTRMS_Newsletter::request($addr,'Blocked','music','signup'),'Hard bounce suppression');
+ $secret=bin2hex(random_bytes(32));
+ $event=['type'=>'hard_bounce','timestamp'=>time(),'failed_at'=>time(),'email'=>$addr];
+ $body=wp_json_encode($event);
+ dtrms_ci_check(!$invoke('bounce',$body,'bad',$secret),'Unsigned bounce accepted');
+ $soft=wp_json_encode(['type'=>'temporary']+$event);
+ dtrms_ci_check(!$invoke('bounce',$soft,hash_hmac('sha256',$soft,$secret),$secret),'Temporary failure accepted');
+ $oldBounce=wp_json_encode(['failed_at'=>1]+$event);
+ dtrms_ci_check($invoke('bounce',$oldBounce,hash_hmac('sha256',$oldBounce,$secret),$secret)&&$read()->status==='active','Old bounce affected later subscription');
+ dtrms_ci_check($invoke('bounce',$body,hash_hmac('sha256',$body,$secret),$secret)&&$read()->status==='blocked'&&!$invoke('audience','music')&&!DTRMS_Newsletter::request($addr,'Blocked','music','signup'),'Hard bounce suppression');
  wp_unschedule_hook(DTRMS_Newsletter::TICK);
  delete_option($jobKey);delete_option('dtrms_mail_limits');
  wp_set_current_user($previousUser);

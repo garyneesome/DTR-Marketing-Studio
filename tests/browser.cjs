@@ -814,18 +814,24 @@ await dexPage.route('https://dex.test/save',r=>{
  if(a==='dtrms_pub_schedule'){dexPublishes++;return r.fulfill({json:{success:true,data:{receipt:{id:'post',state:'queued',status:'scheduled'}}}});}
  return r.fulfill({json:{success:true,data:{limited:false,items:[]}}});
 });
+async function loadDexFixture(){
 await dexPage.goto('https://dex.test/');await dexPage.addStyleTag({path:path.resolve('assets/studio.css')});
 await dexPage.evaluate(()=>{window.DTRMS={mailDesk:'https://dex.test/?dtrms_mail=desk',front:true,nativeShop:true,canConfigure:false,version:'0.241.0',ajax:'https://dex.test/save',sessionUser:17,nonce:'test',providers:{gemini:{ready:true}},state:{revision:0,campaigns:[],brand:'DTR',welcome:true,onboarding:{stage:'complete'}}};});
 for(const name of ['model','artwork','av','music','training','studio'])await dexPage.addScriptTag({path:path.resolve('assets/'+name+'.js')});
+}
+await loadDexFixture();
 await dexPage.locator('[data-action="dex-period"]').tap();
+await dexPage.locator('#ms-dex-vertical').check();
 await dexPage.locator('[data-action="dex-month"]').tap();
 await dexPage.locator('#ms-autopilot').waitFor();
 assert.equal(await dexPage.locator('#ms-autopilot input[name=opportunity]:checked').count(),1);
 assert.equal(await dexPage.locator('[name=dexAI]').isVisible(),false);
 const repeatButton=dexPage.locator('[data-action="dex-repeat:month"]');
+await dexPage.locator('[name=autoDraft]').check();
 await repeatButton.tap();
 const repeatKey=await dexPage.evaluate(()=>Object.keys(localStorage).find(key=>key.endsWith(':17:dex-repeat')));
 assert.ok(repeatKey);
+assert.equal(await dexPage.evaluate(key=>JSON.parse(localStorage.getItem(key)).vertical,repeatKey),true);
 await dexPage.getByRole('button',{name:'Close',exact:true}).last().tap();
 await dexPage.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
 assert.equal(await dexPage.locator('#ms-autopilot').count(),0);
@@ -955,6 +961,17 @@ assert.equal(await dexDue.first().inputValue(),firstSlot.slice(0,10)+'T16:30');
 assert.equal(dexPublishes,0);
 await dexPage.getByRole('button',{name:'Schedule selected posts'}).tap();
 await dexPage.getByRole('heading',{name:'Buffer schedule confirmed'}).waitFor();
+assert.equal(dexPublishes,1);
+await dexPage.evaluate(key=>localStorage.setItem(key,JSON.stringify({mode:'month',next:'2020-01-01',autoDraft:true,vertical:true})),repeatKey);
+dexSaved=null;dexCalendar=[];
+const previousUploads=dexUploads;
+await loadDexFixture();
+await dexPage.getByRole('heading',{name:'Dex · Promotions prepared',exact:true}).waitFor({timeout:12000});
+assert.equal(dexSaved.campaigns.length,1);
+assert.equal(dexSaved.campaigns[0].nativeProductId,61);
+assert.equal(dexSaved.campaigns[0].drafts.length,4);
+assert.ok(dexSaved.campaigns[0].drafts.every(d=>!d.approved));
+assert.equal(dexUploads,previousUploads);
 assert.equal(dexPublishes,1);
 await dexPage.close();
 console.log('Desktop, mobile and private front-end browser smoke checks passed');

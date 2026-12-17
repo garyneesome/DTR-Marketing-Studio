@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.272.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
+Release candidate 0.273.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
 
 Optional AI wording shares selected shop product titles, brand, type, date and tone with configured writing providers. Check billing is disabled first. Dex reuses one accepted caption per product across Facebook and Instagram with separate calls to action. If no provider returns usable wording, remaining drafts retain local text. Review every claim before publishing.
 
@@ -370,3 +370,6 @@ Open Email report to see the latest 30 campaigns. Dex highlights a topic with ac
 Expand **Last week on Buffer** in the weekly review, or open the downloadable weekly report. It uses confirmed automatic sends from the previous Monday to Sunday in local time. The comparison uses saved cumulative post clicks and impressions. It skips missing figures, ties, posts below 100 impressions and groups with fewer than two eligible posts. Post clicks are broader than outbound link clicks. Open the publishing calendar to refresh recent records.
 
 If enabled, the email report includes opt-in campaign image loads. Loads can include prefetches and repeats and cannot establish unique readers. Administrators can see WooCommerce-attributed paid order totals after refunds if configured.
+
+### Recurring draft preparation
+In Plan my marketing, optionally include Stories and TikTok before choosing the period. When starting a repeat plan, select automatic drafts if you want Dex to prepare the visible, preselected ideas on your next due visit to Today in this browser. It uses local wording and designs, with no paid AI requests or product photo imports. Hidden and limited-visibility suggestions stay unselected. Review the drafts, add your music, render videos and approve separately. To change settings turn off the repeat plan and start it again. Closing the browser stops this workflow.
