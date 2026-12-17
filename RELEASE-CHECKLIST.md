@@ -1,6 +1,6 @@
 # DTR Marketing Studio — release acceptance checklist
 
-Candidate: 0.259.0. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
+Candidate: 0.260.0. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 Record site, installed version, CI run, tester/date, WordPress/PHP versions, phone/OS/browser, backup and rollback reference. Record each outcome as pass, fail, blocked or not applicable (reason required). Keep the record private and omit credentials.
 
@@ -82,3 +82,5 @@ For each failed or blocked check, record the specific checklist item, device/bro
 - [ ] Dex content preparation: check product captions on each selected platform, opt into permitted shop image reuse, verify missing image falls back to the Studio design and no draft is approved or published.
 
 - [ ] On staging, choose an account with an existing scheduled Buffer post. Select its time and tap Check times without scheduling. Verify the conflict, move the duplicate and check again. Close without scheduling and verify the Buffer queue is unchanged.
+
+- [ ] Verify newsletter opt-in, cached signup pages, manager privacy, confirmation, unsubscribe, test delivery and classic checkout on staging. Check that no email is sent to the list.

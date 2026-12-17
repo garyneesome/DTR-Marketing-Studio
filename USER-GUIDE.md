@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.259.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
+Release candidate 0.260.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
 
 Optional AI wording shares selected shop product titles, brand, type, date and tone with configured writing providers. Check billing is disabled first. Dex reuses one accepted caption per product across Facebook and Instagram with separate calls to action. If no provider returns usable wording, remaining drafts retain local text. Review every claim before publishing.
 
@@ -330,3 +330,9 @@ In Preferences on this device, remember one selected account and time per platfo
 Choose **Check times without scheduling** to see the selected accounts and local times against the current Studio and Buffer schedules. This sends no posts. Schedule selected posts checks again before sending.
 
 If two selected posts have the same account and time, choose Move duplicate times to keep the first and shift later duplicates in 30-minute steps. Before sending, Dex also checks scheduled Buffer posts recorded in your Studio calendar for the same account and minute. Existing posts stay in place. Dex also checks up to 250 scheduled posts directly in Buffer across the selected accounts, including posts created outside Studio. If the check fails or more pages remain, nothing is sent. Try fewer accounts. Changes made after the check can still cause clashes. If a move would change the day, adjust the time manually. Review the changes and tap Schedule selected posts again.
+
+## Email marketing
+
+Open **Email marketing** from Today. Choose an interest group to see its confirmed audience count. Write a subject and message, optionally add an HTTPS link and choose **Save and preview**. This replaces your own single saved draft on this site. **Email saved preview to myself** sends only the saved version to your WordPress account email. Subscriber campaigns are disabled in this release.
+
+Subscribers confirm their address within 24 hours and keep the private link in the welcome email for topic changes and unsubscribing. Selecting fewer topics requires saving preferences. Use Unsubscribe to leave all topics.

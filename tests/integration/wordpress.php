@@ -157,6 +157,30 @@ if($mode==='seed'){
   return;
  }
  dtrms_ci_release_update();
+ // Exercise local double opt-in with all outgoing mail intercepted.
+ global $wpdb;
+ $mailbox=[];
+ $capture=function($unused,$args)use(&$mailbox){$mailbox[]=$args;return true;};
+ add_filter('pre_wp_mail',$capture,999,2);
+ dtrms_ci_check(shortcode_exists('dtr_newsletter_signup'),'Missing signup shortcode');
+ dtrms_ci_check(DTRMS_Newsletter::install(),'Newsletter table creation');
+ update_option('dtrms_mail_enabled',true);
+ $addr='fixture@example.org';
+ $tbl=DTRMS_Newsletter::table();
+ $wpdb->delete($tbl,['email'=>$addr]);
+ dtrms_ci_check(DTRMS_Newsletter::request($addr,'Fixture','music,shop','signup'),'Initial confirmation');
+ $extract=function($mail){preg_match('/key=([a-f0-9]{64})/',$mail['message'],$found);return $found[1]??'';};
+ $token=$extract($mailbox[0]);
+ $read=function()use($tbl,$wpdb,$addr){return $wpdb->get_row($wpdb->prepare("SELECT * FROM $tbl WHERE email=%s",$addr));};
+ dtrms_ci_check($read()->status==='pending'&&$read()->proof===hash('sha256',$token),'Pending record invalid');
+ dtrms_ci_check(!DTRMS_Newsletter::confirm(str_repeat('0',64))&&DTRMS_Newsletter::confirm($token),'Confirmation failure');
+ dtrms_ci_check(!DTRMS_Newsletter::confirm($token)&&!DTRMS_Newsletter::request($addr,'Changed','radio','signup'),'Duplicate signup');
+ $member=$read();
+ dtrms_ci_check(count($mailbox)===2&&$member->status==='active'&&$member->topics==='music,shop','Unexpected mail or topic changes');
+ dtrms_ci_check(DTRMS_Newsletter::withdraw($member->id,hash('sha256',$extract($mailbox[1])))&&$read()->status==='unsubscribed','Unsubscribe failure');
+ $wpdb->delete($tbl,['email'=>$addr]);delete_option('dtrms_mail_enabled');
+ remove_filter('pre_wp_mail',$capture,999);
+
  // Existing pre-0.93 receipt has no draft-wide claim. A new manual action must still be refused.
  $conflict=$state;$conflict['campaigns'][0]['drafts'][0]['manualPublishedOn']='2026-12-02';
  $blocked=dtrms_ci_ajax('save',['state'=>wp_json_encode($conflict)],false);
