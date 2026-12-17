@@ -80,8 +80,8 @@ final class DTRMS_Newsletter {
                 $history=array_filter($job['history']??[],static function($at)use($now){return $at>$now-DAY_IN_SECONDS;});
                 if(isset($history[$hash]))return 'This newsletter was already queued within 24 hours.';
                 $history[$hash]=$now;
-                $archive=$job?array_slice(array_merge([self::summary($job)],$job['archive']??[]),0,9):[];
-                $job=['archive'=>$archive,'id'=>wp_generate_uuid4(),'owner'=>$owner,'draft'=>$draft,'state'=>'queued','start'=>max($now+10,$start),'pending'=>$ids,'attempts'=>$job['attempts']??[],'history'=>$history,'total'=>count($ids),'accepted'=>0,'failed'=>0,'skipped'=>0,'uncertain'=>0,'note'=>''];
+                $archive=$job?array_slice(array_merge([self::summary($job)],$job['archive']??[]),0,29):[];
+                $job=['tracked'=>(bool)get_option('dtrms_mail_visits'),'archive'=>$archive,'id'=>wp_generate_uuid4(),'owner'=>$owner,'draft'=>$draft,'state'=>'queued','start'=>max($now+10,$start),'pending'=>$ids,'attempts'=>$job['attempts']??[],'history'=>$history,'total'=>count($ids),'accepted'=>0,'failed'=>0,'skipped'=>0,'uncertain'=>0,'note'=>''];
             }elseif(!$active)return 'No active campaign.';
             elseif($task!=='tick'){
                 if(!hash_equals($job['id'],$version))return 'Refresh the campaign first.';
@@ -93,7 +93,14 @@ final class DTRMS_Newsletter {
             }
             if($task!=='tick'){
                 if($job['state']==='queued'&&!self::arm(max($now+10,$job['start'])))return 'WordPress could not schedule this job.';
-                return update_option(self::JOB,$job,false)?'Campaign '.$job['state'].'.':'No change saved.';
+                $saved=update_option(self::JOB,$job,false);
+                if($saved&&$task==='queue'&&$job['tracked']){
+                    $keep=array_merge([$job['id']],array_column($job['archive'],'id'));
+                    $marks=implode(',',array_fill(0,count($keep),'%s'));
+                    $table=self::visits_table();
+                    $wpdb->query($wpdb->prepare("DELETE FROM $table WHERE campaign NOT IN ($marks)",$keep));
+                }
+                return $saved?'Campaign '.$job['state'].'.':'No change saved.';
             }
             if($job['state']!=='queued'||$job['start']>$now)return;
             if(!empty($job['attempts'])&&max($job['attempts'])>$now-60){self::arm(max($job['attempts'])+60);return;}
@@ -131,6 +138,7 @@ final class DTRMS_Newsletter {
                 $job['uncertain']++;$job['attempts'][]=$now;
                 if(!update_option(self::JOB,$job,false))return;
                 $url=add_query_arg(['member'=>$id,'key'=>self::signature($row)],self::url('manage'));
+                if(!empty($job['tracked'])&&get_option('dtrms_mail_visits'))$edition=self::tag_links($edition,$job['id']);
                 $html=self::preview($edition,$url);
                 $ok=wp_mail($row->email,sanitize_text_field($draft['subject']),$html,['Content-Type: text/html; charset=UTF-8']);
                 $job['uncertain']--;
@@ -176,6 +184,7 @@ final class DTRMS_Newsletter {
         add_action('woocommerce_account_dashboard',[__CLASS__,'account']);
         add_action('wp_footer',[__CLASS__,'popup']);
         add_action('template_redirect',[__CLASS__,'route'],-10);
+        add_action('template_redirect',[__CLASS__,'record_visit'],20);
         if(get_option('dtrms_mail_checkout') && get_option('dtrms_mail_enabled')){
             add_action('woocommerce_after_order_notes',[__CLASS__,'checkout']);
             add_action('woocommerce_checkout_order_processed',[__CLASS__,'order'],10,3);
@@ -322,7 +331,7 @@ final class DTRMS_Newsletter {
             'topics'=>$topics,'requested'=>$now,'proof'=>hash('sha256',$token),'status'=>'pending','confirmed'=>0];
         $old=$wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE email=%s",$email));
         if($old){
-            if($old->status==='active'||$old->requested>$now-3600)return false;
+            if(in_array($old->status,['active','blocked'],true)||$old->requested>$now-3600)return false;
             $ok=$wpdb->update($table,$record,['id'=>$old->id,'status'=>$old->status,'requested'=>$old->requested]);
         }else $ok=$wpdb->insert($table,$record);
         if(!$ok)return false;
@@ -339,6 +348,32 @@ final class DTRMS_Newsletter {
         if(!$wpdb->update($table,['status'=>'active','confirmed'=>time(),'proof'=>hash('sha256',$manage)],['id'=>$row->id,'status'=>'pending','proof'=>$proof]))return false;
         self::subscriber_mail($row->email,'Welcome to Dark Trooper Recordings','Thanks for joining us. Your subscription is confirmed.',$row->topics,add_query_arg('key',$manage,self::url('manage')),'Change interests or unsubscribe','Keep this private link for future changes.');
         return true;
+    }
+    private static function block($id,$proof){
+        global $wpdb;
+        return $wpdb->update(self::table(),['status'=>'blocked','proof'=>'','first_name'=>''],['id'=>$id,'proof'=>$proof,'status'=>'active']);
+    }
+    private static function csv_cell($value){
+        $value=str_replace(["\r","\n","\t"],' ',(string)$value);
+        return preg_match('/^[\s\p{Z}\p{Cf}]*[=+@-]/u',$value)?"'".$value:$value;
+    }
+    private static function download(){
+        global $wpdb;
+        if(!current_user_can('manage_options')||!self::exists())wp_die('Administrator access required.',403);
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="dtr-newsletter-'.gmdate('Y-m-d').'.csv"');
+        $file=fopen('php://output','w');
+        $table=self::table();$last=0;
+        fputcsv($file,['Email','First name','Status','Topics','Source','Requested UTC','Confirmed UTC','Withdrawn UTC','Consent wording'],',','"','');
+        do{
+            $rows=$wpdb->get_results($wpdb->prepare("SELECT id,email,first_name,status,topics,source,requested,confirmed,withdrawn,wording FROM $table WHERE id>%d ORDER BY id LIMIT 250",$last),ARRAY_A);
+            foreach((array)$rows as $row){
+                $last=(int)$row['id'];unset($row['id']);
+                foreach(['requested','confirmed','withdrawn'] as $key)$row[$key]=$row[$key]?gmdate('Y-m-d H:i:s',$row[$key]):'';
+                fputcsv($file,array_map([__CLASS__,'csv_cell'],$row),',','"','');
+            }
+        }while(count((array)$rows)===250);
+        fclose($file);exit;
     }
     static function withdraw($id,$proof){
         global $wpdb;
@@ -551,8 +586,85 @@ final class DTRMS_Newsletter {
         }
         return null;
     }
+    private static function visits_table(){
+        global $wpdb;
+        return $wpdb->prefix.'dtrms_newsletter_visits';
+    }
+    static function install_visits(){
+        global $wpdb;
+        $table=self::visits_table();
+        require_once ABSPATH.'wp-admin/includes/upgrade.php';
+        dbDelta("CREATE TABLE $table (
+            campaign char(36) NOT NULL,
+            topic varchar(16) NOT NULL,
+            visits bigint(20) unsigned NOT NULL DEFAULT 0,
+            PRIMARY KEY  (campaign,topic)
+        ) ".$wpdb->get_charset_collate().";");
+        return $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table)))===$table;
+    }
+    private static function visit_key($id,$topic){
+        $key=$id.'.'.$topic;
+        return $key.'.'.hash_hmac('sha256',get_current_blog_id().'|'.$key,wp_salt('auth'));
+    }
+    private static function tag_links($draft,$id){
+        if(!empty($draft['sections'])){
+            foreach($draft['sections'] as $i=>$section)$draft['sections'][$i]=self::tag_links($section,$id);
+        }elseif(!empty($draft['url'])&&wp_parse_url($draft['url'],PHP_URL_SCHEME)==='https'&&
+            strtolower((string)wp_parse_url($draft['url'],PHP_URL_HOST))===strtolower((string)wp_parse_url(home_url(),PHP_URL_HOST))){
+            $draft['url']=add_query_arg('dtrms_visit',self::visit_key($id,$draft['topic']),$draft['url']);
+        }
+        return $draft;
+    }
+    static function record_visit(){
+        global $wpdb;
+        if(!isset($_GET['dtrms_visit'])||!is_string($_GET['dtrms_visit'])||($_SERVER['REQUEST_METHOD']??'')!=='GET'||is_404()||is_preview()||!get_option('dtrms_mail_visits')||!get_option('dtrms_mail_enabled'))return;
+        $key=$_GET['dtrms_visit'];
+        $parts=explode('.',$key);
+        if(count($parts)!==3||!wp_is_uuid($parts[0])||!isset(self::TOPICS[$parts[1]])||!hash_equals(self::visit_key($parts[0],$parts[1]),$key))return;
+        $job=get_option(self::JOB,[]);
+        if(!$job)return;
+        foreach(array_merge([self::summary($job)],$job['archive']??[]) as $item){
+            if(($item['id']??'')!==$parts[0]||empty($item['tracked'])||$item['start']<time()-90*DAY_IN_SECONDS)continue;
+            $table=self::visits_table();
+            $wpdb->query($wpdb->prepare("INSERT INTO $table (campaign,topic,visits) VALUES (%s,%s,1) ON DUPLICATE KEY UPDATE visits=visits+1",$parts[0],$parts[1]));
+            return;
+        }
+    }
+    private static function visit_totals(){
+        global $wpdb;
+        if(!get_option('dtrms_mail_visits'))return [];
+        $table=self::visits_table();$counts=[];
+        foreach((array)$wpdb->get_results("SELECT campaign,topic,visits FROM $table") as $row){
+            if(isset(self::TOPICS[$row->topic]))$counts[$row->campaign][$row->topic]=(int)$row->visits;
+        }
+        return $counts;
+    }
+    private static function advice($items,$counts){
+        global $wpdb;
+        $table=self::table();
+        $recent=[];$interest=[];
+        foreach($items as $item){
+            if(!$item['accepted']||$item['start']<time()-30*DAY_IN_SECONDS)continue;
+            foreach($item['topics']??[] as $topic)$recent[$topic]=true;
+            foreach($counts[$item['id']??'']??[] as $topic=>$n)$interest[$topic]=($interest[$topic]??0)+$n;
+        }
+        $sizes=[];
+        foreach(self::TOPICS as $topic=>$label){
+            $size=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $table WHERE status='active' AND FIND_IN_SET(%s,topics)",$topic));
+            if($size>0&&!isset($recent[$topic]))$sizes[$topic]=$size;
+        }
+        if($sizes){
+            arsort($sizes);$topic=array_key_first($sizes);
+            return 'Consider '.self::TOPICS[$topic].'. Active subscribers interested in this topic · '.$sizes[$topic].'. No recent handoff appears in the available topic history.';
+        }
+        if($interest){
+            arsort($interest);$topic=array_key_first($interest);
+            return 'Review '.self::TOPICS[$topic].' for a follow-up. Recent campaigns recorded '.$interest[$topic].' website visits for this topic.';
+        }
+        return '';
+    }
     private static function summary($job){
-        return ['start'=>$job['start'],'state'=>$job['state'],'total'=>$job['total'],'accepted'=>$job['accepted'],'failed'=>$job['failed'],'skipped'=>$job['skipped'],'uncertain'=>$job['uncertain'],'subject'=>$job['draft']['subject']];
+        return ['id'=>$job['id'],'tracked'=>!empty($job['tracked']),'topics'=>self::topics_for($job['draft']),'start'=>$job['start'],'state'=>$job['state'],'total'=>$job['total'],'accepted'=>$job['accepted'],'failed'=>$job['failed'],'skipped'=>$job['skipped'],'uncertain'=>$job['uncertain'],'subject'=>$job['draft']['subject']];
     }
     private static function report($admin){
         global $wpdb;
@@ -569,10 +681,20 @@ final class DTRMS_Newsletter {
             $out.='</ul>';
         }
         $job=get_option(self::JOB,[]);
+        $items=$job?array_merge([self::summary($job)],$job['archive']??[]):[];
+        $counts=self::visit_totals();
+        $advice=self::advice($items,$counts);
+        if($advice)$out.='<p><strong>Dex suggests</strong><br>'.esc_html($advice).'</p>';
         if($job){
+            if(get_option('dtrms_mail_visits'))$out.='<small>Visits include repeats and automated requests. Cached pages can be missed.</small>';
             $out.='<p>Recent campaigns · mailer acceptance does not confirm inbox delivery.</p>';
-            foreach(array_merge([self::summary($job)],$job['archive']??[]) as $item){
+            foreach($items as $item){
                 $out.='<p><strong>'.esc_html(wp_date('d M Y',$item['start']).' · '.$item['state']).'</strong>'.($admin?'<br>'.esc_html($item['subject']):'').'<br>'.(int)$item['accepted'].' of '.(int)$item['total'].' handed to mailer · '.(int)$item['failed'].' failed · '.(int)$item['skipped'].' skipped · '.(int)$item['uncertain'].' uncertain</p>';
+                if(!empty($item['tracked'])&&get_option('dtrms_mail_visits')){
+                    $lines=[];
+                    foreach($counts[$item['id']]??[] as $topic=>$number)$lines[]=self::TOPICS[$topic].' · '.$number;
+                    $out.='<small>Website visits · '.esc_html($lines?implode(' / ',$lines):'none recorded').'</small>';
+                }
             }
         }
         return $out.'</details>';
@@ -711,6 +833,9 @@ final class DTRMS_Newsletter {
             if($admin&&$task==='settings'){
                 if(self::field('enable')&&!self::install())wp_die('Could not create the local mailing list.');
                 update_option('dtrms_mail_enabled',self::field('enable')==='yes');
+                $visits=self::field('visits')==='yes';
+                if($visits&&!self::install_visits())wp_die('Could not create the local visit report.');
+                update_option('dtrms_mail_visits',$visits);
                 update_option('dtrms_mail_popup',self::field('popup')==='yes');
                 update_option('dtrms_mail_checkout',self::field('checkout')==='yes');
                 $enabled=self::field('enable')==='yes'&&self::field('delivery')==='yes';
@@ -720,6 +845,10 @@ final class DTRMS_Newsletter {
                     if(($current['state']??'')==='queued')self::transition('pause',[],$current['id']);
                 }
                 $notice='Settings saved.';
+            }
+            if($admin&&$task==='csv')self::download();
+            if($admin&&$task==='block'){
+                $notice=self::block(absint(self::field('subscriber')),self::field('proof'))?'Address blocked from new signups and delivery.':'No change.';
             }
             if($admin&&$task==='remove'){
                 $n=self::withdraw(absint(self::field('subscriber')),self::field('proof'));
@@ -772,7 +901,7 @@ final class DTRMS_Newsletter {
         $nonce=wp_nonce_field('dtr-mail-desk','_wpnonce',false,false);
         $on=get_option('dtrms_mail_enabled');$limits=get_option('dtrms_mail_limits');
         $out='<a href="'.esc_url(DTR_Marketing_Studio::studio_url()).'">← Studio</a><p role="status">'.esc_html($notice).'</p>';
-        if($admin)$out.='<details '.(!$on?'open':'').'><summary>Newsletter setup</summary><form method="post">'.$nonce.'<p><label><input type="checkbox" name="enable" value="yes" '.checked($on,true,false).'> Enable local signup</label></p><p><label><input type="checkbox" name="popup" value="yes" '.checked(get_option('dtrms_mail_popup'),true,false).'> Show a homepage signup invitation to guests once per tab</label></p><p><label><input type="checkbox" name="checkout" value="yes" '.checked(get_option('dtrms_mail_checkout'),true,false).'> Offer signup at classic WooCommerce checkout</label></p><p><label><input type="checkbox" name="delivery" value="yes" '.checked((bool)$limits,true,false).'> Enable real subscriber sending. I have checked mail provider limits.</label></p><label>Hourly limit<input type="number" min="1" max="60" name="hour" value="'.(int)($limits['hour']??10).'"></label><label>Daily limit<input type="number" min="1" max="500" name="day" value="'.(int)($limits['day']??50).'"></label><button name="task" value="settings">Save settings</button><p>Paste this into an Elementor Shortcode widget</p><code>[dtr_newsletter_signup]</code></form></details>';
+        if($admin)$out.='<details '.(!$on?'open':'').'><summary>Newsletter setup</summary><form method="post">'.$nonce.'<p><label><input type="checkbox" name="enable" value="yes" '.checked($on,true,false).'> Enable local signup</label></p><p><label><input type="checkbox" name="popup" value="yes" '.checked(get_option('dtrms_mail_popup'),true,false).'> Show a homepage signup invitation to guests once per tab</label></p><p><label><input type="checkbox" name="checkout" value="yes" '.checked(get_option('dtrms_mail_checkout'),true,false).'> Offer signup at classic WooCommerce checkout</label></p><p><label><input type="checkbox" name="visits" value="yes" '.checked(get_option('dtrms_mail_visits'),true,false).'> Count visits to this website from new newsletter campaigns by topic</label></p><p><label><input type="checkbox" name="delivery" value="yes" '.checked((bool)$limits,true,false).'> Enable real subscriber sending. I have checked mail provider limits.</label></p><label>Hourly limit<input type="number" min="1" max="60" name="hour" value="'.(int)($limits['hour']??10).'"></label><label>Daily limit<input type="number" min="1" max="500" name="day" value="'.(int)($limits['day']??50).'"></label><button name="task" value="settings">Save settings</button><p>Paste this into an Elementor Shortcode widget</p><code>[dtr_newsletter_signup]</code></form></details>';
         if($monthly&&!$copy)$out.='<section><strong>'.esc_html($monthly['subject']).'</strong><p>Dex prepared '.count($monthly['sections']).' promotions from your saved plans.</p><a href="'.esc_url(add_query_arg('monthly',hash('sha256',wp_json_encode($monthly)),self::url())).'">Review monthly newsletter</a></section>';
         if($on)$out.=self::report($admin);
         if(!$post&&!$copy&&self::shop_available())$out.=self::ideas($nonce);
@@ -817,11 +946,13 @@ final class DTRMS_Newsletter {
         if($admin)$out.=self::queue_panel($draft,$nonce,!$copy);
         if($admin&&$on){
             $page=max(1,absint($_GET['pg']??1));$offset=($page-1)*25;
-            $out.='<details><summary>Subscribers · page '.$page.'</summary>';
-            $rows=$wpdb->get_results($wpdb->prepare("SELECT * FROM $table ORDER BY id DESC LIMIT 26 OFFSET %d",$offset));
+            $search=$task==='find'?self::field('address'):'';
+            $out.='<details '.($search?'open':'').'><summary>Subscribers · page '.$page.'</summary><form method="post" action="'.esc_url(self::url()).'">'.$nonce.'<label>Find by email<input name="address" type="email" required value="'.esc_attr($search).'"></label><button name="task" value="find">Find subscriber</button></form><form method="post">'.$nonce.'<button name="task" value="csv">Export all statuses as CSV</button></form>';
+            $rows=$search?$wpdb->get_results($wpdb->prepare("SELECT * FROM $table WHERE email=%s",$search)):$wpdb->get_results($wpdb->prepare("SELECT * FROM $table ORDER BY id DESC LIMIT 26 OFFSET %d",$offset));
+            if($search&&!$rows)$out.='<p>No matching subscriber.</p>';
             foreach(array_slice($rows,0,25) as $r){
                 $out.='<p>'.esc_html($r->email.' · '.$r->status).'<br><small>'.esc_html($r->source.' · '.$r->topics.' · requested '.gmdate('d/m/Y',$r->requested)).'</small></p>';
-                if($r->status==='active')$out.='<details><summary>Manage</summary><form method="post">'.$nonce.'<input type="hidden" name="subscriber" value="'.(int)$r->id.'"><input type="hidden" name="proof" value="'.esc_attr($r->proof).'"><button name="task" value="remove">Unsubscribe this address</button></form></details>';
+                if($r->status==='active')$out.='<details><summary>Manage</summary><form method="post">'.$nonce.'<input type="hidden" name="subscriber" value="'.(int)$r->id.'"><input type="hidden" name="proof" value="'.esc_attr($r->proof).'"><button name="task" value="remove">Unsubscribe this address</button></form><details><summary>Confirmed hard bounce</summary><form method="post">'.$nonce.'<input type="hidden" name="subscriber" value="'.(int)$r->id.'"><input type="hidden" name="proof" value="'.esc_attr($r->proof).'"><button name="task" value="block">Block delivery and future signups</button></form></details></details>';
             }
             foreach([$page-1,$page+1] as $n)if($n>0&&($n<$page||count($rows)>25))$out.=' <a href="'.esc_url(add_query_arg('pg',$n,self::url())).'">Page '.$n.'</a>';
             $out.='</details>';

@@ -1,6 +1,6 @@
 # DTR Marketing Studio — administrator guide
 
-Release candidate 0.269.0. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
+Release candidate 0.270.0. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
 
 ## Install, update and grant Studio access
 
@@ -67,3 +67,8 @@ Back up the site-prefixed dtrms_newsletter table and user metadata with the Word
 ### Optional signup invitation
 
 Under Newsletter setup, enable the guest homepage invitation only if wanted. It waits 12 seconds and uses session storage to limit display to once per browser tab. It skips logged-in visitors, cart, checkout, My Account, previews and browsers without dialog or session storage support. Exclude pages containing signup forms from full-page caching to prevent stale security tokens, including the homepage with popup enabled. Purge cached copies when upgrading. Test the footer, consent banner and popup together on mobile.
+
+### Newsletter reporting and list controls
+Website visit counting is off by default. Review the site's privacy notice and analytics settings before enabling it in Newsletter setup. Newly queued newsletters use the same signed campaign and topic parameter for all recipients on local HTTPS buttons. No tracking pixels or recipient identifiers are added to those buttons. The site stores aggregate counts in the dtrms_newsletter_visits table. Links count for up to 90 days while a campaign remains in the last 30. Older counters are pruned on the next tracked campaign. Disabling stops recording. Other site logs and analytics may still record URLs.
+
+Under Subscribers, administrators can look up an exact email and export a private CSV of every status. Never use the full export as a send list. Keep it secure and respect withdrawn and blocked records. After confirming a permanent failure with the mail provider, use Manage → Confirmed hard bounce. Blocking removes the active subscription and prevents new signups at that address. Erasure also removes the block.
