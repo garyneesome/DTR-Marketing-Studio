@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.249.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
+Release candidate 0.250.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
 
 Optional AI wording shares selected shop product titles, brand, type, date and tone with configured writing providers. Check billing is disabled first. Dex reuses one accepted caption per product across Facebook and Instagram with separate calls to action. If no provider returns usable wording, remaining drafts retain local text. Review every claim before publishing.
 
@@ -323,4 +323,4 @@ After Dex prepares drafts, choose Review feed posts together. Check each caption
 
 In Preferences on this device, remember one selected account and time per platform. Saving replaces this workspace’s previous choices for your user in this browser. Use saved accounts and times fills only unassigned posts with matching automatic accounts. Check times and clear any skips afterwards. Forget removes saved preferences without changing this batch.
 
-If two selected posts have the same account and time, choose Move duplicate times to keep the first and shift later duplicates in 30-minute steps. Dex checks this batch only. If a move would change the day, adjust the time manually. Review the changes and tap Schedule selected posts again.
+If two selected posts have the same account and time, choose Move duplicate times to keep the first and shift later duplicates in 30-minute steps. Before sending, Dex also checks scheduled Buffer posts recorded in your Studio calendar for the same account and minute. Existing posts stay in place. Posts added or changed directly in Buffer may be missing or out of date. If a move would change the day, adjust the time manually. Review the changes and tap Schedule selected posts again.

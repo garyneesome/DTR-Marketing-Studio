@@ -916,6 +916,10 @@ async function dexCheck(rows){
  for(const {x,d} of rows){
   if(!state.campaigns.includes(x)||!x.drafts.includes(d)||!M.canChangeSuggestedDay(x,d,snapshot.items,true)||!d.text?.trim()||M.draftCaptionIssue(d))throw Error('A post needs individual review. Check the calendar.');
  }
+ return snapshot.items;
+}
+function dexMinute(id,time){
+ return id+'|'+Math.floor(new Date(time).getTime()/60000);
 }
 async function dexReview(items){
  if(!items||publishingBusy)return;
@@ -1010,10 +1014,10 @@ async function dexAccounts(rows,selectedOrg=''){
 function dexSpace(){
  const f=root.querySelector('#ms-dex-schedule'),batch=modal?.dexSchedule;
  if(!f||!batch||publishingBusy||modal.working||sessionMismatch)return;
- const status=f.querySelector('[role=status]'),used=new Set(),duplicates=[],changes=[];
+ const status=f.querySelector('[role=status]'),used=new Set(batch.reserved||[]),duplicates=[],changes=[];
  for(const [i,choices] of batch.choices.entries()){
   const ch=choices[f.elements['account'+i].value];if(!ch)continue;
-  const input=f.elements['due'+i],key=ch.id+'|'+input.value;
+  const input=f.elements['due'+i],key=dexMinute(ch.id,input.value);
   if(!input.value)continue;
   if(used.has(key))duplicates.push({input,id:ch.id});
   used.add(key);
@@ -1023,8 +1027,9 @@ function dexSpace(){
   for(let n=1;n<=48;n++){
    const value=new Date(start+n*1800000).toISOString().slice(0,16);
    if(!value.startsWith(day)){status.textContent='No later half-hour slot on that day. Choose another time manually. Nothing changed.';return;}
-   if(used.has(id+'|'+value))continue;
-   used.add(id+'|'+value);changes.push({input,value});break;
+   const slot=dexMinute(id,value);
+   if(used.has(slot))continue;
+   used.add(slot);changes.push({input,value});break;
   }
  }
  for(const {input,value} of changes)input.value=value;
@@ -1043,7 +1048,20 @@ async function dexSend(f){
  if(!jobs.length){s.textContent='Choose at least one account.';return;}
  publishingBusy=true;ref.working=true;lockMediaForm(f,true);let count=0,attempt=false;
  try{
-  await dexCheck(jobs);
+  const records=await dexCheck(jobs);
+  if(modal!==ref||!f.isConnected)return;
+  const reserved=new Set();
+  for(const {channelId,receipt} of records){
+   if(channelId&&receipt.status==='scheduled'&&receipt.dueAt)
+    reserved.add(dexMinute(channelId,receipt.dueAt));
+  }
+  ref.dexSchedule.reserved=reserved;
+  const clash=jobs.find(job=>reserved.has(dexMinute(job.ch.id,job.due)));
+  if(clash){
+   lockMediaForm(f,false);
+   s.innerHTML='The Studio calendar already has a post for '+e(clash.ch.name)+' at '+e(new Date(clash.due).toLocaleString())+'. Nothing sent. '+btn('Move duplicate times','dex-space');
+   return;
+  }
   for(const {x,d,preview,ch,due} of jobs){
    if(modal!==ref||!f.isConnected)return;
    s.textContent='Scheduling '+(count+1)+' of '+jobs.length+'…';
