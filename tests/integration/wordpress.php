@@ -169,6 +169,14 @@ if($mode==='seed'){
  $renderMail=new ReflectionMethod(DTRMS_Newsletter::class,'preview');
  if(PHP_VERSION_ID<80100)$renderMail->setAccessible(true);
  dtrms_ci_check(strpos($renderMail->invoke(null,$emailCopy),'<img')===false&&strpos($renderMail->invoke(null,['art'=>true]+$emailCopy),'course.jpg')!==false,'Newsletter artwork permission');
+ $planned=['campaigns'=>[['id'=>'radio1','type'=>'Radio show','name'=>'Breakbeat Kulture','link'=>'https://example.org/listen','drafts'=>[['batchId'=>'monthly','batchLabel'=>'Dex monthly promotion','kind'=>'Facebook post','text'=>"Tune in on Friday! #music\nhttps://example.org/listen"]]]]];
+ $prepared=DTRMS_Newsletter::plan_copy($planned,'radio1','monthly');
+ dtrms_ci_check($prepared['topic']==='radio'&&strpos($prepared['body'],'Tune in')!==false&&strpos($prepared['body'],'#music')===false&&strpos($prepared['body'],'https://')===false,'Newsletter adaptation');
+ dtrms_ci_check(!DTRMS_Newsletter::plan_copy($planned,'other','monthly')&&!DTRMS_Newsletter::plan_copy($planned,'radio1','old'),'Unrelated plan selected');
+ foreach(['radio'=>'RADIO & EVENTS','music'=>'RELEASE NEWS','shop'=>'FROM THE SHOP','education'=>'MENTORING & EDUCATION'] as $topic=>$heading){
+  $html=$renderMail->invoke(null,['topic'=>$topic]+$prepared,'https://example.org/manage');
+  dtrms_ci_check(strpos($html,$heading)!==false&&strpos($html,'https://example.org/manage')!==false,'Email layout or unsubscribe missing');
+ }
  $mailbox=[];
  $capture=function($unused,$args)use(&$mailbox){$mailbox[]=$args;return true;};
  add_filter('pre_wp_mail',$capture,999,2);

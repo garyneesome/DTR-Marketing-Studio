@@ -815,7 +815,7 @@ await dexPage.route('https://dex.test/save',r=>{
  return r.fulfill({json:{success:true,data:{limited:false,items:[]}}});
 });
 await dexPage.goto('https://dex.test/');await dexPage.addStyleTag({path:path.resolve('assets/studio.css')});
-await dexPage.evaluate(()=>{window.DTRMS={front:true,nativeShop:true,canConfigure:false,version:'0.241.0',ajax:'https://dex.test/save',sessionUser:17,nonce:'test',providers:{gemini:{ready:true}},state:{revision:0,campaigns:[],brand:'DTR',welcome:true,onboarding:{stage:'complete'}}};});
+await dexPage.evaluate(()=>{window.DTRMS={mailDesk:'https://dex.test/?dtrms_mail=desk',front:true,nativeShop:true,canConfigure:false,version:'0.241.0',ajax:'https://dex.test/save',sessionUser:17,nonce:'test',providers:{gemini:{ready:true}},state:{revision:0,campaigns:[],brand:'DTR',welcome:true,onboarding:{stage:'complete'}}};});
 for(const name of ['model','artwork','av','music','training','studio'])await dexPage.addScriptTag({path:path.resolve('assets/'+name+'.js')});
 await dexPage.locator('[data-action="dex-period"]').tap();
 await dexPage.locator('[data-action="dex-month"]').tap();
@@ -861,6 +861,12 @@ assert.ok(dexSaved.campaigns.find(c=>c.nativeProductId===62).drafts.every(d=>!d.
 assert.ok(dexSaved.campaigns.every(c=>c.drafts.every(d=>d.text.includes(c.name))));
 assert.ok(dexSaved.campaigns.find(c=>c.nativeProductId===61).drafts.some(d=>d.text.includes('next night out')));
 assert.ok(dexSaved.campaigns.every(c=>c.drafts.every(d=>!d.text.includes('50%'))));
+await dexPage.getByText('Prepare a newsletter',{exact:true}).tap();
+const planLinks=dexPage.locator('a[href*="promotion="][href*="batch="]');
+assert.equal(await planLinks.count(),2);
+const planURL=new URL(await planLinks.first().getAttribute('href'));
+assert.ok(dexSaved.campaigns.some(c=>c.id===planURL.searchParams.get('promotion')&&c.drafts.some(d=>d.batchId===planURL.searchParams.get('batch'))));
+assert.equal(dexPublishes,0);
 await dexPage.getByRole('button',{name:'Review feed posts together'}).tap();
 const feeds=dexPage.locator('#ms-dex-review input[name=feed]');
 const allFeeds=dexPage.getByLabel('Select all feed posts');

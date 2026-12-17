@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.263.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
+Release candidate 0.264.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
 
 Optional AI wording shares selected shop product titles, brand, type, date and tone with configured writing providers. Check billing is disabled first. Dex reuses one accepted caption per product across Facebook and Instagram with separate calls to action. If no provider returns usable wording, remaining drafts retain local text. Review every claim before publishing.
 
@@ -339,3 +339,6 @@ Subscribers confirm their address within 24 hours and keep the private link in t
 
 ### Product newsletters
 With WooCommerce product editing access, open **Let Dex write a product email**. Search by name or sku:code. Blank search shows eligible items among the 24 newest results. Choose a product and select **Prepare email**. Dex uses local templates and product details. Review the suggested audience and copy, especially offers and delivery claims. Simple products can show the current shop price. Other products link to current pricing. Confirm any hidden link and only enable images you can reuse. Save and preview, then test to yourself. If the product changes, prepare it again. Starting a plain newsletter removes the product card from the editor. Saving replaces your previous draft.
+
+### From a Dex weekly or monthly plan
+After preparing promotions, expand **Prepare a newsletter** and choose one promotion. The email editor opens separately. Dex uses current shop details for linked products. For other promotions it uses available feed wording or a short introduction. Review the audience, remove any remaining social instructions and check the button link. Saving replaces your single email draft. The audience sets the email heading, accent and default button. Preview before scheduling. This step does not approve the social posts or queue mail.

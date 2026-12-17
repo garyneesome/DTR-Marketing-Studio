@@ -368,8 +368,45 @@ final class DTRMS_Newsletter {
     private static function preview($draft,$manage=''){
         $footer=$manage?'<p>You subscribed to Dark Trooper Recordings. <a style="color:#a2f481" href="'.esc_url($manage).'">Unsubscribe or change preferences</a></p>':'<p>Preview only · No subscribers will receive this test.</p>';
         $url=$draft['url'];
-        return '<div style="padding:24px;background:#111c16;color:#fff;font:17px/1.6 Arial,sans-serif"><b style="color:#a2f481">DARK TROOPER RECORDINGS</b><h2>'.esc_html($draft['subject']).'</h2><p>'.nl2br(esc_html($draft['body'])).'</p>'.
-            self::card($draft).($url?'<a style="display:inline-block;background:#9ced72;color:#111;padding:12px 20px;text-decoration:none" href="'.esc_url($url).'">'.esc_html($draft['product']['action']??'Find out more').'</a>':'').$footer.'</div>';
+        $themes=[
+            'music'=>['RELEASE NEWS','Listen now','#a2f481'],
+            'shop'=>['FROM THE SHOP','Explore the shop','#ffcb79'],
+            'education'=>['MENTORING & EDUCATION','Explore the programme','#b8acff'],
+            'radio'=>['RADIO & EVENTS','Show details','#80e5ee']
+        ];
+        list($label,$action,$colour)=$themes[$draft['topic']??'music']??$themes['music'];
+        $button=$url?'<p style="margin:24px 0"><a style="display:inline-block;background:'.$colour.';color:#111;padding:14px 22px;border-radius:8px;text-decoration:none;font-weight:bold" href="'.esc_url($url).'">'.esc_html($draft['product']['action']??$action).'</a></p>':'';
+        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:auto;background:#111c16;color:#fff;font:17px/1.6 Arial,sans-serif"><tr><td style="padding:24px;border-top:5px solid '.$colour.'"><b style="color:#a2f481">DARK TROOPER RECORDINGS</b><p style="font-size:13px;letter-spacing:2px;color:'.$colour.'">'.$label.'</p><h2 style="color:white;line-height:1.2">'.esc_html($draft['subject']).'</h2><p>'.nl2br(esc_html($draft['body'])).'</p>'.self::card($draft).$button.'<div style="border-top:1px solid #43564a;font-size:14px;color:#d6e5da">'.$footer.'</div></td></tr></table>';
+    }
+    static function plan_copy($state,$campaign,$batch){
+        if(!$campaign||!$batch)return null;
+        foreach((array)($state['campaigns']??[]) as $c){
+            if(($c['id']??null)!==$campaign)continue;
+            $text='';$found=false;
+            foreach((array)($c['drafts']??[]) as $d){
+                if(($d['batchId']??null)!==$batch||!in_array($d['batchLabel']??'',['Dex weekly promotion','Dex monthly promotion'],true))continue;
+                $found=true;
+                if(!in_array($d['kind']??'',['Facebook post','Instagram post'],true)||empty($d['text']))continue;
+                $text=sanitize_textarea_field($d['text']);
+                if($d['kind']==='Facebook post')break;
+            }
+            if(!$found)return null;
+            if(!empty($c['nativeProductId'])){
+                $product=self::product(absint($c['nativeProductId']));
+                return $product&&$product['url']===($c['link']??'')?$product:null;
+            }
+            $name=sanitize_text_field($c['name']??'');
+            if(!$name)return null;
+            $type=$c['type']??'';
+            $topic=preg_match('/radio|event|show/i',$type)?'radio':(preg_match('/mentor|education|course/i',$type)?'education':($type==='Merchandise'?'shop':'music'));
+            $link=$c['link']??'';
+            $url=is_string($link)&&strpos($link,'https://')===0?esc_url_raw($link,['https']):'';
+            if($url)$text=preg_replace('/^\\h*'.preg_quote($url,'/').'\\h*$/m','',$text);
+            $text=trim(preg_replace('/(?:^|\s)#[\p{L}\p{N}_]+/u',' ',$text));
+            if(!$text)$text='Here’s the latest from Dark Trooper Recordings about '.$name.'.';
+            return ['subject'=>wp_html_excerpt($name,150),'body'=>"Hello,\n\n".$text."\n\nThanks for supporting Dark Trooper Recordings.",'topic'=>$topic,'url'=>$url];
+        }
+        return null;
     }
     static function sources($state){
         $sources=[];
@@ -390,8 +427,14 @@ final class DTRMS_Newsletter {
         global $wpdb;
         $admin=current_user_can('manage_options');
         $table=self::table();$uid=get_current_user_id();$notice='';
-        $sources=self::sources(get_user_meta($uid,DTR_Marketing_Studio::META,true));
+        $workspace=get_user_meta($uid,DTR_Marketing_Studio::META,true);
+        $sources=self::sources($workspace);
         $copy=null;$task='';
+        if(!$post&&isset($_GET['promotion'],$_GET['batch'])){
+            $copy=self::plan_copy($workspace,wp_unslash($_GET['promotion']),wp_unslash($_GET['batch']));
+            if(!$copy)self::page('Promotion unavailable','Check the saved plan, product and permissions. <a href="'.esc_url(self::url()).'">Open email marketing</a>');
+            $notice='Dex prepared this email from your plan. Review the wording, audience and destination before saving. Nothing has been scheduled.';
+        }
         $key='_dtrms_newsletter_draft_'.get_current_blog_id();
         $draft=get_user_meta($uid,$key,true);
         if(!is_array($draft))$draft=['subject'=>'','body'=>'','url'=>'','topic'=>'music'];
