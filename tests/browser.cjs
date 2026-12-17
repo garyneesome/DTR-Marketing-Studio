@@ -803,8 +803,11 @@ await dexPage.route('https://dex.test/save',r=>{
  if(a==='dtrms_shop_products')return r.fulfill({json:{success:true,data:{products:[dexProduct,dexHidden,{...dexHidden,id:63,title:'Protected course fixture',passwordProtected:true}],more:false}}});
  if(a==='dtrms_shop_product_review'){dexReviews++;assert.ok(['61','62'].includes(p.get('id')));return r.fulfill({json:{success:true,data:{product:p.get('id')==='62'?dexHidden:dexProduct}}});}
  if(a==='dtrms_media_store'){dexUploads++;assert.match(p.get('image'),/^data:image\/png;base64,/);return r.fulfill({json:{success:true,data:{id:'a'.repeat(64)}}});}
+ if(a==='dtrms_media_read')return r.fulfill({json:{success:true,data:{data:importPng}}});
+ if(a==='dtrms_pub_orgs')return r.fulfill({json:{success:true,data:{organizations:[{id:'org'}]}}});
+ if(a==='dtrms_pub_channels')return r.fulfill({json:{success:true,data:{channels:['instagram','facebook'].map(service=>({service,id:service,name:service,type:service==='facebook'?'page':'business'}))}}});
  if(a==='dtrms_save'){dexSaved=JSON.parse(p.get('state'));return r.fulfill({json:{success:true,data:{revision:dexSaved.revision+1}}});}
- if(a==='dtrms_pub_schedule')dexPublishes++;
+ if(a==='dtrms_pub_schedule'){dexPublishes++;return r.fulfill({json:{success:true,data:{receipt:{id:'post',state:'queued',status:'scheduled'}}}});}
  return r.fulfill({json:{success:true,data:{limited:false,items:[]}}});
 });
 await dexPage.goto('https://dex.test/');await dexPage.addStyleTag({path:path.resolve('assets/studio.css')});
@@ -830,6 +833,16 @@ assert.ok(dexSaved.campaigns.find(c=>c.nativeProductId===62).drafts.every(d=>!d.
 assert.ok(dexSaved.campaigns.every(c=>c.drafts.every(d=>d.text.includes(c.name))));
 assert.ok(dexSaved.campaigns.find(c=>c.nativeProductId===61).drafts.some(d=>d.text.includes('next night out')));
 assert.ok(dexSaved.campaigns.every(c=>c.drafts.every(d=>!d.text.includes('50%'))));
+await dexPage.getByRole('button',{name:'Review feed posts together'}).tap();
+const feeds=dexPage.locator('#ms-dex-review input[name=feed]');
+await feeds.first().check();await feeds.nth(1).check();
+await dexPage.getByRole('button',{name:'Approve selected posts'}).tap();
+await dexPage.getByRole('button',{name:'Choose Buffer accounts'}).tap();
+assert.equal(dexPublishes,0);assert.equal(dexSaved.campaigns.flatMap(c=>c.drafts).filter(d=>d.approved).length,2);
+await dexPage.locator('#ms-dex-schedule select').first().selectOption('0');
+await dexPage.getByRole('button',{name:'Schedule selected posts'}).tap();
+await dexPage.getByRole('heading',{name:'Buffer schedule confirmed'}).waitFor();
+assert.equal(dexPublishes,1);
 await dexPage.close();
 console.log('Desktop, mobile and private front-end browser smoke checks passed');
 }finally{await browser.close();}
