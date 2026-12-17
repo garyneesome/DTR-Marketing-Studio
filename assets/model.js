@@ -1290,6 +1290,11 @@ function autopilotRequest(value,campaigns=[],day=today()){
  const products=/\b(?:products?|shop|woocommerce|merchandise|merch|mentoring|courses?)\b/.test(q);
  const weekly=/\b(?:autopilot|weekly (?:marketing|promotion|plan)|(?:this|next) week(?:'s)? (?:marketing|promotion|posts|campaign)|(?:plan|prepare) (?:my |the |next |this )?week|week's worth of posts|what haven't we promoted recently)\b/.test(q);
  const twoWeeks=/\b(?:next|coming) two weeks\b/.test(q);
+ if(/\b(?:next month(?:'s)?|monthly (?:marketing|plan|promotion)|plan my marketing month)\b/.test(q)&&/\b(?:plan|marketing|promote|promotions?|prepare|posts|campaigns?)\b/.test(q)){
+  const first=offsetDate(day.slice(0,8)+'01',32).slice(0,8)+'01';
+  const after=offsetDate(first,32).slice(0,8)+'01';
+  return {start:first,days:Number(offsetDate(after,-1).slice(-2)),monthly:true,type,products,ids:matches.map(c=>c.id)};
+ }
  if(!weekly&&!(twoWeeks&&(matches.length||type||products)))return null;
  const start=/\bnext week(?:'s)?\b/.test(q)?offsetDate(day,((8-new Date(day+'T12:00:00Z').getUTCDay())%7)||7):day;
  return {start,days:twoWeeks?14:7,type,products,ids:matches.map(c=>c.id)};
@@ -1323,7 +1328,7 @@ function autopilotDrafts(c,brand,values,product){
  return drafts;
 }
 function autopilotPlan(campaigns=[],products=[],records=[],options={},prefs={},day=today()){
- const start=offsetDate(options.start||day,0),days=options.days===14?14:7,end=offsetDate(start,days-1);
+ const start=offsetDate(options.start||day,0),monthly=options.monthly===true&&[28,29,30,31].includes(options.days),days=monthly?options.days:options.days===14?14:7,end=offsetDate(start,days-1);
  if(!start||start<day||!end)return [];
  const ids=Array.isArray(options.ids)?options.ids:[],eligible=products.filter(autopilotProduct),all=Array.isArray(campaigns)?campaigns:[],recent=offsetDate(start,-7);
  const rows=publishingRows(all,records),dateFor=r=>localDay(r.due)||r.suggested||r.manualPublishedOn||'',occupied=new Set();
@@ -1346,6 +1351,16 @@ function autopilotPlan(campaigns=[],products=[],records=[],options={},prefs={},d
  }
  candidates.sort((a,b)=>a.priority-b.priority||(a.release||end).localeCompare(b.release||end)||String(a.title).localeCompare(String(b.title)));
  const plan=[],seen=new Set();let newCount=0;
+ const target=Math.min(8,new Set(candidates.map(c=>c.productId||c.key)).size);
+ const usedTypes=new Map();
+ if(monthly){
+  const ranked=candidates.map(c=>{
+   const group=c.visibility&&c.visibility!=='visible'?'optional':c.release>=start?'launch':c.type;
+   const rank=usedTypes.get(group)||0;usedTypes.set(group,rank+1);
+   return {c,rank:group==='launch'?-1:group==='optional'?1000+rank:rank};
+  }).sort((a,b)=>a.rank-b.rank);
+  candidates.splice(0,candidates.length,...ranked.map(r=>r.c));
+ }
  for(const c of candidates){
   if(seen.has(c.key)||c.productId&&seen.has('product-id:'+c.productId)||!c.campaignId&&all.length+newCount>=100)continue;
   const requested=batchPlatforms.filter(k=>Array.isArray(options.platforms)&&options.platforms.includes(k));
@@ -1355,14 +1370,19 @@ function autopilotPlan(campaigns=[],products=[],records=[],options={},prefs={},d
   if(!kinds.length)continue;
   let slot='',slots=[];
   for(let i=0;i<days;i++)slots.push(offsetDate(start,i));
+  if(monthly){
+   const preferredDay=slots[Math.floor(plan.length*days/target)];
+   const distance=d=>Math.abs(Number(d.slice(-2))-Number(preferredDay.slice(-2)));
+   slots.sort((a,b)=>distance(a)-distance(b));
+  }
   if(c.release>=start&&c.release<=end)slots=[c.release,...slots.filter(d=>d!==c.release)];
   for(const d of slots){if(kinds.every(k=>!occupied.has(d+'|'+(publishingPlatformKeys[k]||k)))){slot=d;break;}}
   if(!slot)continue;
   for(const k of kinds)occupied.add(slot+'|'+(publishingPlatformKeys[k]||k));
   plan.push({...c,date:slot,platforms:kinds,phase:c.release&&slot<c.release?instagramPhases[0]:instagramPhases[1]});seen.add(c.key);if(c.productId)seen.add('product-id:'+c.productId);if(!c.campaignId)newCount++;
-  if(plan.length>=5)break;
+  if(plan.length>=(monthly?8:5))break;
  }
- return plan;
+ return monthly?plan.sort((a,b)=>a.date.localeCompare(b.date)):plan;
 }
 function marketingIntent(value,campaigns=[],day=today()){
  const raw=String(value||'').trim().slice(0,500),q=raw.toLowerCase().replace(/[’‘]/g,"'");

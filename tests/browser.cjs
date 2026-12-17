@@ -816,6 +816,13 @@ await dexPage.route('https://dex.test/save',r=>{
 await dexPage.goto('https://dex.test/');await dexPage.addStyleTag({path:path.resolve('assets/studio.css')});
 await dexPage.evaluate(()=>{window.DTRMS={front:true,nativeShop:true,canConfigure:false,version:'0.241.0',ajax:'https://dex.test/save',sessionUser:17,nonce:'test',providers:{gemini:{ready:true}},state:{revision:0,campaigns:[],brand:'DTR',welcome:true,onboarding:{stage:'complete'}}};});
 for(const name of ['model','artwork','av','music','training','studio'])await dexPage.addScriptTag({path:path.resolve('assets/'+name+'.js')});
+await dexPage.locator('[data-action="dex-period"]').tap();
+await dexPage.locator('[data-action="dex-month"]').tap();
+await dexPage.locator('#ms-autopilot').waitFor();
+assert.equal(await dexPage.locator('#ms-autopilot input[name=opportunity]:checked').count(),1);
+assert.equal(await dexPage.locator('[name=dexAI]').isVisible(),false);
+assert.equal(dexSaved,null);
+await dexPage.getByRole('button',{name:'Close',exact:true}).last().tap();
 await dexPage.getByRole('button',{name:'Ask Studio',exact:true}).tap();
 await dexPage.locator('#ms-marketing-assistant [name="query"]').fill('Plan next week’s marketing');
 await dexPage.getByRole('button',{name:'Guide me',exact:true}).tap();
@@ -825,6 +832,7 @@ assert.equal(await dexPage.getByText('Protected course fixture',{exact:true}).co
 const hiddenChoice=dexPage.locator('.ms-autopilot-choice').filter({hasText:'Hidden course fixture'}).locator('input');
 assert.equal(await hiddenChoice.isChecked(),false);
 await hiddenChoice.check();
+await dexPage.getByText('Artwork and AI options',{exact:true}).tap();
 const dexAI=dexPage.locator('[name=dexAI]');assert.equal(await dexAI.isChecked(),false);await dexAI.check();
 const artworkChoice=dexPage.locator('[name=reuseShopArtwork]');assert.equal(await artworkChoice.isChecked(),false);await artworkChoice.check();
 assert.equal(dexSaved,null);
