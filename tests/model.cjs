@@ -567,3 +567,17 @@ console.log('Quick edit safety and exact caption link checks passed');
  }
  assert.equal(rank([...examples,{...examples[0],id:'new',name:'Launch',date:'2026-12-18'}])[0].title,'Launch');
 }
+
+{
+ const M=require('../assets/model.js'),assert=require('node:assert/strict');
+ const campaigns=[{id:'a',name:'Radio'},{id:'b',name:'Release'}];
+ const entry=(id,campaign,clicks,channelId='fb',day=10,kind='Facebook post')=>({campaign,kind,channelId,receipt:{id,status:'sent',sentAt:new Date(2026,11,day,12).toISOString(),delivery:'automatic',bufferCounts:{clicks,impressions:150}}});
+ const list=[entry('1','a',5),entry('2','b',10),entry('3','a',40,'other'),entry('4','a',50,'fb',14),entry('5','a',30,'fb',9,'Story')];
+ const last=rows=>M.weeklyBuffer(campaigns,rows,'2026-12-14');
+ const summary=last([...list,list[0]]);
+ assert.equal(summary.sent,4);
+ assert.equal(summary.counted,4);
+ assert.equal(summary.leaders.length,1);
+ assert.match(summary.leaders[0],/^Release/);
+ assert.deepEqual(last([...list,entry('6','a',10)]).leaders,[]);
+}
