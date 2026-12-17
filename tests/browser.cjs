@@ -796,7 +796,9 @@ await dexPage.route('https://dex.test/',r=>r.fulfill({contentType:'text/html',bo
 await dexPage.route('https://dex.test/hoodie.png',r=>r.fulfill({contentType:'image/png',body:Buffer.from(importPng.split(',')[1],'base64')}));
 await dexPage.route('https://dex.test/missing.png',r=>r.fulfill({status:404,body:''}));
 await dexPage.route('https://dex.test/save',r=>{
- const p=new URLSearchParams(r.request().postData()||''),a=p.get('action');
+ const raw=r.request().postData()||'',p=new URLSearchParams(raw);
+ if((r.request().headers()['content-type']||'').includes('multipart/form-data')){for(const match of raw.matchAll(/name="(action|image)"\r\n\r\n([^\r\n]*)/g))p.set(match[1],match[2]);}
+ const a=p.get('action');
  if(a==='dtrms_shop_products')return r.fulfill({json:{success:true,data:{products:[dexProduct,dexHidden,{...dexHidden,id:63,title:'Protected course fixture',passwordProtected:true}],more:false}}});
  if(a==='dtrms_shop_product_review'){dexReviews++;assert.ok(['61','62'].includes(p.get('id')));return r.fulfill({json:{success:true,data:{product:p.get('id')==='62'?dexHidden:dexProduct}}});}
  if(a==='dtrms_media_store'){dexUploads++;assert.match(p.get('image'),/^data:image\/png;base64,/);return r.fulfill({json:{success:true,data:{id:'a'.repeat(64)}}});}
