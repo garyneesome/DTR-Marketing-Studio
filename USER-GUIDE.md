@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.1. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
+Release candidate 0.275.2. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
 
 Optional AI wording shares selected shop product titles, brand, type, date and tone with configured writing providers. Check billing is disabled first. Dex reuses one accepted caption per product across Facebook and Instagram with separate calls to action. If no provider returns usable wording, remaining drafts retain local text. Review every claim before publishing.
 
@@ -377,4 +377,4 @@ In Plan my marketing, optionally include Stories and TikTok before choosing the 
 ### Dex weekly brief
 Open Today → Weekly review to see last week’s leading comparable Buffer post and the next suggested campaign. Dex chooses a gap using launch dates and saved bookings. Upcoming launches take priority. Within the eligible group Dex favours a campaign whose planned format led a comparable group last week. Background captions include Facebook, Instagram, Story and TikTok wording. Review and copy each version as needed. Use Plan this promotion for a fresh check.
 
-Expand Background captions to start weekly or monthly copy for up to three upcoming saved releases or radio shows. The first run covers today through the next six days or through month end. WordPress checks daily, even with Studio closed. Reopen Studio to refresh. Copy the text after checking dates and existing promotions. Stop and clear removes these suggestions. This schedule runs separately from device planning and never publishes.
+Expand Background captions to start weekly or monthly copy for up to three upcoming saved releases or radio shows. The first run covers today through the next six days or through month end. WordPress checks daily, even with Studio closed. If you change a campaign, save it, then choose **Refresh captions now**. Dex updates this window without moving the next check. Copy the text after checking dates and existing promotions. Stop and clear removes these suggestions. This schedule runs separately from device planning and never publishes.

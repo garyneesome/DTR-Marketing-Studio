@@ -168,8 +168,18 @@ if($mode==='seed'){
  dtrms_ci_check(count($batch['items'])===1&&count($batch['items'][0]['social'])===3&&wp_next_scheduled(DTRMS_Dex::HOOK,[$owner]),'Missing background caption');
  do_action(DTRMS_Dex::HOOK,$owner);
  dtrms_ci_check(DTRMS_Dex::read($owner)===$batch&&!DTRMS_Dex::read($uid),'Repeat or isolation error');
+ $schedule=wp_next_scheduled(DTRMS_Dex::HOOK,[$owner]);
+ $sample['campaigns'][0]['name']='Renamed single';
+ $sample['campaigns'][]=['id'=>'bad-date','type'=>'Music release','date'=>current_datetime()->format('Y-m-d').'junk','name'=>'Invalid date'];
+ $sample['campaigns'][]=['id'=>'next-window','type'=>'Event','date'=>$batch['next'],'name'=>'Next window'];
+ update_user_meta($owner,DTR_Marketing_Studio::META,$sample);
+ dtrms_ci_ajax('background',['mode'=>'refresh'],false,false);
+ $refreshed=dtrms_ci_ajax('background',['mode'=>'refresh'])['background'];
+ dtrms_ci_check(count($refreshed['items'])===1&&$refreshed['items'][0]['name']==='Renamed single'&&strpos($refreshed['items'][0]['copy'],'Renamed single')!==false,'Refresh did not use the current campaign');
+ dtrms_ci_check($refreshed['next']===$batch['next']&&wp_next_scheduled(DTRMS_Dex::HOOK,[$owner])===$schedule&&!DTRMS_Dex::read($uid),'Refresh changed schedule or another workspace');
  dtrms_ci_ajax('background',['mode'=>'off']);
  dtrms_ci_check(!wp_next_scheduled(DTRMS_Dex::HOOK,[$owner])&&!DTRMS_Dex::read($owner),'Schedule still active');
+ dtrms_ci_ajax('background',['mode'=>'refresh'],false);
  delete_user_meta($owner,DTR_Marketing_Studio::META);
  wp_set_current_user($uid);
  // Exercise local double opt-in with all outgoing mail intercepted.
