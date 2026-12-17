@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.6. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
+Release candidate 0.275.7. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
 
 Optional AI wording shares selected shop product titles, brand, type, date and tone with configured writing providers. Check billing is disabled first. Dex reuses one accepted caption per product across Facebook and Instagram with separate calls to action. If no provider returns usable wording, remaining drafts retain local text. Review every claim before publishing.
 
@@ -367,7 +367,7 @@ Confirmation and welcome emails show the selected interests. The Email report br
 Open Email report to see the latest 30 campaigns. Dex highlights a topic with active subscribers and no recorded mail handoff among recent campaigns, or suggests reviewing a topic with recorded visits. These recommendations use aggregate figures. If enabled, website visits count requests to newsletter links on this site. They do not measure unique visitors, opens or purchases. Security scanners and repeats can add visits, and caches may hide visits.
 
 ### Last week on Buffer
-Expand **Last week on Buffer** in the weekly review, or open the downloadable weekly report. It uses confirmed automatic sends from the previous Monday to Sunday in local time. The comparison uses saved cumulative post clicks and impressions. It skips missing figures, ties, posts below 100 impressions and groups with fewer than two eligible posts. Post clicks are broader than outbound link clicks. Open the publishing calendar to refresh recent records.
+Expand **Last week on Buffer** in the weekly review, or open the downloadable weekly report. It uses confirmed automatic sends from the previous Monday to Sunday in local time. The comparison uses saved cumulative post clicks and impressions. It skips missing figures, ties, posts below 100 impressions and groups with fewer than two eligible posts. Post clicks are broader than outbound link clicks. Choose **Refresh last week’s figures** in Weekly review to check up to five confirmed automatic posts at a time, skipping posts checked in the last ten minutes. Dex keeps the previously saved figures when a check fails. Missing figures are not zero. Nothing is sent or scheduled.
 
 If enabled, the email report includes opt-in campaign image loads. Loads can include prefetches and repeats and cannot establish unique readers. Administrators can see WooCommerce-attributed paid order totals after refunds if configured.
 

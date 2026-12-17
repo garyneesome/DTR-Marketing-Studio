@@ -3,19 +3,29 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
 (async()=>{
  const browser=await chromium.launch(process.env.DTR_CHROMIUM?{executablePath:process.env.DTR_CHROMIUM}:{});
  try{
-  const page=await browser.newPage({viewport:{width:390,height:900},timezoneId:'Europe/London'}),actions=[],saves=[],errors=[];
+  const page=await browser.newPage({viewport:{width:390,height:900},timezoneId:'Europe/London'}),actions=[],saves=[],errors=[],refreshes=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(9000);
   await page.clock.setFixedTime(new Date('2026-12-17T12:00:00Z'));
   const entry=(id,campaign,clicks)=>({key:id,campaign,draft:id,kind:'Instagram post',channelId:'dtr-ig',channel:'DTR Instagram',receipt:{state:'queued',status:'sent',id,delivery:'automatic',sentAt:'2026-12-07T12:00:00Z',dueAt:'2026-12-07T12:00:00Z',bufferCounts:{clicks,impressions:200}}});
   const records=[entry('receipt-a','older',5),entry('receipt-b','release',20)];
   const conflict={key:'occupied',campaign:'different',draft:'already-scheduled',kind:'Instagram post',channelId:'dtr-ig',receipt:{state:'queued',status:'scheduled',id:'occupied-post',dueAt:'2026-12-20T12:00:00Z'}};
-  let occupied=false,publishingRecord=null;
+  let occupied=false,publishingRecord=null,refreshFailure='';
   await page.route('https://studio.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body>'}));
   await page.route('https://studio.test/save',r=>{
    const p=new URLSearchParams(r.request().postData()),action=p.get('action');
    actions.push({action,revision:p.get('revision')});
    if(action==='dtrms_pub_calendar')return r.fulfill({json:{success:true,data:{limited:false,items:[...records,...(occupied?[conflict]:[]),...(publishingRecord?[publishingRecord]:[])]}}});
+   if(action==='dtrms_pub_refresh'){
+    const key=p.get('key');refreshes.push(key);
+    if(key===refreshFailure)return r.fulfill({status:503,json:{success:false,data:{message:'Buffer not available'}}});
+    const row=records.find(r=>r.key===key);
+    if(row){
+     const checkedAt='2026-12-17T12:00:00Z';
+     row.receipt={...row.receipt,checkedAt,...(key==='sixth'?{}:{countsAt:checkedAt,bufferCounts:{impressions:250,clicks:key==='receipt-b'?30:5}})};
+     return r.fulfill({json:{success:true,data:{receipt:row.receipt}}});
+    }
+   }
    if(action==='dtrms_save'){
     const state=JSON.parse(p.get('state'));saves.push(state);
     return r.fulfill({json:{success:true,data:{revision:state.revision+1}}});
@@ -26,7 +36,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
    await page.goto('https://studio.test/');
    await page.addStyleTag({path:path.resolve('assets/studio.css')});
    for(const asset of ['model','artwork','training','music','av'])await page.addScriptTag({path:path.resolve('assets/'+asset+'.js')});
-   await page.evaluate(saved=>{window.DTRMS={front:true,nativeShop:true,version:'0.275.6',ajax:'https://studio.test/save',nonce:'test',state:saved||{revision:7,brand:'DTR',welcome:true,campaigns:[
+   await page.evaluate(saved=>{window.DTRMS={front:true,nativeShop:true,version:'0.275.7',ajax:'https://studio.test/save',nonce:'test',state:saved||{revision:7,brand:'DTR',welcome:true,campaigns:[
     {id:'older',name:'Previous show',type:'Radio show',date:'2026-10-25'},
     {id:'release',name:'Winter Release',type:'Music release',date:'2026-12-20'}
    ]}};},savedState);
@@ -87,9 +97,31 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await openWeekly(persisted);
   await hint.waitFor();
   assert.equal(await hint.locator('[data-dex-week-draft]').count(),0);
-  assert.ok(actions.every(r=>['dtrms_save','dtrms_pub_calendar'].includes(r.action)),JSON.stringify(actions));
+  await page.clock.setFixedTime(new Date('2026-12-17T12:00:00Z'));
+  publishingRecord=null;
+  const other=entry('new-week','older',40),manual=entry('notification','older',40),recent=entry('recent-check','older',5);
+  other.receipt.sentAt='2026-12-15T12:00:00Z';manual.receipt.delivery='notification';recent.receipt.checkedAt='2026-12-17T11:58:00Z';
+  records.push(...['third','fourth','fifth','sixth'].map(key=>entry(key,'older',1)),other,manual,recent);
+  await openWeekly(persisted);
+  const refresh=hint.getByRole('button',{name:'Refresh last week’s figures',exact:true}),status=hint.locator('#ms-dex-figures-status');
+  await refresh.click();
+  await status.filter({hasText:'Checked 5 posts; 5 have newly saved figures. 1 post is still to check.'}).waitFor();
+  assert.deepEqual(refreshes,['receipt-a','receipt-b','third','fourth','fifth']);
+  assert.match(await hint.innerText(),/30 post clicks from 250 impressions/);
+  refreshFailure='sixth';
+  await refresh.click();
+  await status.filter({hasText:'A Buffer check didn’t complete. Existing figures were kept.'}).waitFor();
+  assert.match(await hint.innerText(),/30 post clicks from 250 impressions/);
+  refreshFailure='';
+  await refresh.click();
+  await status.filter({hasText:'Checked 1 post; 0 have newly saved figures.'}).waitFor();
+  await refresh.click();
+  await status.filter({hasText:'No posts to refresh now.'}).waitFor();
+  assert.deepEqual(refreshes,['receipt-a','receipt-b','third','fourth','fifth','sixth','sixth']);
+  assert.equal(saves.length,2);
+  assert.ok(actions.every(r=>['dtrms_save','dtrms_pub_calendar','dtrms_pub_refresh'].includes(r.action)),JSON.stringify(actions));
   assert.ok(actions.filter(r=>r.revision==='7').length>=4);
   assert.deepEqual(errors,[]);
-  console.log('Dex weekly plan: exact campaign, day and format; occupied slots fail closed; saved draft resumes across reload; booked posts stay read-only');
+  console.log('Dex weekly plan: exact campaign, day and format; occupied slots fail closed; saved draft resumes across reload; booked posts stay read-only; weekly figures refresh is limited and never publishes');
  } finally {await browser.close();}
 })().catch(ex=>{console.error(ex);process.exitCode=1;});
