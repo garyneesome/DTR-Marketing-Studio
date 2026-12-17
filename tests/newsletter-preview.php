@@ -60,6 +60,39 @@ try{$method->invoke(null,$to,$draft);}catch(RuntimeException $e){$threw=true;}
 verify($threw&&empty($GLOBALS['hooks']['wp_mail_failed']),'Transport exception left the failure handler attached');
 echo "Newsletter preview handoff and failure diagnostics passed\n";
 
+function get_current_blog_id(){return $GLOBALS['preview_blog'];}
+function wp_get_current_user(){return (object)['user_email'=>$GLOBALS['preview_email']];}
+function wp_salt($scheme){return 'fixture-salt-'.$scheme;}
+function wp_json_encode($value){return json_encode($value);}
+function get_user_meta($id,$key,$single){return $GLOBALS['preview_meta'][$id][$key]??'';}
+function update_user_meta($id,$key,$value){$GLOBALS['preview_meta'][$id][$key]=$value;return true;}
+$GLOBALS['preview_blog']=1;
+$GLOBALS['preview_email']=$to;
+$GLOBALS['preview_meta']=[];
+$savedTest=new ReflectionMethod(DTRMS_Newsletter::class,'test_saved_preview');
+$savedTest->setAccessible(true);
+$history=new ReflectionMethod(DTRMS_Newsletter::class,'preview_history');
+$history->setAccessible(true);
+$GLOBALS['mode']='accept';
+$savedTest->invoke(null,17,$draft);
+verify(strpos($history->invoke(null,17,$draft),'WordPress accepted')!==false,'Acceptance not recorded for saved version');
+verify(strpos($history->invoke(null,18,$draft),'No test recorded')!==false,'Another account can see preview evidence');
+$GLOBALS['preview_blog']=2;
+verify(strpos($history->invoke(null,17,$draft),'No test recorded')!==false,'Another site can see preview evidence');
+$GLOBALS['preview_blog']=1;
+$GLOBALS['preview_email']='new-address@example.test';
+verify(strpos($history->invoke(null,17,$draft),'No test recorded')!==false,'Old test shown for changed mailbox');
+$GLOBALS['preview_email']=$to;
+verify(strpos($history->invoke(null,17,['topic'=>'shop']+$draft),'No test recorded')!==false,'Old test shown for changed audience');
+$GLOBALS['mode']='reject';
+$savedTest->invoke(null,17,$draft);
+verify(strpos($history->invoke(null,17,$draft),'last test failed')!==false,'Latest failure did not replace acceptance');
+$GLOBALS['mode']='throw';
+$savedTest->invoke(null,17,$draft);
+verify(strpos($history->invoke(null,17,$draft),'outcome is unknown')!==false&&empty($GLOBALS['hooks']['wp_mail_failed']),'Uncertain test was misreported or hook leaked');
+verify(strpos(json_encode($GLOBALS['preview_meta']),$to)===false,'Preview evidence stored a raw address');
+echo "Newsletter test history passed\n";
+
 $status=new ReflectionMethod(DTRMS_Newsletter::class,'queue_status');
 $status->setAccessible(true);
 $job=['state'=>'complete','pending'=>[],'failed'=>0,'uncertain'=>0];

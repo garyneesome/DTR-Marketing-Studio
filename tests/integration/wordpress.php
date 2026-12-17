@@ -287,6 +287,16 @@ if($mode==='seed'){
  dtrms_ci_check($preferenceMail['to']===$accountEmail&&strpos($preferenceMail['message'],'member='.$member->id)!==false&&strpos($preferenceMail['message'],$invoke('signature',$member))!==false,'Preferences link or recipient mismatch');
  unset($_POST['email']);
  $wpdb->update($tbl,['email'=>$addr],['id'=>$member->id]);
+ $previewDraft=['subject'=>'Saved test history','body'=>'Only intercepted mail','topic'=>'music','url'=>''];
+ $mailCountBefore=count($mailbox);
+ $stateBefore=get_option(DTRMS_Newsletter::JOB);
+ dtrms_ci_check(strpos($invoke('preview_history',get_current_user_id(),$previewDraft),'No test recorded')!==false,'New draft has an invented test history');
+ $invoke('test_saved_preview',get_current_user_id(),$previewDraft);
+ $history=$invoke('preview_history',get_current_user_id(),$previewDraft);
+ dtrms_ci_check(count($mailbox)===$mailCountBefore+1&&end($mailbox)['to']===$accountEmail&&strpos($history,'WordPress accepted')!==false&&strpos($history,'Test time:')!==false,'Saved preview evidence or recipient incorrect');
+ dtrms_ci_check(get_option(DTRMS_Newsletter::JOB)===$stateBefore&&strpos($history,$accountEmail)===false,'Test history changed the queue or exposed the address');
+ dtrms_ci_check(strpos($invoke('preview_history',get_current_user_id(),['body'=>'Edited text']+$previewDraft),'No test recorded')!==false,'Old test accepted for edited draft');
+ array_pop($mailbox);
  $draftMail=['subject'=>'Queue fixture','body'=>'Only intercepted mail','topic'=>'music','url'=>''];
  $jobKey=DTRMS_Newsletter::JOB;
  delete_option($jobKey);
@@ -386,6 +396,38 @@ if($mode==='seed'){
  $wpdb->update($tbl,['topics'=>'radio'],['id'=>$member->id]);
  DTRMS_Newsletter::tick();
  dtrms_ci_check(count($mailbox)===5&&strpos($mailbox[4]['message'],'Test EP')===false&&strpos($mailbox[4]['message'],'Breakbeat Kulture')!==false,'Removed topic still delivered');
+ $other=(array)$read();
+ unset($other['id']);
+ $other['email']='queue-fixture@example.org';
+ $other['proof']=hash('sha256','second fixture proof');
+ dtrms_ci_check($wpdb->insert($tbl,$other)===1,'Second queue fixture missing');
+ $otherId=$wpdb->insert_id;
+ foreach(['rejected','uncertain'] as $outcome){
+  delete_option($jobKey);
+  $draftFailure=['subject'=>'Queue '.$outcome,'body'=>'Only intercepted mail','topic'=>'radio','url'=>''];
+  $eligible=$invoke('recipients',$draftFailure);
+  dtrms_ci_check(count($eligible)===2,'Missing radio queue recipients');
+  $invoke('transition','queue',$draftFailure,$invoke('fingerprint',$draftFailure,$eligible),time());
+  $job=get_option($jobKey);$job['start']=time()-2;update_option($jobKey,$job);
+  $interrupted=static function($result,$args)use($outcome){
+   if($outcome==='uncertain')throw new RuntimeException('fixture-only transport exception');
+   do_action('wp_mail_failed',new WP_Error('wp_mail_failed','535 fixture-only provider detail',$args));
+   return false;
+  };
+  $before=count($mailbox);
+  add_filter('pre_wp_mail',$interrupted,1000,2);
+  try{DTRMS_Newsletter::tick();}
+  finally{remove_filter('pre_wp_mail',$interrupted,1000);}
+  $paused=get_option($jobKey);
+  dtrms_ci_check(count($mailbox)===$before+1&&$paused['state']==='paused'&&count($paused['pending'])===1&&$paused['accepted']===0,'Failed or uncertain mail did not halt remaining queue');
+  dtrms_ci_check($paused['failed']===($outcome==='rejected'?1:0)&&$paused['uncertain']===($outcome==='uncertain'?1:0)&&strpos($paused['note'],'fixture-only')===false,'Provider outcome misclassified or leaked');
+  DTRMS_Newsletter::tick();
+  dtrms_ci_check(count($mailbox)===$before+1,'Paused campaign sent without resuming');
+  $paused['attempts']=[];update_option($jobKey,$paused);
+  $invoke('transition','resume',[],$paused['id']);DTRMS_Newsletter::tick();
+  dtrms_ci_check(count($mailbox)===$before+2&&end($mailbox)['to']===$other['email']&&get_option($jobKey)['state']==='complete','Resume retried the uncertain/rejected recipient or ignored remaining mail');
+ }
+ $wpdb->delete($tbl,['id'=>$otherId]);
  $secret=bin2hex(random_bytes(32));
  $event=['type'=>'hard_bounce','timestamp'=>time(),'failed_at'=>time(),'email'=>$addr];
  $body=wp_json_encode($event);

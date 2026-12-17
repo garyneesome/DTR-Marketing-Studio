@@ -1,6 +1,6 @@
 # DTR Marketing Studio — release acceptance checklist
 
-Candidate: 0.275.7. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
+Candidate: 0.275.8. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 Record site, installed version, CI run, tester/date, WordPress/PHP versions, phone/OS/browser, backup and rollback reference. Record each outcome as pass, fail, blocked or not applicable (reason required). Keep the record private and omit credentials.
 
@@ -86,3 +86,9 @@ For each failed or blocked check, record the specific checklist item, device/bro
 - [ ] Verify newsletter opt-in, cached signup pages, manager privacy, confirmation, unsubscribe, test delivery and classic checkout on staging. Check that no email is sent to the list.
 
 - [ ] With subscriber sending off on staging, send the saved preview to the operator’s controlled account email. Verify inbox or junk delivery and no subscriber queue. Confirm a rejected test shows guidance, without revealing provider details or changing subscriber status.
+
+## Staging walkthrough for Mike and Gary
+
+1. **Newsletter, sending off:** From a private staging page, join with a mailbox you control, confirm the email and check the local interest and consent record. Save a recognisable preview and email it to yourself. Reload and check the recorded result and time, then confirm actual inbox arrival and the matching FluentSMTP log. Edit the saved draft and verify the old test is not shown for this version. Unsubscribe the fixture; do not send a campaign to the live list.
+2. **Queue recovery, isolated test only:** With two controlled test subscribers and no customer addresses, check that a rejected or interrupted handoff pauses the remaining queue and records the outcome correctly. Confirm Resume only processes the still-waiting recipient. Use the intercepted CI fixture when no isolated mail setup is available.
+3. **Dex and mobile, no publishing:** Open Today → Weekly review on the intended phone. With permission, check a real Buffer account that has sent posts from the previous complete week; refresh figures and compare the result with the saved receipt. Plan the recommendation, save it and resume the same draft after reload. Repeat the draft workflow for a deliberately selected hidden WooCommerce product. Adapt one saved Facebook post to TikTok, check its public caption, then cancel a phone share and return to Studio. Do not send or schedule as part of this walkthrough.
