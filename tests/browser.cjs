@@ -888,6 +888,14 @@ dexCalendar=[0,30].map(offset=>({key:'existing'+offset,campaign:'other',draft:'o
 await dexPage.getByRole('button',{name:'Schedule selected posts'}).tap();
 await dexPage.locator('[data-action="dex-space"]').tap();
 assert.equal(await dexDue.first().inputValue(),firstSlot.slice(0,10)+'T16:00');
+const checkTimes=dexPage.getByRole('button',{name:'Check times without scheduling'});
+await checkTimes.tap();
+await dexPage.getByText(/No clashes found at/).waitFor();
+assert.equal(dexPublishes,0);
+dexLive.dueAt=new Date(occupied+5400000).toISOString();
+await dexPage.getByRole('button',{name:'Schedule selected posts'}).tap();
+await dexPage.locator('[data-action="dex-space"]').tap();
+assert.equal(await dexDue.first().inputValue(),firstSlot.slice(0,10)+'T16:30');
 assert.equal(dexPublishes,0);
 await dexPage.getByRole('button',{name:'Schedule selected posts'}).tap();
 await dexPage.getByRole('heading',{name:'Buffer schedule confirmed'}).waitFor();

@@ -83,18 +83,23 @@ final class DTRMS_Publishing {
         $result=self::graph('query { posts(first: 50'.$after.' input: { organizationId: '.wp_json_encode($org).' filter: { status: [scheduled] channelIds: '.wp_json_encode(array_values($ids)).' } }) { edges { node { channelId dueAt } } pageInfo { hasNextPage endCursor } } }');
         $failure=['message'=>'Could not verify scheduled times with Buffer.'];
         if(is_wp_error($result))wp_send_json_error($failure,502);
+        $parsed=self::slot_page($result,$ids,$cursor);
+        if($parsed===null)wp_send_json_error($failure,502);
+        wp_send_json_success($parsed);
+    }
+    private static function slot_page($result,$ids,$cursor){
         $page=$result['posts']??null;
         $more=$page['pageInfo']['hasNextPage']??null;
         $next=$page['pageInfo']['endCursor']??'';
-        if(!is_array($page['edges']??null)||!is_bool($more)||($more&&(!is_string($next)||$next===''||$next===$cursor)))wp_send_json_error($failure,502);
+        if(!is_array($page['edges']??null)||!is_bool($more)||($more&&(!is_string($next)||$next===''||$next===$cursor)))return null;
         $slots=[];
         foreach($page['edges'] as $edge){
             $id=$edge['node']['channelId']??null;
             $due=$edge['node']['dueAt']??null;
-            if(!in_array($id,$ids,true)||!is_string($due)||strtotime($due)===false)wp_send_json_error($failure,502);
+            if(!in_array($id,$ids,true)||!is_string($due)||!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/D',$due)||strtotime($due)===false)return null;
             $slots[]=['channelId'=>$id,'dueAt'=>$due];
         }
-        wp_send_json_success(['slots'=>$slots,'cursor'=>$more?$next:'']);
+        return ['slots'=>$slots,'cursor'=>$more?$next:''];
     }
     public static function channels() {
         self::guard();$r=self::channel_rows(self::input('org'));

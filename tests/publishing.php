@@ -59,3 +59,17 @@ $wpdb->rows=array_fill(0,251,'legacy-index');pubcheck($claim->invoke(null,'limit
 $wpdb->rows=[];$wpdb->last_error='fixture failure';pubcheck($claim->invoke(null,'db-error','draft','channel')===false);
 $wpdb->last_error='';pubcheck(is_string($claim->invoke(null,'db-error','draft','channel')));
 echo "Draft-wide publishing attempt checks passed\n";
+
+$parse=new ReflectionMethod(DTRMS_Publishing::class,'slot_page');
+if(PHP_VERSION_ID<80100)$parse->setAccessible(true);
+$slot=['channelId'=>'fb','dueAt'=>'2027-05-01T12:00:00.000Z'];
+$page=['posts'=>['edges'=>[['node'=>$slot+['text'=>'private']]],'pageInfo'=>['hasNextPage'=>true,'endCursor'=>'next']]];
+pubcheck($parse->invoke(null,$page,['fb'],'')===['slots'=>[$slot],'cursor'=>'next']);
+pubcheck($parse->invoke(null,$page,['ig'],'')===null);
+pubcheck($parse->invoke(null,$page,['fb'],'next')===null);
+pubcheck($parse->invoke(null,[],['fb'],'')===null);
+$page['posts']['pageInfo']=['hasNextPage'=>false,'endCursor'=>null];
+pubcheck($parse->invoke(null,$page,['fb'],'')===['slots'=>[$slot],'cursor'=>'']);
+$page['posts']['edges'][0]['node']['dueAt']='tomorrow';
+pubcheck($parse->invoke(null,$page,['fb'],'')===null);
+echo "Buffer schedule page checks passed\n";
