@@ -209,6 +209,25 @@ if($mode==='seed'){
  $mailbox=[];
  $capture=function($unused,$args)use(&$mailbox){$mailbox[]=$args;return true;};
  add_filter('pre_wp_mail',$capture,999,2);
+ // Run the saved-preview delivery feedback through WordPress's mail hook without SMTP.
+ $sendPreview=new ReflectionMethod(DTRMS_Newsletter::class,'preview_test_notice');
+ if(PHP_VERSION_ID<80100)$sendPreview->setAccessible(true);
+ $previewAddress='preview-operator@example.org';
+ $queueBefore=get_option(DTRMS_Newsletter::JOB);
+ $previewResult=$sendPreview->invoke(null,$previewAddress,$prepared);
+ dtrms_ci_check(count($mailbox)===1&&$mailbox[0]['to']===$previewAddress&&strpos($mailbox[0]['subject'],'[Test] ')===0,'Preview reached the wrong address');
+ dtrms_ci_check(strpos($previewResult,'Check your inbox')!==false&&get_option(DTRMS_Newsletter::JOB)===$queueBefore,'Preview was treated as inbox proof or changed the queue');
+ $rejectPreview=static function($result,$args){
+  do_action('wp_mail_failed',new WP_Error('wp_mail_failed','535 fixture-only provider detail',$args));
+  return false;
+ };
+ add_filter('pre_wp_mail',$rejectPreview,1000,2);
+ try{$previewResult=$sendPreview->invoke(null,$previewAddress,$prepared);}
+ finally{remove_filter('pre_wp_mail',$rejectPreview,1000);}
+ dtrms_ci_check(strpos($previewResult,'authentication')!==false&&strpos($previewResult,'fixture-only')===false,'Unsafe or missing preview failure hint');
+ dtrms_ci_check(count($mailbox)===2&&get_option(DTRMS_Newsletter::JOB)===$queueBefore,'Failed preview changed the queue');
+ $mailbox=[];
+
  dtrms_ci_check(shortcode_exists('dtr_newsletter_signup'),'Missing signup shortcode');
  dtrms_ci_check(DTRMS_Newsletter::install(),'Newsletter table creation');
  update_option('dtrms_mail_enabled',true);
