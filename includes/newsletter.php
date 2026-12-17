@@ -141,10 +141,18 @@ final class DTRMS_Newsletter {
                 $url=add_query_arg(['member'=>$id,'key'=>self::signature($row)],self::url('manage'));
                 if(!empty($job['tracked'])&&get_option('dtrms_mail_visits'))$edition=self::tag_links($edition,$job['id'],!empty($job['sales'])&&get_option('dtrms_mail_sales'));
                 $html=self::preview($edition,$url).self::open_image($job,$row);
-                $ok=wp_mail($row->email,sanitize_text_field($draft['subject']),$html,['Content-Type: text/html; charset=UTF-8']);
+                $hint=self::failure_hint('');
+                $capture=static function($error)use(&$hint,$row){
+                    if(!is_wp_error($error))return;
+                    $data=$error->get_error_data();
+                    if(is_array($data)&&array_values((array)($data['to']??[]))===[$row->email])$hint=self::failure_hint($error->get_error_message());
+                };
+                add_action('wp_mail_failed',$capture);
+                try{$ok=wp_mail($row->email,sanitize_text_field($draft['subject']),$html,['Content-Type: text/html; charset=UTF-8']);}
+                finally{remove_action('wp_mail_failed',$capture);}
                 $job['uncertain']--;
                 if($ok)$job['accepted']++;
-                else{$job['failed']++;$job['state']='paused';$job['note']='WordPress rejected a message. Check delivery before resuming.';}
+                else{$job['failed']++;$job['state']='paused';$job['note']='WordPress rejected a message. '.$hint.' If using FluentSMTP, review Email Logs before resuming. Do not resend the whole campaign.';}
             }
             if(!$job['pending'])$job['state']='complete';
             update_option(self::JOB,$job,false);
@@ -152,6 +160,12 @@ final class DTRMS_Newsletter {
     }
     private static function signature($row){
         return hash_hmac('sha256','newsletter:'.$row->id.':'.$row->proof,wp_salt('auth'));
+    }
+    public static function failure_hint($message){
+        if(preg_match('/\b(?:535|5\.7\.8)\b/i',$message))return 'Check mail account authentication.';
+        if(preg_match('/\b(?:421|450|451|452|4\.\d\.\d)\b/',$message))return 'Possible temporary rejection. Check sending limits and availability.';
+        if(preg_match('/\b5\.1\.1\b/',$message))return 'Possible invalid mailbox. Confirm the recipient in the provider log before blocking.';
+        return 'Check the mail connection and provider response.';
     }
     private static function queue_panel($draft,$nonce,$can_send){
         $job=get_option(self::JOB,[]);$limits=get_option('dtrms_mail_limits');

@@ -38,7 +38,11 @@ final class DTRMS_Dex {
    $name=sanitize_text_field($c['name']);
    if(!$name||!preg_match('/^[a-zA-Z0-9_-]{1,80}$/D',$c['id']))continue;
    $hook=['Radio show'=>'Tune in for ','Music release'=>'Get ready to hear ','Event'=>'Join us for ','Podcast'=>'Listen out for '][$c['type']];
-   $rows[]=['id'=>$c['id'],'name'=>$name,'date'=>$c['date'],'copy'=>$hook.$name.' on '.wp_date('j F',strtotime($c['date'].' 12:00 UTC'),new DateTimeZone('UTC')).".\n\nWho would you share this with?"];
+   $rows[]=['id'=>$c['id'],'name'=>$name,'date'=>$c['date'], 'social'=>[
+    'Instagram'=>$hook.$name." on ".wp_date('j F',strtotime($c['date'].' 12:00 UTC'),new DateTimeZone('UTC')).".\n\nTag your listening partner. #IndependentMusic",
+    'Story'=>$name."\n".$c['date']."\nSave the date",
+    'TikTok'=>$hook.$name." 🎧 ".$c['date']." — who needs to hear this? #MusicTok"
+   ],'copy'=>$hook.$name.' on '.wp_date('j F',strtotime($c['date'].' 12:00 UTC'),new DateTimeZone('UTC')).".\n\nWho would you share this with?"];
   }
   usort($rows,static function($a,$b){return strcmp($a['date'],$b['date']);});
   if(self::read($uid)===$old)update_option(self::key($uid),['mode'=>$old['mode'],'next'=>$next,'items'=>array_slice($rows,0,3)],false);

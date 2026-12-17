@@ -582,6 +582,11 @@ console.log('Quick edit safety and exact caption link checks passed');
  assert.equal(summary.counted,4);
  assert.equal(summary.leaders.length,1);
  assert.match(summary.leaders[0],/^Release/);
+ const pool=campaigns.map(c=>({campaignId:c.id,platforms:['Facebook post'],release:'2026-11-01'}));
+ assert.equal(M.weeklyPick(pool,summary.wins,'2026-12-14').campaignId,'b');
+ assert.equal(M.weeklyPick(pool,[],'2026-12-14').campaignId,'a');
+ pool[0].release='2026-12-16';
+ assert.equal(M.weeklyPick(pool,summary.wins,'2026-12-14').campaignId,'a');
  assert.match(summary.leaders[0],/Posted 2026-12-10/);
  assert.deepEqual(last([...list,entry('6','a',10)]).leaders,[]);
 }
