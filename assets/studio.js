@@ -908,12 +908,12 @@ async function autopilotOpen(options={}){
 function showAutopilotPlan(rows,products,opts,shopNote){
  const end=M.offsetDate(opts.start,opts.days===14?13:6),total=rows.reduce((n,r)=>n+r.platforms.length,0);
  const list=rows.map((r,i)=>'<label class="ms-autopilot-choice"><input type="checkbox" name="opportunity" value="'+i+'"'+(r.visibility&&r.visibility!=='visible'?'':' checked')+'><span><strong>'+e(r.title)+'</strong>'+(r.visibility&&r.visibility!=='visible'?'<small><strong>'+ (r.visibility==='hidden'?'Hidden from shop':'Limited shop visibility')+' · select only if you intend to promote this direct link</strong></small>':'')+'<small>'+e(date(r.date))+' · '+e(r.platforms.join(', '))+'</small><small>'+e(r.reason)+'</small><small>'+ (r.campaignId?'Existing campaign':'New shop campaign')+'</small></span></label>').join('');
- show('Dex · Your marketing plan','<div class="ms-context-guide"><strong>'+e(date(opts.start))+' – '+e(date(end))+'</strong><p>'+ (rows.length?rows.length+' opportunities · '+total+' editable drafts':'No suitable new opportunities in this period')+'</p><p>'+e(shopNote)+'</p></div>'+(rows.length?'<form id="ms-autopilot"><p>Choose what to prepare. Dex uses your saved brand and platform preferences. Dates are suggestions, not bookings.</p><div class="ms-autopilot-grid">'+list+'</div><p class="ms-muted">Draft captions and design starting points only. Review wording, artwork and any video before approving or publishing.</p><p id="ms-autopilot-status" role="status"></p>'+submit('Prepare selected promotions')+'</form>':'<p>Existing dated promotions, unavailable products and occupied platform dates are skipped. You can create a specific promotion manually.</p>'+btn('Choose a shop product','website-import:products','primary')),btn('Ask Dex','marketing-assistant','quiet')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true,autopilotRows:rows,autopilotProducts:products,autopilotOptions:opts});
+ show('Dex · Your marketing plan','<div class="ms-context-guide"><strong>'+e(date(opts.start))+' – '+e(date(end))+'</strong><p>'+ (rows.length?rows.length+' opportunities · '+total+' editable drafts':'No suitable new opportunities in this period')+'</p><p>'+e(shopNote)+'</p></div>'+(rows.length?'<form id="ms-autopilot"><p>Choose what to prepare. Dex uses your saved brand and platform preferences. Dates are suggestions, not bookings.</p><div class="ms-autopilot-grid">'+list+'</div>'+(rows.some(r=>r.productId&&products.some(p=>p.id===r.productId&&p.image))?'<label class="ms-task"><input type="checkbox" name="reuseShopArtwork"> Use the selected products’ shop images (I have permission to use them in promotions)</label>':'')+'<p class="ms-muted">Dex prepares platform-specific wording and editable designs. If permitted, available shop images are reused; otherwise a free Studio design is ready to review. Videos still require rendering.</p><p id="ms-autopilot-status" role="status"></p>'+submit('Prepare selected promotions')+'</form>':'<p>Existing dated promotions, unavailable products and occupied platform dates are skipped. You can create a specific promotion manually.</p>'+btn('Choose a shop product','website-import:products','primary')),btn('Ask Dex','marketing-assistant','quiet')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true,autopilotRows:rows,autopilotProducts:products,autopilotOptions:opts});
 }
 async function applyAutopilot(f){
  const ref=modal,rows=ref?.autopilotRows;
  if(!rows||ref.autopilotBusy||busy||dirty||err||mediaSaving||publishingBusy)return;
- const selected=new Set(new FormData(f).getAll('opportunity')),chosen=rows.filter((r,i)=>selected.has(String(i))),status=f.querySelector('#ms-autopilot-status');
+ const formData=new FormData(f),selected=new Set(formData.getAll('opportunity')),chosen=rows.filter((r,i)=>selected.has(String(i))),status=f.querySelector('#ms-autopilot-status'),reuseArtwork=formData.has('reuseShopArtwork');
  if(!chosen.length){status.textContent='Choose at least one opportunity.';return;}
  ref.autopilotBusy=true;lockMediaForm(f,true);status.textContent='Checking your selected promotions against current products and publishing records…';
  try{
@@ -934,14 +934,42 @@ async function applyAutopilot(f){
   for(const r of chosen){
    const existing=state.campaigns.find(c=>c.id===r.campaignId);
    const x=existing||M.newCampaign(identityForNewCampaign({name:r.title,type:r.type,date:r.date,link:r.link,nativeProductId:r.productId,genre:'',audience:'',goal:'Awareness',budget:'0'}));
-   const prefs=M.campaignCreationDefaults(x,state.creationDefaults),drafts=M.promotionBatch(x,brand(x),{kinds:r.platforms,date:r.date,phase:r.phase,label:'Dex weekly promotion',defaults:prefs});
+   const product=products.find(p=>p.id===r.productId),prefs=M.campaignCreationDefaults(x,state.creationDefaults),drafts=M.autopilotDrafts(x,brand(x),{kinds:r.platforms,date:r.date,phase:r.phase,label:'Dex weekly promotion',defaults:prefs},product);
    if(!drafts.length||x.drafts.length+drafts.length>100||drafts.some(d=>d.approved))throw Error('A promotion could not be prepared. No changes have been saved.');
-   prepared.push({x,existing,drafts});
+   prepared.push({x,existing,drafts,product});
   }
   if(state.campaigns.length+prepared.filter(p=>!p.existing).length>100)throw Error('Campaign limit reached. Select fewer new products.');
+  let imported=0,fallback=0;
+  if(reuseArtwork){
+   mediaSaving=true;
+   try{
+    for(const p of prepared.filter(z=>z.product)){
+     if(modal!==ref||!f.isConnected)return;
+     const url=M.instagramLink(p.product.image);
+     if(!url||!url.startsWith('https://')){fallback++;continue;}
+     status.textContent='Preparing permitted shop artwork ('+(imported+fallback+1)+')…';
+     try{
+      const A=window.DTRMSArt,data=await A.readFile(await websiteArtworkFile(url));
+      await A.imageFromData(data);if(modal!==ref||!f.isConnected)return;
+      const imageId=await storeMedia(data);if(modal!==ref||!f.isConnected)return;
+      for(const d of p.drafts){d.imageId=imageId;d.post=M.promotionOptions(p.x,{post:{...d.post,postImageMode:'Add campaign text',postImageFit:'Preserve artwork'}},d.kind);}
+      imported++;
+     }catch(ex){if(modal!==ref||!f.isConnected)return;fallback++;}
+    }
+   }finally{mediaSaving=false;}
+   // Downloads can take time. Do not use stale publishing history to save the plan.
+   for(const p of prepared.filter(z=>z.product)){
+    const checked=(await request('dtrms_shop_product_review',{id:String(p.product.id)}))?.product;
+    if(modal!==ref||!f.isConnected)return;
+    if(!M.autopilotProduct(checked)||['id','title','link','visibility','image'].some(k=>checked[k]!==p.product[k]))throw Error('A selected product changed while preparing artwork. Regenerate the plan before saving.');
+   }
+   const latest=M.calendarSnapshot(await request('dtrms_pub_calendar',{}));
+   if(!latest||latest.limited||chosen.some(r=>!M.autopilotPlan(state.campaigns,products,latest.items,ref.autopilotOptions,savedCreationDefaults(null)).some(n=>JSON.stringify(n)===JSON.stringify(r))))throw Error('Your plan changed while preparing artwork. Regenerate the plan before saving.');
+  }
+  if(modal!==ref||!f.isConnected||busy||dirty||err||mediaSaving||publishingBusy)return;
   for(const p of prepared){p.x.drafts.push(...p.drafts);if(!p.existing)state.campaigns.push(p.x);}
   current=prepared[0].x.id;state.welcome=true;close(true);
-  await confirmedChange(()=>show('Dex · Promotions prepared','<div class="ms-context-guide"><strong>'+prepared.reduce((n,p)=>n+p.drafts.length,0)+' drafts ready for review</strong><p>Nothing has been approved, scheduled or published.</p></div><div class="ms-flow-picker">'+prepared.map(p=>'<button type="button" class="ms-flow-campaign" data-action="flow-open:'+e(p.x.id+'|'+p.drafts[0].batchId)+'"><strong>'+e(p.x.name)+'</strong><small>'+p.drafts.length+' drafts · '+e(date(p.drafts[0].packageDate))+'</small></button>').join('')+'</div>',btn('Review first promotion','flow-open:'+prepared[0].x.id+'|'+prepared[0].drafts[0].batchId,'primary')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true}));
+  await confirmedChange(()=>show('Dex · Promotions prepared','<div class="ms-context-guide"><strong>'+prepared.reduce((n,p)=>n+p.drafts.length,0)+' drafts ready for review</strong><p>Nothing has been approved, scheduled or published.</p>'+(reuseArtwork?'<p>'+imported+' shop images reused'+(fallback?' · '+fallback+' using editable Studio designs instead':'')+'.</p>':'')+'</div><div class="ms-flow-picker">'+prepared.map(p=>'<button type="button" class="ms-flow-campaign" data-action="flow-open:'+e(p.x.id+'|'+p.drafts[0].batchId)+'"><strong>'+e(p.x.name)+'</strong><small>'+p.drafts.length+' drafts · '+e(date(p.drafts[0].packageDate))+'</small></button>').join('')+'</div>',btn('Review first promotion','flow-open:'+prepared[0].x.id+'|'+prepared[0].drafts[0].batchId,'primary')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true}));
  }catch(ex){if(modal===ref)status.textContent=ex.message;}
  finally{ref.autopilotBusy=false;if(f.isConnected)lockMediaForm(f,false);}
 }

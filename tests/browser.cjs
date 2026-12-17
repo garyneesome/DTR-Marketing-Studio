@@ -789,14 +789,17 @@ assert.equal(importPublishes,0);
 assert.deepEqual(importErrors,[]);await importPage.close();
 // Dex review-based automation: hidden products are opt-in; fresh check before one save.
 const dexPage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
-let dexSaved=null,dexPublishes=0,dexReviews=0;
-const dexProduct={id:61,title:'Dex fixture hoodie',status:'publish',visibility:'visible',passwordProtected:false,inStock:true,link:'https://dex.test/product/hoodie/',onSale:false};
-const dexHidden={...dexProduct,id:62,title:'Hidden course fixture',visibility:'hidden',link:'https://dex.test/hidden/'};
+let dexSaved=null,dexPublishes=0,dexReviews=0,dexUploads=0;
+const dexProduct={id:61,title:'Dex fixture hoodie',status:'publish',visibility:'visible',passwordProtected:false,inStock:true,link:'https://dex.test/product/hoodie/',image:'https://dex.test/hoodie.png',onSale:false};
+const dexHidden={...dexProduct,id:62,title:'Hidden course fixture',visibility:'hidden',link:'https://dex.test/hidden/',image:'https://dex.test/missing.png'};
 await dexPage.route('https://dex.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
+await dexPage.route('https://dex.test/hoodie.png',r=>r.fulfill({contentType:'image/png',body:Buffer.from(importPng.split(',')[1],'base64')}));
+await dexPage.route('https://dex.test/missing.png',r=>r.fulfill({status:404,body:''}));
 await dexPage.route('https://dex.test/save',r=>{
  const p=new URLSearchParams(r.request().postData()||''),a=p.get('action');
  if(a==='dtrms_shop_products')return r.fulfill({json:{success:true,data:{products:[dexProduct,dexHidden,{...dexHidden,id:63,title:'Protected course fixture',passwordProtected:true}],more:false}}});
  if(a==='dtrms_shop_product_review'){dexReviews++;assert.ok(['61','62'].includes(p.get('id')));return r.fulfill({json:{success:true,data:{product:p.get('id')==='62'?dexHidden:dexProduct}}});}
+ if(a==='dtrms_media_store'){dexUploads++;assert.match(p.get('image'),/^data:image\/png;base64,/);return r.fulfill({json:{success:true,data:{id:'a'.repeat(64)}}});}
  if(a==='dtrms_save'){dexSaved=JSON.parse(p.get('state'));return r.fulfill({json:{success:true,data:{revision:dexSaved.revision+1}}});}
  if(a==='dtrms_pub_schedule')dexPublishes++;
  return r.fulfill({json:{success:true,data:{limited:false,items:[]}}});
@@ -813,10 +816,14 @@ assert.equal(await dexPage.getByText('Protected course fixture',{exact:true}).co
 const hiddenChoice=dexPage.locator('.ms-autopilot-choice').filter({hasText:'Hidden course fixture'}).locator('input');
 assert.equal(await hiddenChoice.isChecked(),false);
 await hiddenChoice.check();
+const artworkChoice=dexPage.locator('[name=reuseShopArtwork]');assert.equal(await artworkChoice.isChecked(),false);await artworkChoice.check();
 assert.equal(dexSaved,null);
 await dexPage.getByRole('button',{name:'Prepare selected promotions',exact:true}).tap();
 await dexPage.getByRole('heading',{name:'Dex · Promotions prepared',exact:true}).waitFor();
-assert.equal(dexReviews,2);assert.equal(dexPublishes,0);assert.equal(dexSaved.campaigns.length,2);assert.deepEqual(dexSaved.campaigns.map(c=>c.nativeProductId).sort(),[61,62]);assert.ok(dexSaved.campaigns.every(c=>c.drafts.length>0&&c.drafts.every(d=>d.approved===false)));
+assert.equal(dexReviews,4);assert.equal(dexUploads,1);assert.equal(dexPublishes,0);assert.equal(dexSaved.campaigns.length,2);assert.deepEqual(dexSaved.campaigns.map(c=>c.nativeProductId).sort(),[61,62]);assert.ok(dexSaved.campaigns.every(c=>c.drafts.length>0&&c.drafts.every(d=>d.approved===false)));
+assert.ok(dexSaved.campaigns.find(c=>c.nativeProductId===61).drafts.every(d=>d.imageId==='a'.repeat(64)));
+assert.ok(dexSaved.campaigns.find(c=>c.nativeProductId===62).drafts.every(d=>!d.imageId));
+assert.ok(dexSaved.campaigns.every(c=>c.drafts.every(d=>d.text.includes(c.name))));
 await dexPage.close();
 console.log('Desktop, mobile and private front-end browser smoke checks passed');
 }finally{await browser.close();}

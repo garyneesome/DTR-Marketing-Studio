@@ -502,3 +502,16 @@ console.log('Quick edit safety and exact caption link checks passed');
  assert.ok(!M.autopilotPlan([...existing,{id:'new',name:product.title,type:'Merchandise',nativeProductId:50,date:day,link:product.link,drafts:[{id:'recent-product',kind:'Facebook post',packageDate:plan[1].date}]}],products,[],opts,{},day).some(r=>r.productId===50));
  console.log('Dex autopilot intent, product eligibility, duplicate avoidance and planning checks passed');
 }
+
+{
+ const assert=require('node:assert/strict'),M=require('../assets/model.js');
+ const product={id:65,title:'Production mentoring',status:'publish',visibility:'hidden',passwordProtected:false,inStock:true,link:'https://shop.example/mentoring',onSale:true,price:'1',summary:'Unverified discount claim'};
+ const c=M.newCampaign({name:product.title,type:'Mentoring',date:'2026-12-18',link:product.link});
+ const drafts=M.autopilotDrafts(c,'DTR',{kinds:M.batchPlatforms,date:c.date,phase:M.instagramPhases[1]},product);
+ assert.equal(drafts.length,4);
+ for(const d of drafts){assert.equal(d.approved,false);assert.equal(d.post.postLink,product.link);assert.ok(!M.draftCaptionIssue(d),M.draftCaptionIssue(d));assert.ok(M.publicCaption(d).includes(product.title));assert.ok(!/discount|on sale|£1|\$1/.test(M.publicCaption(d)));}
+ const fb=drafts.find(d=>d.kind==='Facebook post'),ig=drafts.find(d=>d.kind==='Instagram post'),video=drafts.find(d=>d.kind==='TikTok video');
+ assert.ok(fb.text.includes(product.link));assert.ok(!ig.text.includes(product.link));assert.ok(!video.videoCaption.includes(product.link));assert.equal(video.videoApproved,false);
+ assert.match(ig.text,/mentoring programme/);
+ console.log('Dex verified product captions, platform link handling and approval checks passed');
+}
