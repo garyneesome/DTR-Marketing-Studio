@@ -7,11 +7,17 @@ final class DTRMS_Newsletter {
     // A single non-autoloaded job. All transitions use the same database lock.
     const JOB='dtrms_newsletter_job';
     const TICK='dtrms_newsletter_tick';
+    private static function topics_for($draft){
+        if(empty($draft['sections']))return [$draft['topic']];
+        return array_values(array_unique(array_column($draft['sections'],'topic')));
+    }
     private static function audience($topic){
         global $wpdb;
-        if(!isset(self::TOPICS[$topic]))return [];
+        $topics=(array)$topic;
+        if(!$topics||array_diff($topics,array_keys(self::TOPICS)))return [];
+        $filters=implode(' AND ',array_fill(0,count($topics),'FIND_IN_SET(%s,topics)'));
         $table=self::table();
-        $rows=$wpdb->get_results($wpdb->prepare("SELECT id,proof FROM $table WHERE status='active' AND FIND_IN_SET(%s,topics) ORDER BY id LIMIT 501",$topic));
+        $rows=$wpdb->get_results($wpdb->prepare("SELECT id,proof FROM $table WHERE status='active' AND $filters ORDER BY id LIMIT 501",$topics));
         $ids=[];
         foreach((array)$rows as $row)$ids[$row->id]=hash('sha256',$row->proof);
         return $ids;
@@ -24,6 +30,7 @@ final class DTRMS_Newsletter {
         return wp_next_scheduled(self::TICK,$args)||wp_schedule_single_event($when,self::TICK,$args);
     }
     private static function fresh_product($draft,$owner){
+        foreach($draft['sections']??[] as $section)if(!self::fresh_product($section,$owner))return false;
         if(empty($draft['product']))return true;
         $p=self::product($draft['product']['id'],$owner);
         return $p&&hash_equals($p['snapshot'],$draft['snapshot']);
@@ -45,11 +52,13 @@ final class DTRMS_Newsletter {
             if($task==='queue'){
                 if($active)return 'Finish or cancel the current campaign first.';
                 if(!get_option('dtrms_mail_enabled')||!get_option('dtrms_mail_limits')||empty($draft['subject'])||empty($draft['body'])||$start<$now-60||$start>$now+90*DAY_IN_SECONDS)return 'Check sending settings and date.';
-                $ids=self::audience($draft['topic']);
+                $ids=self::audience(self::topics_for($draft));
                 if(!$ids||count($ids)>500||!hash_equals(self::fingerprint($draft,$ids),$version))return 'Audience or draft changed. Review the latest preview.';
                 $owner=get_current_user_id();
                 if(!self::fresh_product($draft,$owner))return 'Product changed. Prepare a new draft.';
-                $hash=hash('sha256',wp_json_encode([$draft['subject'],$draft['body'],$draft['url'],$draft['topic']]));
+                $identity=[$draft['subject'],$draft['body'],$draft['url'],$draft['topic']];
+                if(!empty($draft['sections']))$identity[]=array_map(static function($part){return [$part['subject'],$part['body'],$part['url']];},$draft['sections']);
+                $hash=hash('sha256',wp_json_encode($identity));
                 $history=array_filter($job['history']??[],static function($at)use($now){return $at>$now-DAY_IN_SECONDS;});
                 if(isset($history[$hash]))return 'This newsletter was already queued within 24 hours.';
                 $history[$hash]=$now;
@@ -90,7 +99,7 @@ final class DTRMS_Newsletter {
             $row=$wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE id=%d AND status='active' AND FIND_IN_SET(%s,topics)",$id,$draft['topic']));
             if($wpdb->last_error)return;
             unset($job['pending'][$id]);
-            if(!$row||!hash_equals($digest,hash('sha256',$row->proof))||!is_email($row->email)){
+            if(!$row||array_diff(self::topics_for($draft),explode(',',$row->topics))||!hash_equals($digest,hash('sha256',$row->proof))||!is_email($row->email)){
                 $job['skipped']++;
             }else{
                 // Persist the claim before SMTP. An interrupted send is never retried.
@@ -123,10 +132,10 @@ final class DTRMS_Newsletter {
             $out.='</section>';
         }
         if(!$limits||!$can_send||!get_option('dtrms_mail_enabled')||empty($draft['subject']))return $out;
-        $ids=self::audience($draft['topic']);
+        $ids=self::audience(self::topics_for($draft));
         if(!$ids||count($ids)>500)return $out.'<p>Choose an audience with 1 to 500 confirmed subscribers.</p>';
         $count=count($ids);
-        return $out.'<details><summary>Schedule saved newsletter</summary><form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr(self::fingerprint($draft,$ids)).'"><p>'.esc_html($draft['subject']).' · '.esc_html(self::TOPICS[$draft['topic']]).'</p><label>Start time ('.esc_html(wp_timezone_string()).', blank for next queue run)<input type="datetime-local" name="start"></label><p><label><input type="checkbox" name="approve" value="yes" required> I checked the saved preview and approve sending to '.$count.' confirmed subscribers.</label></p><button name="task" value="queue">Queue for '.$count.' subscribers</button></form></details>';
+        return $out.'<details><summary>Schedule saved newsletter</summary><form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr(self::fingerprint($draft,$ids)).'"><p>'.esc_html($draft['subject']).' · '.esc_html(implode(' + ',array_intersect_key(self::TOPICS,array_flip(self::topics_for($draft))))).'</p><label>Start time ('.esc_html(wp_timezone_string()).', blank for next queue run)<input type="datetime-local" name="start"></label><p><label><input type="checkbox" name="approve" value="yes" required> I checked the saved preview and approve sending to '.$count.' confirmed subscribers.</label></p><button name="task" value="queue">Queue for '.$count.' subscribers</button></form></details>';
     }
     static function init(){
         add_action(self::TICK,[__CLASS__,'tick'],10,0);
@@ -375,8 +384,64 @@ final class DTRMS_Newsletter {
             'radio'=>['RADIO & EVENTS','Show details','#80e5ee']
         ];
         list($label,$action,$colour)=$themes[$draft['topic']??'music']??$themes['music'];
+        $stories='';
+        if(!empty($draft['sections'])){
+            $label='DTR ROUNDUP';$colour='#a2f481';
+            foreach($draft['sections'] as $section){
+                list($title,$cta,$accent)=$themes[$section['topic']];
+                $stories.='<div style="border-top:2px solid '.$accent.';margin-top:24px;padding:18px 0"><small style="color:'.$accent.'">'.esc_html($title).'</small><h3>'.esc_html($section['subject']).'</h3><p>'.nl2br(esc_html($section['body'])).'</p>'.self::card($section);
+                if($section['url'])$stories.='<a style="color:'.$accent.'" href="'.esc_url($section['url']).'">'.esc_html($section['product']['action']??$cta).'</a>';
+                $stories.='</div>';
+            }
+        }
         $button=$url?'<p style="margin:24px 0"><a style="display:inline-block;background:'.$colour.';color:#111;padding:14px 22px;border-radius:8px;text-decoration:none;font-weight:bold" href="'.esc_url($url).'">'.esc_html($draft['product']['action']??$action).'</a></p>':'';
-        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:auto;background:#111c16;color:#fff;font:17px/1.6 Arial,sans-serif"><tr><td style="padding:24px;border-top:5px solid '.$colour.'"><b style="color:#a2f481">DARK TROOPER RECORDINGS</b><p style="font-size:13px;letter-spacing:2px;color:'.$colour.'">'.$label.'</p><h2 style="color:white;line-height:1.2">'.esc_html($draft['subject']).'</h2><p>'.nl2br(esc_html($draft['body'])).'</p>'.self::card($draft).$button.'<div style="border-top:1px solid #43564a;font-size:14px;color:#d6e5da">'.$footer.'</div></td></tr></table>';
+        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:auto;background:#111c16;color:#fff;font:17px/1.6 Arial,sans-serif"><tr><td style="padding:24px;border-top:5px solid '.$colour.'"><b style="color:#a2f481">DARK TROOPER RECORDINGS</b><p style="font-size:13px;letter-spacing:2px;color:'.$colour.'">'.$label.'</p><h2 style="color:white;line-height:1.2">'.esc_html($draft['subject']).'</h2><p>'.nl2br(esc_html($draft['body'])).'</p>'.self::card($draft).$button.$stories.'<div style="border-top:1px solid #43564a;font-size:14px;color:#d6e5da">'.$footer.'</div></td></tr></table>';
+    }
+    static function roundup($workspace,$refs){
+        if(!is_array($refs)||count($refs)<2||count($refs)>8)return null;
+        $sections=[];$seen=[];
+        foreach($refs as $pair){
+            if(!is_array($pair)||!is_string($pair[0]??null)||!is_string($pair[1]??null)||isset($seen[$pair[0]]))return null;
+            $seen[$pair[0]]=true;
+            $item=self::plan_copy($workspace,$pair[0],$pair[1]);
+            if(!$item)return null;
+            if(empty($item['product']))$item['body']=preg_replace('/^Hello,\s*|\s*Thanks for supporting Dark Trooper Recordings\.$/u','',$item['body']);
+            else $item['subject']=$item['product']['title'];
+            $sections[]=$item;
+        }
+        return ['subject'=>'Dark Trooper Recordings | Your roundup','body'=>'Here’s what’s happening at Dark Trooper Recordings.','url'=>'','topic'=>$sections[0]['topic'],'sections'=>$sections];
+    }
+    private static function section_key($data){
+        return hash_hmac('sha256',get_current_blog_id().':'.get_current_user_id().':'.$data,wp_salt());
+    }
+    private static function section_fields($draft){
+        $data=base64_encode(wp_json_encode($draft['sections']));
+        $html='<input type="hidden" name="stories" value="'.esc_attr($data).'"><input type="hidden" name="seal" value="'.self::section_key($data).'">';
+        foreach($draft['sections'] as $i=>$item){
+            $limited=isset($item['product'])&&$item['product']['visibility']!=='visible';
+            $html.='<section><label><input type="checkbox" name="keep_'.$i.'" value="yes" '.checked(!$limited,true,false).'> Include '.esc_html($item['subject']).'</label>';
+            if($limited)$html.='<p>Hidden or limited visibility. Select only to promote the direct link.</p>';
+            $html.='<small>'.esc_html(self::TOPICS[$item['topic']].' · '.$item['url']).'</small><textarea aria-label="Section '.($i+1).'" name="story_'.$i.'" maxlength="4500" rows="5">'.esc_textarea($item['body']).'</textarea>';
+            if(!empty($item['product']['image']))$html.='<label><input type="checkbox" name="art_'.$i.'" value="yes" '.checked(!empty($item['art']),true,false).'> Use the shop image with permission</label>';
+            $html.='</section>';
+        }
+        return $html;
+    }
+    private static function read_sections(){
+        $data=self::field('stories');
+        if(!hash_equals(self::section_key($data),self::field('seal')))wp_die('Reopen the original plan.');
+        $items=json_decode(base64_decode($data,true),true);
+        $sections=[];
+        foreach($items as $i=>$item){
+            if(self::field('keep_'.$i)!=='yes')continue;
+            $item['body']=sanitize_textarea_field(self::field('story_'.$i));
+            if(!$item['body']||strlen($item['body'])>18000)wp_die('Check your section wording.');
+            $item['art']=self::field('art_'.$i)==='yes';
+            if(!self::fresh_product($item,get_current_user_id()))wp_die('Product changed. Prepare the roundup again.');
+            $sections[]=$item;
+        }
+        if(!$sections)wp_die('Select at least one section.');
+        return $sections;
     }
     static function plan_copy($state,$campaign,$batch){
         if(!$campaign||!$batch)return null;
@@ -430,7 +495,11 @@ final class DTRMS_Newsletter {
         $workspace=get_user_meta($uid,DTR_Marketing_Studio::META,true);
         $sources=self::sources($workspace);
         $copy=null;$task='';
-        if(!$post&&isset($_GET['promotion'],$_GET['batch'])){
+        if(!$post&&isset($_GET['roundup'])){
+            $copy=self::roundup($workspace,json_decode(wp_unslash((string)$_GET['roundup']),true));
+            if(!$copy)self::page('Reopen your marketing plan','Check the selected campaigns and shop availability.');
+            $notice='Review each section. Only subscribers who chose every included topic qualify. Save to check the audience.';
+        }elseif(!$post&&isset($_GET['promotion'],$_GET['batch'])){
             $copy=self::plan_copy($workspace,wp_unslash($_GET['promotion']),wp_unslash($_GET['batch']));
             if(!$copy)self::page('Promotion unavailable','Check the saved plan, product and permissions. <a href="'.esc_url(self::url()).'">Open email marketing</a>');
             $notice='Dex prepared this email from your plan. Review the wording, audience and destination before saving. Nothing has been scheduled.';
@@ -481,7 +550,11 @@ final class DTRMS_Newsletter {
             if($task==='save'){
                 $draft=['subject'=>wp_html_excerpt(sanitize_text_field(self::field('subject')),150),'body'=>sanitize_textarea_field(self::field('body')),'url'=>esc_url_raw(self::field('url'),['https']),'topic'=>self::field('topic')];
                 if(!$draft['subject']||!$draft['body']||!isset(self::TOPICS[$draft['topic']])||strlen($draft['body'])>30000||($draft['url']&&!wp_http_validate_url($draft['url'])))wp_die('Check subject, message and link.');
-                if(self::field('product_id')){
+                if(self::field('stories')){
+                    $draft['sections']=self::read_sections();
+                    $draft['topic']=$draft['sections'][0]['topic'];
+                    $draft['url']='';
+                }elseif(self::field('product_id')){
                     $fresh=self::product(absint(self::field('product_id')));
                     if(!$fresh||!hash_equals($fresh['snapshot'],self::field('snapshot'))||$draft['url']!==$fresh['url'])wp_die('The product changed or is unavailable. Prepare the email again before saving.');
                     if($fresh['product']['visibility']!=='visible'&&self::field('direct')!=='yes')wp_die('Confirm the limited visibility link before saving.');
@@ -493,10 +566,7 @@ final class DTRMS_Newsletter {
                 $notice=get_user_meta($uid,$key,true)===$draft?'Saved your draft.':'Could not save. Please try again.';
             }
             if($task==='test'&&$draft['subject']&&hash_equals(hash('sha256',wp_json_encode($draft)),self::field('version'))){
-                if(!empty($draft['product'])){
-                    $fresh=self::product($draft['product']['id']);
-                    if(!$fresh||!hash_equals($fresh['snapshot'],$draft['snapshot']))wp_die('The shop details changed. Prepare a fresh product email before testing.');
-                }
+                if(!self::fresh_product($draft,$uid))wp_die('Shop details changed. Prepare a fresh email before testing.');
                 if(get_transient('dtrms_test_'.$uid))$notice='Wait one minute between tests.';
                 else{
                     set_transient('dtrms_test_'.$uid,1,60);
@@ -521,6 +591,11 @@ final class DTRMS_Newsletter {
             $out.='</select><button name="task" value="reuse">Use this post</button></form></details>';
         }
         $extra='';
+        $multi=!empty($draft['sections']);
+        if($multi){
+            $extra=self::section_fields($draft);
+            $out.='<form method="post">'.$nonce.'<button name="task" value="blank">Start a plain newsletter</button></form>';
+        }
         if(!empty($draft['product'])){
             $product=$draft['product'];
             $extra='<input type="hidden" name="product_id" value="'.(int)$product['id'].'"><input type="hidden" name="snapshot" value="'.esc_attr($draft['snapshot']).'"><p>'.esc_html($product['title'].' · '.($product['price']?:'See shop for current prices')).'</p>';
@@ -528,7 +603,11 @@ final class DTRMS_Newsletter {
             if($product['image'])$extra.='<p><label><input type="checkbox" name="art" value="yes" '.checked(!empty($draft['art']),true,false).'> Include the shop image. I have permission to use it.</label></p>';
             $out.='<form method="post">'.$nonce.'<button name="task" value="blank">Start a plain newsletter</button></form>';
         }
-        $out.='<section><strong>Your newsletter draft</strong><p>Save and preview before testing. '.($admin&&$limits?'Scheduling uses the saved preview only.':'Subscriber sending is unavailable.').'</p><form method="post">'.$nonce.'<label>Audience<select name="topic">'.$options.'</select></label><label>Subject<input name="subject" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="7">'.esc_textarea($draft['body']).'</textarea></label>'.$extra.'<label>Button link<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label><button name="task" value="save">Save and preview</button></form></section>';
+        $out.='<section><strong>Your newsletter draft</strong><p>Save and preview before testing. '.($admin&&$limits?'Scheduling uses the saved preview only.':'Subscriber sending is unavailable.').'</p><form method="post">'.$nonce.($multi?'<input type="hidden" name="topic" value="'.esc_attr($draft['topic']).'"><p>Subscribers must have selected every included topic.</p>':'<label>Audience<select name="topic">'.$options.'</select></label>').'<label>Subject<input name="subject" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="7">'.esc_textarea($draft['body']).'</textarea></label>'.$extra.($multi?'':'<label>Button link<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label>').'<button name="task" value="save">Save and preview</button></form></section>';
+        if(!$copy&&$multi&&$on){
+            $eligible=count(self::audience(self::topics_for($draft)));
+            $out.='<p>Saved audience · '.esc_html(implode(' + ',array_intersect_key(self::TOPICS,array_flip(self::topics_for($draft))))).' · '.($eligible>500?'over 500':$eligible).' confirmed</p>';
+        }
         if(!$copy&&$draft['subject'])$out.='<section><strong>Saved preview</strong>'.self::preview($draft).'<form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr(hash('sha256',wp_json_encode($draft))).'"><button name="task" value="test">Email saved preview to myself</button></form></section>';
         if($admin)$out.=self::queue_panel($draft,$nonce,!$copy);
         if($admin&&$on){

@@ -177,6 +177,11 @@ if($mode==='seed'){
   $html=$renderMail->invoke(null,['topic'=>$topic]+$prepared,'https://example.org/manage');
   dtrms_ci_check(strpos($html,$heading)!==false&&strpos($html,'https://example.org/manage')!==false,'Email layout or unsubscribe missing');
  }
+ $planned['campaigns'][]=['id'=>'ep','type'=>'Music release','name'=>'Test EP','link'=>'https://example.org/ep','drafts'=>[['batchId'=>'weekly','batchLabel'=>'Dex weekly promotion','kind'=>'Instagram post','text'=>'New release']]];
+ $digest=DTRMS_Newsletter::roundup($planned,[['radio1','monthly'],['ep','weekly']]);
+ $digestHtml=$renderMail->invoke(null,$digest,'https://example.org/manage');
+ dtrms_ci_check(count($digest['sections'])===2&&strpos($digestHtml,'Breakbeat Kulture')!==false&&strpos($digestHtml,'Test EP')!==false&&substr_count($digestHtml,'https://example.org/manage')===1,'Roundup sections');
+ dtrms_ci_check(!DTRMS_Newsletter::roundup($planned,[['radio1','monthly'],['radio1','monthly']]),'Duplicate campaign in roundup');
  $mailbox=[];
  $capture=function($unused,$args)use(&$mailbox){$mailbox[]=$args;return true;};
  add_filter('pre_wp_mail',$capture,999,2);
@@ -206,6 +211,7 @@ if($mode==='seed'){
  $jobKey=DTRMS_Newsletter::JOB;
  delete_option($jobKey);
  $audience=$invoke('audience','music');
+ dtrms_ci_check($invoke('audience',['music','shop'])===$audience&&!$invoke('audience',['music','radio']),'Roundup interest intersection');
  $fingerprint=$invoke('fingerprint',$draftMail,$audience);
  $invoke('transition','queue',$draftMail,$fingerprint,time());
  dtrms_ci_check(!get_option($jobKey),'Sending enabled by default');

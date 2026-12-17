@@ -862,6 +862,8 @@ assert.ok(dexSaved.campaigns.every(c=>c.drafts.every(d=>d.text.includes(c.name))
 assert.ok(dexSaved.campaigns.find(c=>c.nativeProductId===61).drafts.some(d=>d.text.includes('next night out')));
 assert.ok(dexSaved.campaigns.every(c=>c.drafts.every(d=>!d.text.includes('50%'))));
 await dexPage.getByText('Prepare a newsletter',{exact:true}).tap();
+const roundupLink=await dexPage.getByRole('link',{name:'Combine promotions into one newsletter'}).getAttribute('href');
+assert.equal(JSON.parse(new URL(roundupLink).searchParams.get('roundup')).length,2);
 const planLinks=dexPage.locator('a[href*="promotion="][href*="batch="]');
 assert.equal(await planLinks.count(),2);
 const planURL=new URL(await planLinks.first().getAttribute('href'));
