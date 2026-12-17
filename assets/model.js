@@ -1295,7 +1295,7 @@ function autopilotRequest(value,campaigns=[],day=today()){
  return {start,days:twoWeeks?14:7,type,products,ids:matches.map(c=>c.id)};
 }
 function autopilotProduct(p){
- if(!p||!nativeProductId(p.id)||p.status!=='publish'||p.visibility!=='visible'||p.passwordProtected!==false||p.inStock!==true||typeof p.title!=='string'||!p.title.trim())return false;
+ if(!p||!nativeProductId(p.id)||p.status!=='publish'||!['visible','hidden','catalog','search'].includes(p.visibility)||p.passwordProtected!==false||p.inStock!==true||typeof p.title!=='string'||!p.title.trim())return false;
  try{const u=new URL(p.link);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=1000;}catch{return false;}
 }
 function autopilotPlan(campaigns=[],products=[],records=[],options={},prefs={},day=today()){
@@ -1311,13 +1311,13 @@ function autopilotPlan(campaigns=[],products=[],records=[],options={},prefs={},d
   if(!offsetDate(c.date,0)||c.date>end||recentCampaign(c)||c.drafts?.length>=100||!c.name)continue;
   const id=nativeProductId(c.nativeProductId),linked=products.find(p=>id?nativeProductId(p.id)===id:!!p.link&&p.link===c.link);
   if((id||linked||['Merchandise','Mentoring','Education course'].includes(c.type))&&(!autopilotProduct(linked)||linked.link!==c.link))continue;
-  candidates.push({key:'campaign:'+c.id,campaignId:c.id,productId:linked?.id||0,title:c.name,type:c.type,link:c.link||'',release:c.date,reason:c.date>=start?'Upcoming campaign':'No dated promotion in the recent planning window',priority:c.date>=start?0:2,capacity:100-(c.drafts?.length||0)});
+  candidates.push({key:'campaign:'+c.id,campaignId:c.id,productId:linked?.id||0,visibility:linked?.visibility||'',title:c.name,type:c.type,link:c.link||'',release:c.date,reason:c.date>=start?'Upcoming campaign':'No dated promotion in the recent planning window',priority:c.date>=start?0:2,capacity:100-(c.drafts?.length||0)});
  }
  if(!ids.length&&all.length<100){
   for(const p of eligible){
    const type=shopCampaignType(p.title);
    if(options.type&&type!==options.type||websiteCampaignMatches({...p,nativeProductId:p.id},all).length)continue;
-   candidates.push({key:'product:'+p.id,campaignId:'',productId:p.id,title:p.title,type,link:p.link,release:'',reason:p.onSale?'Available shop product currently on sale; verify offer details':'Available shop product without a saved campaign',priority:p.onSale?1:3,capacity:4});
+   candidates.push({key:'product:'+p.id,campaignId:'',productId:p.id,visibility:p.visibility,title:p.title,type,link:p.link,release:'',reason:p.onSale?'Available shop product currently on sale; verify offer details':'Available shop product without a saved campaign',priority:p.onSale?1:3,capacity:4});
   }
  }
  candidates.sort((a,b)=>a.priority-b.priority||(a.release||end).localeCompare(b.release||end)||String(a.title).localeCompare(String(b.title)));

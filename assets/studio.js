@@ -897,7 +897,7 @@ async function autopilotOpen(options={}){
      if(!Array.isArray(data?.products)||typeof data.more!=='boolean')throw Error('Incomplete product list');
      products.push(...data.products);more=data.more;if(!more)break;
     }
-    shopNote=more?'Checked the first 48 recent published shop products. Hidden, protected and unavailable products are excluded.':'Checked published shop products. Hidden, protected and unavailable products are excluded.';
+    shopNote=more?'Checked the first 48 recent published shop products. Hidden or limited-visibility products require selection; protected and unavailable products are excluded.':'Checked published shop products. Hidden or limited-visibility products require selection; protected and unavailable products are excluded.';
    }catch(ex){if(modal!==ref)return;products=[];shopNote='Shop check unavailable. Product promotions were excluded; other saved campaigns can still be considered.';}
   }
   if(modal!==ref)return;
@@ -907,7 +907,7 @@ async function autopilotOpen(options={}){
 }
 function showAutopilotPlan(rows,products,opts,shopNote){
  const end=M.offsetDate(opts.start,opts.days===14?13:6),total=rows.reduce((n,r)=>n+r.platforms.length,0);
- const list=rows.map((r,i)=>'<label class="ms-autopilot-choice"><input type="checkbox" name="opportunity" value="'+i+'" checked><span><strong>'+e(r.title)+'</strong><small>'+e(date(r.date))+' · '+e(r.platforms.join(', '))+'</small><small>'+e(r.reason)+'</small><small>'+ (r.campaignId?'Existing campaign':'New shop campaign')+'</small></span></label>').join('');
+ const list=rows.map((r,i)=>'<label class="ms-autopilot-choice"><input type="checkbox" name="opportunity" value="'+i+'"'+(r.visibility&&r.visibility!=='visible'?'':' checked')+'><span><strong>'+e(r.title)+'</strong>'+(r.visibility&&r.visibility!=='visible'?'<small><strong>'+ (r.visibility==='hidden'?'Hidden from shop':'Limited shop visibility')+' · select only if you intend to promote this direct link</strong></small>':'')+'<small>'+e(date(r.date))+' · '+e(r.platforms.join(', '))+'</small><small>'+e(r.reason)+'</small><small>'+ (r.campaignId?'Existing campaign':'New shop campaign')+'</small></span></label>').join('');
  show('Dex · Your marketing plan','<div class="ms-context-guide"><strong>'+e(date(opts.start))+' – '+e(date(end))+'</strong><p>'+ (rows.length?rows.length+' opportunities · '+total+' editable drafts':'No suitable new opportunities in this period')+'</p><p>'+e(shopNote)+'</p></div>'+(rows.length?'<form id="ms-autopilot"><p>Choose what to prepare. Dex uses your saved brand and platform preferences. Dates are suggestions, not bookings.</p><div class="ms-autopilot-grid">'+list+'</div><p class="ms-muted">Draft captions and design starting points only. Review wording, artwork and any video before approving or publishing.</p><p id="ms-autopilot-status" role="status"></p>'+submit('Prepare selected promotions')+'</form>':'<p>Existing dated promotions, unavailable products and occupied platform dates are skipped. You can create a specific promotion manually.</p>'+btn('Choose a shop product','website-import:products','primary')),btn('Ask Dex','marketing-assistant','quiet')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true,autopilotRows:rows,autopilotProducts:products,autopilotOptions:opts});
 }
 async function applyAutopilot(f){
@@ -924,7 +924,7 @@ async function applyAutopilot(f){
   for(const row of chosen.filter(r=>r.productId)){
    const data=await request('dtrms_shop_product_review',{id:String(row.productId)});if(modal!==ref)return;
    const p=data?.product;
-   if(!M.autopilotProduct(p)||p.id!==row.productId||p.link!==row.link)throw Error('A selected shop product changed or is no longer eligible. Close and regenerate the plan. Nothing was created.');
+   if(!M.autopilotProduct(p)||p.id!==row.productId||p.link!==row.link||p.visibility!==row.visibility)throw Error('A selected shop product changed or is no longer eligible. Close and regenerate the plan. Nothing was created.');
    const i=products.findIndex(z=>z.id===p.id);if(i<0)throw Error('Product could not be verified. Regenerate the plan.');products[i]=p;
   }
   const fresh=M.autopilotPlan(state.campaigns,products,snapshot.items,ref.autopilotOptions,savedCreationDefaults(null));
