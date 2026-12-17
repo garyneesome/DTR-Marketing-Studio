@@ -4,7 +4,132 @@ if (!defined('ABSPATH')) exit;
 final class DTRMS_Newsletter {
     const TOPICS=['music'=>'Music releases','shop'=>'Merchandise and offers','radio'=>'Radio and events','education'=>'Mentoring and education'];
     const CONSENT='I agree to receive marketing emails from Dark Trooper Recordings about my selected topics. I can unsubscribe at any time.';
+    // A single non-autoloaded job. All transitions use the same database lock.
+    const JOB='dtrms_newsletter_job';
+    const TICK='dtrms_newsletter_tick';
+    private static function audience($topic){
+        global $wpdb;
+        if(!isset(self::TOPICS[$topic]))return [];
+        $table=self::table();
+        $rows=$wpdb->get_results($wpdb->prepare("SELECT id,proof FROM $table WHERE status='active' AND FIND_IN_SET(%s,topics) ORDER BY id LIMIT 501",$topic));
+        $ids=[];
+        foreach((array)$rows as $row)$ids[$row->id]=hash('sha256',$row->proof);
+        return $ids;
+    }
+    private static function fingerprint($draft,$ids){
+        return hash_hmac('sha256',wp_json_encode([$draft,$ids,get_current_user_id()]),wp_salt());
+    }
+    private static function arm($when){
+        $args=[(int)$when];
+        return wp_next_scheduled(self::TICK,$args)||wp_schedule_single_event($when,self::TICK,$args);
+    }
+    private static function fresh_product($draft,$owner){
+        if(empty($draft['product']))return true;
+        $p=self::product($draft['product']['id'],$owner);
+        return $p&&hash_equals($p['snapshot'],$draft['snapshot']);
+    }
+    public static function tick(){
+        self::transition('tick');
+    }
+    private static function transition($task,$draft=[],$version='',$start=0){
+        global $wpdb;
+        $lock='dtrms_mail_'.md5(DB_NAME.$wpdb->prefix);
+        if(!$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,1)',$lock)))return 'Queue busy. Try again shortly.';
+        try{
+            wp_cache_delete(self::JOB,'options');
+            wp_cache_delete('notoptions','options');
+            $job=get_option(self::JOB,[]);
+            $now=time();
+            if($task!=='tick'&&!current_user_can('manage_options'))return 'Administrator access required.';
+            $active=in_array($job['state']??'',['queued','paused'],true);
+            if($task==='queue'){
+                if($active)return 'Finish or cancel the current campaign first.';
+                if(!get_option('dtrms_mail_enabled')||!get_option('dtrms_mail_limits')||empty($draft['subject'])||empty($draft['body'])||$start<$now-60||$start>$now+90*DAY_IN_SECONDS)return 'Check sending settings and date.';
+                $ids=self::audience($draft['topic']);
+                if(!$ids||count($ids)>500||!hash_equals(self::fingerprint($draft,$ids),$version))return 'Audience or draft changed. Review the latest preview.';
+                $owner=get_current_user_id();
+                if(!self::fresh_product($draft,$owner))return 'Product changed. Prepare a new draft.';
+                $hash=hash('sha256',wp_json_encode([$draft['subject'],$draft['body'],$draft['url'],$draft['topic']]));
+                $history=array_filter($job['history']??[],static function($at)use($now){return $at>$now-DAY_IN_SECONDS;});
+                if(isset($history[$hash]))return 'This newsletter was already queued within 24 hours.';
+                $history[$hash]=$now;
+                $job=['id'=>wp_generate_uuid4(),'owner'=>$owner,'draft'=>$draft,'state'=>'queued','start'=>max($now+10,$start),'pending'=>$ids,'attempts'=>$job['attempts']??[],'history'=>$history,'total'=>count($ids),'accepted'=>0,'failed'=>0,'skipped'=>0,'uncertain'=>0,'note'=>''];
+            }elseif(!$active)return 'No active campaign.';
+            elseif($task!=='tick'){
+                if(!hash_equals($job['id'],$version))return 'Refresh the campaign first.';
+                if($task==='pause')$job['state']='paused';
+                elseif($task==='cancel'){$job['state']='cancelled';$job['pending']=[];}
+                elseif($task==='resume'&&get_option('dtrms_mail_enabled')&&get_option('dtrms_mail_limits')){
+                    $job['state']='queued';$job['note']='';
+                }else return 'Check queue settings.';
+            }
+            if($task!=='tick'){
+                if($job['state']==='queued'&&!self::arm(max($now+10,$job['start'])))return 'WordPress could not schedule this job.';
+                return update_option(self::JOB,$job,false)?'Campaign '.$job['state'].'.':'No change saved.';
+            }
+            if($job['state']!=='queued'||$job['start']>$now)return;
+            if(!empty($job['attempts'])&&max($job['attempts'])>$now-60){self::arm(max($job['attempts'])+60);return;}
+            $limits=get_option('dtrms_mail_limits');
+            $draft=$job['draft'];
+            if(!get_option('dtrms_mail_enabled')||!$limits||!user_can($job['owner'],'manage_options')||!self::fresh_product($draft,$job['owner'])){
+                $job['state']='paused';$job['note']='Check settings, owner permissions and product details.';
+                update_option(self::JOB,$job,false);return;
+            }
+            if(!$job['pending']){$job['state']='complete';update_option(self::JOB,$job,false);return;}
+            $job['attempts']=array_values(array_filter($job['attempts'],static function($at)use($now){return $at>$now-DAY_IN_SECONDS;}));
+            $hour=array_values(array_filter($job['attempts'],static function($at)use($now){return $at>$now-HOUR_IN_SECONDS;}));
+            $next=$now+60;
+            if(count($hour)>=$limits['hour'])$next=max($next,$hour[0]+HOUR_IN_SECONDS+1);
+            if(count($job['attempts'])>=$limits['day'])$next=max($next,$job['attempts'][0]+DAY_IN_SECONDS+1);
+            if(!self::arm($next)){
+                $job['state']='paused';$job['note']='Check WordPress scheduled events.';update_option(self::JOB,$job,false);return;
+            }
+            if(count($hour)>=$limits['hour']||count($job['attempts'])>=$limits['day'])return;
+            $id=array_key_first($job['pending']);$digest=$job['pending'][$id];
+            $table=self::table();
+            $row=$wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE id=%d AND status='active' AND FIND_IN_SET(%s,topics)",$id,$draft['topic']));
+            if($wpdb->last_error)return;
+            unset($job['pending'][$id]);
+            if(!$row||!hash_equals($digest,hash('sha256',$row->proof))||!is_email($row->email)){
+                $job['skipped']++;
+            }else{
+                // Persist the claim before SMTP. An interrupted send is never retried.
+                $job['uncertain']++;$job['attempts'][]=$now;
+                if(!update_option(self::JOB,$job,false))return;
+                $url=add_query_arg(['member'=>$id,'key'=>self::signature($row)],self::url('manage'));
+                $html=self::preview($draft,$url);
+                $ok=wp_mail($row->email,sanitize_text_field($draft['subject']),$html,['Content-Type: text/html; charset=UTF-8']);
+                $job['uncertain']--;
+                if($ok)$job['accepted']++;
+                else{$job['failed']++;$job['state']='paused';$job['note']='WordPress rejected a message. Check delivery before resuming.';}
+            }
+            if(!$job['pending'])$job['state']='complete';
+            update_option(self::JOB,$job,false);
+        }finally{$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock));}
+    }
+    private static function signature($row){
+        return hash_hmac('sha256','newsletter:'.$row->id.':'.$row->proof,wp_salt('auth'));
+    }
+    private static function queue_panel($draft,$nonce,$can_send){
+        $job=get_option(self::JOB,[]);$limits=get_option('dtrms_mail_limits');
+        $out='';
+        if($job){
+            $out.='<section><strong>'.esc_html($job['draft']['subject']).'</strong><p>'.esc_html(ucfirst($job['state']).' · '.wp_date('d M Y H:i',$job['start'])).'</p><p>'.count($job['pending']).' waiting · '.$job['accepted'].' handed to mailer · '.$job['skipped'].' skipped · '.$job['failed'].' failed · '.$job['uncertain'].' uncertain</p><p>'.esc_html($job['note']).'</p>';
+            if(in_array($job['state'],['queued','paused'],true)){
+                $action=$job['state']==='queued'?'pause':'resume';
+                $out.='<form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr($job['id']).'"><button name="task" value="'.$action.'">'.ucfirst($action).'</button><details><summary>Stop campaign</summary><button name="task" value="cancel">Cancel remaining emails</button></details></form></section>';
+                return $out;
+            }
+            $out.='</section>';
+        }
+        if(!$limits||!$can_send||!get_option('dtrms_mail_enabled')||empty($draft['subject']))return $out;
+        $ids=self::audience($draft['topic']);
+        if(!$ids||count($ids)>500)return $out.'<p>Choose an audience with 1 to 500 confirmed subscribers.</p>';
+        $count=count($ids);
+        return $out.'<details><summary>Schedule saved newsletter</summary><form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr(self::fingerprint($draft,$ids)).'"><p>'.esc_html($draft['subject']).' · '.esc_html(self::TOPICS[$draft['topic']]).'</p><label>Start time ('.esc_html(wp_timezone_string()).', blank for next queue run)<input type="datetime-local" name="start"></label><p><label><input type="checkbox" name="approve" value="yes" required> I checked the saved preview and approve sending to '.$count.' confirmed subscribers.</label></p><button name="task" value="queue">Queue for '.$count.' subscribers</button></form></details>';
+    }
     static function init(){
+        add_action(self::TICK,[__CLASS__,'tick'],10,0);
         add_filter('wp_privacy_personal_data_exporters',static function($items){
             $items['dtrms-newsletter']=['exporter_friendly_name'=>'DTR newsletter','callback'=>[__CLASS__,'export']];
             return $items;
@@ -171,7 +296,11 @@ final class DTRMS_Newsletter {
             self::page(self::confirm($token)?'You’re subscribed':'Link expired or already used',$home);
         }
         $table=self::table();
-        $row=$wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE proof=%s AND status='active'",$proof));
+        if(isset($_GET['member'])){
+            $row=$wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE id=%d AND status='active'",absint($_GET['member'])));
+            if(!$row||!hash_equals(self::signature($row),$token))self::page('Link no longer active',$home);
+            $proof=$row->proof;
+        }else $row=$wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE proof=%s AND status='active'",$proof));
         if(!$row||$mode!=='manage')self::page('Link no longer active',$home);
         if($post){
             if(self::field('task')==='stop')self::page(self::withdraw($row->id,$proof)?'You’re unsubscribed':'Reopen your link',$home);
@@ -185,8 +314,10 @@ final class DTRMS_Newsletter {
     private static function shop_available(){
         return function_exists('wc_get_product')&&current_user_can('edit_products');
     }
-    private static function product($id){
-        if(!self::shop_available()||!DTRMS_Shop::accessible($id))return null;
+    private static function product($id,$owner=0){
+        if($owner){
+            if(!function_exists('wc_get_product')||get_post_type($id)!=='product'||!user_can($owner,'edit_products')||!user_can($owner,'edit_post',$id))return null;
+        }elseif(!self::shop_available()||!DTRMS_Shop::accessible($id))return null;
         $item=wc_get_product($id);
         if(!$item)return null;
         $row=DTRMS_Shop::row($item);
@@ -234,10 +365,11 @@ final class DTRMS_Newsletter {
         $image=!empty($draft['art'])&&$p['image']?'<img src="'.esc_url($p['image']).'" alt="'.esc_attr($p['title']).'" style="width:100%;max-width:480px;height:auto;display:block;margin:16px auto">':'';
         return $image.'<p style="color:#a2f481">'.esc_html($p['price']?($p['sale']?'Offer price · ':'').$p['price']:'See current prices in the shop').'</p>';
     }
-    private static function preview($draft){
+    private static function preview($draft,$manage=''){
+        $footer=$manage?'<p>You subscribed to Dark Trooper Recordings. <a style="color:#a2f481" href="'.esc_url($manage).'">Unsubscribe or change preferences</a></p>':'<p>Preview only · No subscribers will receive this test.</p>';
         $url=$draft['url'];
         return '<div style="padding:24px;background:#111c16;color:#fff;font:17px/1.6 Arial,sans-serif"><b style="color:#a2f481">DARK TROOPER RECORDINGS</b><h2>'.esc_html($draft['subject']).'</h2><p>'.nl2br(esc_html($draft['body'])).'</p>'.
-            self::card($draft).($url?'<a style="display:inline-block;background:#9ced72;color:#111;padding:12px 20px;text-decoration:none" href="'.esc_url($url).'">'.esc_html($draft['product']['action']??'Find out more').'</a>':'').'<p>Preview only · No subscribers will receive this test.</p></div>';
+            self::card($draft).($url?'<a style="display:inline-block;background:#9ced72;color:#111;padding:12px 20px;text-decoration:none" href="'.esc_url($url).'">'.esc_html($draft['product']['action']??'Find out more').'</a>':'').$footer.'</div>';
     }
     static function sources($state){
         $sources=[];
@@ -266,10 +398,28 @@ final class DTRMS_Newsletter {
         if($post){
             check_admin_referer('dtr-mail-desk');
             $task=self::field('task');
+            if($admin&&in_array($task,['queue','pause','resume','cancel'],true)){
+                $start=time();
+                if($task==='queue'){
+                    if(self::field('approve')!=='yes')wp_die('Confirm the subscriber count first.');
+                    if(self::field('start')){
+                        $local=DateTimeImmutable::createFromFormat('!Y-m-d\TH:i',self::field('start'),wp_timezone());
+                        if(!$local||$local->format('Y-m-d\TH:i')!==self::field('start'))wp_die('Choose a valid local time.');
+                        $start=$local->getTimestamp();
+                    }
+                }
+                $notice=self::transition($task,$draft,self::field('version'),$start);
+            }
             if($admin&&$task==='settings'){
                 if(self::field('enable')&&!self::install())wp_die('Could not create the local mailing list.');
                 update_option('dtrms_mail_enabled',self::field('enable')==='yes');
                 update_option('dtrms_mail_checkout',self::field('checkout')==='yes');
+                $enabled=self::field('enable')==='yes'&&self::field('delivery')==='yes';
+                update_option('dtrms_mail_limits',$enabled?['hour'=>min(60,max(1,absint(self::field('hour')))),'day'=>min(500,max(1,absint(self::field('day'))))]:false,false);
+                if(!$enabled){
+                    $current=get_option(self::JOB,[]);
+                    if(($current['state']??'')==='queued')self::transition('pause',[],$current['id']);
+                }
                 $notice='Settings saved.';
             }
             if($admin&&$task==='remove'){
@@ -312,9 +462,9 @@ final class DTRMS_Newsletter {
             }
         }
         $nonce=wp_nonce_field('dtr-mail-desk','_wpnonce',false,false);
-        $on=get_option('dtrms_mail_enabled');
+        $on=get_option('dtrms_mail_enabled');$limits=get_option('dtrms_mail_limits');
         $out='<a href="'.esc_url(DTR_Marketing_Studio::studio_url()).'">← Studio</a><p role="status">'.esc_html($notice).'</p>';
-        if($admin)$out.='<details '.(!$on?'open':'').'><summary>Newsletter setup</summary><form method="post">'.$nonce.'<p><label><input type="checkbox" name="enable" value="yes" '.checked($on,true,false).'> Enable local signup</label></p><p><label><input type="checkbox" name="checkout" value="yes" '.checked(get_option('dtrms_mail_checkout'),true,false).'> Offer signup at classic WooCommerce checkout</label></p><button name="task" value="settings">Save settings</button><p>Paste this into an Elementor Shortcode widget</p><code>[dtr_newsletter_signup]</code></form></details>';
+        if($admin)$out.='<details '.(!$on?'open':'').'><summary>Newsletter setup</summary><form method="post">'.$nonce.'<p><label><input type="checkbox" name="enable" value="yes" '.checked($on,true,false).'> Enable local signup</label></p><p><label><input type="checkbox" name="checkout" value="yes" '.checked(get_option('dtrms_mail_checkout'),true,false).'> Offer signup at classic WooCommerce checkout</label></p><p><label><input type="checkbox" name="delivery" value="yes" '.checked((bool)$limits,true,false).'> Enable real subscriber sending. I have checked mail provider limits.</label></p><label>Hourly limit<input type="number" min="1" max="60" name="hour" value="'.(int)($limits['hour']??10).'"></label><label>Daily limit<input type="number" min="1" max="500" name="day" value="'.(int)($limits['day']??50).'"></label><button name="task" value="settings">Save settings</button><p>Paste this into an Elementor Shortcode widget</p><code>[dtr_newsletter_signup]</code></form></details>';
         if(self::shop_available())$out.=self::picker($nonce,$task==='search');
         if($copy)$draft=$copy+['topic'=>$draft['topic']];
         $options='';
@@ -335,8 +485,9 @@ final class DTRMS_Newsletter {
             if($product['image'])$extra.='<p><label><input type="checkbox" name="art" value="yes" '.checked(!empty($draft['art']),true,false).'> Include the shop image. I have permission to use it.</label></p>';
             $out.='<form method="post">'.$nonce.'<button name="task" value="blank">Start a plain newsletter</button></form>';
         }
-        $out.='<section><strong>Your newsletter draft</strong><p>Save and preview before testing. Subscriber sending is off.</p><form method="post">'.$nonce.'<label>Audience<select name="topic">'.$options.'</select></label><label>Subject<input name="subject" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="7">'.esc_textarea($draft['body']).'</textarea></label>'.$extra.'<label>Button link<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label><button name="task" value="save">Save and preview</button></form></section>';
+        $out.='<section><strong>Your newsletter draft</strong><p>Save and preview before testing. '.($admin&&$limits?'Scheduling uses the saved preview only.':'Subscriber sending is unavailable.').'</p><form method="post">'.$nonce.'<label>Audience<select name="topic">'.$options.'</select></label><label>Subject<input name="subject" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="7">'.esc_textarea($draft['body']).'</textarea></label>'.$extra.'<label>Button link<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label><button name="task" value="save">Save and preview</button></form></section>';
         if(!$copy&&$draft['subject'])$out.='<section><strong>Saved preview</strong>'.self::preview($draft).'<form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr(hash('sha256',wp_json_encode($draft))).'"><button name="task" value="test">Email saved preview to myself</button></form></section>';
+        if($admin)$out.=self::queue_panel($draft,$nonce,!$copy);
         if($admin&&$on){
             $page=max(1,absint($_GET['pg']??1));$offset=($page-1)*25;
             $out.='<details><summary>Subscribers · page '.$page.'</summary>';
