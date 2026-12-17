@@ -1404,6 +1404,8 @@ function autopilotPlan(campaigns=[],products=[],records=[],options={},prefs={},d
  const start=offsetDate(options.start||day,0),monthly=options.monthly===true&&[28,29,30,31].includes(options.days),days=monthly?options.days:options.days===14?14:7,end=offsetDate(start,days-1);
  if(!start||start<day||!end)return [];
  const ids=Array.isArray(options.ids)?options.ids:[],eligible=products.filter(autopilotProduct),all=Array.isArray(campaigns)?campaigns:[],recent=offsetDate(start,-7);
+ const exact=options.exactDay==null?'':offsetDate(options.exactDay,0);
+ if(options.exactDay!=null&&(!exact||exact<start||exact>end||ids.length!==1))return [];
  const rows=publishingRows(all,records),dateFor=r=>localDay(r.due)||r.suggested||r.manualPublishedOn||'',occupied=new Set();
  for(const r of rows){const d=dateFor(r);if(d>=start&&d<=end)occupied.add(d+'|'+(publishingPlatformKeys[r.kind]||r.kind));}
  const recentCampaign=c=>rows.some(r=>r.campaign===c.id&&(!dateFor(r)&&!['published','marked','manualDone'].includes(r.status)||dateFor(r)>=recent&&dateFor(r)<=end));
@@ -1471,14 +1473,14 @@ function autopilotPlan(campaigns=[],products=[],records=[],options={},prefs={},d
   const baseKinds=requested.length?requested:preferred.length?preferred:['Facebook post','Instagram post'];
   const kinds=[...new Set([...baseKinds,...(options.vertical===true?['Instagram / Facebook Story','TikTok video']:[])])].slice(0,c.capacity);
   if(!kinds.length)continue;
-  let slot='',slots=[];
-  for(let i=0;i<days;i++)slots.push(offsetDate(start,i));
+  let slot='',slots=exact?[exact]:[];
+  if(!exact)for(let i=0;i<days;i++)slots.push(offsetDate(start,i));
   if(monthly){
    const preferredDay=slots[Math.floor(plan.length*days/target)];
    const distance=d=>Math.abs(Number(d.slice(-2))-Number(preferredDay.slice(-2)));
    slots.sort((a,b)=>distance(a)-distance(b));
   }
-  if(c.release>=start&&c.release<=end)slots=[c.release,...slots.filter(d=>d!==c.release)];
+  if(!exact&&c.release>=start&&c.release<=end)slots=[c.release,...slots.filter(d=>d!==c.release)];
   for(const d of slots){if(c.offerUntil&&d>c.offerUntil)continue;if(kinds.every(k=>!occupied.has(d+'|'+(publishingPlatformKeys[k]||k)))){slot=d;break;}}
   if(!slot)continue;
   for(const k of kinds)occupied.add(slot+'|'+(publishingPlatformKeys[k]||k));

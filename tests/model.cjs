@@ -590,3 +590,14 @@ console.log('Quick edit safety and exact caption link checks passed');
  assert.match(summary.leaders[0],/Posted 2026-12-10/);
  assert.deepEqual(last([...list,entry('6','a',10)]).leaders,[]);
 }
+
+// Weekly hand-off must keep the day and platform the manager reviewed.
+{
+ const M=require("../assets/model.js"),assert=require("node:assert/strict");
+ const day='2026-12-17',campaign={id:'radio',name:'Radio special',date:'2026-12-20',type:'Radio show',drafts:[]};
+ const opts={start:day,days:7,ids:['radio'],platforms:['Instagram post'],exactDay:'2026-12-21'};
+ const check=(records=[],patch={})=>M.autopilotPlan([campaign],[],records,{...opts,...patch},{},day);
+ assert.deepEqual(check().map(r=>[r.campaignId,r.date,r.platforms]),[['radio','2026-12-21',['Instagram post']]]);
+ assert.deepEqual(check([{campaign:'other',draft:'booked',kind:'Instagram post',receipt:{state:'queued',status:'scheduled',dueAt:'2026-12-21T15:00:00Z'}}]),[]);
+ for(const patch of [{exactDay:'2026-12-24'},{exactDay:'2026-12-16'},{exactDay:'invalid'},{ids:[]},{ids:['radio','other']}])assert.deepEqual(check([],patch),[]);
+}

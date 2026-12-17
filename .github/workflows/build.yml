@@ -68,6 +68,7 @@ jobs:
           node --check assets/studio-worker.js
           node --check tests/browser.cjs
           node --check tests/dex-caption-browser.cjs
+          node --check tests/dex-week-browser.cjs
           node --check tests/login-browser.cjs
           php tests/pwa.php
           php tests/access.php
@@ -105,6 +106,7 @@ jobs:
         run: |
           node tests/browser.cjs
           node tests/dex-caption-browser.cjs
+          node tests/dex-week-browser.cjs
           node tests/login-browser.cjs
       - name: Package
         id: package
