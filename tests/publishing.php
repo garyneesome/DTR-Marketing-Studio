@@ -73,3 +73,16 @@ pubcheck($parse->invoke(null,$page,['fb'],'')===['slots'=>[$slot],'cursor'=>''])
 $page['posts']['edges'][0]['node']['dueAt']='tomorrow';
 pubcheck($parse->invoke(null,$page,['fb'],'')===null);
 echo "Buffer schedule page checks passed\n";
+
+$counts=new ReflectionMethod(DTRMS_Publishing::class,'post_counts');
+if(PHP_VERSION_ID<80100)$counts->setAccessible(true);
+$metricPost=['status'=>'sent','metrics'=>[
+ ['type'=>'clicks','value'=>12.0],['type'=>'impressions','value'=>123],
+ ['type'=>'shares','value'=>0],['type'=>'comments','value'=>-1],
+ ['type'=>'engagementRate','value'=>4],['type'=>'views','value'=>3.5],
+ ['type'=>'reach','value'=>'40']
+]];
+pubcheck($counts->invoke(null,$metricPost)===['clicks'=>12,'impressions'=>123]);
+$metricPost['status']='scheduled';
+pubcheck($counts->invoke(null,$metricPost)===[]);
+pubcheck($counts->invoke(null,['status'=>'sent','metrics'=>null])===[]);

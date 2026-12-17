@@ -39,7 +39,7 @@ final class DTRMS_Publishing {
         }
         wp_send_json_success(['connected'=>self::key()!=='']);
     }
-    private static function graph($query,$variables=[]) {
+    private static function graph($query,$variables=[],$status_query=null) {
         $key=self::key();
         if (!$key) return new WP_Error('rejected','Connect your Buffer account first.');
         $r=wp_remote_post('https://api.buffer.com',['timeout'=>20,'redirection'=>0,'headers'=>['Authorization'=>'Bearer '.$key,'Content-Type'=>'application/json'],'body'=>wp_json_encode(['query'=>$query,'variables'=>(object)$variables]),'limit_response_size'=>524288]);
@@ -56,6 +56,7 @@ final class DTRMS_Publishing {
                 $rejected=$rejected||$all;
             }
             $reason=$errors[0]['extensions']['code']??'';
+            if($status_query!==null&&in_array($code,[200,400],true)&&($reason==='GRAPHQL_VALIDATION_FAILED'||in_array($errors[0]['path'][1]??null,['metrics','metricsUpdatedAt'],true)))return self::graph($status_query);
             $hint=in_array($reason,$known,true)?' '.$reason.'.':'';
             return new WP_Error($rejected?'rejected':'unknown','Buffer could not confirm the request (HTTP '.$code.').'.$hint.' Check the key permissions, plan limits and Buffer dashboard.');
         }
@@ -230,18 +231,37 @@ final class DTRMS_Publishing {
         $r=get_option(self::index_prefix().substr($key,10),null);
         return is_array($r)&&($r['key']??'')===$key&&hash_equals(self::receipt_key($r['campaign'],$r['draft'],$r['channelId']),$key)?$r:null;
     }
+    private static function post_counts($post){
+        if(($post['status']??'')!=='sent'||!is_array($post['metrics']??null))return [];
+        $counts=[];
+        foreach($post['metrics'] as $metric){
+            $type=$metric['type']??null;
+            $value=$metric['value']??null;
+            if(!in_array($type,['impressions','reach','views','reactions','comments','shares','reposts','saves','clicks'],true))continue;
+            if(!(is_int($value)||is_float($value))||$value<=0||$value>9007199254740991||floor($value)!=(float)$value)continue;
+            $counts[$type]=(int)$value;
+        }
+        return $counts;
+    }
     public static function refresh(){
         self::guard();$key=self::input('key');$entry=self::owned_entry($key);
         if(!$entry)wp_send_json_error(['message'=>'Publishing record unavailable.']);
         $r=get_option($key,null);$id=$r['id']??'';
         if(!is_string($id)||!preg_match('/^[A-Za-z0-9_-]{1,120}$/D',$id))wp_send_json_error(['message'=>'No confirmed Buffer post ID. Check the Buffer queue before scheduling again.']);
-        $data=self::graph('query { post(input: { id: '.wp_json_encode($id).' }) { id channelId status dueAt sentAt schedulingType notificationStatus } }');
+        $query='query { post(input: { id: '.wp_json_encode($id).' }) { id channelId status dueAt sentAt schedulingType notificationStatus';
+        $data=self::graph($query.' metricsUpdatedAt metrics { type value } } }',[],$query.' } }');
         if(is_wp_error($data))wp_send_json_error(['message'=>$data->get_error_message().' Previous status retained.']);
         $post=$data['post']??null;
         if(!is_array($post)||($post['id']??'')!==$id||($post['channelId']??'')!==$entry['channelId'])wp_send_json_error(['message'=>'Buffer did not return this post. It may have been removed or access changed. Previous status retained; check Buffer.']);
         if(!in_array($post['status']??'',['draft','error','needs_approval','scheduled','sending','sent'],true))wp_send_json_error(['message'=>'Unrecognised Buffer status. Check Buffer.']);
         foreach(['status','dueAt','sentAt','notificationStatus'] as $field)$r[$field]=sanitize_text_field($post[$field]??'');
         $r['delivery']=in_array($post['schedulingType']??'',['automatic','notification'],true)?$post['schedulingType']:'unknown';
+        $counts=self::post_counts($post);
+        if($counts){
+            $r['bufferCounts']=$counts;
+            $r['countsAt']=gmdate('c');
+            $r['metricsUpdatedAt']=sanitize_text_field($post['metricsUpdatedAt']??'');
+        }
         $r['checkedAt']=gmdate('c');update_option($key,$r,false);
         wp_send_json_success(['receipt'=>self::summary($r)]);
     }
