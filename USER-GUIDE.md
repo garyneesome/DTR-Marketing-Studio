@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.266.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
+Release candidate 0.267.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
 
 Optional AI wording shares selected shop product titles, brand, type, date and tone with configured writing providers. Check billing is disabled first. Dex reuses one accepted caption per product across Facebook and Instagram with separate calls to action. If no provider returns usable wording, remaining drafts retain local text. Review every claim before publishing.
 
@@ -346,3 +346,8 @@ After preparing promotions, expand **Prepare a newsletter** and choose one promo
 ### One roundup for several promotions
 
 After preparing two or more promotions, open **Prepare a newsletter → Combine promotions into one newsletter**. Edit the subject, introduction and individual sections. Untick any stories to leave out. Hidden and limited-visibility products start unchecked. Check event dates, offers and image permissions. Save and preview to see the eligible audience. New roundups have **Personalise sections by subscriber interests** selected. A music and radio subscriber gets both sections in one message. A music-only subscriber sees just music. Keep the shared subject and introduction general. Use **Preview by subscriber interest** to check individual versions. The test email shows all sections. Turn personalisation off to require every included interest, as in older drafts. Subscribers who drop an interest before delivery lose those sections. Newly added interests apply to future campaigns. Saving replaces your current email draft. Test the saved preview before separately confirming any delivery.
+
+### Monthly newsletter and email report
+Open Email marketing to have Dex assemble a newsletter from upcoming weekly and monthly promotions. It looks for at least two different campaigns this month, then tries next month. Dex checks up to 24 candidates per month, includes up to eight and skips hidden or limited-visibility shop items. The dates are the planned post dates. Check the event dates yourself. Select **Review monthly newsletter** to edit. Your saved draft changes only when you save. Scheduling still needs separate approval.
+
+Expand **Email report** to see active subscribers, confirmations and unsubscribes in the last 30 days and up to ten recent campaign summaries. Counts reflect the most recent dates still on file per address, so repeat subscriptions and erasures affect the figures. Mailer acceptance is not proof of delivery, opens or sales. Only administrators see campaign subjects here.

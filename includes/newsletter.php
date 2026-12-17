@@ -80,7 +80,8 @@ final class DTRMS_Newsletter {
                 $history=array_filter($job['history']??[],static function($at)use($now){return $at>$now-DAY_IN_SECONDS;});
                 if(isset($history[$hash]))return 'This newsletter was already queued within 24 hours.';
                 $history[$hash]=$now;
-                $job=['id'=>wp_generate_uuid4(),'owner'=>$owner,'draft'=>$draft,'state'=>'queued','start'=>max($now+10,$start),'pending'=>$ids,'attempts'=>$job['attempts']??[],'history'=>$history,'total'=>count($ids),'accepted'=>0,'failed'=>0,'skipped'=>0,'uncertain'=>0,'note'=>''];
+                $archive=$job?array_slice(array_merge([self::summary($job)],$job['archive']??[]),0,9):[];
+                $job=['archive'=>$archive,'id'=>wp_generate_uuid4(),'owner'=>$owner,'draft'=>$draft,'state'=>'queued','start'=>max($now+10,$start),'pending'=>$ids,'attempts'=>$job['attempts']??[],'history'=>$history,'total'=>count($ids),'accepted'=>0,'failed'=>0,'skipped'=>0,'uncertain'=>0,'note'=>''];
             }elseif(!$active)return 'No active campaign.';
             elseif($task!=='tick'){
                 if(!hash_equals($job['id'],$version))return 'Refresh the campaign first.';
@@ -421,6 +422,63 @@ final class DTRMS_Newsletter {
         $button=$url?'<p style="margin:24px 0"><a style="display:inline-block;background:'.$colour.';color:#111;padding:14px 22px;border-radius:8px;text-decoration:none;font-weight:bold" href="'.esc_url($url).'">'.esc_html($draft['product']['action']??$action).'</a></p>':'';
         return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:auto;background:#111c16;color:#fff;font:17px/1.6 Arial,sans-serif"><tr><td style="padding:24px;border-top:5px solid '.$colour.'"><b style="color:#a2f481">DARK TROOPER RECORDINGS</b><p style="font-size:13px;letter-spacing:2px;color:'.$colour.'">'.$label.'</p><h2 style="color:white;line-height:1.2">'.esc_html($draft['subject']).'</h2><p>'.nl2br(esc_html($draft['body'])).'</p>'.self::card($draft).$button.$stories.'<div style="border-top:1px solid #43564a;font-size:14px;color:#d6e5da">'.$footer.'</div></td></tr></table>';
     }
+    // Read-only suggestions. A visit never changes the saved draft or queue.
+    static function monthly($workspace,$today){
+        $start=new DateTimeImmutable($today,wp_timezone());
+        $next=$start->modify('first day of next month');
+        $end=$next->modify('first day of next month')->format('Y-m-d');
+        $available=[];
+        foreach((array)($workspace['campaigns']??[]) as $campaign){
+            foreach((array)($campaign['drafts']??[]) as $post){
+                $day=$post['packageDate']??'';
+                if(!is_string($day)||!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$day)||$day<$today||$day>=$end)continue;
+                if(!checkdate((int)substr($day,5,2),(int)substr($day,8,2),(int)substr($day,0,4)))continue;
+                if(!in_array($post['batchLabel']??'',['Dex monthly promotion','Dex weekly promotion'],true)||empty($campaign['id'])||empty($post['batchId']))continue;
+                $month=substr($day,0,7);
+                $id=$campaign['id'];
+                if(!isset($available[$month][$id])||$day<$available[$month][$id]['day'])
+                    $available[$month][$id]=['day'=>$day,'ref'=>[$id,$post['batchId']]];
+            }
+        }
+        foreach([$start,$next] as $period){
+            $choices=$available[$period->format('Y-m')]??[];
+            if(count($choices)<2)continue;
+            usort($choices,static function($a,$b){return strcmp($a['day'],$b['day']);});
+            $refs=[];
+            foreach(array_slice($choices,0,24) as $choice){
+                list($cid,$batch)=$choice['ref'];
+                $item=self::plan_copy($workspace,$cid,$batch);
+                if(!$item||($item['product']['visibility']??'visible')!=='visible')continue;
+                $refs[]=$choice['ref'];
+                if(count($refs)===8)break;
+            }
+            if(count($refs)<2)continue;
+            $draft=self::roundup($workspace,$refs);
+            if(!$draft)continue;
+            $draft['subject']='Dark Trooper Recordings | '.wp_date('F Y',$period->getTimestamp());
+            return $draft;
+        }
+        return null;
+    }
+    private static function summary($job){
+        return ['start'=>$job['start'],'state'=>$job['state'],'total'=>$job['total'],'accepted'=>$job['accepted'],'failed'=>$job['failed'],'skipped'=>$job['skipped'],'uncertain'=>$job['uncertain'],'subject'=>$job['draft']['subject']];
+    }
+    private static function report($admin){
+        global $wpdb;
+        $table=self::table();
+        $since=time()-30*DAY_IN_SECONDS;
+        $stats=$wpdb->get_row($wpdb->prepare("SELECT COUNT(CASE WHEN status='active' THEN 1 END) active_total, COUNT(CASE WHEN confirmed >= %d THEN 1 END) joined, COUNT(CASE WHEN withdrawn >= %d THEN 1 END) left_count FROM $table",$since,$since));
+        if(!$stats)return '';
+        $out='<details><summary>Email report · '.(int)$stats->active_total.' active subscriber'.((int)$stats->active_total===1?'':'s').'</summary><p>Last 30 days · '.(int)$stats->joined.' confirmations · '.(int)$stats->left_count.' unsubscribes</p><small>Based on the latest dates held for each address.</small>';
+        $job=get_option(self::JOB,[]);
+        if($job){
+            $out.='<p>Recent campaigns · mailer acceptance does not confirm inbox delivery.</p>';
+            foreach(array_merge([self::summary($job)],$job['archive']??[]) as $item){
+                $out.='<p><strong>'.esc_html(wp_date('d M Y',$item['start']).' · '.$item['state']).'</strong>'.($admin?'<br>'.esc_html($item['subject']):'').'<br>'.(int)$item['accepted'].' of '.(int)$item['total'].' handed to mailer · '.(int)$item['failed'].' failed · '.(int)$item['skipped'].' skipped · '.(int)$item['uncertain'].' uncertain</p>';
+            }
+        }
+        return $out.'</details>';
+    }
     static function roundup($workspace,$refs){
         if(!is_array($refs)||count($refs)<2||count($refs)>8)return null;
         $sections=[];$seen=[];
@@ -519,7 +577,13 @@ final class DTRMS_Newsletter {
         $workspace=get_user_meta($uid,DTR_Marketing_Studio::META,true);
         $sources=self::sources($workspace);
         $copy=null;$task='';
-        if(!$post&&isset($_GET['roundup'])){
+        $monthly=null;
+        if(!$post&&!isset($_GET['roundup'])&&!isset($_GET['promotion']))$monthly=self::monthly($workspace,wp_date('Y-m-d'));
+        if(!$post&&isset($_GET['monthly'])){
+            if(!$monthly||!is_string($_GET['monthly'])||!hash_equals(hash('sha256',wp_json_encode($monthly)),$_GET['monthly']))self::page('Your plan changed','<a href="'.esc_url(self::url()).'">Refresh newsletter ideas</a>');
+            $copy=$monthly;
+            $notice='Check each section, especially dates and offers. Save to replace your current draft. Nothing has been queued.';
+        }elseif(!$post&&isset($_GET['roundup'])){
             $copy=self::roundup($workspace,json_decode(wp_unslash((string)$_GET['roundup']),true));
             if(!$copy)self::page('Reopen your marketing plan','Check the selected campaigns and shop availability.');
             $notice='Review each section. Save to check the audience and preview each topic.';
@@ -603,6 +667,8 @@ final class DTRMS_Newsletter {
         $on=get_option('dtrms_mail_enabled');$limits=get_option('dtrms_mail_limits');
         $out='<a href="'.esc_url(DTR_Marketing_Studio::studio_url()).'">← Studio</a><p role="status">'.esc_html($notice).'</p>';
         if($admin)$out.='<details '.(!$on?'open':'').'><summary>Newsletter setup</summary><form method="post">'.$nonce.'<p><label><input type="checkbox" name="enable" value="yes" '.checked($on,true,false).'> Enable local signup</label></p><p><label><input type="checkbox" name="checkout" value="yes" '.checked(get_option('dtrms_mail_checkout'),true,false).'> Offer signup at classic WooCommerce checkout</label></p><p><label><input type="checkbox" name="delivery" value="yes" '.checked((bool)$limits,true,false).'> Enable real subscriber sending. I have checked mail provider limits.</label></p><label>Hourly limit<input type="number" min="1" max="60" name="hour" value="'.(int)($limits['hour']??10).'"></label><label>Daily limit<input type="number" min="1" max="500" name="day" value="'.(int)($limits['day']??50).'"></label><button name="task" value="settings">Save settings</button><p>Paste this into an Elementor Shortcode widget</p><code>[dtr_newsletter_signup]</code></form></details>';
+        if($monthly&&!$copy)$out.='<section><strong>'.esc_html($monthly['subject']).'</strong><p>Dex prepared '.count($monthly['sections']).' promotions from your saved plans.</p><a href="'.esc_url(add_query_arg('monthly',hash('sha256',wp_json_encode($monthly)),self::url())).'">Review monthly newsletter</a></section>';
+        if($on)$out.=self::report($admin);
         if(self::shop_available())$out.=self::picker($nonce,$task==='search');
         if($copy)$draft=$copy+['topic'=>$draft['topic']];
         $options='';

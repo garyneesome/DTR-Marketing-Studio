@@ -182,6 +182,15 @@ if($mode==='seed'){
  $digestHtml=$renderMail->invoke(null,$digest,'https://example.org/manage');
  dtrms_ci_check(count($digest['sections'])===2&&strpos($digestHtml,'Breakbeat Kulture')!==false&&strpos($digestHtml,'Test EP')!==false&&substr_count($digestHtml,'https://example.org/manage')===1,'Roundup sections');
  dtrms_ci_check(!DTRMS_Newsletter::roundup($planned,[['radio1','monthly'],['radio1','monthly']]),'Duplicate campaign in roundup');
+ $calendarPlan=$planned;
+ $calendarPlan['campaigns'][0]['drafts'][0]['packageDate']='2027-01-14';
+ $calendarPlan['campaigns'][1]['drafts'][0]['packageDate']='2027-01-03';
+ $calendarPlan['campaigns'][1]['drafts'][]=$calendarPlan['campaigns'][1]['drafts'][0];
+ $suggestion=DTRMS_Newsletter::monthly($calendarPlan,'2026-12-22');
+ dtrms_ci_check(count($suggestion['sections'])===2&&$suggestion['sections'][0]['subject']==='Test EP'&&strpos($suggestion['subject'],'2027')!==false,'Monthly selection or year rollover');
+ dtrms_ci_check(!DTRMS_Newsletter::monthly($calendarPlan,'2027-01-04'),'Past date or duplicate in monthly digest');
+ $calendarPlan['campaigns'][0]['drafts'][0]['packageDate']='2026-12-24';
+ dtrms_ci_check(!DTRMS_Newsletter::monthly($calendarPlan,'2026-12-22'),'Combined different months');
  $mailbox=[];
  $capture=function($unused,$args)use(&$mailbox){$mailbox[]=$args;return true;};
  add_filter('pre_wp_mail',$capture,999,2);
@@ -237,6 +246,10 @@ if($mode==='seed'){
  dtrms_ci_check(get_option($jobKey)['state']==='complete','Repeat campaign accepted');
  $draftMail['subject']='Second fixture';
  $invoke('transition','queue',$draftMail,$invoke('fingerprint',$draftMail,$audience),time());
+ $archived=get_option($jobKey)['archive'][0];
+ dtrms_ci_check($archived['accepted']===1&&!isset($archived['pending'])&&!isset($archived['draft']),'Campaign summary archive');
+ $report=$invoke('report',false);
+ dtrms_ci_check(strpos($report,'1 active subscriber')!==false&&strpos($report,'Queue fixture')===false&&strpos($report,$addr)===false,'Manager report privacy');
  $testJob=get_option($jobKey);$testJob['start']=time()-1;$testJob['attempts']=[time()-90];update_option($jobKey,$testJob);
  DTRMS_Newsletter::tick();
  dtrms_ci_check(count($mailbox)===3&&count(get_option($jobKey)['pending'])===1,'Hourly cap bypassed');
