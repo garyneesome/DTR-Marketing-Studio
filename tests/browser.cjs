@@ -800,6 +800,7 @@ await dexPage.route('https://dex.test/save',r=>{
  if((r.request().headers()['content-type']||'').includes('multipart/form-data')){for(const match of raw.matchAll(/name="(action|image)"\r\n\r\n([^\r\n]*)/g))p.set(match[1],match[2]);}
  const a=p.get('action');
  if(a==='dtrms_ai'){const ctx=JSON.parse(p.get('context'));return r.fulfill({json:{success:true,data:{text:ctx.name==='Dex fixture hoodie'?'Wear the Dex fixture hoodie on your next night out.':'Get a 50% discount on Hidden course fixture today.'}}});}
+ if(a==='dtrms_session')return r.fulfill({json:{success:true,data:{user:17,version:'0.241.0',nonce:'test'}}});
  if(a==='dtrms_shop_products')return r.fulfill({json:{success:true,data:{products:[dexProduct,dexHidden,{...dexHidden,id:63,title:'Protected course fixture',passwordProtected:true}],more:false}}});
  if(a==='dtrms_shop_product_review'){dexReviews++;assert.ok(['61','62'].includes(p.get('id')));return r.fulfill({json:{success:true,data:{product:p.get('id')==='62'?dexHidden:dexProduct}}});}
  if(a==='dtrms_media_store'){dexUploads++;assert.match(p.get('image'),/^data:image\/png;base64,/);return r.fulfill({json:{success:true,data:{id:'a'.repeat(64)}}});}
@@ -811,7 +812,7 @@ await dexPage.route('https://dex.test/save',r=>{
  return r.fulfill({json:{success:true,data:{limited:false,items:[]}}});
 });
 await dexPage.goto('https://dex.test/');await dexPage.addStyleTag({path:path.resolve('assets/studio.css')});
-await dexPage.evaluate(()=>{window.DTRMS={front:true,nativeShop:true,canConfigure:false,version:'0.241.0',ajax:'https://dex.test/save',nonce:'test',providers:{gemini:{ready:true}},state:{revision:0,campaigns:[],brand:'DTR',welcome:true,onboarding:{stage:'complete'}}};});
+await dexPage.evaluate(()=>{window.DTRMS={front:true,nativeShop:true,canConfigure:false,version:'0.241.0',ajax:'https://dex.test/save',sessionUser:17,nonce:'test',providers:{gemini:{ready:true}},state:{revision:0,campaigns:[],brand:'DTR',welcome:true,onboarding:{stage:'complete'}}};});
 for(const name of ['model','artwork','av','music','training','studio'])await dexPage.addScriptTag({path:path.resolve('assets/'+name+'.js')});
 await dexPage.getByRole('button',{name:'Ask Studio',exact:true}).tap();
 await dexPage.locator('#ms-marketing-assistant [name="query"]').fill('Plan next week’s marketing');
@@ -849,7 +850,18 @@ await dexPage.locator('[data-action="dex-fill:0"]').tap();
 assert.equal(await dexSelects.nth(2).inputValue(),'0');
 assert.equal(await dexDue.nth(2).inputValue(),savedDay+'T14:30');
 assert.equal(await dexSelects.nth(1).inputValue(),'');
-await dexSelects.nth(2).selectOption('');assert.equal(dexPublishes,0);
+await dexPage.getByText('Preferences on this device',{exact:true}).tap();
+await dexPage.locator('[data-action="dex-prefs:save"]').tap();
+await dexSelects.nth(2).selectOption('');
+await dexDue.nth(2).fill(savedDay+'T12:00');
+await dexPage.locator('[data-action="dex-prefs:apply"]').tap();
+assert.equal(await dexSelects.nth(2).inputValue(),'0');
+assert.equal(await dexDue.nth(2).inputValue(),savedDay+'T14:30');
+assert.equal(await dexSelects.nth(1).inputValue(),'');
+await dexPage.locator('[data-action="dex-prefs:forget"]').tap();
+await dexSelects.nth(2).selectOption('');
+await dexPage.locator('[data-action="dex-prefs:apply"]').tap();
+assert.equal(await dexSelects.nth(2).inputValue(),'');assert.equal(dexPublishes,0);
 await dexPage.getByRole('button',{name:'Schedule selected posts'}).tap();
 await dexPage.getByRole('heading',{name:'Buffer schedule confirmed'}).waitFor();
 assert.equal(dexPublishes,1);
