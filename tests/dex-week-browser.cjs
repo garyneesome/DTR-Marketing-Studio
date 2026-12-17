@@ -10,29 +10,32 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   const entry=(id,campaign,clicks)=>({key:id,campaign,draft:id,kind:'Instagram post',channelId:'dtr-ig',channel:'DTR Instagram',receipt:{state:'queued',status:'sent',id,delivery:'automatic',sentAt:'2026-12-07T12:00:00Z',dueAt:'2026-12-07T12:00:00Z',bufferCounts:{clicks,impressions:200}}});
   const records=[entry('receipt-a','older',5),entry('receipt-b','release',20)];
   const conflict={key:'occupied',campaign:'different',draft:'already-scheduled',kind:'Instagram post',channelId:'dtr-ig',receipt:{state:'queued',status:'scheduled',id:'occupied-post',dueAt:'2026-12-20T12:00:00Z'}};
-  let occupied=false;
+  let occupied=false,publishingRecord=null;
   await page.route('https://studio.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body>'}));
   await page.route('https://studio.test/save',r=>{
    const p=new URLSearchParams(r.request().postData()),action=p.get('action');
    actions.push({action,revision:p.get('revision')});
-   if(action==='dtrms_pub_calendar')return r.fulfill({json:{success:true,data:{limited:false,items:occupied?[...records,conflict]:records}}});
+   if(action==='dtrms_pub_calendar')return r.fulfill({json:{success:true,data:{limited:false,items:[...records,...(occupied?[conflict]:[]),...(publishingRecord?[publishingRecord]:[])]}}});
    if(action==='dtrms_save'){
     const state=JSON.parse(p.get('state'));saves.push(state);
     return r.fulfill({json:{success:true,data:{revision:state.revision+1}}});
    }
    return r.fulfill({status:400,json:{success:false,data:{message:'Unexpected request'}}});
   });
-  await page.goto('https://studio.test/');
-  await page.addStyleTag({path:path.resolve('assets/studio.css')});
-  for(const asset of ['model','artwork','training','music','av'])await page.addScriptTag({path:path.resolve('assets/'+asset+'.js')});
-  await page.evaluate(()=>{window.DTRMS={front:true,nativeShop:true,version:'0.275.5',ajax:'https://studio.test/save',nonce:'test',state:{revision:7,brand:'DTR',welcome:true,campaigns:[
-   {id:'older',name:'Previous show',type:'Radio show',date:'2026-10-25'},
-   {id:'release',name:'Winter Release',type:'Music release',date:'2026-12-20'}
-  ]}};});
-  await page.addScriptTag({path:path.resolve('assets/studio.js')});
-  const initialClose=page.getByRole('button',{name:'Close guide',exact:true});
-  if(await initialClose.count())await initialClose.click();
-  await page.locator('[data-action="nav:weekly"]').filter({visible:true}).first().click();
+  async function openWeekly(savedState=null){
+   await page.goto('https://studio.test/');
+   await page.addStyleTag({path:path.resolve('assets/studio.css')});
+   for(const asset of ['model','artwork','training','music','av'])await page.addScriptTag({path:path.resolve('assets/'+asset+'.js')});
+   await page.evaluate(saved=>{window.DTRMS={front:true,nativeShop:true,version:'0.275.6',ajax:'https://studio.test/save',nonce:'test',state:saved||{revision:7,brand:'DTR',welcome:true,campaigns:[
+    {id:'older',name:'Previous show',type:'Radio show',date:'2026-10-25'},
+    {id:'release',name:'Winter Release',type:'Music release',date:'2026-12-20'}
+   ]}};},savedState);
+   await page.addScriptTag({path:path.resolve('assets/studio.js')});
+   const initialClose=page.getByRole('button',{name:'Close guide',exact:true});
+   if(await initialClose.count())await initialClose.click();
+   await page.locator('[data-action="nav:weekly"]').filter({visible:true}).first().click();
+  }
+  await openWeekly();
   const hint=page.locator('[data-dex-week]'),dialog=page.locator('#ms-modal'),plan=hint.getByRole('button',{name:'Plan this promotion',exact:true});
   await plan.waitFor();
   assert.match(await hint.innerText(),/Winter Release.*20\/12\/2026.*Instagram post/);
@@ -53,14 +56,40 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await dialog.getByRole('button',{name:'Refresh weekly review',exact:true}).click();
   await plan.click();
   await dialog.getByRole('button',{name:'Prepare this draft',exact:true}).click();
-  await dialog.getByRole('heading',{name:'Dex · Promotions prepared'}).waitFor();
+  await dialog.getByRole('heading',{name:'Dex · Weekly draft saved'}).waitFor();
   assert.equal(saves.length,1);
   const [draft]=saves[0].campaigns.find(c=>c.id==='release').drafts;
   assert.equal(saves[0].campaigns.find(c=>c.id==='release').drafts.length,1);
   assert.equal(draft.kind,'Instagram post');assert.equal(draft.packageDate,'2026-12-20');assert.equal(draft.approved,false);
+  assert.equal(draft.dexReviewWeek,'2026-12-14');
+  const editor=page.locator('#ms-draft-form');
+  await dialog.getByRole('button',{name:'Review this draft',exact:true}).click();
+  await editor.waitFor();
+  assert.equal(await editor.locator('[name="text"]').inputValue(),draft.text);
+  await editor.locator('[name="text"]').fill('Kept my changes after reopening Dex.');
+  await editor.getByRole('button',{name:'Save for later',exact:true}).click();
+  await dialog.getByRole('heading',{name:'Draft saved for later',exact:true}).waitFor();
+  assert.equal(saves.length,2);
+  const resumed=saves[1].campaigns.find(c=>c.id==='release').drafts;
+  assert.equal(resumed.length,1);assert.equal(resumed[0].id,draft.id);
+  assert.equal(resumed[0].dexReviewWeek,'2026-12-14');
+  const persisted={...saves[1],revision:saves[1].revision+1};
+  await openWeekly(persisted);
+  await hint.getByRole('button',{name:'Continue weekly draft',exact:true}).click();
+  await editor.waitFor();
+  assert.equal(await editor.locator('[name="text"]').inputValue(),'Kept my changes after reopening Dex.');
+  publishingRecord={...conflict,campaign:'release',draft:draft.id};
+  await openWeekly(persisted);
+  await hint.getByRole('button',{name:'View saved weekly post',exact:true}).click();
+  await dialog.getByText('Kept my changes after reopening Dex.',{exact:true}).waitFor();
+  assert.equal(await editor.count(),0);assert.equal(saves.length,2);
+  await page.clock.setFixedTime(new Date('2026-12-22T12:00:00Z'));
+  await openWeekly(persisted);
+  await hint.waitFor();
+  assert.equal(await hint.locator('[data-dex-week-draft]').count(),0);
   assert.ok(actions.every(r=>['dtrms_save','dtrms_pub_calendar'].includes(r.action)),JSON.stringify(actions));
   assert.ok(actions.filter(r=>r.revision==='7').length>=4);
   assert.deepEqual(errors,[]);
-  console.log('Dex weekly plan: exact campaign, day and format; occupied slots fail closed; one unapproved draft');
+  console.log('Dex weekly plan: exact campaign, day and format; occupied slots fail closed; saved draft resumes across reload; booked posts stay read-only');
  } finally {await browser.close();}
 })().catch(ex=>{console.error(ex);process.exitCode=1;});
