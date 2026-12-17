@@ -1,5 +1,5 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.3
+Stable tag: 0.275.4
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
