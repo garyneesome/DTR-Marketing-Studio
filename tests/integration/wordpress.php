@@ -157,6 +157,19 @@ if($mode==='seed'){
   return;
  }
  dtrms_ci_release_update();
+ wp_set_current_user(dtrms_ci_existing('studio-other'));
+ $owner=get_current_user_id();
+ $sample=['campaigns'=>[['id'=>'music','type'=>'Music release','date'=>current_datetime()->format('Y-m-d'),'name'=>'Test single']]];
+ update_user_meta($owner,DTR_Marketing_Studio::META,$sample);
+ dtrms_ci_ajax('background',['mode'=>'weekly'],false,false);
+ $batch=dtrms_ci_ajax('background',['mode'=>'weekly'])['background'];
+ dtrms_ci_check(count($batch['items'])===1&&wp_next_scheduled(DTRMS_Dex::HOOK,[$owner]),'Missing background caption');
+ do_action(DTRMS_Dex::HOOK,$owner);
+ dtrms_ci_check(DTRMS_Dex::read($owner)===$batch&&!DTRMS_Dex::read($uid),'Repeat or isolation error');
+ dtrms_ci_ajax('background',['mode'=>'off']);
+ dtrms_ci_check(!wp_next_scheduled(DTRMS_Dex::HOOK,[$owner])&&!DTRMS_Dex::read($owner),'Schedule still active');
+ delete_user_meta($owner,DTR_Marketing_Studio::META);
+ wp_set_current_user($uid);
  // Exercise local double opt-in with all outgoing mail intercepted.
  global $wpdb;
  $shopItem=['id'=>42,'title'=>'Mentoring course','status'=>'publish','visibility'=>'hidden','passwordProtected'=>false,'inStock'=>true,'link'=>'https://example.org/course','summary'=>'<b>Guided sessions</b>','priceLabel'=>'£125','onSale'=>true,'image'=>'https://example.org/course.jpg'];

@@ -820,6 +820,10 @@ await dexPage.evaluate(()=>{window.DTRMS={mailDesk:'https://dex.test/?dtrms_mail
 for(const name of ['model','artwork','av','music','training','studio'])await dexPage.addScriptTag({path:path.resolve('assets/'+name+'.js')});
 }
 await loadDexFixture();
+await dexPage.locator('[data-action="nav:weekly"]:visible').first().tap();
+await dexPage.locator('[data-dex-week]').waitFor();
+assert.match(await dexPage.locator('[data-dex-week]').innerText(),/What to promote next/);
+await loadDexFixture();
 await dexPage.locator('[data-action="dex-period"]').tap();
 await dexPage.locator('#ms-dex-vertical').check();
 await dexPage.locator('[data-action="dex-month"]').tap();

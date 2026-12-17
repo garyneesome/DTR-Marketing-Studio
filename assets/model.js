@@ -1110,13 +1110,13 @@ function weeklyBuffer(campaigns,records,start){
   if(!campaign||!row.kind||!row.channelId||!Number.isSafeInteger(counts.impressions)||counts.impressions<100||!Number.isSafeInteger(counts.clicks)||counts.clicks<=0||counts.clicks>counts.impressions)continue;
   const key=JSON.stringify([row.channelId,row.kind]);
   if(!groups.has(key))groups.set(key,[]);
-  groups.get(key).push({name:campaign.name,kind:row.kind,channel:row.channel||'',clicks:counts.clicks,impressions:counts.impressions,rate:counts.clicks/counts.impressions});
+  groups.get(key).push({day,name:campaign.name,kind:row.kind,channel:row.channel||'',clicks:counts.clicks,impressions:counts.impressions,rate:counts.clicks/counts.impressions});
  }
  for(const group of groups.values()){
   group.sort((a,b)=>b.rate-a.rate);
   if(group.length<2||group[0].rate===group[1].rate)continue;
   const top=group[0];
-  leaders.push(top.name+' · '+top.kind+(top.channel?' · '+top.channel:'')+' — '+top.clicks+' post clicks from '+top.impressions+' impressions. Highest ratio among '+group.length+' comparable posts.');
+  leaders.push(top.name+' · '+top.kind+(top.channel?' · '+top.channel:'')+' — '+top.clicks+' post clicks from '+top.impressions+' impressions. Highest ratio among '+group.length+' comparable posts. Posted '+top.day+'.');
  }
  return {from,to,sent:seen.size,counted,leaders};
 }

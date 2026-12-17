@@ -582,5 +582,6 @@ console.log('Quick edit safety and exact caption link checks passed');
  assert.equal(summary.counted,4);
  assert.equal(summary.leaders.length,1);
  assert.match(summary.leaders[0],/^Release/);
+ assert.match(summary.leaders[0],/Posted 2026-12-10/);
  assert.deepEqual(last([...list,entry('6','a',10)]).leaders,[]);
 }
