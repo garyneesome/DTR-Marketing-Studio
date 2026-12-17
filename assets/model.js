@@ -1343,6 +1343,28 @@ function autopilotDrafts(c,brand,values,product){
  }
  return drafts;
 }
+// Only reorder comparable, already eligible campaigns within their existing priority.
+function dexRankResults(candidates,campaigns,day){
+ const groups=new Map(),byId=new Map(campaigns.map(c=>[c.id,c]));
+ candidates.forEach((row,index)=>{
+  if(!row.campaignId||row.priority<2||(row.visibility&&row.visibility!=='visible'))return;
+  const c=byId.get(row.campaignId),baseline=c&&learningBaseline(c,day);
+  if(!baseline||baseline.metric!=='clicks'||baseline.spend===null||baseline.to<offsetDate(day,-180)||c.date>=day)return;
+  const {views,clicks,ctr}=metrics(c.results);
+  if(ctr===null||views<100||!Number.isInteger(views)||!Number.isInteger(clicks))return;
+  const key=JSON.stringify([row.priority,c.type,c.goal||'',baseline.source.toLowerCase(),baseline.spend,baseline.startOffset,baseline.endOffset]);
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push({row,index,ctr,clicks,views});
+ });
+ for(const group of groups.values()){
+  if(group.length<3)continue;
+  const best=group.reduce((a,b)=>a.ctr>b.ctr?a:b);
+  if(group.some(item=>item!==best&&item.ctr===best.ctr))continue;
+  best.row.reason+=' · Highest outbound click rate of '+group.length+' similar campaigns ('+best.clicks+' clicks from '+best.views+' impressions)';
+  for(let i=group.indexOf(best);i>0;i--)candidates[group[i].index]=group[i-1].row;
+  candidates[group[0].index]=best.row;
+ }
+}
 function autopilotPlan(campaigns=[],products=[],records=[],options={},prefs={},day=today()){
  const start=offsetDate(options.start||day,0),monthly=options.monthly===true&&[28,29,30,31].includes(options.days),days=monthly?options.days:options.days===14?14:7,end=offsetDate(start,days-1);
  if(!start||start<day||!end)return [];
@@ -1394,6 +1416,7 @@ function autopilotPlan(campaigns=[],products=[],records=[],options={},prefs={},d
   }
  }
  candidates.sort((a,b)=>a.priority-b.priority||(history.get(a.productId)||'').localeCompare(history.get(b.productId)||'')||(a.release||end).localeCompare(b.release||end)||String(a.title).localeCompare(String(b.title)));
+ dexRankResults(candidates,all,day);
  const plan=[],seen=new Set();let newCount=0;
  const target=Math.min(8,new Set(candidates.map(c=>c.productId||c.key)).size);
  const usedTypes=new Map();

@@ -552,3 +552,18 @@ console.log('Quick edit safety and exact caption link checks passed');
  assert.deepEqual(M.dexUsualTime(rows,'fb',now),{time:'13:30',days:3});
  assert.equal(M.dexUsualTime([...rows,sent(4,8),sent(5,8),sent(6,8)],'fb',now),null);
 }
+
+{
+ const M=require('../assets/model.js'),assert=require('node:assert/strict');
+ const results={complete:'yes',source:'Facebook',from:'2026-11-01',to:'2026-11-07',spend:'0',clickKind:'Outbound link clicks',viewKind:'Impressions',views:'1000'};
+ const examples=['A','B','C'].map((name,i)=>({id:name,name,type:'Music release',goal:'Awareness',date:results.from,drafts:[],results:{...results,clicks:[20,10,15][i],views:i===2?300:1000}}));
+ const rank=rows=>M.autopilotPlan(rows,[],[],{start:'2026-12-16'},{},'2026-12-16');
+ assert.deepEqual(rank(examples).map(r=>r.title),['C','A','B']);
+ assert.match(rank(examples)[0].reason,/15 clicks from 300 impressions/);
+ for(const patch of [{source:'Instagram'},{complete:'no'},{spend:2},{views:50},{clicks:6},{clickKind:'All clicks'},{to:'2026-11-06'}]){
+  const rows=rank(examples.map((c,i)=>i===2?{...c,results:{...c.results,...patch}}:c));
+  assert.equal(rows[0].title,'A');
+  assert.ok(!rows.some(r=>r.reason.includes('Highest outbound')));
+ }
+ assert.equal(rank([...examples,{...examples[0],id:'new',name:'Launch',date:'2026-12-18'}])[0].title,'Launch');
+}
