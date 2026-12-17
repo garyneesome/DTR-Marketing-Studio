@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.268.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
+Release candidate 0.269.0. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow.
 
 Optional AI wording shares selected shop product titles, brand, type, date and tone with configured writing providers. Check billing is disabled first. Dex reuses one accepted caption per product across Facebook and Instagram with separate calls to action. If no provider returns usable wording, remaining drafts retain local text. Review every claim before publishing.
 
@@ -357,3 +357,8 @@ Expand **Email report** to see active subscribers, confirmations and unsubscribe
 Use [dtr_newsletter_signup layout="compact"] in an Elementor footer shortcode widget for an expandable signup without the name field. The standard shortcode still shows the full form. Both ask for topics and consent, followed by email confirmation.
 
 With signup enabled, open WooCommerce My Account → Dashboard → Newsletter preferences. Choose **Email my preferences link** to receive a private link at the account address if it has an active subscription. Allow 15 minutes between requests. If you subscribed with a different address, use the link in that inbox. Opening an account does not subscribe anyone.
+
+### Dex shop suggestions
+When you open Email marketing with product editing access, Dex checks up to 12 recent published products and up to 12 published sale items. Expand **Dex shop suggestions** to prepare an announcement for a visible product published within 14 days or a current offer with a display price. Dex suggests at most one of each. Offers take precedence when a product fits both. Check the draft, audience and offer expiry before saving. No promotion is automatically sent.
+
+Confirmation and welcome emails show the selected interests. The Email report breaks down recent confirmations by signup route using the latest details on file. The compact form is counted separately from the standard form even if placed outside the footer.

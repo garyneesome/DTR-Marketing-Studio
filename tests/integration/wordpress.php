@@ -229,6 +229,17 @@ if($mode==='seed'){
  $_POST['email']='unrelated@example.org';
  dtrms_ci_check($invoke('send_preferences')&&!$invoke('send_preferences'),'Account preferences cooldown');
  $preferenceMail=array_pop($mailbox);
+ foreach([$mailbox[0],$mailbox[1],$preferenceMail] as $branded){
+  dtrms_ci_check(strpos($branded['message'],'DARK TROOPER RECORDINGS')!==false&&in_array('Content-Type: text/html; charset=UTF-8',$branded['headers'],true),'Branded subscriber mail');
+ }
+ dtrms_ci_check(strpos($mailbox[1]['message'],'Music releases')!==false&&strpos($mailbox[1]['message'],'Radio and events')===false,'Welcome email interests');
+ $now=time();
+ $visibleCopy=DTRMS_Newsletter::product_copy(['visibility'=>'visible']+$shopItem);
+ $newCopy=DTRMS_Newsletter::product_copy(['visibility'=>'visible','onSale'=>false]+$shopItem);
+ dtrms_ci_check(!$invoke('announcement',$emailCopy,$now,$now),'Hidden item suggested');
+ dtrms_ci_check($invoke('announcement',$visibleCopy,$now,$now)['announcement']==='Special offer','Missing offer');
+ dtrms_ci_check($invoke('announcement',$newCopy,$now-14*DAY_IN_SECONDS,$now)['announcement']==='New in the shop','Missing recent item');
+ dtrms_ci_check(!$invoke('announcement',$newCopy,$now-15*DAY_IN_SECONDS,$now)&&!$invoke('announcement',$newCopy,$now+1,$now),'Incorrect new product dates');
  dtrms_ci_check($preferenceMail['to']===$accountEmail&&strpos($preferenceMail['message'],'member='.$member->id)!==false&&strpos($preferenceMail['message'],$invoke('signature',$member))!==false,'Preferences link or recipient mismatch');
  unset($_POST['email']);
  $wpdb->update($tbl,['email'=>$addr],['id'=>$member->id]);
@@ -265,7 +276,7 @@ if($mode==='seed'){
  $archived=get_option($jobKey)['archive'][0];
  dtrms_ci_check($archived['accepted']===1&&!isset($archived['pending'])&&!isset($archived['draft']),'Campaign summary archive');
  $report=$invoke('report',false);
- dtrms_ci_check(strpos($report,'1 active subscriber')!==false&&strpos($report,'Queue fixture')===false&&strpos($report,$addr)===false,'Manager report privacy');
+ dtrms_ci_check(strpos($report,'Signup form · 1')!==false&&strpos($report,'1 active subscriber')!==false&&strpos($report,'Queue fixture')===false&&strpos($report,$addr)===false,'Manager report privacy');
  $testJob=get_option($jobKey);$testJob['start']=time()-1;$testJob['attempts']=[time()-90];update_option($jobKey,$testJob);
  DTRMS_Newsletter::tick();
  dtrms_ci_check(count($mailbox)===3&&count(get_option($jobKey)['pending'])===1,'Hourly cap bypassed');

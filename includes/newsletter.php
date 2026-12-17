@@ -278,7 +278,7 @@ final class DTRMS_Newsletter {
         $row=$wpdb->get_row($wpdb->prepare("SELECT id,proof FROM $table WHERE email=%s AND status='active'",$email));
         if(!$row)return false;
         $link=add_query_arg(['member'=>$row->id,'key'=>self::signature($row)],self::url('manage'));
-        return wp_mail($email,'Your Dark Trooper newsletter preferences',"Use this private link to change your interests or unsubscribe. If you did not request it, ignore this email.\n\n".$link);
+        return self::subscriber_mail($email,'Your Dark Trooper newsletter preferences','Use your private link to manage your newsletter subscription.','',$link,'Change interests or unsubscribe','If you didn’t request this link, ignore this email.');
     }
     static function form($atts=[]){
         if(!get_option('dtrms_mail_enabled')||!is_ssl())return '';
@@ -301,6 +301,12 @@ final class DTRMS_Newsletter {
         if(is_ssl()&&self::field('dtr_join')==='yes'&&$order instanceof WC_Order)
             self::request($order->get_billing_email(),$order->get_billing_first_name(),implode(',',array_keys(self::TOPICS)),'checkout');
     }
+    private static function subscriber_mail($email,$subject,$intro,$topics,$url,$action,$note){
+        $chosen=array_intersect_key(self::TOPICS,array_flip(explode(',',$topics)));
+        $list=$chosen?'<p style="color:#d6e5da">Your interests<br><strong>'.esc_html(implode(' · ',$chosen)).'</strong></p>':'';
+        $html='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#101914;max-width:580px;margin:auto;color:white;font:17px/1.6 Arial,sans-serif"><tr><td style="border-top:5px solid #a2f481;padding:26px"><strong style="color:#a2f481">DARK TROOPER RECORDINGS</strong><h2 style="color:white;line-height:1.2">'.esc_html($subject).'</h2><p>'.esc_html($intro).'</p>'.$list.'<p><a style="display:inline-block;background:#a2f481;color:#101914;padding:14px 20px;border-radius:10px;font-weight:bold;text-decoration:none" href="'.esc_url($url).'">'.esc_html($action).'</a></p><p style="font-size:14px;color:#c1d0c5">'.esc_html($note).'</p></td></tr></table>';
+        return wp_mail($email,$subject,$html,['Content-Type: text/html; charset=UTF-8']);
+    }
     static function request($address,$name,$topics,$source){
         global $wpdb;
         $email=strtolower(trim($address));
@@ -321,7 +327,7 @@ final class DTRMS_Newsletter {
         }else $ok=$wpdb->insert($table,$record);
         if(!$ok)return false;
         $url=add_query_arg('key',$token,self::url('confirm'));
-        return wp_mail($email,'Confirm your Dark Trooper subscription',"Please confirm within 24 hours. If you did not request this, ignore this message.\n\n".$url);
+        return self::subscriber_mail($email,'Confirm your Dark Trooper subscription','Open the link and confirm your choice within 24 hours.',$topics,$url,'Review and confirm','If you didn’t request these emails, ignore this message.');
     }
     static function confirm($token){
         global $wpdb;
@@ -331,7 +337,7 @@ final class DTRMS_Newsletter {
         if(!$row)return false;
         $manage=bin2hex(random_bytes(32));
         if(!$wpdb->update($table,['status'=>'active','confirmed'=>time(),'proof'=>hash('sha256',$manage)],['id'=>$row->id,'status'=>'pending','proof'=>$proof]))return false;
-        wp_mail($row->email,'Welcome to Dark Trooper Recordings',"Your subscription is confirmed. Keep this private link to change your interests or unsubscribe.\n\n".add_query_arg('key',$manage,self::url('manage')));
+        self::subscriber_mail($row->email,'Welcome to Dark Trooper Recordings','Thanks for joining us. Your subscription is confirmed.',$row->topics,add_query_arg('key',$manage,self::url('manage')),'Change interests or unsubscribe','Keep this private link for future changes.');
         return true;
     }
     static function withdraw($id,$proof){
@@ -424,6 +430,43 @@ final class DTRMS_Newsletter {
             'image'=>strpos($p['image']??'','https://')===0?esc_url_raw($p['image'],['https']):''];
         return ['subject'=>wp_html_excerpt($name.' | Dark Trooper Recordings',150),'topic'=>$topic,'body'=>$body,'url'=>$p['link'],'product'=>$card,
             'snapshot'=>hash('sha256',wp_json_encode([$card,$p['link'],$description,$p['price']??'',$p['saleEndsOn']??'']))];
+    }
+    private static function announcement($copy,$published,$now){
+        if(!$copy||$copy['product']['visibility']!=='visible')return null;
+        $card=$copy['product'];
+        if($card['sale']&&$card['price']!==''){
+            $label='Special offer';
+            $lead='There’s a special price on '.$card['title'].'.';
+        }elseif($published>0&&$published<=$now&&$published>=$now-14*DAY_IN_SECONDS){
+            $label='New in the shop';
+            $lead='We’ve just added '.$card['title'].' to the Dark Trooper shop.';
+        }else return null;
+        $copy['subject']=wp_html_excerpt($label.' | '.$card['title'],150);
+        $parts=explode("\n\n",$copy['body']);
+        $copy['body']=implode("\n\n",array_merge([$lead],array_slice($parts,2)));
+        $copy['announcement']=$label;
+        return $copy;
+    }
+    private static function suggestion($id){
+        $copy=self::product($id);
+        if(!$copy)return null;
+        return self::announcement($copy,(int)get_post_time('U',true,$id),time());
+    }
+    private static function ideas($nonce){
+        $query=['post_type'=>'product','post_status'=>'publish','has_password'=>false,'fields'=>'ids','numberposts'=>12];
+        $recent=get_posts($query);
+        $sales=function_exists('wc_get_product_ids_on_sale')?wc_get_product_ids_on_sale():[];
+        $offers=$sales?get_posts($query+['post__in'=>$sales]):[];
+        $options=[];
+        foreach(array_unique(array_merge($recent,$offers)) as $id){
+            $idea=self::suggestion($id);
+            if(!$idea)continue;
+            $kind=$idea['announcement'];
+            if(isset($options[$kind]))continue;
+            $options[$kind]='<form method="post">'.$nonce.'<input type="hidden" name="product_id" value="'.(int)$id.'"><input type="hidden" name="idea" value="'.esc_attr(hash('sha256',$idea['subject'].$idea['snapshot'])).'"><p>'.esc_html($idea['subject']).'</p><button name="task" value="announce">Prepare email</button></form>';
+            if(count($options)===2)break;
+        }
+        return $options?'<details><summary>Dex shop suggestions · '.count($options).'</summary>'.implode('',$options).'</details>':'';
     }
     private static function picker($nonce,$search){
         $out='<details '.($search?'open':'').'><summary>Let Dex write a product email</summary><form method="post">'.$nonce.'<label>Product name or sku:code<input name="product_query" maxlength="100" value="'.esc_attr(self::field('product_query')).'"></label><button name="task" value="search">Find products</button></form>';
@@ -518,6 +561,13 @@ final class DTRMS_Newsletter {
         $stats=$wpdb->get_row($wpdb->prepare("SELECT COUNT(CASE WHEN status='active' THEN 1 END) active_total, COUNT(CASE WHEN confirmed >= %d THEN 1 END) joined, COUNT(CASE WHEN withdrawn >= %d THEN 1 END) left_count FROM $table",$since,$since));
         if(!$stats)return '';
         $out='<details><summary>Email report · '.(int)$stats->active_total.' active subscriber'.((int)$stats->active_total===1?'':'s').'</summary><p>Last 30 days · '.(int)$stats->joined.' confirmations · '.(int)$stats->left_count.' unsubscribes</p><small>Based on the latest dates held for each address.</small>';
+        $labels=['signup'=>'Signup form','footer'=>'Compact form','account'=>'My Account','popup'=>'Homepage popup','checkout'=>'Checkout'];
+        $sources=$wpdb->get_results($wpdb->prepare("SELECT source,COUNT(*) AS n FROM $table WHERE confirmed >= %d GROUP BY source ORDER BY n DESC,source",$since));
+        if($sources){
+            $out.='<p>Confirmations by signup route</p><ul>';
+            foreach($sources as $source)$out.='<li>'.esc_html($labels[$source->source]??'Other').' · '.(int)$source->n.'</li>';
+            $out.='</ul>';
+        }
         $job=get_option(self::JOB,[]);
         if($job){
             $out.='<p>Recent campaigns · mailer acceptance does not confirm inbox delivery.</p>';
@@ -676,6 +726,13 @@ final class DTRMS_Newsletter {
                 $notice=$n?'Subscription stopped.':'No change.';
             }
             if($task==='blank')$copy=['subject'=>'','body'=>'','url'=>'','topic'=>'music'];
+            if($task==='announce'){
+                $idea=self::suggestion(absint(self::field('product_id')));
+                if($idea&&hash_equals(hash('sha256',$idea['subject'].$idea['snapshot']),self::field('idea'))){
+                    $copy=$idea;
+                    $notice='Review the audience, product and any offer dates. No email has been queued.';
+                }else $notice='This suggestion changed. Reopen Email marketing to refresh the options.';
+            }
             if($task==='generate'){
                 $copy=self::product(absint(self::field('product_id')));
                 $notice=$copy?'Dex prepared a draft. Check the wording, audience and price before saving.':'Product unavailable. Check stock and access.';
@@ -718,6 +775,7 @@ final class DTRMS_Newsletter {
         if($admin)$out.='<details '.(!$on?'open':'').'><summary>Newsletter setup</summary><form method="post">'.$nonce.'<p><label><input type="checkbox" name="enable" value="yes" '.checked($on,true,false).'> Enable local signup</label></p><p><label><input type="checkbox" name="popup" value="yes" '.checked(get_option('dtrms_mail_popup'),true,false).'> Show a homepage signup invitation to guests once per tab</label></p><p><label><input type="checkbox" name="checkout" value="yes" '.checked(get_option('dtrms_mail_checkout'),true,false).'> Offer signup at classic WooCommerce checkout</label></p><p><label><input type="checkbox" name="delivery" value="yes" '.checked((bool)$limits,true,false).'> Enable real subscriber sending. I have checked mail provider limits.</label></p><label>Hourly limit<input type="number" min="1" max="60" name="hour" value="'.(int)($limits['hour']??10).'"></label><label>Daily limit<input type="number" min="1" max="500" name="day" value="'.(int)($limits['day']??50).'"></label><button name="task" value="settings">Save settings</button><p>Paste this into an Elementor Shortcode widget</p><code>[dtr_newsletter_signup]</code></form></details>';
         if($monthly&&!$copy)$out.='<section><strong>'.esc_html($monthly['subject']).'</strong><p>Dex prepared '.count($monthly['sections']).' promotions from your saved plans.</p><a href="'.esc_url(add_query_arg('monthly',hash('sha256',wp_json_encode($monthly)),self::url())).'">Review monthly newsletter</a></section>';
         if($on)$out.=self::report($admin);
+        if(!$post&&!$copy&&self::shop_available())$out.=self::ideas($nonce);
         if(self::shop_available())$out.=self::picker($nonce,$task==='search');
         if($copy)$draft=$copy+['topic'=>$draft['topic']];
         $options='';
