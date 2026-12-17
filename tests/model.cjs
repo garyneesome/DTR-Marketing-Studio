@@ -541,3 +541,14 @@ console.log('Quick edit safety and exact caption link checks passed');
  assert.equal(M.dexCaption(good,title),good);
  for(const bad of [good+' Save 20% today.',good+' Visit https://example.org',good.replace(title,'other item'),null])assert.equal(M.dexCaption(bad,title),null);
 }
+
+{
+ const M=require('../assets/model.js'),assert=require('node:assert/strict');
+ const now=+new Date(2026,11,17,15);
+ const sent=(day,hour=13,channelId='fb',delivery='automatic')=>({channelId,receipt:{delivery,status:'sent',sentAt:new Date(2026,11,day,hour,36).toISOString()}});
+ const rows=[sent(1),sent(2),sent(2),sent(3,13,'ig'),sent(4,13,'fb','notification'),sent(20),sent(-110)];
+ assert.equal(M.dexUsualTime(rows,'fb',now),null);
+ rows.push(sent(3));
+ assert.deepEqual(M.dexUsualTime(rows,'fb',now),{time:'13:30',days:3});
+ assert.equal(M.dexUsualTime([...rows,sent(4,8),sent(5,8),sent(6,8)],'fb',now),null);
+}

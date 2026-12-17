@@ -863,6 +863,10 @@ assert.ok(dexSaved.campaigns.every(c=>c.drafts.every(d=>!d.text.includes('50%'))
 await dexPage.getByRole('button',{name:'Review feed posts together'}).tap();
 const feeds=dexPage.locator('#ms-dex-review input[name=feed]');
 await feeds.first().check();await feeds.nth(1).check();await feeds.nth(2).check();
+dexCalendar=await dexPage.evaluate(()=>['facebook','instagram'].flatMap(channelId=>[1,2,3].map(n=>{
+ const sent=new Date();sent.setDate(sent.getDate()-n);sent.setHours(13,36,0,0);
+ return {channelId,key:channelId+n,campaign:'past',draft:channelId+n,receipt:{state:'queued',status:'sent',delivery:'automatic',sentAt:sent.toISOString()}};
+})));
 await dexPage.getByRole('button',{name:'Approve selected posts'}).tap();
 await dexPage.getByRole('button',{name:'Choose Buffer accounts'}).tap();
 await dexPage.getByRole('button',{name:'Dex workspace',exact:true}).tap();
@@ -870,6 +874,10 @@ assert.equal(dexPublishes,0);assert.equal(dexSaved.campaigns.flatMap(c=>c.drafts
 const dexSelects=dexPage.locator('#ms-dex-schedule select');
 await dexSelects.first().selectOption('0');
 const dexDue=dexPage.locator('#ms-dex-schedule input[type=datetime-local]');
+const originalSlot=await dexDue.first().inputValue();
+await dexPage.locator('[data-action="dex-time:0"]').tap({timeout:5000});
+assert.equal(await dexDue.first().inputValue(),originalSlot.slice(0,10)+'T13:30');
+assert.equal(dexPublishes,0);
 const savedDay=(await dexDue.nth(2).inputValue()).slice(0,10);
 await dexDue.first().fill((await dexDue.first().inputValue()).slice(0,10)+'T14:30');
 await dexPage.locator('[data-action="dex-fill:0"]').tap();
