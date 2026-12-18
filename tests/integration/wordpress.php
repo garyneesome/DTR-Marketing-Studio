@@ -301,6 +301,14 @@ if($mode==='seed'){
  dtrms_ci_check(count($mailbox)===$mailCountBefore+1&&end($mailbox)['to']===$accountEmail&&strpos($history,'WordPress accepted')!==false&&strpos($history,'Test time:')!==false,'Saved preview evidence or recipient incorrect');
  dtrms_ci_check(get_option(DTRMS_Newsletter::JOB)===$stateBefore&&strpos($history,$accountEmail)===false,'Test history changed the queue or exposed the address');
  dtrms_ci_check(strpos($invoke('preview_history',get_current_user_id(),['body'=>'Edited text']+$previewDraft),'No test recorded')!==false,'Old test accepted for edited draft');
+ $readiness=$invoke('readiness_panel',$previewUid,$previewDraft,'fixture-nonce',$accountEmail,1,true,true,false);
+ preg_match('/name="receipt" value="([a-f0-9]{64})"/',$readiness,$receiptMatch);
+ $receipt=$receiptMatch[1]??'';
+ $beforeReceiptMail=count($mailbox);
+ dtrms_ci_check($receipt&&strpos($readiness,'1 confirmed subscriber matches')!==false&&strpos($readiness,'Subscriber sending is off')!==false,'Expected a no-send readiness panel for the actual account and saved preview');
+ dtrms_ci_check(strpos($invoke('record_receipt',$previewUid,['body'=>'Changed']+$previewDraft,$receipt),'test changed')!==false,'An old receipt form confirmed an edited newsletter');
+ dtrms_ci_check(strpos($invoke('record_receipt',$previewUid,$previewDraft,$receipt),'Test marked as received')!==false,'Exact inbox receipt failed to persist');
+ dtrms_ci_check(strpos($invoke('preview_history',$previewUid,$previewDraft),'You marked this test as received')!==false&&count($mailbox)===$beforeReceiptMail&&get_option(DTRMS_Newsletter::JOB)===$stateBefore,'Recording receipt sent email, changed the queue or did not persist');
  array_pop($mailbox);
  $draftMail=['subject'=>'Queue fixture','body'=>'Only intercepted mail','topic'=>'music','url'=>''];
  $jobKey=DTRMS_Newsletter::JOB;

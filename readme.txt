@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.15
+Stable tag: 0.275.16
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.16: review the saved audience and mailing limits together, and record when your own test actually arrives.
 
 0.275.15: optional, unchecked newsletter sign-up for the WooCommerce Checkout Block with email confirmation. Classic checkout stays separate.
 

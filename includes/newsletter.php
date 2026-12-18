@@ -222,24 +222,64 @@ final class DTRMS_Newsletter {
             $notice='WordPress could not confirm the test. Check your inbox, junk folder and FluentSMTP Email Logs before trying again. No subscribers were contacted.';
         }
         update_user_meta($uid,self::preview_key(),[
-            'signature'=>self::preview_signature($draft,$to),'outcome'=>$outcome,'time'=>time()
+            'signature'=>self::preview_signature($draft,$to),'outcome'=>$outcome,'time'=>time(),'attempt'=>wp_generate_uuid4()
         ]);
         return $notice;
+    }
+    private static function preview_entry($uid,$draft,$to){
+        if(!is_email($to))return [];
+        $entry=get_user_meta($uid,self::preview_key(),true);
+        return is_array($entry)&&is_string($entry['signature']??null)&&!empty($entry['time'])&&
+            hash_equals($entry['signature'],self::preview_signature($draft,$to))?$entry:[];
     }
     private static function preview_history($uid,$draft){
         $to=wp_get_current_user()->user_email;
         if(!is_email($to))return '';
-        $entry=get_user_meta($uid,self::preview_key(),true);
-        if(!is_array($entry)||!is_string($entry['signature']??null)||empty($entry['time'])||
-            !hash_equals($entry['signature'],self::preview_signature($draft,$to)))
-            return 'No test recorded for this saved version. Send yourself a preview after changes.';
+        $entry=self::preview_entry($uid,$draft,$to);
+        if(!$entry)return 'No test recorded for this saved version. Send yourself a preview after changes.';
         $messages=[
             'accepted'=>'WordPress accepted the last test. Check your inbox or junk folder to confirm it arrived.',
             'rejected'=>'WordPress reported that the last test failed. Check FluentSMTP → Email Logs.',
             'uncertain'=>'The last test outcome is unknown. Check your inbox and mail logs before trying again.'
         ];
-        $message=$messages[$entry['outcome']??'']??'Test result unavailable.';
+        $message=!empty($entry['seen'])?'You marked this test as received. This does not verify delivery to subscribers.':($messages[$entry['outcome']??'']??'Test result unavailable.');
         return $message.' Test time: '.wp_date('d M Y H:i',(int)$entry['time']).' (site time).';
+    }
+    private static function receipt_token($uid,$entry){
+        return hash_hmac('sha256',wp_json_encode(['newsletter-receipt',get_current_blog_id(),$uid,$entry['signature'],$entry['attempt']??'',(int)$entry['time'],$entry['outcome']]),wp_salt('nonce'));
+    }
+    private static function can_record_receipt($entry){
+        return in_array($entry['outcome']??'',['accepted','uncertain'],true);
+    }
+    private static function record_receipt($uid,$draft,$token){
+        $entry=self::preview_entry($uid,$draft,wp_get_current_user()->user_email);
+        if(!$entry||!self::can_record_receipt($entry)||!hash_equals(self::receipt_token($uid,$entry),$token))
+            return 'This test changed. Check the latest saved preview before marking it received.';
+        if(!empty($entry['seen']))return 'This test was already marked as received.';
+        if(!update_user_meta($uid,self::preview_key(),['seen'=>time()]+$entry,$entry))
+            return 'Could not record this test. Refresh the saved preview and check the latest result.';
+        return 'Test marked as received. No email was sent or queued.';
+    }
+    private static function readiness_panel($uid,$draft,$nonce,$to,$count,$admin,$on,$limits){
+        $history=self::preview_history($uid,$draft);
+        $entry=self::preview_entry($uid,$draft,$to);
+        $out='<section data-dtr-mail-readiness><strong>Before sending</strong><ul>';
+        if($history)$out.='<li>'.esc_html($history).'</li>';
+        if($on){
+            $audience=$count>500?'More than 500 confirmed subscribers match. Narrow the audience.':
+                ($count?$count.' confirmed '.($count===1?'subscriber matches':'subscribers match').' the saved draft.':'No confirmed subscribers match the saved draft.');
+            $topics=implode(self::personalised($draft)?' or ':' + ',array_intersect_key(self::TOPICS,array_flip(self::topics_for($draft))));
+            $out.='<li>Saved audience: '.esc_html($topics).'. '.esc_html($audience).'</li>';
+        }else $out.='<li>Local signup is off. You can still send yourself a test.</li>';
+        if($admin){
+            if(!$limits||!$on)$out.='<li>Subscriber sending is off. Testing does not enable it.</li>';
+            else $out.='<li>Sending limits: '.(int)$limits['hour'].' per hour and '.(int)$limits['day'].' per day. This review does not queue the draft.</li>';
+        }
+        $out.='</ul>'.self::preview_recipient($to).self::preview_test_form($uid,$draft,$nonce,$to);
+        if(self::can_record_receipt($entry)&&empty($entry['seen'])){
+            $out.='<form method="post">'.$nonce.'<input type="hidden" name="receipt" value="'.esc_attr(self::receipt_token($uid,$entry)).'"><button name="task" value="receipt">Mark test as received</button></form>';
+        }
+        return $out.'</section>';
     }
     public static function failure_hint($message){
         if(preg_match('/\b(?:535|5\.7\.8)\b/i',$message))return 'Check mail account authentication.';
@@ -265,7 +305,7 @@ final class DTRMS_Newsletter {
                 return ['Status unavailable','Refresh the page before taking any action.'];
         }
     }
-    private static function queue_panel($draft,$nonce,$can_send){
+    private static function queue_panel($draft,$nonce,$can_send,$ids=null){
         $job=get_option(self::JOB,[]);$limits=get_option('dtrms_mail_limits');
         $out='';
         if($job){
@@ -280,8 +320,8 @@ final class DTRMS_Newsletter {
             $out.='</section>';
         }
         if(!$limits||!$can_send||!get_option('dtrms_mail_enabled')||empty($draft['subject']))return $out;
-        $ids=self::recipients($draft);
-        if(!$ids||count($ids)>500)return $out.'<p>Choose an audience with 1 to 500 confirmed subscribers.</p>';
+        $ids=$ids??self::recipients($draft);
+        if(!$ids||count($ids)>500)return $out;
         $count=count($ids);
         return $out.'<details><summary>Schedule saved newsletter</summary><form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr(self::fingerprint($draft,$ids)).'"><p>'.esc_html($draft['subject']).' · '.esc_html(implode(self::personalised($draft)?' or ':' + ',array_intersect_key(self::TOPICS,array_flip(self::topics_for($draft))))).'</p><label>Start time ('.esc_html(wp_timezone_string()).', blank for next queue run)<input type="datetime-local" name="start"></label><p><label><input type="checkbox" name="approve" value="yes" required> I checked the saved preview and approve sending to '.$count.' confirmed subscribers.</label></p><button name="task" value="queue">Queue for '.$count.' subscribers</button></form></details>';
     }
@@ -1144,6 +1184,7 @@ final class DTRMS_Newsletter {
                 $notice=get_user_meta($uid,$key,true)===$draft?'Saved your draft.':'Could not save. Please try again.';
             }
             if($task==='test')$notice=self::submit_preview_test($uid,$draft,self::field('preview_request'));
+            if($task==='receipt')$notice=self::record_receipt($uid,$draft,self::field('receipt'));
         }
         $nonce=wp_nonce_field('dtr-mail-desk','_wpnonce',false,false);
         $on=get_option('dtrms_mail_enabled');$limits=get_option('dtrms_mail_limits');
@@ -1182,13 +1223,10 @@ final class DTRMS_Newsletter {
         $testTo=wp_get_current_user()->user_email;
         $showPreview=!$copy&&$draft['subject'];
         $out.='<section><strong>Your newsletter draft</strong><p>Save and preview before testing. '.($admin&&$limits?'Scheduling uses the saved preview only.':'Subscriber sending is unavailable.').'</p>'.(!$showPreview?self::preview_recipient($testTo):'').'<form method="post">'.$nonce.($multi?'<input type="hidden" name="topic" value="'.esc_attr($draft['topic']).'"><p><label><input type="checkbox" name="personalised" value="yes" '.checked(self::personalised($draft),true,false).'> Personalise sections by subscriber interests</label></p><small>Everyone receives the same subject and introduction. Keep both general. Turn this off to reach only subscribers who chose every topic.</small>':'<label>Audience<select name="topic">'.$options.'</select></label>').'<label>Subject<input name="subject" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="7">'.esc_textarea($draft['body']).'</textarea></label>'.$extra.($multi?'':'<label>Button link<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label>').'<button name="task" value="save">Save and preview</button></form></section>';
-        if(!$copy&&$multi&&$on){
-            $eligible=count(self::recipients($draft));
-            $out.='<p>Saved audience · '.esc_html(implode(self::personalised($draft)?' or ':' + ',array_intersect_key(self::TOPICS,array_flip(self::topics_for($draft))))).' · '.($eligible>500?'over 500':$eligible).' confirmed</p>';
-        }
+        $saved_ids=$showPreview&&$on?self::recipients($draft):null;
         if($showPreview){
-            $history=self::preview_history($uid,$draft);
-            $out.='<section><strong>Saved preview</strong>'.($history?'<p>'.esc_html($history).'</p>':'').self::preview($draft).self::preview_recipient($testTo).self::preview_test_form($uid,$draft,$nonce,$testTo).'</section>';
+            $out.='<section><strong>Saved preview</strong>'.self::preview($draft).'</section>';
+            $out.=self::readiness_panel($uid,$draft,$nonce,$testTo,count($saved_ids??[]),$admin,$on,$limits);
         }
         if(!$copy&&self::personalised($draft)&&count(self::topics_for($draft))>1){
             $out.='<details><summary>Preview by subscriber interest</summary>';
@@ -1197,7 +1235,7 @@ final class DTRMS_Newsletter {
             }
             $out.='</details>';
         }
-        if($admin)$out.=self::queue_panel($draft,$nonce,!$copy);
+        if($admin)$out.=self::queue_panel($draft,$nonce,!$copy,$saved_ids);
         if($admin&&$on){
             $page=max(1,absint($_GET['pg']??1));$offset=($page-1)*25;
             $search=$task==='find'?self::field('address'):'';

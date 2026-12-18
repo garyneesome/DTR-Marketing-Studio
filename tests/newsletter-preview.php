@@ -66,7 +66,11 @@ function wp_get_current_user(){return (object)['user_email'=>$GLOBALS['preview_e
 function wp_salt($scheme){return 'fixture-salt-'.$scheme;}
 function wp_json_encode($value){return json_encode($value);}
 function get_user_meta($id,$key,$single){return $GLOBALS['preview_meta'][$id][$key]??'';}
-function update_user_meta($id,$key,$value){$GLOBALS['preview_meta'][$id][$key]=$value;return true;}
+function update_user_meta($id,$key,$value,$previous=null){
+    if($previous!==null&&get_user_meta($id,$key,true)!==$previous)return false;
+    $GLOBALS['preview_meta'][$id][$key]=$value;return true;
+}
+function wp_generate_uuid4(){static $id=0;return 'fixture-attempt-'.++$id;}
 function get_transient($key){return $GLOBALS['preview_transients'][$key]??false;}
 function set_transient($key,$value,$seconds){$GLOBALS['preview_transients'][$key]=$value;return $seconds===60;}
 $GLOBALS['preview_blog']=1;
@@ -165,3 +169,41 @@ verify(strpos($document,'<head><meta charset="utf-8">')<1024&&strpos($document,'
 verify(strpos($document,'<title>Café &amp; records</title>')!==false&&strpos($document,'<h1>Café &amp; records</h1>')!==false,'Newsletter title lost correct escaping or Unicode');
 verify(strpos($document,'</head><body>')!==false&&strpos($document,'<p>£25 · fête — vinyl</p>')!==false,'Newsletter body lost its head boundary or Unicode text');
 echo "Newsletter document encoding passed\n";
+
+$readiness=new ReflectionMethod(DTRMS_Newsletter::class,'readiness_panel');
+$receipt=new ReflectionMethod(DTRMS_Newsletter::class,'record_receipt');
+foreach([$readiness,$receipt] as $method)$method->setAccessible(true);
+$panelHtml=function($mailOn,$count,$admin=true,$limits=false)use($readiness,$draft,$to){
+    return $readiness->invoke(null,17,$draft,'nonce',$to,$count,$admin,$mailOn,$limits);
+};
+$getReceipt=function($html){
+    preg_match('/name="receipt" value="([a-f0-9]{64})"/',$html,$match);
+    return $match[1]??'';
+};
+$off=$panelHtml(false,0);
+verify(strpos($off,'Subscriber sending is off')!==false&&strpos($off,'Email saved preview to myself')!==false,'Disabled subscriber sending also hid private test');
+$ready=$panelHtml(true,1,true,['hour'=>10,'day'=>50]);
+$firstReceipt=$getReceipt($ready);
+verify($firstReceipt&&strpos($ready,'1 confirmed subscriber matches')!==false&&strpos($ready,'Music releases')!==false&&strpos($ready,'10 per hour and 50 per day')!==false,'Readiness missed the receipt prompt, exact audience or limits');
+verify(strpos($panelHtml(true,501),'Narrow the audience')!==false&&strpos($panelHtml(true,0),'No confirmed subscribers match')!==false,'Audience limits did not surface');
+verify(strpos($panelHtml(true,1,false,['hour'=>10,'day'=>50]),'Sending limits:')===false&&strpos($ready,'value="queue"')===false,'Readiness leaked admin settings or included queue controls');
+$before=count($GLOBALS['mail']);
+$GLOBALS['preview_email']='changed@example.test';
+verify(strpos($receipt->invoke(null,17,$draft,$firstReceipt),'test changed')!==false,'Receipt was portable to another mailbox');
+$GLOBALS['preview_email']=$to;
+verify(strpos($receipt->invoke(null,17,['body'=>'Edited']+$draft,$firstReceipt),'test changed')!==false,'Receipt was portable to another draft');
+verify(strpos($receipt->invoke(null,18,$draft,$firstReceipt),'test changed')!==false,'Receipt was portable to another user');
+$GLOBALS['preview_blog']=2;
+verify(strpos($receipt->invoke(null,17,$draft,$firstReceipt),'test changed')!==false,'Receipt was portable to another site');
+$GLOBALS['preview_blog']=1;
+verify(strpos($receipt->invoke(null,17,$draft,$firstReceipt),'No email was sent or queued')!==false&&count($GLOBALS['mail'])===$before,'Recording receipt caused mail or failed');
+verify(!$getReceipt($panelHtml(true,1))&&strpos($history->invoke(null,17,$draft),'does not verify delivery to subscribers')!==false,'Receipt overstates delivery or can be offered again');
+verify(strpos($receipt->invoke(null,17,$draft,$firstReceipt),'already marked')!==false,'Duplicate receipt is not idempotent');
+$savedTest->invoke(null,17,$draft,$to);
+$nextReceipt=$getReceipt($panelHtml(true,1));
+verify($nextReceipt&&$nextReceipt!==$firstReceipt&&strpos($receipt->invoke(null,17,$draft,$firstReceipt),'test changed')!==false,'Stale form marked a newer test received');
+$GLOBALS['mode']='reject';
+$savedTest->invoke(null,17,$draft,$to);
+verify(!$getReceipt($panelHtml(true,1))&&strpos($receipt->invoke(null,17,$draft,$nextReceipt),'test changed')!==false,'Failed send can be treated as received');
+echo "Newsletter readiness and exact test receipt passed
+";
