@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.275.14
+ * Version: 0.275.15
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -28,10 +28,11 @@ require_once __DIR__.'/includes/newsletter.php';
 require_once __DIR__.'/includes/publishing.php';
 require_once __DIR__.'/includes/dex.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.275.14';
+    const VERSION = '0.275.15';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('init',['DTRMS_Newsletter','init']);
+        add_action('woocommerce_init',['DTRMS_Newsletter','register_block_opt_in']);
         add_action('init', ['DTRMS_Access','register_role']);
         add_action('login_init', ['DTRMS_Login','init']);
         add_filter('login_redirect', ['DTRMS_Login','redirect'], PHP_INT_MAX, 3);

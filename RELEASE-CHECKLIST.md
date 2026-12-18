@@ -1,6 +1,6 @@
 # DTR Marketing Studio — release acceptance checklist
 
-Candidate: 0.275.14. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
+Candidate: 0.275.15. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 Record site, installed version, CI run, tester/date, WordPress/PHP versions, phone/OS/browser, backup and rollback reference. Record each outcome as pass, fail, blocked or not applicable (reason required). Keep the record private and omit credentials.
 
@@ -83,7 +83,7 @@ For each failed or blocked check, record the specific checklist item, device/bro
 
 - [ ] On staging, choose an account with an existing scheduled Buffer post. Select its time and tap Check times without scheduling. Verify the conflict, move the duplicate and check again. Close without scheduling and verify the Buffer queue is unchanged.
 
-- [ ] Verify newsletter opt-in, cached signup pages, manager privacy, confirmation, unsubscribe, test delivery and classic checkout on staging. Check that no email is sent to the list.
+- [ ] Verify newsletter opt-in, cached signup pages, manager privacy, confirmation, unsubscribe, test delivery and the shop’s actual checkout on staging. For Checkout Blocks, verify the unchecked box under Additional information for guests and returning customers, no email when skipped, and one confirmation when checked. Check that no email is sent to the list.
 
 - [ ] With subscriber sending off on staging, send the saved preview to the operator’s controlled account email. Verify inbox or junk delivery and no subscriber queue. Confirm a rejected test shows guidance, without revealing provider details or changing subscriber status.
 

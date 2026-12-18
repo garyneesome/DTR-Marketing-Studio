@@ -4,6 +4,10 @@ if (!defined('ABSPATH')) exit;
 final class DTRMS_Newsletter {
     const TOPICS=['music'=>'Music releases','shop'=>'Merchandise and offers','radio'=>'Radio and events','education'=>'Mentoring and education'];
     const CONSENT='I agree to receive marketing emails from Dark Trooper Recordings about my selected topics. I can unsubscribe at any time.';
+    const CHECKOUT_CONSENT='Email me Dark Trooper Recordings news about music, merchandise, offers, radio and education. I can unsubscribe at any time.';
+    const BLOCK_OPT_IN='dtr-marketing-studio/newsletter-opt-in';
+    // Request-local only. Never use an earlier draft's saved checkbox as consent.
+    private static $block_opt_in_order=0;
     // A single non-autoloaded job. All transitions use the same database lock.
     const JOB='dtrms_newsletter_job';
     const TICK='dtrms_newsletter_tick';
@@ -419,11 +423,36 @@ final class DTRMS_Newsletter {
         return $compact?'<details style="background:#101913;border-radius:12px;margin:12px 0"><summary style="padding:14px;color:#9ced72;cursor:pointer">Join the mailing list</summary>'.$form.'</details>':$form;
     }
     static function checkout(){
-        echo '<p><label><input type="checkbox" name="dtr_join" value="yes"> Email me Dark Trooper Recordings news about music, merchandise, offers, radio and education. I can unsubscribe at any time.</label></p>';
+        if(is_ssl())echo '<p><label><input type="checkbox" name="dtr_join" value="yes"> '.esc_html(self::CHECKOUT_CONSENT).'</label></p>';
     }
     static function order($id,$data,$order){
         if(is_ssl()&&self::field('dtr_join')==='yes'&&$order instanceof WC_Order)
             self::request($order->get_billing_email(),$order->get_billing_first_name(),implode(',',array_keys(self::TOPICS)),'checkout');
+    }
+    private static function block_signup_enabled(){
+        return is_ssl()&&get_option('dtrms_mail_enabled')&&get_option('dtrms_mail_checkout_block');
+    }
+    static function register_block_opt_in(){
+        if(!self::block_signup_enabled()||!function_exists('woocommerce_register_additional_checkout_field'))return;
+        woocommerce_register_additional_checkout_field([
+            'id'=>self::BLOCK_OPT_IN,'location'=>'order','type'=>'checkbox','required'=>false,
+            'label'=>self::CHECKOUT_CONSENT,
+        ]);
+        add_action('woocommerce_store_api_checkout_update_order_from_request',[__CLASS__,'capture_block_opt_in'],10,2);
+        add_action('woocommerce_store_api_checkout_order_processed',[__CLASS__,'block_order'],10,1);
+    }
+    static function capture_block_opt_in($order,$request){
+        self::$block_opt_in_order=0;
+        if(!self::block_signup_enabled()||!($order instanceof WC_Order)||!($request instanceof WP_REST_Request)||
+            $request->get_method()!=='POST'||$request->get_route()!=='/wc/store/v1/checkout')return;
+        $fields=$request->get_param('additional_fields');
+        if(is_array($fields)&&($fields[self::BLOCK_OPT_IN]??false)===true)self::$block_opt_in_order=$order->get_id();
+    }
+    static function block_order($order){
+        $approved=self::$block_opt_in_order;
+        self::$block_opt_in_order=0;
+        if(!self::block_signup_enabled()||!$approved||!($order instanceof WC_Order)||$order->get_id()!==$approved)return;
+        self::request($order->get_billing_email(),$order->get_billing_first_name(),implode(',',array_keys(self::TOPICS)),'checkout-block');
     }
     private static function subscriber_mail($email,$subject,$intro,$topics,$url,$action,$note){
         $chosen=array_intersect_key(self::TOPICS,array_flip(explode(',',$topics)));
@@ -442,7 +471,7 @@ final class DTRMS_Newsletter {
         set_transient($limit,$attempts+1,HOUR_IN_SECONDS);
         $token=bin2hex(random_bytes(32));
         $record=['email'=>$email,'first_name'=>wp_html_excerpt(sanitize_text_field($name),100),'source'=>$source,
-            'wording'=>$source==='checkout'?'Email me Dark Trooper Recordings news about music, merchandise, offers, radio and education. I can unsubscribe at any time.':self::CONSENT,
+            'wording'=>in_array($source,['checkout','checkout-block'],true)?self::CHECKOUT_CONSENT:self::CONSENT,
             'topics'=>$topics,'requested'=>$now,'proof'=>hash('sha256',$token),'status'=>'pending','confirmed'=>0];
         $old=$wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE email=%s",$email));
         if($old){
@@ -888,7 +917,7 @@ final class DTRMS_Newsletter {
         $stats=$wpdb->get_row($wpdb->prepare("SELECT COUNT(CASE WHEN status='active' THEN 1 END) active_total, COUNT(CASE WHEN confirmed >= %d THEN 1 END) joined, COUNT(CASE WHEN withdrawn >= %d THEN 1 END) left_count FROM $table",$since,$since));
         if(!$stats)return '';
         $out='<details><summary>Email report · '.(int)$stats->active_total.' active subscriber'.((int)$stats->active_total===1?'':'s').'</summary><p>Last 30 days · '.(int)$stats->joined.' confirmations · '.(int)$stats->left_count.' unsubscribes</p><small>Based on the latest dates held for each address.</small>';
-        $labels=['signup'=>'Signup form','footer'=>'Compact form','account'=>'My Account','popup'=>'Homepage popup','checkout'=>'Checkout'];
+        $labels=['signup'=>'Signup form','footer'=>'Compact form','account'=>'My Account','popup'=>'Homepage popup','checkout'=>'Classic checkout','checkout-block'=>'Checkout Block'];
         $sources=$wpdb->get_results($wpdb->prepare("SELECT source,COUNT(*) AS n FROM $table WHERE confirmed >= %d GROUP BY source ORDER BY n DESC,source",$since));
         if($sources){
             $out.='<p>Confirmations by signup route</p><ul>';
@@ -1062,6 +1091,7 @@ final class DTRMS_Newsletter {
                 update_option('dtrms_mail_visits',$visits);
                 update_option('dtrms_mail_popup',self::field('popup')==='yes');
                 update_option('dtrms_mail_checkout',self::field('checkout')==='yes');
+                update_option('dtrms_mail_checkout_block',function_exists('woocommerce_register_additional_checkout_field')&&self::field('checkout_block')==='yes');
                 $enabled=self::field('enable')==='yes'&&self::field('delivery')==='yes';
                 update_option('dtrms_mail_limits',$enabled?['hour'=>min(60,max(1,absint(self::field('hour')))),'day'=>min(500,max(1,absint(self::field('day'))))]:false,false);
                 if(!$enabled){
@@ -1118,7 +1148,9 @@ final class DTRMS_Newsletter {
         $nonce=wp_nonce_field('dtr-mail-desk','_wpnonce',false,false);
         $on=get_option('dtrms_mail_enabled');$limits=get_option('dtrms_mail_limits');
         $out='<a href="'.esc_url(DTR_Marketing_Studio::studio_url()).'">&larr; Studio</a><p role="status">'.esc_html($notice).'</p>';
-        if($admin)$out.='<details '.(!$on?'open':'').'><summary>Newsletter setup</summary><form method="post">'.$nonce.'<p><label><input type="checkbox" name="enable" value="yes" '.checked($on,true,false).'> Enable local signup</label></p><p><label><input type="checkbox" name="popup" value="yes" '.checked(get_option('dtrms_mail_popup'),true,false).'> Show a homepage signup invitation to guests once per tab</label></p><p><label><input type="checkbox" name="checkout" value="yes" '.checked(get_option('dtrms_mail_checkout'),true,false).'> Offer signup at classic WooCommerce checkout</label></p><p><label><input type="checkbox" name="visits" value="yes" '.checked(get_option('dtrms_mail_visits'),true,false).'> Count visits to this website from new newsletter campaigns by topic</label></p><p><label><input type="checkbox" name="opens" value="yes" '.checked(get_option('dtrms_mail_opens'),true,false).'> Offer optional campaign image counting in subscriber preferences (requires visit counting)</label></p><p><label><input type="checkbox" name="sales" value="yes" '.checked(get_option('dtrms_mail_sales'),true,false).'> Match newsletter visits to paid WooCommerce orders (requires visit counting and WooCommerce order attribution)</label></p><p><label><input type="checkbox" name="delivery" value="yes" '.checked((bool)$limits,true,false).'> Enable real subscriber sending. I have checked mail provider limits.</label></p><label>Hourly limit<input type="number" min="1" max="60" name="hour" value="'.(int)($limits['hour']??10).'"></label><label>Daily limit<input type="number" min="1" max="500" name="day" value="'.(int)($limits['day']??50).'"></label><button name="task" value="settings">Save settings</button><p>Paste this into an Elementor Shortcode widget</p><code>[dtr_newsletter_signup]</code></form></details>';
+        $checkout_block=function_exists('woocommerce_register_additional_checkout_field')?
+            '<p><label><input type="checkbox" name="checkout_block" value="yes" '.checked(get_option('dtrms_mail_checkout_block'),true,false).'> Offer signup in the WooCommerce Checkout Block</label> <small>Uses the Additional information section. Leave off if your shop uses classic checkout.</small></p>':'';
+        if($admin)$out.='<details '.(!$on?'open':'').'><summary>Newsletter setup</summary><form method="post">'.$nonce.'<p><label><input type="checkbox" name="enable" value="yes" '.checked($on,true,false).'> Enable local signup</label></p><p><label><input type="checkbox" name="popup" value="yes" '.checked(get_option('dtrms_mail_popup'),true,false).'> Show a homepage signup invitation to guests once per tab</label></p><p><label><input type="checkbox" name="checkout" value="yes" '.checked(get_option('dtrms_mail_checkout'),true,false).'> Offer signup at classic WooCommerce checkout</label></p>'.$checkout_block.'<p><label><input type="checkbox" name="visits" value="yes" '.checked(get_option('dtrms_mail_visits'),true,false).'> Count visits to this website from new newsletter campaigns by topic</label></p><p><label><input type="checkbox" name="opens" value="yes" '.checked(get_option('dtrms_mail_opens'),true,false).'> Offer optional campaign image counting in subscriber preferences (requires visit counting)</label></p><p><label><input type="checkbox" name="sales" value="yes" '.checked(get_option('dtrms_mail_sales'),true,false).'> Match newsletter visits to paid WooCommerce orders (requires visit counting and WooCommerce order attribution)</label></p><p><label><input type="checkbox" name="delivery" value="yes" '.checked((bool)$limits,true,false).'> Enable real subscriber sending. I have checked mail provider limits.</label></p><label>Hourly limit<input type="number" min="1" max="60" name="hour" value="'.(int)($limits['hour']??10).'"></label><label>Daily limit<input type="number" min="1" max="500" name="day" value="'.(int)($limits['day']??50).'"></label><button name="task" value="settings">Save settings</button><p>Paste this into an Elementor Shortcode widget</p><code>[dtr_newsletter_signup]</code></form></details>';
         if($monthly&&!$copy)$out.='<section><strong>'.esc_html($monthly['subject']).'</strong><p>Dex prepared '.count($monthly['sections']).' promotions from your saved plans.</p><a href="'.esc_url(add_query_arg('monthly',hash('sha256',wp_json_encode($monthly)),self::url())).'">Review monthly newsletter</a></section>';
         if($on)$out.=self::report($admin);
         if(!$post&&!$copy&&self::shop_available())$out.=self::ideas($nonce);

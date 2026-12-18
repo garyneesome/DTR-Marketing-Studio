@@ -78,3 +78,77 @@ $full = wc_create_refund(['amount' => 50] + $refund_args);
 dtrms_wc_check($full instanceof WC_Order_Refund, 'Could not create the full fixture refund.');
 $amount('', 'Fully refunded order remained in the report');
 WP_CLI::success('WooCommerce HPOS: hidden SKU, payment hooks, partial/refund removal and full refund passed; no gateway or mail was used.');
+
+// Real Checkout Fields registry and HPOS order storage; emulate Store API hook
+// sequencing without a browser, cart session, gateway, or external mail.
+$_SERVER['HTTPS'] = 'on';
+$field_id = DTRMS_Newsletter::BLOCK_OPT_IN;
+$fields = \Automattic\WooCommerce\Blocks\Package::container()->get(\Automattic\WooCommerce\Blocks\Domain\Services\CheckoutFields::class);
+DTRMS_Newsletter::register_block_opt_in();
+dtrms_wc_check(!$fields->is_field($field_id), 'Checkout Block opt-in must default to disabled.');
+update_option('dtrms_mail_checkout_block', true);
+update_option('dtrms_mail_enabled', false);
+DTRMS_Newsletter::register_block_opt_in();
+dtrms_wc_check(!$fields->is_field($field_id), 'Disabled newsletter must not offer Checkout Block opt-in.');
+update_option('dtrms_mail_enabled', true);
+$_SERVER['HTTPS'] = 'off';
+DTRMS_Newsletter::register_block_opt_in();
+dtrms_wc_check(!$fields->is_field($field_id), 'Checkout Block opt-in must not be offered on HTTP.');
+$_SERVER['HTTPS'] = 'on';
+dtrms_wc_check(has_action('woocommerce_init', [DTRMS_Newsletter::class, 'register_block_opt_in']) !== false, 'The signup is not wired to WooCommerce startup.');
+DTRMS_Newsletter::register_block_opt_in();
+$field = $fields->get_fields_for_location('order')[$field_id] ?? [];
+dtrms_wc_check(($field['type'] ?? '') === 'checkbox' && ($field['required'] ?? null) === false && ($field['label'] ?? '') === DTRMS_Newsletter::CHECKOUT_CONSENT, 'Expected optional order-level checkbox with exact consent wording.');
+dtrms_wc_check(!isset($fields->get_fields_for_location('contact')[$field_id]), 'Opt-in must not be stored as an account preference.');
+dtrms_wc_check(DTRMS_Newsletter::install(), 'Signup table missing.');
+$mail = [];
+add_filter('pre_wp_mail', static function ($sent, $atts) use (&$mail) {
+    if ($atts['subject'] === 'Confirm your Dark Trooper subscription') $mail[] = $atts;
+    return true;
+}, PHP_INT_MAX, 2);
+$checkout = wc_create_order();
+$checkout->set_billing_email('block-newsletter-ci@example.test');
+$checkout->set_billing_first_name('Checkout tester');
+$checkout->save();
+global $wpdb;
+$row = static function () use ($wpdb, $checkout) {
+    $table = DTRMS_Newsletter::table();
+    return $wpdb->get_row($wpdb->prepare("SELECT status, source, wording, topics, confirmed FROM $table WHERE email=%s", $checkout->get_billing_email()));
+};
+dtrms_wc_check($fields->get_field_from_object($field_id, wc_get_order($checkout->get_id())) === false, 'WooCommerce defaults must leave the checkbox unchecked.');
+$fields->persist_field_for_order($field_id, true, $checkout, 'other', false);
+$checkout->save();
+dtrms_wc_check($fields->get_field_from_object($field_id, wc_get_order($checkout->get_id())) === true, 'Expected an earlier value to be saved on the test order.');
+$update = static function ($method, $value = null, $route = '/wc/store/v1/checkout') use ($field_id, $checkout) {
+    $request = new WP_REST_Request($method, $route);
+    if ($value !== null) $request->set_param('additional_fields', [$field_id => $value]);
+    do_action('woocommerce_store_api_checkout_update_order_from_request', $checkout, $request);
+};
+$processed = static function () use ($checkout) { do_action('woocommerce_store_api_checkout_order_processed', $checkout); };
+foreach ([['POST', null], ['POST', false], ['POST', 'true'], ['PUT', true], ['POST', true, '/wc/store/v1/checkout/1']] as $attempt) {
+    $update(...$attempt);
+    $processed();
+    dtrms_wc_check(!$mail && !$row(), 'An omitted, unchecked, draft-only or unrelated checkout update must not opt in.');
+}
+$update('POST', true);
+dtrms_wc_check(!$mail && !$row(), 'Draft order update alone must not send a confirmation.');
+do_action('woocommerce_store_api_checkout_order_processed', $order);
+$processed();
+dtrms_wc_check(!$mail && !$row(), 'A choice must not be carried over to another order.');
+$update('POST', true);
+update_option('dtrms_mail_checkout_block', false);
+$processed();
+dtrms_wc_check(!$mail && !$row(), 'A disabled option must not send a confirmation.');
+update_option('dtrms_mail_checkout_block', true);
+$update('POST', true);
+$processed();
+$pending = $row();
+dtrms_wc_check($pending && $pending->status === 'pending' && (int) $pending->confirmed === 0 && $pending->source === 'checkout-block' && $pending->wording === $field['label'] && $pending->topics === implode(',', array_keys(DTRMS_Newsletter::TOPICS)), 'Explicit consent must be stored with its source and wording, pending confirmation.');
+dtrms_wc_check(count($mail) === 1 && $mail[0]['to'] === $checkout->get_billing_email(), 'Expected one intercepted confirmation to the actual billing address.');
+$processed();
+$update('POST', true);
+$processed();
+$update('POST', false);
+$processed();
+dtrms_wc_check(count($mail) === 1 && $row()->status === 'pending', 'Retries must not duplicate confirmation or silently alter a subscription.');
+WP_CLI::success('Checkout Blocks: optional order checkbox, explicit opt-in, and one intercepted double opt-in confirmation passed.');
