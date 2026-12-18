@@ -670,6 +670,7 @@ importPng=await importPage.evaluate(()=>{const cv=document.createElement('canvas
 await importPage.evaluate(()=>{window.DTRMS={front:true,canConfigure:false,nativeShop:true,version:'0.124.1',ajax:'https://import.test/save',nonce:'test',providers:{},state:{revision:0,campaigns:[],brand:'DTR',welcome:true,onboarding:{stage:'complete'},mediaFavourites:[{kind:'Logo',id:'b'.repeat(64),name:'Saved test logo'}]}};});
 for(const name of ['model','artwork','av','music','training','studio'])await importPage.addScriptTag({path:path.resolve('assets/'+name+'.js')});
 // Native picker: hidden/pre-launch state, SKU search and retained filters after returning.
+await importPage.getByRole('button',{name:'Ask Dex',exact:true}).tap();
 await importPage.getByRole('button',{name:'Promote a shop product',exact:true}).tap();
 await importPage.locator('#ms-shop-results').getByRole('button',{name:/Hidden mentoring product/}).waitFor();
 await importPage.locator('#ms-native-shop [name="query"]').fill('sku:MENTOR-RED');
@@ -693,6 +694,7 @@ await importPage.locator('#ms-shop-results').getByText('SKU: MENTOR',{exact:true
 assert.equal(await importPage.locator('#ms-native-shop [name="query"]').inputValue(),'');
 assert.equal(await importPage.locator('#ms-native-shop [name="visibility"]').inputValue(),'All products');
 await importPage.getByRole('button',{name:'Close',exact:true}).tap();
+await importPage.getByRole('button',{name:'Ask Dex',exact:true}).tap();
 await importPage.getByRole('button',{name:'Import website content',exact:true}).tap();
 await importPage.locator('#ms-website-import [name="collection"]').selectOption('Custom content');
 await importPage.locator('#ms-website-import [name="custom"]').fill('releases');
@@ -849,7 +851,8 @@ await dexPage.locator('[data-action="nav:weekly"]:visible').first().tap();
 await dexPage.locator('[data-dex-week]').waitFor();
 assert.match(await dexPage.locator('[data-dex-week]').innerText(),/What to promote next/);
 await loadDexFixture();
-await dexPage.locator('[data-action="dex-period"]').tap();
+await dexPage.getByRole('button',{name:'Ask Dex',exact:true}).tap();
+await dexPage.getByRole('dialog',{name:'Ask Dex'}).getByRole('button',{name:'Plan my marketing',exact:true}).tap();
 await dexPage.locator('#ms-dex-vertical').check();
 await dexPage.locator('[data-action="dex-month"]').tap();
 await dexPage.locator('#ms-autopilot').waitFor();
@@ -875,7 +878,7 @@ assert.equal(await dexPage.evaluate(key=>localStorage.getItem(key),repeatKey),nu
 assert.equal(dexPublishes,0);
 assert.equal(dexSaved,null);
 await dexPage.getByRole('button',{name:'Close',exact:true}).last().tap();
-await dexPage.getByRole('button',{name:'Ask Studio',exact:true}).tap();
+await dexPage.getByRole('button',{name:'Ask Dex',exact:true}).tap();
 await dexPage.locator('#ms-marketing-assistant [name="query"]').fill('Plan next week’s marketing');
 await dexPage.getByRole('button',{name:'Guide me',exact:true}).tap();
 await dexPage.getByRole('heading',{name:'Dex · Your marketing plan',exact:true}).waitFor();
@@ -1032,7 +1035,8 @@ assert.equal(dexPublishes,1);
 await dexPage.evaluate(key=>localStorage.removeItem(key),repeatKey);
 dexSaved=null;dexCalendar=[];
 await loadDexFixture();
-await dexPage.locator('[data-action="dex-period"]').tap();
+await dexPage.getByRole('button',{name:'Ask Dex',exact:true}).tap();
+await dexPage.getByRole('dialog',{name:'Ask Dex'}).getByRole('button',{name:'Plan my marketing',exact:true}).tap();
 await dexPage.locator('[data-action="autopilot"]').tap();
 await dexPage.getByText('Find a shop product',{exact:true}).tap();
 await searchBox.fill('sku:OLD-DTR');await searchShop.tap();

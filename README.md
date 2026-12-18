@@ -1,8 +1,8 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.275.17 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.275.18 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
 
-## Current quick start (0.275.17)
+## Current quick start (0.275.18)
 
 Current handover documents: [User guide](USER-GUIDE.md), [Administrator guide](ADMIN-GUIDE.md) and [Release acceptance checklist](RELEASE-CHECKLIST.md). The in-app Help centre remains the role-specific source of guidance.
 
@@ -11,7 +11,8 @@ Current handover documents: [User guide](USER-GUIDE.md), [Administrator guide](A
 3. In Today, choose Create & publish. Select a campaign and platforms, check the suggested day and promotion timing, then prepare posts. Group name and audience are optional.
 4. Review and approve each post's caption, artwork and finished video where applicable. Save for later or resume from Today.
 5. Publish from an approved post: use a saved phone handover, a manual reminder, or optional Buffer scheduling. Verify the actual destination account before recording publication. Never resend an uncertain attempt.
-6. Use the built-in Help centre for current instructions. Its downloadable guide is role-specific and does not need AI. For an interrupted save, keep the original tab open and retry the same save.
+6. On a phone, tap **Dex** in the bottom bar for marketing plans, website or shop imports and the optional Email marketing shortcut. Use **More** for help and account settings.
+7. Use the built-in Help centre for current instructions. Its downloadable guide is role-specific and does not need AI. For an interrupted save, keep the original tab open and retry the same save.
 
 ### Before a live deployment
 

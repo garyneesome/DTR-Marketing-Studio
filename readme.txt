@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.17
+Stable tag: 0.275.18
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.18: redesigned Today with a clear first action, compact publishing counts and an easy-to-reach Dex tab.
 
 0.275.17: one main phone publishing action per step, readable mobile tiles, compact recovery panels and manual Facebook posting without opening its photo picker from Studio.
 

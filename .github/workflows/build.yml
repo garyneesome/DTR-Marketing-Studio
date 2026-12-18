@@ -68,6 +68,7 @@ jobs:
           node --check assets/studio-worker.js
           node --check tests/browser.cjs
           node --check tests/phone-facebook-browser.cjs
+          node --check tests/today-browser.cjs
           node --check tests/dex-caption-browser.cjs
           node --check tests/dex-week-browser.cjs
           node --check tests/login-browser.cjs
@@ -107,6 +108,7 @@ jobs:
         run: |
           node tests/browser.cjs
           node tests/phone-facebook-browser.cjs
+          node tests/today-browser.cjs
           node tests/dex-caption-browser.cjs
           node tests/dex-week-browser.cjs
           node tests/login-browser.cjs

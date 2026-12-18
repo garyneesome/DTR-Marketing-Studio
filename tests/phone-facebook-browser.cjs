@@ -36,7 +36,8 @@ try{
    return Array.from(el.querySelectorAll('strong,small')).map(label=>{const b=l(getComputedStyle(label).color);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);});
   }));
   await page.locator('.ms-mobile-launcher h2').waitFor();
-  assert.ok((await contrast()).flat().every(n=>n>=4.5),'Today should not show washed-out tile labels.');
+  const todayRatios=(await contrast()).flat();
+  assert.ok(todayRatios.length>=6&&todayRatios.every(n=>n>=4.5),'Today should not show washed-out tile labels.');
   const more=page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More',exact:true});
   await more.tap();
   await page.getByRole('button',{name:'Media library',exact:true}).waitFor();
