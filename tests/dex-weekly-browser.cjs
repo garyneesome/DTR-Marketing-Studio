@@ -4,12 +4,16 @@ module.exports=async browser=>{
  for(const [width,front] of [[1120,false],[390,true]]){
   const page=await browser.newPage({viewport:{width,height:860}});
   page.setDefaultTimeout(8000);
-  let pack,workspace,calendarLimited=false;const saves=[],actions=[],errors=[];
+  let pack,workspace,calendarLimited=false,storedImage='',mediaFailure=false;const imgId='a'.repeat(64),saves=[],actions=[],errors=[];
   page.on('pageerror',err=>errors.push(err.message));
   try{
    await page.route('https://studioweek.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><main class="dtrms-wrap'+(front?' dtrms-front':'')+'"><div id="dtrms-app"></div></main>'}));
    await page.route('https://studioweek.test/ajax',r=>{
-    const p=new URLSearchParams(r.request().postData()),action=p.get('action');actions.push(action);
+    const raw=r.request().postData(),p=new URLSearchParams(raw);
+    if((r.request().headers()['content-type']||'').includes('multipart/form-data')){
+     for(const match of raw.matchAll(/name="([^"]+)"\r\n\r\n([^\r\n]*)/g))p.set(match[1],match[2]);
+    }
+    const action=p.get('action');actions.push(action);
     let data={};
     if(action==='dtrms_dex_weekly_status')data={weekly:pack};
     if(action==='dtrms_dex_weekly_update'){
@@ -20,6 +24,11 @@ module.exports=async browser=>{
      if(mode==='shop-off')pack.shopEnabled=false;
      if(mode==='skip')pack.skipped.push(p.get('key'));
      data={weekly:pack};
+    }
+    if(action==='dtrms_media_store'){storedImage=p.get('image');data={id:imgId};}
+    if(action==='dtrms_media_read'){
+     if(mediaFailure||p.get('id')!==imgId)return r.fulfill({json:{success:false,data:{message:'Image unavailable'}}});
+     data={data:storedImage};
     }
     if(action==='dtrms_pub_calendar')data={items:[],limited:calendarLimited};
     if(action==='dtrms_save'){workspace=JSON.parse(p.get('state'));workspace.revision++;saves.push(workspace);data={revision:workspace.revision};}
@@ -77,7 +86,7 @@ module.exports=async browser=>{
    await save.click();
    await dialog.getByText('The product changed or is no longer available. No drafts were saved. Reopen your weekly review.',{exact:true}).waitFor();
    assert.equal(saves.length,0);
-   pack.shop=product;await save.click();
+   pack.shop=product;await shop.getByRole('checkbox').last().check();await save.click();
    await dialog.getByRole('heading',{name:'Weekly drafts saved'}).waitFor();
    assert.equal(saves.length,1);
    const byId=id=>workspace.campaigns.find(x=>x.id===id).drafts;
@@ -87,7 +96,7 @@ module.exports=async browser=>{
    const merch=workspace.campaigns.find(c=>c.nativeProductId===22);
    assert.ok(merch);
    assert.equal(merch.link,'https://studioweek.test/product/vinyl/');
-   assert.deepEqual(merch.drafts.map(d=>[d.kind,d.approved]),[['Facebook post',false]]);
+   assert.deepEqual(merch.drafts.map(d=>[d.kind,d.approved]).sort(),[['Facebook post',false],['Instagram post',false]]);
    const mailChoices=dialog.locator('.ms-dex-mail');
    await mailChoices.locator('summary').click();
    const single=new URL(await mailChoices.getByRole('link',{name:'Demo radio',exact:true}).getAttribute('href'));
@@ -103,7 +112,8 @@ module.exports=async browser=>{
    assert.equal(await dialog.getByRole('heading',{name:'New vinyl'}).count(),0);
    const saved=dialog.locator('.ms-dex-saved');
    assert.equal(await saved.getByRole('button',{name:/^Review /}).count(),3);
-   assert.equal(await saved.getByText('0 of 1 approved',{exact:true}).count(),3);
+   assert.equal(await saved.getByText('0 of 1 approved',{exact:true}).count(),2);
+   assert.equal(await saved.getByText('0 of 2 approved',{exact:true}).count(),1);
    assert.equal(await saved.getByRole('button',{name:'Review Demo release',exact:true}).getAttribute('data-action'),'flow-open:release|'+byId('release')[1].batchId);
    await mailChoices.locator('summary').click();
    assert.equal(await mailChoices.getByRole('link',{name:'Demo radio',exact:true}).getAttribute('href'),single.href);
@@ -124,9 +134,38 @@ module.exports=async browser=>{
    await dialog.getByRole('button',{name:'Start weekly preparation'}).waitFor();
    assert.equal(await saved.count(),0);
    assert.equal(saves.length,1);
+   // Use an existing private image in the other post without re-uploading, changing copy or approving it.
+   pack.week=originalWeek;
+   await dialog.getByRole('button',{name:'Close',exact:true}).click();
+   await page.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   await saved.getByRole('button',{name:'Review New vinyl',exact:true}).click();
+   await page.locator('.ms-flow-post').filter({hasText:'Facebook post'}).getByRole('button',{name:'Review',exact:true}).click();
+   await dialog.getByRole('button',{name:'Continue to artwork',exact:true}).click();
+   assert.equal(await dialog.getByRole('button',{name:/Reuse .* image/}).count(),0);
+   const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=64;c.getContext('2d').fillRect(0,0,64,64);return c.toDataURL();});
+   await dialog.locator('#ms-instagram-upload').setInputFiles({name:'cover.png',mimeType:'image/png',buffer:Buffer.from(png.split(',')[1],'base64')});
+   await dialog.getByText(/Your image is ready|Photo resized on your device/).waitFor();
+   await dialog.getByRole('button',{name:'Save for later',exact:true}).click();
+   await page.getByRole('button',{name:'Review Instagram post',exact:true}).click();
+   await dialog.getByRole('button',{name:'Continue to artwork',exact:true}).click();
+   const reuse=dialog.getByRole('button',{name:'Reuse Facebook image',exact:true});
+   mediaFailure=true;await reuse.click();
+   await dialog.getByText('Could not open that image.',{exact:false}).waitFor();
+   assert.equal(saves.length,2);
+   mediaFailure=false;await reuse.click();
+   await dialog.getByText('Image reused.',{exact:false}).waitFor();
+   assert.equal(await reuse.isVisible(),false);
+   assert.equal(saves.length,2);
+   await dialog.getByRole('button',{name:'Save for later',exact:true}).click();
+   await page.getByRole('heading',{name:'Your selected campaign',exact:true}).waitFor();
+   assert.deepEqual(byId(merch.id).map(d=>[d.imageId,d.approved]),[[imgId,false],[imgId,false]]);
+   assert.equal(byId(merch.id).find(d=>d.kind==='Instagram post').text,'Get to know New vinyl.');
+   assert.equal(byId(merch.id).find(d=>d.kind==='Instagram post').post.postImageFit,'Preserve artwork');
+   assert.equal(actions.filter(a=>a==='dtrms_media_store').length,1);
+   assert.equal(saves.length,3);
    assert.ok(!actions.some(a=>a.startsWith('dtrms_pub_')&&a!=='dtrms_pub_calendar'||a==='dtrms_ai'));
    assert.deepEqual(errors,[]);
   }finally{await page.close();}
  }
- console.log('Dex weekly review: desktop/mobile, opt-in, skip, edit, grouped drafts, duplicate and incomplete-record protection, no scheduling.');
+ console.log('Dex weekly review: desktop/mobile, opt-in, skip, edit, grouped drafts, duplicate and incomplete-record protection, one private image reused without approval or scheduling.');
 };
