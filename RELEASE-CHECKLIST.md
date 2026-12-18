@@ -1,6 +1,6 @@
 # DTR Marketing Studio — release acceptance checklist
 
-Candidate: 0.275.13. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
+Candidate: 0.275.14. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 Record site, installed version, CI run, tester/date, WordPress/PHP versions, phone/OS/browser, backup and rollback reference. Record each outcome as pass, fail, blocked or not applicable (reason required). Keep the record private and omit credentials.
 
@@ -96,3 +96,5 @@ For each failed or blocked check, record the specific checklist item, device/bro
 - [ ] In Dex’s plan, search for an older published hidden product by exact SKU. Confirm other campaigns are not suggested in the filtered view, the item is unchecked, and stock/visibility changes prevent saving. Return to all ideas and verify only explicitly selected drafts were prepared.
 
 - [ ] Review Dex background captions for an upcoming campaign. Keep an existing platform post intact, save two new platforms together, reload and reopen the group. Verify the two drafts are unapproved, protected posts are unchanged and TikTok copy is separate from the video plan.
+
+- [ ] Edit selected platform captions in the Dex group before saving. Check Facebook link insertion does not duplicate or replace a link, a failed calendar check preserves edits, and the saved TikTok wording is the public caption only.

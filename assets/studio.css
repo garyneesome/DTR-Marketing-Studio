@@ -1357,3 +1357,11 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-dex-shop-search{margin:12px 0;padding:12px 14px;border:1px solid var(--line);border-radius:15px;background:var(--studio-panel)}
 #dtrms-app .ms-dex-shop-search summary{min-height:44px;cursor:pointer;font-weight:700;align-content:center}
 #dtrms-app .ms-dex-shop-search .ms-btn{min-height:44px}
+
+#dtrms-app .ms-dex-caption-card{display:grid;gap:6px;padding:14px 16px;border:1px solid var(--line);border-radius:15px;background:var(--studio-panel);min-width:0}
+#dtrms-app .ms-dex-caption-card:has(input:checked){border-color:var(--studio-accent)}
+#dtrms-app .ms-dex-caption-card .ms-task{margin:0;min-height:44px}
+#dtrms-app .ms-dex-caption-card [data-dex-caption-preview]{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+#dtrms-app .ms-dex-caption-card:has(details[open]) [data-dex-caption-preview]{display:none}
+#dtrms-app .ms-dex-caption-card summary{display:list-item;min-height:44px;cursor:pointer;padding-block:10px}
+#dtrms-app .ms-dex-caption-card textarea[aria-invalid=true]{border-color:#e87474}

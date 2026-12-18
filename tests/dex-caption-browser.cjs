@@ -31,6 +31,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
     window.DTRMS={front,version:'0.275.4',ajax:'https://studio.test/save',nonce:'test',state:{revision:0,brand:'DTR',welcome:true,campaigns:[
      {id:'release',name:'Test Release',type:'Music release',date:day,drafts:[old]},
      {id:'renamed',name:'New name',type:'Radio show',date:day},
+     {id:'linked',name:'Linked release',type:'Music release',date:day,link:'https://studio.test/linked-release/'},
      {id:'protected',name:'Protected release',type:'Music release',date:day,drafts:[
       {id:'approved-dex',kind:'Facebook post',text:'Approved wording stays',approved:true,dexBackground:true},
       {id:'recorded-story',kind:'Instagram / Facebook Story',text:'Scheduled Story wording stays',approved:false,dexBackground:true}
@@ -38,6 +39,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
     ]},background:{mode:'weekly',next:day,items:[
      {id:'release',name:'Test Release',type:'Music release',date:day,copy:fb,social:{Instagram:ig,Story:story,TikTok:tt}},
      {id:'renamed',name:'Old name',type:'Radio show',date:day,copy:'Stale copy'},
+     {id:'linked',name:'Linked release',type:'Music release',date:day,copy:'Listen to the linked release.'},
      {id:'protected',name:'Protected release',type:'Music release',date:day,copy:fb,social:{Story:story}}
     ]}};
    },front);
@@ -117,9 +119,19 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
    assert.equal(saves.length,2,'Cancelling the batch should not save');
    await group.click();
    const submitBatch=groupForm.getByRole('button',{name:'Save selected drafts',exact:true});
+   await groupForm.getByText('Edit TikTok caption',{exact:true}).click();
+   const tiktokField=groupForm.getByRole('textbox',{name:'TikTok public caption'});
+   await tiktokField.fill('Storyboard: show a private shot.');
+   const actionsBeforeBadCaption=actions.length;
+   await submitBatch.click();
+   await groupForm.getByText(/TikTok: This contains planning instructions/).waitFor();
+   assert.equal(await tiktokField.getAttribute('aria-invalid'),'true');
+   assert.equal(actions.length,actionsBeforeBadCaption,'Invalid public wording should stop before WordPress requests');
+   await tiktokField.fill('Revised public TikTok caption. #MusicTok');
    await submitBatch.click();
    await groupForm.getByText('Publishing records are incomplete. No drafts were saved. Try again.',{exact:true}).waitFor();
    assert.equal(saves.length,2);
+   assert.equal(await tiktokField.inputValue(),'Revised public TikTok caption. #MusicTok');
    calendarBroken=false;
    await groupForm.locator('[value=Story]').uncheck();
    await submitBatch.click();
@@ -130,7 +142,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
    const [ig,tt]=campaign.drafts.slice(2);
    assert.equal(campaign.drafts.length,4);
    assert.equal(ig.kind,'Instagram post');assert.equal(ig.text,'New Instagram copy.');
-   assert.equal(tt.kind,'TikTok video');assert.equal(tt.videoCaption,'Public TikTok copy. #MusicTok');
+   assert.equal(tt.kind,'TikTok video');assert.equal(tt.videoCaption,'Revised public TikTok caption. #MusicTok');
    assert.notEqual(tt.text,tt.videoCaption);
    assert.ok(ig.batchId&&ig.batchId===tt.batchId);
    assert.ok([ig,tt].every(d=>d.approved===false&&d.dexBackground===true&&!d.batchWaiting&&!d.manualReminderAt));
@@ -141,6 +153,28 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
    assert.deepEqual(await groupForm.locator('[name=platform]').evaluateAll(nodes=>nodes.map(n=>n.value)),['Story']);
    await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
    assert.equal(saves.length,3);
+   const linked=panel.locator('article').filter({has:page.getByText('Linked release',{exact:true})});
+   await linked.getByRole('button',{name:'Review captions together',exact:true}).click();
+   await groupForm.getByText('Edit Facebook caption',{exact:true}).click();
+   const facebookField=groupForm.getByRole('textbox',{name:'Facebook public caption'});
+   const linkButton=groupForm.getByRole('button',{name:'Add campaign link to Facebook'});
+   await facebookField.fill('Keep this different link: https://example.test/other/');
+   await linkButton.click();
+   await groupForm.getByText('Facebook already has a link. Check or replace it in the caption.',{exact:true}).waitFor();
+   assert.equal(await facebookField.inputValue(),'Keep this different link: https://example.test/other/');
+   await facebookField.fill('Our new release is out.');
+   await linkButton.click();
+   await linkButton.click();
+   const withLink='Our new release is out.\n\nhttps://studio.test/linked-release/';
+   assert.equal(await facebookField.inputValue(),withLink);
+   await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+   await alert.getByRole('button',{name:'Cancel',exact:true}).click();
+   assert.equal(await facebookField.inputValue(),withLink);
+   await submitBatch.click();
+   await page.getByText('Dex background captions · 1 platform(s)',{exact:true}).waitFor();
+   assert.equal(saves.length,4);
+   const [fb]=saves[3].campaigns.find(c=>c.id==='linked').drafts;
+   assert.equal(fb.text,withLink);assert.equal(fb.approved,false);
    assert.ok(actions.every(a=>['dtrms_save','dtrms_pub_calendar','dtrms_background'].includes(a)),JSON.stringify(actions));
    assert.deepEqual(errors,[]);
    await page.close();
