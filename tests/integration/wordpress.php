@@ -19,6 +19,63 @@ function dtrms_ci_ajax($action,$fields=[],$success=true,$nonce=true){
  dtrms_ci_check(is_array($result)&&($result['success']??null)===$success,'Unexpected response for '.$action.': '.substr($raw,0,300));
  return $result['data'];
 }
+// Verify the actual WordPress AJAX/save boundary, not the browser's mocked state.
+function dtrms_ci_weekly_handoff($owner,$other,$week,$fixture){
+ $png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAD0lEQVR4nGNg+M8AQhAKABvyA/1tVLjHAAAAAElFTkSuQmCC'; // Distinct from the upgrade fixture owned by the other manager.
+ $providerCalls=0;$sentMail=0;
+ $blockHttp=static function()use(&$providerCalls){++$providerCalls;return new WP_Error('ci_external_disabled','External calls disabled');};
+ $blockMail=static function()use(&$sentMail){++$sentMail;return false;};
+ add_filter('pre_http_request',$blockHttp,PHP_INT_MAX);
+ add_filter('pre_wp_mail',$blockMail,PHP_INT_MAX);
+ try{
+  wp_set_current_user($owner);
+  dtrms_ci_check(!current_user_can('manage_options'),'Weekly fixture accidentally has admin access');
+  dtrms_ci_ajax('dex_weekly_update',['mode'=>'skip','key'=>'weekly-event|Instagram','week'=>'1999-01-01'],false);
+  dtrms_ci_ajax('dex_weekly_update',['mode'=>'skip','key'=>'weekly-event|Facebook','week'=>$week['week']],false);
+  dtrms_ci_check(dtrms_ci_ajax('dex_weekly_status')['weekly']['skipped']===[],'Bad weekly skip changed the queue');
+  $id=dtrms_ci_ajax('media_store',['image'=>$png])['id'];
+  $next=$fixture;$next['revision']=0;
+  $next['campaigns'][0]['link']='https://studio.test/listen/';
+  $next['campaigns'][0]['drafts'][0]+= ['id'=>'kept-facebook'];
+  $next['campaigns'][0]['drafts'][]=['id'=>'weekly-instagram','kind'=>'Instagram post','text'=>$week['items'][0]['drafts'][0]['text'],
+   'approved'=>false,'imageId'=>$id,'batchId'=>'weekly-exact','batchLabel'=>'Dex weekly drafts','packageDate'=>current_datetime()->format('Y-m-d')];
+  $stored=dtrms_ci_ajax('save',['state'=>wp_json_encode($next)]);
+  dtrms_ci_check($stored['revision']===1,'Manager could not save the exact Dex draft');
+  wp_set_current_user($other);
+  dtrms_ci_check(dtrms_ci_ajax('dex_weekly_status')['weekly']['items']===[],'Another manager saw the private suggestion');
+  dtrms_ci_ajax('media_read',['id'=>$id],false);
+  dtrms_ci_check(!DTRMS_Newsletter::plan_copy(get_user_meta($other,DTR_Marketing_Studio::META,true),'weekly-event','weekly-exact'),'Another manager saw the newsletter source');
+  wp_set_current_user($owner);
+  $next=get_user_meta($owner,DTR_Marketing_Studio::META,true);
+  $drafts=$next['campaigns'][0]['drafts'];
+  dtrms_ci_check(count($drafts)===2&&$drafts[0]['text']==='Keep saved Facebook wording'&&$drafts[0]['approved']===true&&$drafts[1]['approved']===false&&$drafts[1]['batchId']==='weekly-exact','Saving Dex changed adjacent content or approval');
+  dtrms_ci_check(dtrms_ci_ajax('media_read',['id'=>$id])['data']===$png,'Manager could not reopen the exact private image');
+  $mail=DTRMS_Newsletter::plan_copy($next,'weekly-event','weekly-exact');
+  dtrms_ci_check($mail&&$mail['url']==='https://studio.test/listen/'&&$mail['topic']==='radio'&&strpos($mail['body'],'Weekly fixture show')!==false,'Saved weekly draft could not seed the correct newsletter');
+  dtrms_ci_check(dtrms_ci_ajax('pub_calendar',['revision'=>'1'])===['items'=>[],'limited'=>false],'Saving a Dex draft created a publishing receipt');
+  $approved=$next;$approved['campaigns'][0]['drafts'][1]['approved']=true;
+  dtrms_ci_check(dtrms_ci_ajax('save',['state'=>wp_json_encode($approved)])['revision']===2,'Explicit approval failed');
+  $next['campaigns'][0]['drafts'][1]['text']='Stale edit';
+  dtrms_ci_ajax('save',['state'=>wp_json_encode($next)],false);
+  dtrms_ci_check(get_user_meta($owner,DTR_Marketing_Studio::META,true)['campaigns'][0]['drafts'][1]['text']!=='Stale edit','A stale tab overwrote approved copy');
+  $approved['revision']=2;
+  $approved['campaigns'][0]['drafts'][1]['manualHandoffAt']=gmdate('Y-m-d\TH:i:s\Z');
+  dtrms_ci_check(dtrms_ci_ajax('save',['state'=>wp_json_encode($approved)])['revision']===3,'Phone handover failed');
+  $confirmed=$approved;$confirmed['revision']=3;
+  unset($confirmed['campaigns'][0]['drafts'][1]['manualHandoffAt']);
+  $confirmed['campaigns'][0]['drafts'][1]['manualPublishedOn']=current_datetime()->format('Y-m-d');
+  dtrms_ci_check(dtrms_ci_ajax('save',['state'=>wp_json_encode($confirmed)])['revision']===4,'Manual confirmation failed');
+  $confirmed['revision']=4;
+  $paused=dtrms_ci_ajax('dex_weekly_update',['mode'=>'pause'])['weekly'];
+  dtrms_ci_check(!$paused['enabled']&&$paused['items']===[]&&!wp_next_scheduled(DTRMS_Dex_Weekly::HOOK,[$owner]),'Weekly pause did not clear the schedule');
+  dtrms_ci_check(get_user_meta($owner,DTR_Marketing_Studio::META,true)===$confirmed,'Pause changed the saved promotion or phone confirmation');
+  dtrms_ci_check(dtrms_ci_ajax('pub_calendar',['revision'=>'4'])===['items'=>[],'limited'=>false]&&$providerCalls===0&&$sentMail===0,'Dex contacted a provider or created a remote publishing record');
+ }finally{
+  remove_filter('pre_http_request',$blockHttp,PHP_INT_MAX);
+  remove_filter('pre_wp_mail',$blockMail,PHP_INT_MAX);
+ }
+ echo "Dex manager: exact saved draft, private artwork, newsletter copy, stale save, manual confirmation and pause passed without sending\n";
+}
 function dtrms_ci_user($login,$role){
  $id=wp_insert_user(['user_login'=>$login,'user_pass'=>'ci-only-fixture-password','role'=>$role]);
  dtrms_ci_check(!is_wp_error($id),'Could not create fixture user');return $id;
@@ -202,6 +259,9 @@ if($mode==='seed'){
  wp_set_current_user($owner);
  dtrms_ci_ajax('dex_weekly_update',['mode'=>'pause']);
  dtrms_ci_check(!wp_next_scheduled(DTRMS_Dex_Weekly::HOOK,[$owner]),'Paused weekly event remained scheduled');
+ DTRMS_Dex_Weekly::delete_user($owner);
+ $freshWeek=dtrms_ci_ajax('dex_weekly_update',['mode'=>'start'])['weekly'];
+ dtrms_ci_weekly_handoff($owner,$uid,$freshWeek,$weekFixture);
  DTRMS_Dex_Weekly::delete_user($owner);
  delete_user_meta($owner,DTR_Marketing_Studio::META);
  wp_set_current_user($uid);

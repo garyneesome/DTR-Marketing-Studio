@@ -16,6 +16,8 @@ Record site, installed version, CI run, tester/date, WordPress/PHP versions, pho
 - [ ] Sign in and install Studio if desired; open Today, create a harmless campaign, choose multiple platforms and resume after saving.
 - [ ] Review caption, links and artwork; test free design, approved AI fallback if enabled, library reuse and full-size export.
 - [ ] Generate and watch a local music video; confirm sound, movement, legibility and file compatibility. Try Lightweight on a slower device.
+- [ ] As a Studio Manager, run **Dex → Review my week** on a fictional campaign. Save both social drafts, use a private image, and confirm **Approve & save** offers the next draft. Pause weekly preparation, reopen it, and confirm the saved group is still there.
+- [ ] On staging, start **Choose how to publish**, cancel before sending, and confirm no publication is recorded. Open **Prepare a newsletter** if available; confirm the existing mail draft is untouched, then close without sending.
 - [ ] Reuse a saved post across platforms; check format, caption, original draft and approval independently.
 - [ ] Test phone sharing and download with a dry run; copy caption, preview file, check destination. Confirm cancelling safely; verify uncertain handovers prevent repeat sends.
 - [ ] On Android, prepare a Facebook feed post. Confirm Studio copies the caption and downloads the exact image without launching Facebook or a picker. Switch back from Facebook, and check that Close leaves the saved post recoverable. Check the Today and More labels on the installed theme.
