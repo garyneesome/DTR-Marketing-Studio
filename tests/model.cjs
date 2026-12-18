@@ -640,3 +640,15 @@ console.log('Quick edit safety and exact caption link checks passed');
  assert.deepEqual(check([{campaign:'other',draft:'booked',kind:'Instagram post',receipt:{state:'queued',status:'scheduled',dueAt:'2026-12-21T15:00:00Z'}}]),[]);
  for(const patch of [{exactDay:'2026-12-24'},{exactDay:'2026-12-16'},{exactDay:'invalid'},{ids:[]},{ids:['radio','other']}])assert.deepEqual(check([],patch),[]);
 }
+
+const assert=require("node:assert/strict");
+const M=require("../assets/model.js");
+const weeklyVideo={id:'target',kind:'TikTok video',batchLabel:'Dex weekly TikTok',videoCaption:'New caption'};
+const completedClip={id:'source',kind:'Short video idea',videoId:'1'.repeat(64),videoCaption:'Original caption',videoApproved:true,approved:true};
+assert.equal(M.dexReusableVideo({drafts:[weeklyVideo,completedClip]},weeklyVideo),completedClip);
+for(const invalid of [{contactId:'c1'},{kind:'Facebook post'},{videoApproved:false},{videoId:'bad'},{musicSettings:{footageDirty:true}},{id:weeklyVideo.id}])
+ assert.equal(M.dexReusableVideo({drafts:[{...completedClip,...invalid}]},weeklyVideo),null);
+for(const busyTarget of [{videoId:'2'.repeat(64)},{audioId:'3'.repeat(64)},{footageClips:[{id:'4'.repeat(64)}]},{sceneId:'5'.repeat(64)},{batchLabel:'Other'}])
+ assert.equal(M.dexReusableVideo({drafts:[completedClip]},{...weeklyVideo,...busyTarget}),null);
+assert.equal(M.dexReusableVideo({drafts:[weeklyVideo]},weeklyVideo),null);
+console.log('Dex weekly TikTok same-campaign video reuse eligibility passed');

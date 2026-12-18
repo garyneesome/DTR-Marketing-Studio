@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.39. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.40. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
 
 ### Review my week
 
@@ -404,3 +404,7 @@ In Dex’s weekly or monthly marketing plan, open **Find a shop product** to loc
 ### Campaign details in weekly captions
 
 In **Dex → Review my week**, Dex uses the saved campaign name, date and artist or brand. Add the public destination under **Edit campaign → Release or website link** if you want it in the suggested Facebook post. Instagram, Stories and TikTok don’t get a pasted URL or an assumed link in bio. Private notes stay out. Changes affect new suggestions, not drafts you already saved.
+
+### Reusing a campaign video for TikTok
+
+Open a saved Dex weekly TikTok draft and proceed to the video step. If this campaign already has an approved finished clip, **Use saved campaign video** checks the saved file and opens it in the preview. Use a vertical clip. Your TikTok caption stays as written, and approval is separate: watch the video and check its caption and rights before approving this post.

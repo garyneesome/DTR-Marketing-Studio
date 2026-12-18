@@ -1,11 +1,14 @@
 'use strict';
 const assert=require('node:assert/strict'),path=require('node:path');
+// A one-second, synthetic 90 × 160 WebM, with no real tracks or footage.
+const clipBytes=Buffer.from('GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAIzEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEjTbuMU6uEHFO7a1OsggId7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjEuNy4xMDNXQYxMYXZmNjEuNy4xMDNEiYhAj0AAAAAAABZUrmvIrgEAAAAAAAA/14EBc8WIr3N2Ppe7l/ecgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QdzWUA4JCwgVq6gaCagQJVsIRVuYEBElTDZ/tzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYxLjcuMTAzc3PWY8CLY8WIr3N2Ppe7l/dnyKFFo4dFTkNPREVSRIeUTGF2YzYxLjE5LjEwMSBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAxLjAwMDAwMDAwMAAfQ7Z19eeBAKPWgQAAgDAGAJ0BKloAoAAARwiFhYiFhIgCAgJ1qgP4A/oCBsqT4Iaqk13EOqpNdxDqqTXcQ6qk13EOqpNdxBgA/v1u8//itYdZxf+K3//TZPFXjP/piwCjmIEB9AARAgAJESQAGAAYWC/0AAiFa2AAABxTu2uRu4+zgQC3iveBAfGCAaPwgQM=','base64');
+const reusableId=require('node:crypto').createHash('sha256').update(clipBytes).digest('hex');
 module.exports=async browser=>{
  for(const [width,front] of [[1120,false],[390,true]]){
   const page=await browser.newPage({viewport:{width,height:860}});
   let heldCalendar,refreshCount=0;
   page.setDefaultTimeout(8000);
-  let pack,workspace,calendarLimited=false,storedImage='',mediaFailure=false,saveFailure=false;const imgId='a'.repeat(64),saves=[],actions=[],errors=[],calendarItems=[];
+  let pack,workspace,calendarLimited=false,storedImage='',mediaFailure=false,saveFailure=false,clipUnavailable=true,clipCorrupted=false;const imgId='a'.repeat(64),saves=[],actions=[],errors=[],calendarItems=[];
   page.on('pageerror',err=>errors.push(err.message));
   try{
    await page.route('https://studioweek.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><main class="dtrms-wrap'+(front?' dtrms-front':'')+'"><div id="dtrms-app"></div></main>'}));
@@ -41,6 +44,11 @@ module.exports=async browser=>{
      if(mode==='skip')pack.skipped.push(p.get('key'));
      data={weekly:pack};
     }
+    if(action==='dtrms_av_info'){
+     if(clipUnavailable||p.get('id')!==reusableId)return r.fulfill({json:{success:false,data:{message:'Saved clip is unavailable'}}});
+     data={mime:'video/webm',bytes:clipBytes.length,chunk:524288};
+    }
+    if(action==='dtrms_av_read'){assert.equal(p.get('id'),reusableId);assert.equal(p.get('part'),'0');data={payload:(clipCorrupted?Buffer.alloc(clipBytes.length):clipBytes).toString('base64')};}
     if(action==='dtrms_media_store'){storedImage=p.get('image');data={id:imgId};}
     if(action==='dtrms_media_read'){
      if(mediaFailure||p.get('id')!==imgId)return r.fulfill({json:{success:false,data:{message:'Image unavailable'}}});
@@ -55,12 +63,12 @@ module.exports=async browser=>{
    await page.goto('https://studioweek.test/');
    await page.addStyleTag({path:path.resolve('assets/studio.css')});
    for(const asset of ['model','artwork','training','music','av'])await page.addScriptTag({path:path.resolve('assets/'+asset+'.js')});
-   const fixtures=await page.evaluate(()=>{
+   const fixtures=await page.evaluate(reusableId=>{
     const d=DTRMSModel.offsetDate(DTRMSModel.today(),1);
     const campaigns=[
      {id:'release',name:'Demo release',type:'Music release',date:d,drafts:[{id:'keep',kind:'Facebook post',text:'Original Facebook post',approved:true}]},
      {id:'radio',name:'Demo radio',type:'Radio show',date:d,drafts:[]},
-     {id:'changed',name:'Updated title',type:'Event',date:d,drafts:[]}
+     {id:'changed',name:'Updated title',type:'Event',date:d,drafts:[{id:'known-clip',kind:'Short video idea',videoId:reusableId,videoCaption:'Original saved caption.',text:'Original clip plan.',approved:true,videoApproved:true}]}
     ];
     return {workspace:{revision:0,brand:'DTR',welcome:true,campaigns},pack:{enabled:false,prepared:true,storyEnabled:false,tiktokEnabled:false,shopAvailable:true,shopEnabled:false,week:DTRMSModel.today(),skipped:[],items:[
      {...campaigns[0],drafts:[{platform:'Facebook',text:'Duplicate Facebook copy.'},{platform:'Instagram',text:'Dex drafted an Instagram caption.'}]},
@@ -68,7 +76,7 @@ module.exports=async browser=>{
      {...campaigns[2],name:'Original title',drafts:[{platform:'Facebook',text:'Old campaign title.'}]}
     ],shop:{id:'shop-22',productId:22,name:'New vinyl',type:'Shop product',link:'https://studioweek.test/product/vinyl/',
      date:DTRMSModel.today(),drafts:[{platform:'Facebook',text:'Take a closer look at New vinyl.\n\nhttps://studioweek.test/product/vinyl/'},{platform:'Instagram',text:'Get to know New vinyl.'}]}}};
-   });
+   },reusableId);
    workspace=fixtures.workspace;pack=fixtures.pack;
    await page.evaluate(({front,workspace,pack})=>{window.DTRMS={front,nativeShop:true,mailDesk:'https://studioweek.test/?dtrms_mail=desk',version:'0.275.26',ajax:'https://studioweek.test/ajax',nonce:'test',state:workspace,dexWeekly:pack};},{front,workspace,pack});
    await page.addScriptTag({path:path.resolve('assets/studio.js')});
@@ -286,7 +294,7 @@ module.exports=async browser=>{
    await video.getByRole('checkbox').check();
    await dialog.getByRole('button',{name:'Save selected drafts',exact:true}).click();
    await dialog.getByRole('heading',{name:'Weekly drafts saved',exact:true}).waitFor();
-   const [feed,clip]=byId('changed');
+   const [original,feed,clip]=byId('changed');
    assert.equal(feed.kind,'Facebook post');
    assert.equal(clip.kind,'TikTok video');assert.equal(clip.videoCaption,'My public TikTok copy.');
    assert.match(clip.text,/HOOK/);assert.doesNotMatch(clip.text,/Caption:|My public TikTok copy/);
@@ -296,12 +304,41 @@ module.exports=async browser=>{
    await page.getByRole('button',{name:'Review TikTok video',exact:true}).click();
    assert.equal(await dialog.locator('[name="videoCaption"]').inputValue(),'My public TikTok copy.');
    assert.match(await dialog.locator('[name="text"]').inputValue(),/HOOK/);
-   await dialog.getByRole('button',{name:'Close guide',exact:true}).click();
+   await dialog.getByRole('button',{name:'Continue to artwork',exact:true}).click();
+   await dialog.getByRole('button',{name:'Continue to video',exact:true}).click();
+   const useClip=dialog.getByRole('button',{name:'Use saved campaign video',exact:true});
+   const savedCount=saves.length;
+   await useClip.click();
+   await dialog.getByText('Saved clip is unavailable. Your draft has not been changed.',{exact:true}).waitFor();
+   assert.equal(saves.length,savedCount);
+   assert.equal(byId('changed').find(d=>d.kind==='TikTok video').videoId,undefined);
+   clipUnavailable=false;clipCorrupted=true;
+   await useClip.click();
+   await dialog.getByText('Saved media verification failed. Your draft has not been changed.',{exact:true}).waitFor();
+   assert.equal(saves.length,savedCount);
+   clipCorrupted=false;
+   await useClip.click();
+   await dialog.getByText(/Saved campaign video attached/).waitFor();
+   assert.equal(await dialog.locator('video#ms-music-preview').isVisible(),true);
+   assert.ok((await dialog.locator('video#ms-music-preview').getAttribute('src')).startsWith('blob:'));
+   assert.equal(await dialog.locator('[name="videoApproved"]').isChecked(),false);
+   assert.equal(await dialog.locator('[name="approved"]').isChecked(),false);
+   assert.equal(await dialog.locator('[name="videoCaption"]').inputValue(),'My public TikTok copy.');
+   assert.equal(saves.length,savedCount);
+   await dialog.getByRole('button',{name:'Save for later',exact:true}).click();
+   await dialog.waitFor({state:'hidden'});
+   const attached=byId('changed').find(d=>d.kind==='TikTok video');
+   assert.equal(attached.videoId,reusableId);
+   assert.equal(attached.videoCaption,'My public TikTok copy.');
+   assert.equal(attached.videoApproved,false);
+   assert.equal(attached.approved,false);
+   assert.deepEqual(byId('changed').find(d=>d.id===original.id),original);
+   assert.ok(!actions.some(a=>['dtrms_av_begin','dtrms_av_put','dtrms_av_finish'].includes(a)),'Reusing a clip must not re-upload it');
    await page.getByRole('button',{name:'Back to weekly review',exact:true}).click();
    await options.locator('summary').click();
    await options.getByRole('button',{name:'Turn off TikTok suggestions',exact:true}).click();
    await dialog.getByText('TikTok draft suggestions turned off. Saved drafts are unchanged.',{exact:true}).waitFor();
-   assert.equal(byId('changed')[1].id,clip.id);
+   assert.equal(byId('changed').find(d=>d.kind==='TikTok video').id,clip.id);
    if(!await dialog.locator('.ms-dex-saved').evaluate(el=>el.open))await dialog.locator('.ms-dex-saved summary').click();
    await dialog.getByRole('button',{name:'Review Updated title · TikTok',exact:true}).waitFor();
    assert.ok(!actions.some(a=>a.startsWith('dtrms_pub_')&&a!=='dtrms_pub_calendar'||a==='dtrms_ai'));
