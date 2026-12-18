@@ -792,7 +792,7 @@ await importPage.getByRole('button',{name:'Import website content',exact:true}).
 await siteLink.fill('https://import.test/releases/ep/');
 await findLink.tap();
 await importPage.getByRole('heading',{name:'Music releases',exact:true}).waitFor();
-await importPage.getByRole('button',{name:/Imported EP/}).tap();
+await importPage.locator('.ms-import-card').filter({hasText:'Imported EP'}).tap();
 assert.equal(await importPage.locator('#ms-marketing-campaign [name="type"]').inputValue(),'Music release');
 await importPage.locator('#ms-marketing-campaign [name="date"]').fill(await importPage.evaluate(()=>window.DTRMSModel.offsetDate(window.DTRMSModel.today(),5)));
 for(const el of await importPage.locator('#ms-marketing-campaign [name="platform"]').all())await el.setChecked(await el.getAttribute('value')==='Facebook post');
