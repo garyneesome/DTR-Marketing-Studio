@@ -1687,7 +1687,7 @@ async function websiteSearch(f,d){
  }
  ref.websiteBusy=true;ref.websiteRows=[];ref.websiteLink='';lockMediaForm(f,true);host.innerHTML='';status.textContent=target.kind==='shop'?'Looking for products in this shop…':'Looking for public website content…';
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);ref.websiteController=controller;
- const exact=target.slug&&!query&&d.collection==='Auto';
+ const exact=target.slug&&!query;
  const selected=d.collection==='Auto'?(target.kind==='shop'||target.kind==='product'?['Products']:['Products','Pages','Posts']):[d.collection];
  const bases=[...new Set([target.preferredBase,target.base].filter(Boolean))];
  const get=async builder=>{
