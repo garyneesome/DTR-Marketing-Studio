@@ -1149,8 +1149,12 @@ function dexWeekMailBatches(week){
 function dexWeekSavedPromotions(week,newDrafts,checked){
  const groups=M.dexWeeklySavedGroups(state.campaigns,week);
  if(!groups.length)return '';
- const picked=checked?.revision===(state.revision||0)&&!dirty&&!busy&&!err?M.dexWeeklyResume(groups,week,checked.calendar):null;
- const next=picked?'<section class="ms-dex-handoff-next ms-dex-resume" aria-labelledby="ms-dex-resume-title"><span class="ms-eyebrow">PICK UP WHERE YOU LEFT OFF</span><h3 id="ms-dex-resume-title">'+e(picked.x.name)+'</h3><p>Next to review: '+e(picked.review.kind)+'.</p>'+btn('Continue saved promotion','flow-open:'+picked.x.id+'|'+picked.g.id,'primary')+'</section>':'';
+ const picked=checked?.revision===(state.revision||0)&&!dirty&&!busy&&!err?M.dexWeeklyNextAction(groups,week,checked.calendar):null;
+ const ready=picked?.action==='publish',count=picked?.drafts.length||0;
+ const guide=ready?count+(count===1?' approved post':' approved posts')+' to publish. Opening this does not send anything.':picked?'Next to review: '+picked.review.kind+'.':'';
+ const days=ready?[...new Set(picked.drafts.map(d=>d.packageDate))].filter(day=>M.offsetDate(day,0)).sort():[];
+ const timing=days.length===1?'<small>Suggested day: '+e(date(days[0]))+' · not scheduled</small>':days.length>1?'<small>Check each post’s suggested day in the promotion.</small>':'';
+ const next=picked?'<section class="ms-dex-handoff-next ms-dex-resume" aria-labelledby="ms-dex-resume-title"><span class="ms-eyebrow">'+(ready?'READY TO PUBLISH':'PICK UP WHERE YOU LEFT OFF')+'</span><h3 id="ms-dex-resume-title">'+e(picked.x.name)+'</h3><p>'+e(guide)+'</p>'+timing+btn(ready?'Open approved promotion':'Continue saved promotion','flow-open:'+picked.x.id+'|'+picked.g.id,'primary')+'</section>':'';
  const unavailable=checked?.unavailable?'<p class="ms-muted" role="status">Publishing records are incomplete. Open a saved promotion to check its status.</p>':'';
  return next+unavailable+'<details class="ms-dex-saved"'+(newDrafts||picked?'':' open')+'><summary><strong>Saved promotions</strong> <span>('+groups.length+')</span></summary>'+
  '<p>Open a promotion saved this week or last week. Nothing is approved or published by opening it.</p>'+
@@ -1237,7 +1241,7 @@ async function dexWeekQueueOpen(){
   if(modal!==ref)return;
   dexWeekPack=data.weekly||{};
   let checked=null;
-  if(M.dexWeeklySavedGroups(state.campaigns,dexWeekPack.week).some(({g})=>g.items.some(d=>!M.postReady(d)&&!d.manualPublishedOn&&!d.manualHandoffAt&&!M.manualReminder(d)))){
+  if(M.dexWeeklySavedGroups(state.campaigns,dexWeekPack.week).some(({g})=>g.items.some(d=>!d.manualPublishedOn&&!d.manualHandoffAt&&!M.manualReminder(d)))){
    const revision=state.revision||0;
    const status=root.querySelector('#ms-modal .ms-dialog-body [role="status"]');
    if(status)status.textContent='Checking saved promotions…';

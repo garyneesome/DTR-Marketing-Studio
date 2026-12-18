@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.42. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.43. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
 
 ### Review my week
 
@@ -413,4 +413,4 @@ Open a saved Dex weekly TikTok draft and proceed to the video step. If this camp
 
 Dex shows one next step. When you save multiple promotions, **Review first promotion** starts with a campaign feed post if one is included. Open **Other saved promotions** to pick a different group, or return to **Review my week → Saved promotions** later. Saving drafts does not schedule or approve them.
 
-When you reopen **Review my week**, choose **Continue saved promotion** if it appears. Dex uses your saved campaign and publishing records to choose a promotion with an unchecked post. It won’t suggest ones that only need publishing or have already been handed off. If publishing records can’t be checked, you can still open **Saved promotions** manually.
+When you reopen **Review my week**, choose **Continue saved promotion** if it appears. Dex uses your saved campaign and publishing records to choose a promotion with an unchecked post. If a promotion is ready instead, **Open approved promotion** shows where you can review the suggested day and choose how to publish. Dex checks the saved records and won’t suggest a post that has already been handed off, booked or sent. If publishing records can’t be checked, you can still open **Saved promotions** manually.

@@ -384,6 +384,32 @@ module.exports=async browser=>{
    assert.equal(byId('changed').find(d=>d.kind==='TikTok video').id,clip.id);
    if(!await dialog.locator('.ms-dex-saved').evaluate(el=>el.open))await dialog.locator('.ms-dex-saved summary').click();
    await dialog.getByRole('button',{name:'Review Updated title · TikTok',exact:true}).waitFor();
+   // Simulate confirmed receipts for the other feeds. An unfinished Story or TikTok must not hide the ready shop post.
+   for(const candidate of ['release','radio','changed']){
+    const d=byId(candidate).find(d=>d.batchLabel==='Dex weekly drafts'&&['Facebook post','Instagram post'].includes(d.kind));
+    calendarItems.push({key:'finished-'+candidate,campaign:candidate,draft:d.id,receipt:{state:'sent',status:'sent',delivery:'automatic',id:'confirmed-'+candidate}});
+   }
+   const beforePublishPreview=saves.length;
+   await dialog.getByRole('button',{name:'Close',exact:true}).click();
+   await page.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   const openApproved=dialog.getByRole('button',{name:'Open approved promotion',exact:true});
+   await resumeCard.getByRole('heading',{name:'New vinyl',exact:true}).waitFor();
+   await resumeCard.getByText('1 approved post to publish. Opening this does not send anything.',{exact:true}).waitFor();
+   await resumeCard.getByText(/Suggested day: .*not scheduled/).waitFor();
+   assert.equal(await openApproved.getAttribute('data-action'),'flow-open:'+merch.id+'|'+byId(merch.id)[0].batchId);
+   // If it becomes scheduled before we open the group, the group’s fresh check removes the publishing action.
+   const shopFb=byId(merch.id).find(d=>d.kind==='Facebook post');
+   calendarItems.push({key:'now-booked',campaign:merch.id,draft:shopFb.id,receipt:{state:'queued',status:'scheduled',delivery:'automatic',id:'booking-demo',dueAt:'2027-01-01T10:00:00Z'}});
+   await openApproved.click();
+   const batch=page.locator('.ms-flow-guide');
+   await batch.getByText('Your saved publishing records are below.',{exact:true}).waitFor();
+   assert.equal(await batch.getByRole('button',{name:/Choose how to publish/}).count(),0);
+   calendarItems.pop();
+   await page.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   await openApproved.click();
+   await batch.getByRole('button',{name:'Choose how to publish Facebook post',exact:true}).waitFor();
+   assert.equal(saves.length,beforePublishPreview);
+
    assert.ok(!actions.some(a=>a.startsWith('dtrms_pub_')&&a!=='dtrms_pub_calendar'||a==='dtrms_ai'));
    assert.deepEqual(errors,[]);
   }finally{await page.close();}
