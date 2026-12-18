@@ -301,7 +301,7 @@ function publishingReceipt(r){
   '<p><a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer">Open Buffer to check, reschedule or cancel ↗</a></p>';
  const display=(next,checking=false)=>{
   const nextAction=next?btn((next.action==='review'?'Review ':'Continue to ')+next.kind,'phone-next-platform:'+sourceCampaign.id+'|'+source.id+'|'+next.draftId,'primary'):'';
-  const footer=r.state==='pending'&&session?btn('Resolve previous attempt','pub-check-attempt','primary'):nextAction+btn(next?'Finish for now':source?.crossBatch?'Continue promotion':'Finish','close',next?'quiet':'primary');
+  const footer=r.state==='pending'&&session?btn('Resolve previous attempt','pub-check-attempt','primary'):nextAction+btn(!next&&source?.crossBatch?'Continue promotion':'Finish','close',next?'quiet':'primary');
   show(r.state==='queued'?'Sent to Buffer':'Check your Buffer queue',body+
    (next?'<p class="ms-context-guide"><strong>Next up: '+e(next.kind)+'</strong><br>Continue with the saved post. You will review it before sending.</p>':checking?'<p role="status">Checking for another post in this campaign…</p>':''),footer+
    (accepted&&!next&&!checking?crossPlatformButton(sourceCampaign,source):'')+btn('Open publishing calendar','nav:publishing','quiet'),{lesson:false,publishing:true,simpleGuide:true});
