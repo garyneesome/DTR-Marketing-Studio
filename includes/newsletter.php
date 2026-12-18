@@ -283,6 +283,7 @@ final class DTRMS_Newsletter {
     }
     static function init(){
         foreach(['woocommerce_order_status_changed','woocommerce_order_refunded','woocommerce_payment_complete','woocommerce_update_order'] as $hook)add_action($hook,[__CLASS__,'update_sale'],99,1);
+        add_action('woocommerce_refund_deleted',static function($refund_id,$order_id){self::update_sale($order_id,true);},99,2);
         foreach(['woocommerce_delete_order','woocommerce_trash_order'] as $hook)add_action($hook,[__CLASS__,'forget_order'],10,1);
         add_action(self::TICK,[__CLASS__,'tick'],10,0);
         add_filter('wp_privacy_personal_data_exporters',static function($items){
@@ -751,12 +752,12 @@ final class DTRMS_Newsletter {
         global $wpdb;
         if(get_option('dtrms_mail_sales_ready'))$wpdb->delete(self::sales_table(),['order_id'=>absint($id)]);
     }
-    static function update_sale($id){
+    static function update_sale($id,$refund_removed=false){
         if(!function_exists('wc_get_order')||!get_option('dtrms_mail_sales_ready'))return;
         $order=wc_get_order($id);
-        if($order&&$order->get_type()==='shop_order')self::save_sale($order);
+        if($order&&$order->get_type()==='shop_order')self::save_sale($order,$refund_removed);
     }
-    private static function save_sale($order){
+    private static function save_sale($order,$refund_removed=false){
         global $wpdb;
         $id=$order->get_id();
         if(!$order->is_paid()){self::forget_order($id);return;}
@@ -770,7 +771,10 @@ final class DTRMS_Newsletter {
         foreach(array_merge([self::summary($job)],$job['archive']??[]) as $item){
             if(empty($item['sales'])||($item['id']??'')!==$code)continue;
             $table=self::sales_table();
-            $amount=max(0,(float)$order->get_total()-(float)$order->get_total_refunded());
+            // Some WooCommerce stores clear the refund list but retain the cached
+            // aggregate during deletion. Read the remaining refunds for this event.
+            $refunded=$refund_removed?array_sum(array_map(static function($refund){return (float)$refund->get_amount();},$order->get_refunds())):(float)$order->get_total_refunded();
+            $amount=max(0,(float)$order->get_total()-$refunded);
             if(!$amount){self::forget_order($id);return;}
             if(!get_option('dtrms_mail_sales')||!get_option('dtrms_mail_enabled')){
                 $wpdb->update($table,['amount'=>$amount],['order_id'=>$id,'campaign'=>$code]);

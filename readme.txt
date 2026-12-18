@@ -4,7 +4,7 @@ Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
-0.275.12: search the local WooCommerce catalogue by product name or exact SKU directly from Dex’s plan. Results require selection, and stale products are rejected before creating drafts.
+0.275.12: search the local WooCommerce catalogue by product name or exact SKU directly from Dex’s plan. Results require selection, and stale products are rejected before creating drafts. Refresh attributed sales when a partial refund is removed in WooCommerce.
 
 0.275.11: review interrupted phone sharing without resending, with a clear route to verify and record or safely retry.
 
