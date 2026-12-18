@@ -188,9 +188,29 @@ final class DTRMS_Newsletter {
     private static function preview_signature($draft,$to){
         return hash_hmac('sha256',wp_json_encode([$draft,strtolower($to)]),wp_salt('auth'));
     }
-    private static function test_saved_preview($uid,$draft){
+    private static function preview_request_signature($uid,$draft,$to){
+        return hash_hmac('sha256',wp_json_encode(['newsletter-preview',get_current_blog_id(),$uid,$draft,$to]),wp_salt('nonce'));
+    }
+    private static function preview_recipient($to){
+        return is_email($to)
+            ? '<p>Test recipient: <strong>'.esc_html($to).'</strong> (your WordPress account). No subscribers will receive the test.</p>'
+            : '<p>Add a valid email address to your WordPress account before testing.</p>';
+    }
+    private static function preview_test_form($uid,$draft,$nonce,$to){
+        if(!is_email($to))return '';
+        return '<form method="post">'.$nonce.'<input type="hidden" name="preview_request" value="'.esc_attr(self::preview_request_signature($uid,$draft,$to)).'"><button name="task" value="test">Email saved preview to myself</button></form>';
+    }
+    private static function submit_preview_test($uid,$draft,$request){
         $to=wp_get_current_user()->user_email;
-        if(!is_email($to))return 'Your WordPress account needs a valid email address before you can send yourself a test.';
+        if(!is_email($to))return 'Add a valid email address to your WordPress account before testing.';
+        if(empty($draft['subject'])||!hash_equals(self::preview_request_signature($uid,$draft,$to),$request))
+            return 'Your saved draft or account email changed. Review the preview and test recipient before trying again. Nothing was sent.';
+        if(!self::fresh_product($draft,$uid))return 'Shop details changed. Prepare a fresh email before testing. Nothing was sent.';
+        if(get_transient('dtrms_test_'.$uid))return 'Wait one minute between tests.';
+        set_transient('dtrms_test_'.$uid,1,60);
+        return self::test_saved_preview($uid,$draft,$to);
+    }
+    private static function test_saved_preview($uid,$draft,$to){
         $outcome=null;
         try{$notice=self::preview_test_notice($to,$draft,$outcome);}
         catch(Throwable $e){
@@ -204,7 +224,7 @@ final class DTRMS_Newsletter {
     }
     private static function preview_history($uid,$draft){
         $to=wp_get_current_user()->user_email;
-        if(!is_email($to))return 'Add a valid email address to your WordPress account before testing.';
+        if(!is_email($to))return '';
         $entry=get_user_meta($uid,self::preview_key(),true);
         if(!is_array($entry)||!is_string($entry['signature']??null)||empty($entry['time'])||
             !hash_equals($entry['signature'],self::preview_signature($draft,$to)))
@@ -1089,14 +1109,7 @@ final class DTRMS_Newsletter {
                 update_user_meta($uid,$key,wp_slash($draft));
                 $notice=get_user_meta($uid,$key,true)===$draft?'Saved your draft.':'Could not save. Please try again.';
             }
-            if($task==='test'&&$draft['subject']&&hash_equals(hash('sha256',wp_json_encode($draft)),self::field('version'))){
-                if(!self::fresh_product($draft,$uid))wp_die('Shop details changed. Prepare a fresh email before testing.');
-                if(get_transient('dtrms_test_'.$uid))$notice='Wait one minute between tests.';
-                else{
-                    set_transient('dtrms_test_'.$uid,1,60);
-                    $notice=self::test_saved_preview($uid,$draft);
-                }
-            }
+            if($task==='test')$notice=self::submit_preview_test($uid,$draft,self::field('preview_request'));
         }
         $nonce=wp_nonce_field('dtr-mail-desk','_wpnonce',false,false);
         $on=get_option('dtrms_mail_enabled');$limits=get_option('dtrms_mail_limits');
@@ -1130,12 +1143,17 @@ final class DTRMS_Newsletter {
             if($product['image'])$extra.='<p><label><input type="checkbox" name="art" value="yes" '.checked(!empty($draft['art']),true,false).'> Include the shop image. I have permission to use it.</label></p>';
             $out.='<form method="post">'.$nonce.'<button name="task" value="blank">Start a plain newsletter</button></form>';
         }
-        $out.='<section><strong>Your newsletter draft</strong><p>Save and preview before testing. '.($admin&&$limits?'Scheduling uses the saved preview only.':'Subscriber sending is unavailable.').'</p><form method="post">'.$nonce.($multi?'<input type="hidden" name="topic" value="'.esc_attr($draft['topic']).'"><p><label><input type="checkbox" name="personalised" value="yes" '.checked(self::personalised($draft),true,false).'> Personalise sections by subscriber interests</label></p><small>Everyone receives the same subject and introduction. Keep both general. Turn this off to reach only subscribers who chose every topic.</small>':'<label>Audience<select name="topic">'.$options.'</select></label>').'<label>Subject<input name="subject" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="7">'.esc_textarea($draft['body']).'</textarea></label>'.$extra.($multi?'':'<label>Button link<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label>').'<button name="task" value="save">Save and preview</button></form></section>';
+        $testTo=wp_get_current_user()->user_email;
+        $showPreview=!$copy&&$draft['subject'];
+        $out.='<section><strong>Your newsletter draft</strong><p>Save and preview before testing. '.($admin&&$limits?'Scheduling uses the saved preview only.':'Subscriber sending is unavailable.').'</p>'.(!$showPreview?self::preview_recipient($testTo):'').'<form method="post">'.$nonce.($multi?'<input type="hidden" name="topic" value="'.esc_attr($draft['topic']).'"><p><label><input type="checkbox" name="personalised" value="yes" '.checked(self::personalised($draft),true,false).'> Personalise sections by subscriber interests</label></p><small>Everyone receives the same subject and introduction. Keep both general. Turn this off to reach only subscribers who chose every topic.</small>':'<label>Audience<select name="topic">'.$options.'</select></label>').'<label>Subject<input name="subject" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="7">'.esc_textarea($draft['body']).'</textarea></label>'.$extra.($multi?'':'<label>Button link<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label>').'<button name="task" value="save">Save and preview</button></form></section>';
         if(!$copy&&$multi&&$on){
             $eligible=count(self::recipients($draft));
             $out.='<p>Saved audience · '.esc_html(implode(self::personalised($draft)?' or ':' + ',array_intersect_key(self::TOPICS,array_flip(self::topics_for($draft))))).' · '.($eligible>500?'over 500':$eligible).' confirmed</p>';
         }
-        if(!$copy&&$draft['subject'])$out.='<section><strong>Saved preview</strong><p>'.esc_html(self::preview_history($uid,$draft)).'</p>'.self::preview($draft).'<p>The test goes only to your WordPress account email. You can test with subscriber sending turned off.</p><form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr(hash('sha256',wp_json_encode($draft))).'"><button name="task" value="test">Email saved preview to myself</button></form></section>';
+        if($showPreview){
+            $history=self::preview_history($uid,$draft);
+            $out.='<section><strong>Saved preview</strong>'.($history?'<p>'.esc_html($history).'</p>':'').self::preview($draft).self::preview_recipient($testTo).self::preview_test_form($uid,$draft,$nonce,$testTo).'</section>';
+        }
         if(!$copy&&self::personalised($draft)&&count(self::topics_for($draft))>1){
             $out.='<details><summary>Preview by subscriber interest</summary>';
             foreach(self::topics_for($draft) as $topic){

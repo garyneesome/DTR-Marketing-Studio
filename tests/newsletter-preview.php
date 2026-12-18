@@ -10,6 +10,7 @@ class WP_Error {
 function is_wp_error($error){return $error instanceof WP_Error;}
 function is_email($email){return filter_var($email,FILTER_VALIDATE_EMAIL)!==false;}
 function esc_html($value){return htmlspecialchars($value,ENT_QUOTES,'UTF-8');}
+function esc_attr($value){return esc_html($value);}
 function sanitize_text_field($value){return trim(strip_tags($value));}
 function add_action($event,$handler){$GLOBALS['hooks'][$event][]=$handler;}
 function remove_action($event,$handler){
@@ -66,6 +67,8 @@ function wp_salt($scheme){return 'fixture-salt-'.$scheme;}
 function wp_json_encode($value){return json_encode($value);}
 function get_user_meta($id,$key,$single){return $GLOBALS['preview_meta'][$id][$key]??'';}
 function update_user_meta($id,$key,$value){$GLOBALS['preview_meta'][$id][$key]=$value;return true;}
+function get_transient($key){return $GLOBALS['preview_transients'][$key]??false;}
+function set_transient($key,$value,$seconds){$GLOBALS['preview_transients'][$key]=$value;return $seconds===60;}
 $GLOBALS['preview_blog']=1;
 $GLOBALS['preview_email']=$to;
 $GLOBALS['preview_meta']=[];
@@ -74,7 +77,7 @@ $savedTest->setAccessible(true);
 $history=new ReflectionMethod(DTRMS_Newsletter::class,'preview_history');
 $history->setAccessible(true);
 $GLOBALS['mode']='accept';
-$savedTest->invoke(null,17,$draft);
+$savedTest->invoke(null,17,$draft,$to);
 verify(strpos($history->invoke(null,17,$draft),'WordPress accepted')!==false,'Acceptance not recorded for saved version');
 verify(strpos($history->invoke(null,18,$draft),'No test recorded')!==false,'Another account can see preview evidence');
 $GLOBALS['preview_blog']=2;
@@ -85,13 +88,39 @@ verify(strpos($history->invoke(null,17,$draft),'No test recorded')!==false,'Old 
 $GLOBALS['preview_email']=$to;
 verify(strpos($history->invoke(null,17,['topic'=>'shop']+$draft),'No test recorded')!==false,'Old test shown for changed audience');
 $GLOBALS['mode']='reject';
-$savedTest->invoke(null,17,$draft);
+$savedTest->invoke(null,17,$draft,$to);
 verify(strpos($history->invoke(null,17,$draft),'last test failed')!==false,'Latest failure did not replace acceptance');
 $GLOBALS['mode']='throw';
-$savedTest->invoke(null,17,$draft);
+$savedTest->invoke(null,17,$draft,$to);
 verify(strpos($history->invoke(null,17,$draft),'outcome is unknown')!==false&&empty($GLOBALS['hooks']['wp_mail_failed']),'Uncertain test was misreported or hook leaked');
 verify(strpos(json_encode($GLOBALS['preview_meta']),$to)===false,'Preview evidence stored a raw address');
 echo "Newsletter test history passed\n";
+
+$request=new ReflectionMethod(DTRMS_Newsletter::class,'preview_request_signature');
+$submit=new ReflectionMethod(DTRMS_Newsletter::class,'submit_preview_test');
+$recipientInfo=new ReflectionMethod(DTRMS_Newsletter::class,'preview_recipient');
+$testForm=new ReflectionMethod(DTRMS_Newsletter::class,'preview_test_form');
+foreach([$request,$submit,$recipientInfo,$testForm] as $method)$method->setAccessible(true);
+$signature=$request->invoke(null,17,$draft,$to);
+$form=$testForm->invoke(null,17,$draft,'nonce',$to);
+verify(strpos($recipientInfo->invoke(null,$to),'Test recipient: <strong>'.$to.'</strong>')!==false,'Account email not visible in recipient copy');
+verify(strpos($form,$signature)!==false&&strpos($form,$to)===false,'Send form does not bind the preview or includes an editable destination');
+verify($testForm->invoke(null,17,$draft,'nonce','')===''&&strpos($recipientInfo->invoke(null,''),'valid email address')!==false,'No address should show guidance and no send button');
+$before=count($GLOBALS['mail']);
+$GLOBALS['preview_email']='another@example.test';
+verify(strpos($submit->invoke(null,17,$draft,$signature),'account email changed')!==false,'Stale recipient did not fail closed');
+$GLOBALS['preview_email']=$to;
+verify(strpos($submit->invoke(null,17,['body'=>'Edited']+$draft,$signature),'Nothing was sent')!==false,'Stale draft did not fail closed');
+verify(strpos($submit->invoke(null,17,$draft,''),'Nothing was sent')!==false,'Legacy form without a recipient binding did not fail closed');
+verify(strpos($submit->invoke(null,18,$draft,$signature),'Nothing was sent')!==false,'Another account was allowed to reuse the form');
+$GLOBALS['preview_blog']=2;
+verify(strpos($submit->invoke(null,17,$draft,$signature),'Nothing was sent')!==false,'Another site was allowed to reuse the form');
+$GLOBALS['preview_blog']=1;
+verify(count($GLOBALS['mail'])===$before&&empty($GLOBALS['preview_transients']),'Stale form attempted mail or consumed the test cooldown');
+$GLOBALS['mode']='accept';
+verify(strpos($submit->invoke(null,17,$draft,$signature),'Test accepted')!==false&&count($GLOBALS['mail'])===$before+1&&end($GLOBALS['mail'])[0]===$to,'Valid preview did not send exactly once to the account');
+verify(strpos($submit->invoke(null,17,$draft,$signature),'one minute')!==false&&count($GLOBALS['mail'])===$before+1,'Cooldown did not prevent immediate repeats');
+echo "Newsletter preview recipient and submission guard passed\n";
 
 $status=new ReflectionMethod(DTRMS_Newsletter::class,'queue_status');
 $status->setAccessible(true);
