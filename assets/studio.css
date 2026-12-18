@@ -1849,6 +1849,10 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-dex-handoff-others li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--studio-line,var(--ms-border,#466252))}
 #dtrms-app .ms-dex-handoff-others li>div{flex:1 1 10em;display:grid;min-width:0;overflow-wrap:anywhere}
 #dtrms-app .ms-dex-handoff>.ms-dex-mail{margin:0}
+#dtrms-app .ms-dex-resume{margin-block:0 12px}
+#dtrms-app .ms-dex-resume .ms-btn{min-height:44px;max-width:100%;white-space:normal}
+@media(max-width:740px){#dtrms-app .ms-dex-resume .ms-btn{width:100%}}
+
 @media(max-width:740px){#dtrms-app .ms-dex-handoff-next .ms-btn{width:100%}}
 
 .ms-dex-saved{margin-block:0 1rem;padding:.15rem .85rem .45rem;border:1px solid var(--ms-border,#466252);border-radius:14px}

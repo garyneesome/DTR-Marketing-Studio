@@ -161,12 +161,29 @@ module.exports=async browser=>{
    assert.equal(await dialog.getByRole('button',{name:'Save selected drafts'}).count(),0);
    assert.equal(await dialog.getByRole('heading',{name:'New vinyl'}).count(),0);
    const saved=dialog.locator('.ms-dex-saved');
+   const continueSaved=dialog.getByRole('button',{name:'Continue saved promotion',exact:true});
+   const resumeCard=dialog.locator('.ms-dex-resume');
+   await resumeCard.getByText('Next to review: Instagram post.',{exact:true}).waitFor();
+   assert.equal(await continueSaved.getAttribute('data-action'),'flow-open:release|'+byId('release')[1].batchId);
+   assert.equal(await saved.evaluate(el=>el.open),false);
+   await saved.locator('summary').click();
    assert.equal(await saved.getByRole('button',{name:/^Review /}).count(),3);
    assert.equal(await saved.getByText('0 of 1 approved',{exact:true}).count(),2);
    assert.equal(await saved.getByText('0 of 2 approved',{exact:true}).count(),1);
    assert.equal(await saved.getByRole('button',{name:'Review Demo release',exact:true}).getAttribute('data-action'),'flow-open:release|'+byId('release')[1].batchId);
    await mailChoices.locator('summary').click();
    assert.equal(await mailChoices.getByRole('link',{name:'Demo radio',exact:true}).getAttribute('href'),single.href);
+   calendarLimited=true;
+   await dialog.getByRole('button',{name:'Close',exact:true}).click();await enter();
+   await dialog.getByText('Publishing records are incomplete. Open a saved promotion to check its status.',{exact:true}).waitFor();
+   assert.equal(await continueSaved.count(),0);
+   assert.equal(await saved.getByRole('button',{name:'Review Demo release',exact:true}).isVisible(),true);
+   calendarLimited=false;
+   calendarItems.push({key:'release-sent-demo',campaign:'release',draft:byId('release')[1].id,receipt:{state:'sent',status:'sent',delivery:'automatic',id:'published-demo'}});
+   await dialog.getByRole('button',{name:'Close',exact:true}).click();await enter();
+   await resumeCard.getByRole('heading',{name:'Demo radio',exact:true}).waitFor();
+   assert.equal(await continueSaved.getAttribute('data-action'),'flow-open:radio|'+byId('radio')[0].batchId);
+   calendarItems.pop();
    await dialog.getByRole('button',{name:'Pause weekly preparation'}).click();
    await dialog.getByText('Weekly preparation paused. Saved campaign drafts are unchanged.',{exact:true}).waitFor();
    // Starting a new week or pausing preparation must not strand a just-saved promotion.
@@ -174,10 +191,11 @@ module.exports=async browser=>{
    pack.week=await page.evaluate(d=>DTRMSModel.offsetDate(d,7),originalWeek);
    await dialog.getByRole('button',{name:'Close',exact:true}).click();
    await enter();
+   await resumeCard.getByRole('heading',{name:'Demo release',exact:true}).waitFor();
    let finishCalendar;
    heldCalendar=new Promise(resolve=>{finishCalendar=resolve;});
    try{
-    await saved.getByRole('button',{name:'Review Demo release',exact:true}).click();
+    await continueSaved.click();
     await page.getByRole('heading',{name:'Your selected campaign',exact:true}).waitFor();
     const flow=page.locator('.ms-flow-guide');
     await flow.getByRole('heading',{name:'Checking publishing status…',exact:true}).waitFor();
@@ -197,6 +215,7 @@ module.exports=async browser=>{
    pack.week=originalWeek;
    await dialog.getByRole('button',{name:'Close',exact:true}).click();
    await page.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   await saved.locator('summary').click();
    await saved.getByRole('button',{name:'Review New vinyl',exact:true}).click();
    await page.locator('.ms-flow-post').filter({hasText:'Facebook post'}).getByRole('button',{name:'Review',exact:true}).click();
    await dialog.getByRole('button',{name:'Continue to artwork',exact:true}).click();

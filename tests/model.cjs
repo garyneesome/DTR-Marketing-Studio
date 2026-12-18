@@ -665,3 +665,22 @@ assert.equal(justSaved[0],tiktokReview);
 assert.deepEqual(M.dexWeeklyHandoff([tiktokReview]),[tiktokReview]);
 assert.deepEqual(M.dexWeeklyHandoff([{x:{},drafts:[]},null]),[]);
 console.log('Dex weekly handoff prioritises campaign feeds and preserves the saved promotion list');
+
+const reviewWeek='2026-12-21';
+const sample=(id,kind,{day=reviewWeek,approved=false,manual=false,label='Dex weekly drafts',date=reviewWeek}={})=>({
+ id,name:id,date,drafts:[{id:'draft-'+id,batchId:'batch-'+id,batchLabel:label,kind,packageDate:day,text:'Post wording.',approved,...(manual?{manualHandoffAt:'2026-12-21T10:00:00Z'}:{})}]
+});
+const prior=sample('prior','Facebook post',{day:'2026-12-16'});
+const outside=sample('outside','Facebook post',{day:'2026-12-12'});
+const real=sample('feed','Facebook post'),ready=sample('ready','Instagram post',{approved:true}),manual=sample('manual','Facebook post',{manual:true}),short=sample('short','TikTok video',{label:'Dex weekly TikTok'}),unrelated=sample('unrelated','Instagram post',{label:'Not from weekly review'});
+const resumeGroups=M.dexWeeklySavedGroups([prior,outside,real,ready,manual,short,unrelated],reviewWeek);
+assert.deepEqual(resumeGroups.map(r=>r.x.id).sort(),['feed','manual','prior','ready','short']);
+const getNext=(items=[],limited=false,rows=resumeGroups)=>M.dexWeeklyResume(rows,reviewWeek,{items,limited});
+assert.equal(getNext().review.id,'draft-feed');
+const finished={key:'f-1',campaign:'feed',draft:'draft-feed',receipt:{state:'sent',status:'sent',id:'post-1',delivery:'automatic'}};
+assert.equal(getNext([finished]).review.id,'draft-short');
+assert.equal(getNext([finished],false,resumeGroups.filter(r=>r.x!==short)).review.id,'draft-prior');
+assert.equal(getNext([],true),null);
+assert.equal(getNext([{},finished]),null);
+assert.equal(getNext([finished],false,resumeGroups.filter(r=>r.x!==short&&r.x!==prior)),null);
+console.log('Dex weekly resume respects week, receipts, impending checks, and incomplete histories');

@@ -1146,17 +1146,14 @@ function dexWeekMailBatches(week){
   return draft?[{x,drafts:[draft]}]:[];
  }).filter(({x,drafts})=>dexMailLink(x,drafts[0])).slice(0,4);
 }
-function dexWeekSavedPromotions(week,newDrafts){
- const start=M.offsetDate(week,-7),end=M.offsetDate(week,6);
- if(!start||!end)return '';
- const groups=state.campaigns.flatMap(x=>M.batchGroups(x).flatMap(g=>{
-  if(!isWeeklyDexGroup(g.label))return [];
-  const day=g.items.find(d=>d.packageDate>=start&&d.packageDate<=end)?.packageDate;
-  return day?[{x,g,day}]:[];
- })).sort((a,b)=>b.day.localeCompare(a.day)||Number(a.g.label==='Dex weekly TikTok')-Number(b.g.label==='Dex weekly TikTok'));
+function dexWeekSavedPromotions(week,newDrafts,checked){
+ const groups=M.dexWeeklySavedGroups(state.campaigns,week);
  if(!groups.length)return '';
- return '<details class="ms-dex-saved"'+(newDrafts?'':' open')+'><summary><strong>Saved promotions</strong> <span>('+groups.length+')</span></summary>'+
- '<p>Pick up a promotion saved this week or last week. Opening it doesn’t approve or publish anything.</p>'+
+ const picked=checked?.revision===(state.revision||0)&&!dirty&&!busy&&!err?M.dexWeeklyResume(groups,week,checked.calendar):null;
+ const next=picked?'<section class="ms-dex-handoff-next ms-dex-resume" aria-labelledby="ms-dex-resume-title"><span class="ms-eyebrow">PICK UP WHERE YOU LEFT OFF</span><h3 id="ms-dex-resume-title">'+e(picked.x.name)+'</h3><p>Next to review: '+e(picked.review.kind)+'.</p>'+btn('Continue saved promotion','flow-open:'+picked.x.id+'|'+picked.g.id,'primary')+'</section>':'';
+ const unavailable=checked?.unavailable?'<p class="ms-muted" role="status">Publishing records are incomplete. Open a saved promotion to check its status.</p>':'';
+ return next+unavailable+'<details class="ms-dex-saved"'+(newDrafts||picked?'':' open')+'><summary><strong>Saved promotions</strong> <span>('+groups.length+')</span></summary>'+
+ '<p>Open a promotion saved this week or last week. Nothing is approved or published by opening it.</p>'+
  groups.map(({x,g,day})=>{
   const kinds=[...new Set(g.items.map(d=>d.kind))].join(' · ');
   return '<div class="ms-flow-group"><div><strong>'+e(x.name)+'</strong><small>'+e(kinds+' · Suggested '+date(day))+'</small><small>'+g.items.filter(M.postReady).length+' of '+g.items.length+' approved</small></div>'+
@@ -1209,7 +1206,7 @@ function dexWeekQueuePanel(){
  const lead=count?count+(count===1?' draft to review':' drafts to review'):dexWeekPack.enabled?'Weekly preparation is on':'Let Dex prepare your week';
  return '<section class="ms-dex-queue-entry" aria-label="Dex weekly drafts"><div><span class="ms-eyebrow">DEX · WEEKLY DRAFTS</span><strong>'+e(lead)+'</strong><small>'+ (dexWeekPack.enabled&&(dexWeekPack.storyEnabled||dexWeekPack.tiktokEnabled)?'Feed posts and optional formats':'Facebook and Instagram')+' · nothing is sent</small></div>'+dexWeekQueueButton()+'</section>';
 }
-function dexWeekQueueRender(message=''){
+function dexWeekQueueRender(message='',checked=null){
  const p=dexWeekPack,rows=dexWeekRows(),groups=new Map();
  rows.forEach((row,i)=>{if(!groups.has(row.group))groups.set(row.group,{item:row.item,product:!!row.productId,rows:[]});groups.get(row.group).rows.push({...row,i});});
  const open=rows.some(r=>!r.saved&&!r.skipped&&(r.x?.drafts.length||0)<100);
@@ -1224,11 +1221,11 @@ function dexWeekQueueRender(message=''){
  const storyOption=Object.hasOwn(p,'storyEnabled')?'<p>Add an optional vertical Story. Select each Story you want to save, then check the artwork.</p>'+btn(p.storyEnabled?'Turn off Story suggestions':'Suggest Story drafts','dex-week-queue-mode:'+(p.storyEnabled?'story-off':'story-on'),'quiet'):'';
  const tiktokOption=Object.hasOwn(p,'tiktokEnabled')?'<p>Add an optional TikTok caption and video plan. You make or import the clip separately, without holding up feed posts.</p>'+btn(p.tiktokEnabled?'Turn off TikTok suggestions':'Suggest TikTok drafts','dex-week-queue-mode:'+(p.tiktokEnabled?'tiktok-off':'tiktok-on'),'quiet'):'';
  const weeklyOptions=p.enabled&&(storyOption||tiktokOption)?'<details class="ms-dex-options"'+(/^(Story|TikTok) draft/.test(message)?' open':'')+'><summary>Weekly options'+(p.storyEnabled?' · Story drafts on':'')+(p.tiktokEnabled?' · TikTok drafts on':'')+'</summary>'+storyOption+tiktokOption+'</details>':'';
- const saved=dexWeekSavedPromotions(p.week,open);
+ const saved=dexWeekSavedPromotions(p.week,open,checked);
  const empty=p.enabled&&!cards?'<p>'+(p.prepared?'No eligible new drafts from saved campaigns for this review.':'The next WordPress background check will prepare your drafts.')+'</p>':'';
  const form=p.enabled&&cards?'<form id="ms-dex-week-queue">'+cards+'<p class="ms-muted">Saving creates draft groups only. Suggested dates are not bookings.</p><p id="ms-dex-week-queue-status" role="status">'+e(message)+'</p>'+(open?submit('Save selected drafts'):'')+'</form>':'<p id="ms-dex-week-queue-status" role="status">'+e(message)+'</p>';
  const footer=(p.enabled?btn('Pause weekly preparation','dex-week-queue-mode:pause','quiet'):btn('Start weekly preparation','dex-week-queue-mode:start','primary'))+btn('Close','close','quiet');
- show('Review my week',saved+intro+weeklyOptions+empty+form+shop+dexWeekMailChoices(dexWeekMailBatches(p.week)),footer,{lesson:false,simpleGuide:true,mobileSheet:front,dexQueue:true,dexQueueRows:rows,dexQueueWeek:p.week});
+ show('Review my week',saved+intro+weeklyOptions+empty+form+shop+dexWeekMailChoices(dexWeekMailBatches(p.week)),footer,{lesson:false,simpleGuide:true,mobileSheet:front,dexQueue:true,dexQueueRows:rows,dexQueueWeek:p.week,dexQueueCalendar:checked});
 }
 async function dexWeekQueueOpen(){
  if(dexWeekBusy||busy||dirty||err||publishingBusy||mediaSaving||sessionMismatch)return;
@@ -1238,7 +1235,18 @@ async function dexWeekQueueOpen(){
  try{
   const data=await request('dtrms_dex_weekly_status',{refresh:'1'});
   if(modal!==ref)return;
-  dexWeekPack=data.weekly||{};dexWeekQueueRender();
+  dexWeekPack=data.weekly||{};
+  let checked=null;
+  if(M.dexWeeklySavedGroups(state.campaigns,dexWeekPack.week).some(({g})=>g.items.some(d=>!M.postReady(d)&&!d.manualPublishedOn&&!d.manualHandoffAt&&!M.manualReminder(d)))){
+   const revision=state.revision||0;
+   const status=root.querySelector('#ms-modal .ms-dialog-body [role="status"]');
+   if(status)status.textContent='Checking saved promotions…';
+   try{
+    const snapshot=M.calendarSnapshot(await request('dtrms_pub_calendar',{revision:String(revision)}));
+    checked=snapshot&&!snapshot.limited?{revision,calendar:snapshot}:{unavailable:true};
+   }catch{checked={unavailable:true};}
+  }
+  if(modal===ref)dexWeekQueueRender('',checked);
  }catch(ex){if(modal===ref)show('Review my week','<p>'+e(ex.message)+'</p>',btn('Try again','dex-week-queue','primary')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true,mobileSheet:front});}
  finally{dexWeekBusy=false;}
 }
@@ -1253,7 +1261,7 @@ async function dexWeekQueueUpdate(mode,key=''){
  try{
   const data=await request('dtrms_dex_weekly_update',{mode,key,week:ref.dexQueueWeek||''});
   dexWeekPack=data.weekly||{};
-  if(modal===ref){render();dexWeekQueueRender(mode==='skip'?'Draft skipped for this week.':mode==='pause'?'Weekly preparation paused. Saved campaign drafts are unchanged.':mode==='shop-on'?'Shop suggestions turned on.':mode==='shop-off'?'Shop suggestions turned off.':mode==='story-on'?'Story draft suggestions turned on.':mode==='story-off'?'Story draft suggestions turned off. Saved Stories are unchanged.':mode==='tiktok-on'?'TikTok draft suggestions turned on.':mode==='tiktok-off'?'TikTok draft suggestions turned off. Saved drafts are unchanged.':'Weekly preparation started.');}
+  if(modal===ref){render();dexWeekQueueRender(mode==='skip'?'Draft skipped for this week.':mode==='pause'?'Weekly preparation paused. Saved campaign drafts are unchanged.':mode==='shop-on'?'Shop suggestions turned on.':mode==='shop-off'?'Shop suggestions turned off.':mode==='story-on'?'Story draft suggestions turned on.':mode==='story-off'?'Story draft suggestions turned off. Saved Stories are unchanged.':mode==='tiktok-on'?'TikTok draft suggestions turned on.':mode==='tiktok-off'?'TikTok draft suggestions turned off. Saved drafts are unchanged.':'Weekly preparation started.',ref.dexQueueCalendar);}
  }catch(ex){if(modal===ref&&status)status.textContent=ex.message;}
  finally{dexWeekBusy=false;}
 }
