@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),path=require('node:path');
 module.exports=async browser=>{
  for(const [width,front] of [[1120,false],[390,true]]){
   const page=await browser.newPage({viewport:{width,height:860}});
-  let heldCalendar;
+  let heldCalendar,refreshCount=0;
   page.setDefaultTimeout(8000);
   let pack,workspace,calendarLimited=false,storedImage='',mediaFailure=false,saveFailure=false;const imgId='a'.repeat(64),saves=[],actions=[],errors=[],calendarItems=[];
   page.on('pageerror',err=>errors.push(err.message));
@@ -16,7 +16,7 @@ module.exports=async browser=>{
     }
     const action=p.get('action');actions.push(action);
     let data={};
-    if(action==='dtrms_dex_weekly_status')data={weekly:pack};
+    if(action==='dtrms_dex_weekly_status'){if(p.get('refresh')==='1')refreshCount++;data={weekly:pack};}
     if(action==='dtrms_dex_weekly_update'){
      const mode=p.get('mode');
      if(mode==='start')pack.enabled=true;
@@ -62,6 +62,7 @@ module.exports=async browser=>{
    const enter=()=>page.getByRole('button',{name:'Review my week',exact:true}).click();
    await enter();
    await dialog.getByRole('button',{name:'Start weekly preparation'}).click();
+   assert.equal(refreshCount,1,'Opening weekly review must request fresh suggestions');
    await dialog.getByText('Caption ready · artwork to check',{exact:true}).first().waitFor();
    assert.equal(saves.length,0);
    assert.equal(await dialog.getByText('Old campaign title.',{exact:true}).count(),0);
@@ -92,6 +93,7 @@ module.exports=async browser=>{
    pack.shop=product;await shop.getByRole('checkbox').last().check();await save.click();
    await dialog.getByRole('heading',{name:'Weekly drafts saved'}).waitFor();
    assert.equal(saves.length,1);
+   assert.equal(refreshCount,1,'Saving a selection must not refresh its suggestions');
    const byId=id=>workspace.campaigns.find(x=>x.id===id).drafts;
    assert.deepEqual(byId('release').map(d=>[d.kind,d.text,d.approved]),[['Facebook post','Original Facebook post',true],['Instagram post','My edited Instagram caption for this release.',false]]);
    assert.deepEqual(byId('radio').map(d=>[d.kind,d.text,d.approved]),[['Facebook post','New Facebook caption for our radio show.',false]]);

@@ -71,11 +71,14 @@ final class DTRMS_Dex_Weekly {
   $uid=(int)$uid;
   if(!$uid||!self::enabled($uid))return;
   if(!user_can($uid,'manage_options')&&!user_can($uid,DTRMS_Access::CAP)){self::pause($uid);return;}
-  $now=current_datetime();$week=self::monday($now);$day=$now->format('Y-m-d');
+  $now=current_datetime();
   self::prepare_shop($uid,$now);
+  self::prepare_campaigns($uid,$now);
+ }
+ private static function prepare_campaigns($uid,$now){
+  $week=self::monday($now);$day=$now->format('Y-m-d');
   $end=$now->modify('+7 days')->format('Y-m-d');
   $key=self::key($uid,'queue');$prior=get_option($key,[]);
-  if(($prior['week']??'')===$week&&!empty($prior['items']))return;
   $items=[];$seen=[];
   $hooks=['Music release'=>'Listen out for ','Radio show'=>'Tune in for ','Event'=>'Join us for ','Podcast'=>'Listen out for '];
   foreach(self::campaigns($uid) as $c){
@@ -90,9 +93,11 @@ final class DTRMS_Dex_Weekly {
    if(count($drafts))$items[]=['id'=>$c['id'],'name'=>$name,'date'=>$c['date'],'type'=>$c['type'],'drafts'=>$drafts];
   }
   usort($items,static function($a,$b){return strcmp($a['date'],$b['date'])?:strcmp($a['id'],$b['id']);});
-  if(self::enabled($uid)&&get_option($key,[])===$prior){
+  $queue=['week'=>$week,'items'=>array_slice($items,0,3)];
+  // Leave skips, existing drafts and an unchanged queue alone. Only prune last week's skips on rollover.
+  if($queue!==$prior&&self::enabled($uid)&&get_option($key,[])===$prior){
    if(!empty($prior['week'])&&$prior['week']!==$week)delete_option(self::key($uid,'skip_'.$prior['week']));
-   update_option($key,['week'=>$week,'items'=>array_slice($items,0,3)],false);
+   update_option($key,$queue,false);
   }
  }
  static function delete_user($uid){
@@ -104,7 +109,11 @@ final class DTRMS_Dex_Weekly {
  private static function pause($uid){delete_option(self::key($uid,'on'));wp_clear_scheduled_hook(self::HOOK,[$uid]);}
  static function status(){
   check_ajax_referer('dtrms_save','nonce');
-  wp_send_json_success(['weekly'=>self::read(get_current_user_id())]);
+  $uid=get_current_user_id();
+  // Opening the review can refresh canonical campaigns now without rotating the pinned shop suggestion.
+  // Plain status calls (including the pre-save check) do not rebuild the queue.
+  if(($_POST['refresh']??'')==='1'&&self::enabled($uid)&&(user_can($uid,'manage_options')||user_can($uid,DTRMS_Access::CAP)))self::prepare_campaigns($uid,current_datetime());
+  wp_send_json_success(['weekly'=>self::read($uid)]);
  }
  static function update(){
   check_ajax_referer('dtrms_save','nonce');$uid=get_current_user_id();

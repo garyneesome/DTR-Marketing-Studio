@@ -31,6 +31,14 @@ function action_week($post,$ok=true,$http=200){
  }
  throw new RuntimeException('Missing weekly endpoint result.');
 }
+function status_week($post=[],$ok=true,$http=200){
+ $_POST=$post;
+ try{DTRMS_Dex_Weekly::status();}catch(DexWeeklyResponse $r){
+  expect_week($r->ok===$ok&&$r->http===$http,'Unexpected weekly status result.');
+  return $r->data['weekly']??null;
+ }
+ throw new RuntimeException('Missing weekly status result.');
+}
 $shop_products=[];$shop_scan=0;
 final class DexShopProduct {
  public $id,$name,$visibility='visible',$status='publish',$stock='instock',$password='',$type='simple',$purchasable=true,$created,$link;
@@ -65,7 +73,7 @@ $workspace[7]=['campaigns'=>[
 $workspace[8]=['campaigns'=>[campaign_week('private','2026-12-22')]];
 $source=$workspace;
 $nonce=false;action_week(['mode'=>'start'],false,403);$nonce=true;
-expect_week(!$events&&!DTRMS_Dex_Weekly::read(7)['enabled'],'Weekly queue must be opt-in.');
+expect_week(!$events&&!status_week(['refresh'=>'1'])['enabled']&&!$opts,'Weekly queue must be opt-in.');
 $q=action_week(['mode'=>'start']);
 expect_week($events[7]===DTRMS_Dex_Weekly::HOOK&&$q['prepared']&&$q['week']==='2026-12-21','Start did not register a weekly preparation check.');
 expect_week(array_column($q['items'],'id')===['first','second','third'],'Expected a bounded and sorted list from saved eligible campaigns.');
@@ -77,7 +85,23 @@ action_week(['mode'=>'skip','week'=>$q['week'],'key'=>'third|TikTok'],false,409)
 $skipped=action_week(['mode'=>'skip','week'=>$q['week'],'key'=>'second|Facebook']);
 expect_week($skipped['skipped']===['second|Facebook'],'Skips were not persisted.');
 DTRMS_Dex_Weekly::run(7);
-expect_week($skipped===DTRMS_Dex_Weekly::read(7),'Rerunning the same week changed the queue.');
+expect_week($skipped===DTRMS_Dex_Weekly::read(7),'Rerunning with the same campaigns changed the queue.');
+$workspace[7]['campaigns'][1]['name']='Renamed second';
+$workspace[7]['campaigns'][]=campaign_week('late-add','2026-12-22','Event');
+$refreshFixture=$workspace;$beforeRefresh=$opts;$sameSchedule=$events;
+$nonce=false;status_week(['refresh'=>'1'],false,403);$nonce=true;
+expect_week(status_week()===$skipped&&$opts===$beforeRefresh,'Plain status or a bad nonce refreshed the queue.');
+$refreshed=status_week(['refresh'=>'1']);
+expect_week(array_column($refreshed['items'],'id')===['first','late-add','second'],'Opening review did not include the late-added campaign.');
+expect_week($refreshed['items'][2]['name']==='Renamed second'&&strpos($refreshed['items'][2]['drafts'][0]['text'],'Renamed second')!==false,'Opening review used stale wording.');
+expect_week($refreshed['skipped']===$skipped['skipped']&&$workspace===$refreshFixture&&$events===$sameSchedule,'Review refresh changed skips, saved drafts or schedule.');
+$workspace[7]['campaigns'][1]['date']='2026-12-29';
+array_pop($workspace[7]['campaigns']); // Late campaign cancelled; the renamed campaign is rescheduled outside the window.
+$updatedFixture=$workspace;$clock=$clock->modify('+1 day');
+DTRMS_Dex_Weekly::run(7);
+expect_week(array_column(DTRMS_Dex_Weekly::read(7)['items'],'id')===['third','fourth','nextweek']&&$workspace===$updatedFixture,'Closed-Studio run did not remove stale suggestions while preserving saved work.');
+$clock=$clock->modify('-1 day');$workspace=$source;
+expect_week(status_week(['refresh'=>'1'])===$skipped,'Refreshing the restored campaigns lost the weekly skip.');
 $q=action_week(['mode'=>'pause']);
 expect_week(!$q['enabled']&&!isset($events[7])&&!$q['items'],'Pause should stop the worker and hide proposals.');
 $q=action_week(['mode'=>'start']);
@@ -115,6 +139,7 @@ $q=action_week(['mode'=>'shop-off']);
 expect_week(!$q['shopEnabled']&&!$q['shop'],'Shop toggle did not disable suggestions independently.');
 $q=action_week(['mode'=>'shop-on']);
 expect_week($q['shop']['productId']===22&&$q['skipped']===['product:shop-22|Instagram']&&$shop_scan===1,'Re-enabling must preserve the weekly limit and skips.');
+expect_week(status_week(['refresh'=>'1'])===$q&&$shop_scan===1,'Review refresh rotated the pinned shop suggestion.');
 $roles[7]=false;DTRMS_Dex_Weekly::run(7);
 expect_week(!DTRMS_Dex_Weekly::read(7)['enabled']&&!isset($events[7]),'Revoked access must stop future preparation.');
 DTRMS_Dex_Weekly::delete_user(7);

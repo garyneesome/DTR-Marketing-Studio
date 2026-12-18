@@ -1199,7 +1199,7 @@ function dexWeekQueueRender(message=''){
   const locked=r.saved||r.skipped||(r.x?.drafts.length||0)>=100;
   return '<article class="ms-dex-caption-card"><strong>'+e(r.platform)+'</strong><small>'+e(status)+'</small>'+(locked?'':'<label class="ms-task"><input type="checkbox" name="include" value="'+r.i+'"'+(product?'':' checked')+'> Save this draft</label><p data-dex-week-preview>'+e(r.text)+'</p><details><summary>Edit '+e(r.platform)+' caption</summary>'+area(r.platform+' caption for '+item.name,'caption_'+r.i,r.text,'rows="4" maxlength="2200" data-dex-week-edit')+'</details>'+btn('Skip '+r.platform+' this week','dex-week-queue-skip:'+r.i,'quiet'))+'</article>';
  }).join('')+'</div></section>').join('');
- const intro=p.enabled?'<p>Dex prepares copy from upcoming saved campaigns, even when Studio is closed. Check the captions here, then review artwork in the saved promotion.</p>':'<p>Let Dex prepare Facebook and Instagram drafts once a week from upcoming saved music releases, radio shows, events and podcasts. No paid AI, automatic scheduling or automatic publishing.</p>';
+ const intro=p.enabled?'<p>Dex checks upcoming saved campaigns when you open this review and in the background. Check the captions here, then review artwork in the saved promotion.</p>':'<p>Let Dex prepare weekly Facebook and Instagram drafts from upcoming saved music releases, radio shows, events and podcasts. No paid AI, automatic scheduling or automatic publishing.</p>';
  const shop=p.enabled&&p.shopAvailable?'<section class="ms-dex-queue-group"><h3>Shop suggestions</h3><p>'+ (p.shopEnabled?'Dex looks for one recently added, in-stock product on this site each week.':'Optional: let Dex suggest a newly added product from this site’s WooCommerce shop.')+'</p>'+ (p.shopEnabled&&!rows.some(r=>r.productId)?'<p>No new eligible shop suggestion for this review.</p>':'')+btn(p.shopEnabled?'Turn off shop suggestions':'Suggest a shop product','dex-week-queue-mode:'+(p.shopEnabled?'shop-off':'shop-on'),'quiet')+'</section>':'';
  const saved=dexWeekSavedPromotions(p.week,open);
  const empty=p.enabled&&!cards?'<p>'+(p.prepared?'No eligible new drafts from saved campaigns for this review.':'The next WordPress background check will prepare your drafts.')+'</p>':'';
@@ -1213,7 +1213,7 @@ async function dexWeekQueueOpen(){
  show('Review my week','<p role="status">Checking your weekly drafts…</p>',btn('Close','close','quiet'),{lesson:false,simpleGuide:true,mobileSheet:front,dexQueue:true});
  const ref=modal;
  try{
-  const data=await request('dtrms_dex_weekly_status',{});
+  const data=await request('dtrms_dex_weekly_status',{refresh:'1'});
   if(modal!==ref)return;
   dexWeekPack=data.weekly||{};dexWeekQueueRender();
  }catch(ex){if(modal===ref)show('Review my week','<p>'+e(ex.message)+'</p>',btn('Try again','dex-week-queue','primary')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true,mobileSheet:front});}
