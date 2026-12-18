@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.18
+Stable tag: 0.275.19
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.19: distinctive colours across Today, Content, Calendar, Campaigns and Dex, with larger touch controls in wide portrait browsers.
 
 0.275.18: redesigned Today with a clear first action, compact publishing counts and an easy-to-reach Dex tab.
 

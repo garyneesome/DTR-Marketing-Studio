@@ -1553,3 +1553,194 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
   grid-template-areas:"next" "tools";
  }
 }
+
+/* Studio palette: brand green, editorial blue, violet for planning, amber for checks. */
+.dtrms-front #dtrms-app{
+ --mix-blue:#245398;--mix-blue-wash:#e9f1ff;--mix-blue-line:#cadcf9;
+ --mix-violet:#62408e;--mix-violet-wash:#f1eafa;--mix-violet-line:#dfcff1;
+ --mix-amber:#75471a;--mix-amber-wash:#fff0d8;--mix-amber-line:#edd2a8;
+ --mix-teal:#1d655d;--mix-teal-wash:#e4f5ef;--mix-teal-line:#bce3d5;
+ --route-ink:var(--studio-accent);--route-wash:var(--studio-tint);
+}
+.dtrms-front #dtrms-app .ms-front-shell {
+ background:radial-gradient(ellipse at top right,var(--route-wash),transparent 34%) var(--studio-surface);
+}
+.dtrms-front #dtrms-app .ms-front-shell:is([data-studio-view=studio],[data-studio-view=library],[data-studio-view=batch]){
+ --route-ink:var(--mix-blue);--route-wash:var(--mix-blue-wash);
+}
+.dtrms-front #dtrms-app .ms-front-shell[data-studio-view=publishing]{
+ --route-ink:var(--mix-teal);--route-wash:var(--mix-teal-wash);
+}
+.dtrms-front #dtrms-app .ms-front-shell[data-studio-view=campaigns]{
+ --route-ink:var(--mix-violet);--route-wash:var(--mix-violet-wash);
+}
+.dtrms-front #dtrms-app .ms-front-shell[data-studio-view=more]{
+ --route-ink:var(--mix-blue);--route-wash:var(--mix-blue-wash);
+}
+.dtrms-front #dtrms-app .ms-top{
+ background:transparent;color:var(--ink);border:0;margin:0;padding:12px 0 9px;box-shadow:none;
+}
+.dtrms-front #dtrms-app .ms-logo{
+ display:flex;align-items:center;gap:9px;letter-spacing:.14em;font-size:11px;font-weight:750;
+}
+.dtrms-front #dtrms-app .ms-logo .ms-lettermark{
+ display:grid;place-items:center;background:var(--studio-deep,#0e4b31);color:#fff;
+ border-radius:9px;padding:5px 8px;font-size:12px;font-weight:850;letter-spacing:.04em;
+}
+.dtrms-front #dtrms-app .ms-logo .ms-wordmark{color:var(--muted);text-transform:uppercase}
+.dtrms-front #dtrms-app .ms-titleline{
+ border-bottom:1px solid var(--line);padding-bottom:8px;gap:6px;margin:0 0 15px;
+}
+.dtrms-front #dtrms-app .ms-titleline h1{font-weight:800;letter-spacing:-.035em;line-height:1.17}
+.dtrms-front #dtrms-app .ms-titleline [data-action=screen-help]{
+ border-radius:9px;min-height:44px;background:var(--route-wash);border-color:transparent;color:var(--route-ink);
+}
+.dtrms-front #dtrms-app .ms-front-shell>.ms-panel{border-radius:17px}
+.dtrms-front #dtrms-app .ms-front-shell>.ms-panel>h3{letter-spacing:-.016em}
+.dtrms-front #dtrms-app .ms-front-tabs :is([data-action="nav:studio"],[data-action="nav:more"])[aria-current=page]{color:var(--mix-blue);background:var(--mix-blue-wash)}
+.dtrms-front #dtrms-app .ms-front-tabs [data-action="nav:publishing"][aria-current=page]{color:var(--mix-teal);background:var(--mix-teal-wash)}
+.dtrms-front #dtrms-app .ms-front-tabs [data-action="nav:campaigns"][aria-current=page]{color:var(--mix-violet);background:var(--mix-violet-wash)}
+.dtrms-front #dtrms-app .ms-front-tabs .ms-dex-tab-mark{
+ background:linear-gradient(140deg,#7550ac,#34286f);color:#fff;
+}
+.dtrms-front #dtrms-app .ms-today-layout .ms-phone-home[data-home-priority=publishing]{
+ background:linear-gradient(125deg,#182521,#263b30 55%,#4d441e);
+}
+.dtrms-front #dtrms-app .ms-phone-home[data-home-priority=publishing] .ms-today-hero-copy .ms-btn.white{background:#fff0c9;color:#3f2d11}
+.dtrms-front #dtrms-app .ms-phone-home[data-home-priority=publishing] .ms-today-hero-copy .ms-eyebrow{color:#fff0c9}
+.dtrms-front #dtrms-app .ms-today-counts .ms-phone-home-stats button{background:var(--count-wash);border-color:var(--count-wash)}
+.dtrms-front #dtrms-app .ms-today-counts .ms-phone-home-stats strong{color:var(--count-ink)}
+.dtrms-front #dtrms-app .ms-today-counts [data-action=phone-home-review]{--count-wash:var(--mix-amber-wash);--count-ink:var(--mix-amber)}
+.dtrms-front #dtrms-app .ms-today-counts [data-action=phone-home-ready]{--count-wash:var(--mix-teal-wash);--count-ink:var(--mix-teal)}
+.dtrms-front #dtrms-app .ms-today-counts [data-action=phone-home-queued]{--count-wash:var(--mix-blue-wash);--count-ink:var(--mix-blue)}
+#dtrms-app [data-campaign-tone=release]{--campaign-ink:var(--mix-teal);--campaign-wash:var(--mix-teal-wash);--campaign-line:var(--mix-teal-line)}
+#dtrms-app [data-campaign-tone=course]{--campaign-ink:var(--mix-violet);--campaign-wash:var(--mix-violet-wash);--campaign-line:var(--mix-violet-line)}
+#dtrms-app [data-campaign-tone=event]{--campaign-ink:var(--mix-amber);--campaign-wash:var(--mix-amber-wash);--campaign-line:var(--mix-amber-line)}
+#dtrms-app [data-campaign-tone=general]{--campaign-ink:var(--mix-blue);--campaign-wash:var(--mix-blue-wash);--campaign-line:var(--mix-blue-line)}
+.dtrms-front #dtrms-app :is(.ms-campaign-mobile-card,.ms-today-campaigns .ms-mobile-campaign-tile){
+ background:linear-gradient(152deg,var(--campaign-wash),var(--studio-panel) 63%);border-color:var(--campaign-line);
+}
+.dtrms-front #dtrms-app :is(.ms-mobile-campaign-tile,.ms-campaign-mobile-card) :is(.ms-eyebrow,.ms-campaign-tile-footer){color:var(--campaign-ink)}
+.dtrms-front #dtrms-app :is(.ms-mobile-campaign-tile,.ms-campaign-mobile-card) .ms-progress{
+ width:100%;background:var(--campaign-line);
+}
+.dtrms-front #dtrms-app :is(.ms-mobile-campaign-tile,.ms-campaign-mobile-card) .ms-progress i{background:var(--campaign-ink)}
+.dtrms-front #dtrms-app .ms-campaign-card-icon,.dtrms-front #dtrms-app .ms-upcoming-icon{
+ display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:11px;
+ color:var(--campaign-ink);background:var(--campaign-wash);border:1px solid var(--campaign-line);
+}
+.dtrms-front #dtrms-app :is(.ms-upcoming-icon,.ms-campaign-card-icon) svg{width:22px;height:22px}
+.dtrms-front #dtrms-app .ms-upcoming{border-left-color:var(--campaign-ink)}
+.dtrms-front #dtrms-app .ms-upcoming-copy{flex:1;min-width:0}
+.dtrms-front #dtrms-app .ms-upcoming-copy small:first-child{color:var(--campaign-ink)}
+.dtrms-front #dtrms-app .ms-campaign-card-actions .ms-btn.primary{
+ background:var(--campaign-wash);border:1px solid var(--campaign-line);color:var(--campaign-ink);min-height:44px;
+}
+.dtrms-front #dtrms-app .ms-campaign-card-next{background:#ffffffa6}
+.dtrms-front #dtrms-app .ms-mobile-tile-grid .ms-mobile-tile.soft[data-tile-kind=quick],
+.dtrms-front #dtrms-app .ms-mobile-tile-grid .ms-mobile-tile.soft[data-tile-kind=help]{
+ --tile-wash:var(--mix-violet-wash);--tile-edge:var(--mix-violet-line);--tile-mark:var(--mix-violet);
+}
+.dtrms-front #dtrms-app .ms-mobile-tile-grid .ms-mobile-tile.soft[data-tile-kind=tasks]{
+ --tile-wash:var(--mix-amber-wash);--tile-edge:var(--mix-amber-line);--tile-mark:var(--mix-amber);
+}
+.dtrms-front #dtrms-app .ms-mobile-tile-grid .ms-mobile-tile.soft[data-tile-kind=review]{
+ --tile-wash:var(--mix-teal-wash);--tile-edge:var(--mix-teal-line);--tile-mark:var(--mix-teal);
+}
+.dtrms-front #dtrms-app .ms-mobile-tile-grid .ms-mobile-tile.soft:is([data-tile-kind=library],[data-tile-kind=campaign]){
+ --tile-wash:var(--mix-blue-wash);--tile-edge:var(--mix-blue-line);--tile-mark:var(--mix-blue);
+}
+.dtrms-front #dtrms-app :is(.ms-today-layout,[data-studio-view=more]) .ms-mobile-tile-grid .ms-mobile-tile.soft[data-tile-kind]{
+ background:var(--tile-wash,var(--studio-tint));border-color:var(--tile-edge,var(--line));box-shadow:none;
+}
+.dtrms-front #dtrms-app :is(.ms-today-layout,[data-studio-view=more]) .ms-mobile-tile-grid .ms-mobile-tile.soft[data-tile-kind] svg{
+ color:var(--tile-mark,var(--ink));background:#ffffffba;
+}
+.dtrms-front #dtrms-app [data-studio-view=more] .ms-mobile-tile-grid .ms-mobile-tile.soft[data-tile-kind]{
+ min-height:74px;padding:10px 32px 10px 12px;align-items:center;flex-direction:row;justify-content:flex-start;gap:9px;
+}
+.dtrms-front #dtrms-app [data-studio-view=more] .ms-mobile-tile-grid .ms-mobile-tile.soft svg{width:22px;height:22px;padding:6px}
+.dtrms-front #dtrms-app [data-studio-view=more] .ms-mobile-tile:last-child:nth-child(odd){grid-column:1/-1}
+.dtrms-front #dtrms-app .ms-mobile-content-guide{
+ border-color:var(--mix-blue-line);background:linear-gradient(156deg,var(--mix-blue-wash),var(--studio-panel) 54%);
+}
+.dtrms-front #dtrms-app .ms-phone-calendar-guide{
+ border-color:var(--mix-teal-line);background:linear-gradient(156deg,var(--mix-teal-wash),var(--studio-panel) 56%);
+}
+.dtrms-front #dtrms-app .ms-mobile-next[data-studio-priority=check]{
+ background:var(--mix-amber-wash);border-color:var(--mix-amber-line);
+}
+.dtrms-front #dtrms-app .ms-mobile-next[data-studio-priority=check] .ms-eyebrow{color:var(--mix-amber)}
+.dtrms-front #dtrms-app .ms-phone-filters.ms-agenda-statuses{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.dtrms-front #dtrms-app .ms-agenda-statuses .ms-btn{min-height:44px;padding:6px;line-height:1.25;border-radius:10px}
+.dtrms-front #dtrms-app .ms-agenda-statuses .ms-btn.quiet:not([aria-pressed=true]){
+ background:var(--filter-wash,var(--studio-panel));color:var(--filter-ink,var(--ink));border-color:transparent;
+}
+.dtrms-front #dtrms-app [data-action="phone-cal-filter:check"]{--filter-wash:var(--mix-amber-wash);--filter-ink:var(--mix-amber)}
+.dtrms-front #dtrms-app [data-action="phone-cal-filter:review"]{--filter-wash:var(--mix-violet-wash);--filter-ink:var(--mix-violet)}
+.dtrms-front #dtrms-app [data-action="phone-cal-filter:ready"]{--filter-wash:var(--mix-teal-wash);--filter-ink:var(--mix-teal)}
+.dtrms-front #dtrms-app [data-action="phone-cal-filter:scheduled"]{--filter-wash:var(--mix-blue-wash);--filter-ink:var(--mix-blue)}
+.dtrms-front #dtrms-app .ms-phone-post-copy>strong,.dtrms-front #dtrms-app .ms-phone-agenda-post strong{
+ display:flex;align-items:center;gap:6px;line-height:1.27;flex-wrap:wrap;
+}
+.dtrms-front #dtrms-app :is(.ms-phone-post-copy,.ms-phone-agenda-post) strong>.ms-platform-mark{
+ width:24px;height:24px;border-radius:7px;display:inline-grid;
+}
+.dtrms-front #dtrms-app :is(.ms-phone-post-copy,.ms-phone-agenda-post) strong>.ms-platform-mark svg{width:16px;height:16px}
+#dtrms-app .ms-dex-sheet .ms-dex-heading{
+ background:radial-gradient(ellipse at 92% 0,#795095 0,transparent 58%),linear-gradient(135deg,#33295e,#563579);
+ color:#fff;padding:13px;border-radius:16px;
+}
+#dtrms-app .ms-dex-sheet .ms-dex-heading strong{color:white}
+#dtrms-app .ms-dex-sheet .ms-dex-heading p{color:#fff}
+#dtrms-app .ms-dex-sheet .ms-dex-heading .ms-dex-avatar{background:#ffffff1d;border:1px solid #ffffff4a}
+#dtrms-app .ms-dex-sheet .ms-dex-shortcut{display:flex;justify-content:flex-start;text-align:left;gap:6px;line-height:1.22;color:var(--shortcut-ink);background:var(--shortcut-wash);border-color:transparent}
+#dtrms-app .ms-dex-sheet .ms-dex-shortcut svg{width:19px;height:19px;flex:none}
+#dtrms-app .ms-dex-sheet [data-dex-kind=plan]{--shortcut-wash:var(--mix-violet-wash);--shortcut-ink:var(--mix-violet)}
+#dtrms-app .ms-dex-sheet [data-dex-kind=website]{--shortcut-wash:var(--mix-blue-wash);--shortcut-ink:var(--mix-blue)}
+#dtrms-app .ms-dex-sheet [data-dex-kind=shop]{--shortcut-wash:var(--mix-teal-wash);--shortcut-ink:var(--mix-teal)}
+#dtrms-app .ms-dex-sheet [data-dex-kind=mail]{--shortcut-wash:var(--mix-amber-wash);--shortcut-ink:var(--mix-amber)}
+#dtrms-app .ms-dex-sheet #ms-marketing-assistant>.ms-btn.primary{background:#593888;border-color:#593888;color:#fff}
+@media(hover:hover) and (pointer:fine){
+ .dtrms-front #dtrms-app :is(.ms-today-layout,[data-studio-view=more]) .ms-mobile-tile-grid .ms-mobile-tile.soft[data-tile-kind]:hover,
+ #dtrms-app .ms-dex-sheet .ms-dex-shortcut:hover{box-shadow:inset 0 0 0 1px currentColor}
+}
+@media(max-width:740px){
+ .dtrms-front #dtrms-app .ms-top{padding-top:calc(9px + env(safe-area-inset-top,0px))}
+ .dtrms-front #dtrms-app .ms-agenda-statuses [data-action="phone-cal-filter:all"]{grid-column:auto}
+}
+@media(max-width:380px){
+ .dtrms-front #dtrms-app .ms-phone-filters.ms-agenda-statuses{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .dtrms-front #dtrms-app .ms-agenda-statuses [data-action="phone-cal-filter:all"]{grid-column:span 2}
+ #dtrms-app .ms-dex-sheet .ms-dex-shortcut svg{width:16px;height:16px}
+}
+/* Android can present a wide viewport in portrait. Keep it phone-shaped, not two tiny desktop columns. */
+@media(min-width:741px) and (orientation:portrait) and (pointer:coarse){
+ .dtrms-front #dtrms-app .ms-front-shell{padding:12px clamp(20px,4vw,48px) calc(15vw + env(safe-area-inset-bottom,0px));min-height:100dvh}
+ .dtrms-front #dtrms-app .ms-front-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));position:fixed;inset:auto 0 0;z-index:60;margin:0;padding:5px max(6px,env(safe-area-inset-right,0px)) calc(5px + env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px));background:var(--studio-panel);box-shadow:0 -4px 18px #10281c12}
+ .dtrms-front #dtrms-app .ms-front-tabs button{display:flex;flex-direction:column;justify-content:center;gap:3px;min-height:11vw;padding:4px 0;border:0;border-radius:12px;color:var(--muted);background:transparent}
+ .dtrms-front #dtrms-app .ms-front-tabs button small{font-size:2.35vw}
+ .dtrms-front #dtrms-app .ms-front-tabs button svg{width:4vw;height:4vw}
+ .dtrms-front #dtrms-app .ms-front-tabs .ms-dex-tab-mark{width:6vw;height:5vw}
+ .dtrms-front #dtrms-app .ms-front-tabs button[aria-current=page]{background:var(--studio-tint-strong);color:var(--studio-accent)}
+ .dtrms-front #dtrms-app .ms-today-layout,.dtrms-front #dtrms-app .ms-today-layout:not(:has(.ms-today-create)){
+  grid-template-columns:minmax(0,1fr);gap:15px;grid-template-areas:"next" "create" "side" "campaigns" "tools";
+ }
+ .dtrms-front #dtrms-app .ms-today-layout:not(:has(.ms-today-create)){grid-template-areas:"next" "side" "campaigns" "tools"}
+ .dtrms-front #dtrms-app .ms-today-layout:not(:has(.ms-today-create)):has(.ms-today-side:empty):has(.ms-today-campaigns:empty){grid-template-areas:"next" "tools"}
+ .dtrms-front #dtrms-app :is(.ms-phone-agenda,#ms-campaign-cards){grid-template-columns:minmax(0,1fr)}
+ .dtrms-front #dtrms-app .ms-titleline h1{font-size:clamp(32px,4.6vw,48px)}
+ .dtrms-front #dtrms-app .ms-front-shell :is(h2,h3){font-size:clamp(24px,3.4vw,38px);line-height:1.22}
+ .dtrms-front #dtrms-app .ms-front-shell :is(.ms-btn,.ms-mobile-tile strong,.ms-upcoming,.ms-phone-post-copy>strong,.ms-phone-agenda-post strong,.ms-field input,.ms-field select){font-size:clamp(20px,2.9vw,30px)!important}
+ .dtrms-front #dtrms-app .ms-front-shell :is(.ms-btn,.ms-field input,.ms-field select){min-height:min(11vw,110px)}
+ .dtrms-front #dtrms-app .ms-front-shell :is(small,.ms-mobile-tile small,.ms-phone-post-excerpt,.ms-phone-home p,.ms-phone-home-stats span,.ms-publish-state,.ms-status){font-size:clamp(18px,2.35vw,25px);line-height:1.3}
+ .dtrms-front #dtrms-app .ms-today-create{max-width:none}
+ .dtrms-front #dtrms-app .ms-today-layout :is(.ms-mobile-tile,.ms-upcoming,.ms-phone-home-stats button){min-height:min(12vw,120px)}
+ .dtrms-front #dtrms-app .ms-today-campaigns .ms-mobile-campaign-tile{flex-basis:80%;max-width:none;min-height:165px}
+ .dtrms-front #dtrms-app .ms-front-shell :is(button,[tabindex]){scroll-margin-bottom:calc(14vw + env(safe-area-inset-bottom,0px))}
+ .dtrms-front #dtrms-app #ms-modal:has(.ms-dex-sheet){align-items:flex-end;justify-content:center;padding:0}
+ .dtrms-front #dtrms-app #ms-modal .ms-dialog:has(.ms-dex-sheet){width:100%;max-width:none;max-height:calc(100dvh - 20px);margin:0;padding:18px 22px 24px;border-radius:24px 24px 0 0;overflow:auto}
+ .dtrms-front #dtrms-app .ms-dex-sheet :is(.ms-btn,textarea){font-size:clamp(20px,2.8vw,29px);min-height:9vw}
+ .dtrms-front #dtrms-app .ms-dex-heading strong{font-size:clamp(24px,3.5vw,38px)}
+ .dtrms-front #dtrms-app .ms-dex-heading p{font-size:clamp(19px,2.5vw,27px)}
+}

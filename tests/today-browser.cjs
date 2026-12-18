@@ -2,7 +2,7 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('node:path');
 const browser=await chromium.launch({headless:true,...(process.env.DTR_CHROMIUM?{executablePath:process.env.DTR_CHROMIUM}:{})});
 try{
- for(const [width,height,mobile,campaigns] of [[320,570,true,true],[390,844,true,true],[915,415,true,true],[390,844,true,false],[1280,900,false,true]]){
+ for(const [width,height,mobile,campaigns] of [[320,570,true,true],[390,844,true,true],[915,415,true,true],[980,1550,true,true],[390,844,true,false],[1280,900,false,true]]){
   const page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile}),errors=[],writes=[];
   page.setDefaultTimeout(8000);
   page.on('pageerror',err=>errors.push(err.message));
@@ -50,7 +50,33 @@ try{
   const dockPlacement=await nav.evaluate(el=>({position:getComputedStyle(el).position,bottom:el.getBoundingClientRect().bottom,window:innerHeight}));
   if(mobile)assert.ok(dockPlacement.position==='fixed'&&Math.abs(dockPlacement.bottom-dockPlacement.window)<2,'Dex must stay at the bottom on phones.');
   else assert.notEqual(dockPlacement.position,'fixed','Desktop should keep its top navigation.');
-  if(process.env.DTR_TODAY_SCREEN&&campaigns&&width===390)await page.screenshot({path:'/tmp/dtr-today-18.png',fullPage:true});
+  const contrast=async selector=>page.locator(selector).evaluateAll(els=>els.map(el=>{
+   const l=rgb=>rgb.match(/\d+/g).slice(0,3).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((a,n,i)=>a+n*[.2126,.7152,.0722][i],0);
+   const bg=l(getComputedStyle(el).backgroundColor);
+   const fg=l(getComputedStyle(el.querySelector('strong,span')||el).color);
+   return (Math.max(bg,fg)+.05)/(Math.min(bg,fg)+.05);
+  }));
+  if(campaigns){
+   const counts=await contrast('.ms-today-counts .ms-phone-home-stats button');assert.ok(counts.length===3&&counts.every(x=>x>=4.5));
+   assert.equal(new Set(await page.locator('.ms-today-counts button').evaluateAll(els=>els.map(el=>getComputedStyle(el).backgroundColor))).size,3);
+   if(width===980){
+    const heroBox=await hero.boundingBox(),countsBox=await page.locator('.ms-today-counts').boundingBox();
+    assert.ok(heroBox.width>=width*.8&&heroBox.y+heroBox.height<countsBox.y,'Wide portrait touch viewport must use one readable column.');
+    assert.ok((await nav.getByRole('button',{name:'Today',exact:true}).boundingBox()).height>=98,'Wide portrait tablets get proportionally larger targets.');
+   }
+   for(const [label,selector] of [['Content','.ms-mobile-content-guide'],['Calendar','.ms-phone-calendar-guide'],['Campaigns','.ms-campaign-mobile-card'],['More','.ms-mobile-tile']]){
+    await nav.getByRole('button',{name:label,exact:true}).click();
+    await page.locator(selector).first().waitFor();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No overflow in '+label+' at '+width);
+    if(label==='Campaigns'){
+     const colours=await page.locator('.ms-campaign-card-icon').evaluateAll(els=>els.map(el=>getComputedStyle(el).backgroundColor));
+     assert.equal(new Set(colours).size,2,'Music and education campaigns have distinct artwork accents.');
+    }
+    if(process.env.DTR_TODAY_SCREEN&&[390,980].includes(width))await page.screenshot({path:'/tmp/dtr-'+label.toLowerCase()+'-19-'+width+'.png'});
+   }
+   await nav.getByRole('button',{name:'Today',exact:true}).click();
+   if(process.env.DTR_TODAY_SCREEN&&[390,980].includes(width))await page.screenshot({path:'/tmp/dtr-today-19-'+width+'.png'});
+  }
   if(campaigns&&mobile)await page.locator('.ms-today-tools').scrollIntoViewIfNeeded();
   const previous=await page.evaluate(()=>scrollY);
   await dock.click();
@@ -61,7 +87,9 @@ try{
   await dialog.getByRole('button',{name:'Import website content'}).waitFor();
   await dialog.getByRole('button',{name:'Promote a shop product'}).waitFor();
   assert.equal(await dialog.locator('.ms-dex-examples').evaluate(el=>el.open),false);
-  if(process.env.DTR_TODAY_SCREEN&&campaigns&&width===390)await page.screenshot({path:'/tmp/dtr-dex-18.png'});
+  assert.ok((await contrast('.ms-dex-shortcuts .ms-dex-shortcut')).every(x=>x>=4.5));
+  assert.equal(new Set(await dialog.locator('.ms-dex-shortcut').evaluateAll(els=>els.map(el=>getComputedStyle(el).backgroundColor))).size,4);
+  if(process.env.DTR_TODAY_SCREEN&&campaigns&&[390,980].includes(width))await page.screenshot({path:'/tmp/dtr-dex-19-'+width+'.png'});
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'hidden'});
   assert.equal(await dock.evaluate(el=>el===document.activeElement),true);
