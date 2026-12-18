@@ -51,8 +51,8 @@ module.exports=async browser=>{
    assert.equal(saves.length,0);
    assert.equal(await dialog.getByText('Old campaign title.',{exact:true}).count(),0);
    assert.equal(await dialog.getByText('Duplicate Facebook copy.',{exact:true}).count(),0);
-   const release=dialog.locator('.ms-dex-queue-group').filter({has:dialog.getByRole('heading',{name:'Demo release'})});
-   const radio=dialog.locator('.ms-dex-queue-group').filter({has:dialog.getByRole('heading',{name:'Demo radio'})});
+   const release=dialog.locator('.ms-dex-queue-group').filter({has:page.getByRole('heading',{name:'Demo release'})});
+   const radio=dialog.locator('.ms-dex-queue-group').filter({has:page.getByRole('heading',{name:'Demo radio'})});
    await radio.getByRole('button',{name:'Skip Instagram this week'}).click();
    await dialog.getByText('Skipped this week',{exact:true}).waitFor();
    assert.deepEqual(pack.skipped,['radio|Instagram']);
