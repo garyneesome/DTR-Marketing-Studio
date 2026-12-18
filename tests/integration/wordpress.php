@@ -291,12 +291,12 @@ if($mode==='seed'){
  $mailCountBefore=count($mailbox);
  $stateBefore=get_option(DTRMS_Newsletter::JOB);
  dtrms_ci_check(strpos($invoke('preview_history',get_current_user_id(),$previewDraft),'No test recorded')!==false,'New draft has an invented test history');
- $uid=get_current_user_id();
- $signature=$invoke('preview_request_signature',$uid,$previewDraft,$accountEmail);
+ $previewUid=get_current_user_id();
+ $signature=$invoke('preview_request_signature',$previewUid,$previewDraft,$accountEmail);
  dtrms_ci_check(strpos($invoke('preview_recipient',$accountEmail),$accountEmail)!==false,'Preview did not show the account recipient');
- dtrms_ci_check(strpos($invoke('submit_preview_test',$uid,$previewDraft,'invalid'),'Nothing was sent')!==false&&count($mailbox)===$mailCountBefore,'Preview sent without a matching recipient binding');
- delete_transient('dtrms_test_'.$uid);
- $invoke('submit_preview_test',$uid,$previewDraft,$signature);
+ dtrms_ci_check(strpos($invoke('submit_preview_test',$previewUid,$previewDraft,'invalid'),'Nothing was sent')!==false&&count($mailbox)===$mailCountBefore,'Preview sent without a matching recipient binding');
+ delete_transient('dtrms_test_'.$previewUid);
+ $invoke('submit_preview_test',$previewUid,$previewDraft,$signature);
  $history=$invoke('preview_history',get_current_user_id(),$previewDraft);
  dtrms_ci_check(count($mailbox)===$mailCountBefore+1&&end($mailbox)['to']===$accountEmail&&strpos($history,'WordPress accepted')!==false&&strpos($history,'Test time:')!==false,'Saved preview evidence or recipient incorrect');
  dtrms_ci_check(get_option(DTRMS_Newsletter::JOB)===$stateBefore&&strpos($history,$accountEmail)===false,'Test history changed the queue or exposed the address');
