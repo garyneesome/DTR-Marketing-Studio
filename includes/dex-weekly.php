@@ -6,9 +6,10 @@ final class DTRMS_Dex_Weekly {
  const HOOK='dtrms_weekly_drafts';
  const KINDS=['Facebook'=>'Facebook post','Instagram'=>'Instagram post'];
  const STORY='Instagram / Facebook Story';
+ const TIKTOK='TikTok video';
  private static function key($uid,$suffix){return 'dtrms_dex_week_'.(int)$uid.'_'.$suffix;}
  private static function enabled($uid){return (bool)get_option(self::key($uid,'on'),false);}
- private static function story_enabled($uid){return (bool)get_option(self::key($uid,'story_on'),false);}
+ private static function formats($uid){return ['Story'=>(bool)get_option(self::key($uid,'story_on'),false),'TikTok'=>(bool)get_option(self::key($uid,'tiktok_on'),false)];}
  private static function monday($now){return $now->modify('monday this week')->format('Y-m-d');}
  private static function valid_day($c){return is_string($c)&&preg_match('/^\d{4}-\d{2}-\d{2}$/D',$c)&&checkdate((int)substr($c,5,2),(int)substr($c,8,2),(int)substr($c,0,4));}
  private static function shop_available(){return function_exists('wc_get_products')&&function_exists('wc_get_product');}
@@ -65,15 +66,13 @@ final class DTRMS_Dex_Weekly {
     if($fresh&&$fresh['name']===$item['name']&&$fresh['link']===$item['link']){$item['date']=$fresh['date'];$shop=$item;}
    }
   }
-  $storyOn=self::story_enabled($uid);$items=$on&&$ready?$queue['items']:[];
-  // A concurrent refresh must not revive a Story suggestion after turning this option off.
-  if(!$storyOn){
-   foreach($items as &$item)$item['drafts']=array_values(array_filter($item['drafts'],static function($draft){return $draft['platform']!=='Story';}));
-   unset($item);
-   $items=array_values(array_filter($items,static function($item){return !empty($item['drafts']);}));
-  }
+  $formats=self::formats($uid);$items=$on&&$ready?$queue['items']:[];
+  // A concurrent refresh must not revive a suggestion after turning its option off.
+  foreach($items as &$item)$item['drafts']=array_values(array_filter($item['drafts'],static function($draft)use($formats){return $formats[$draft['platform']]??true;}));
+  unset($item);
+  $items=array_values(array_filter($items,static function($item){return !empty($item['drafts']);}));
   return ['enabled'=>$on,'week'=>$week,'prepared'=>$on&&($ready||$shop!==null),'items'=>$items,
-   'storyEnabled'=>$storyOn,'shopAvailable'=>self::shop_available(),'shopEnabled'=>$shopOn,'shop'=>$shop,
+   'storyEnabled'=>$formats['Story'],'tiktokEnabled'=>$formats['TikTok'],'shopAvailable'=>self::shop_available(),'shopEnabled'=>$shopOn,'shop'=>$shop,
    'skipped'=>$on&&($ready||$shop!==null)?(array)get_option(self::key($uid,'skip_'.$week),[]):[]];
  }
  static function run($uid){
@@ -88,8 +87,8 @@ final class DTRMS_Dex_Weekly {
   $week=self::monday($now);$day=$now->format('Y-m-d');
   $end=$now->modify('+7 days')->format('Y-m-d');
   $key=self::key($uid,'queue');$prior=get_option($key,[]);
-  $items=[];$seen=[];$storyOn=self::story_enabled($uid);
-  $kinds=$storyOn?self::KINDS+['Story'=>self::STORY]:self::KINDS;
+  $items=[];$seen=[];$formats=self::formats($uid);
+  $kinds=self::KINDS+array_intersect_key(['Story'=>self::STORY,'TikTok'=>self::TIKTOK],array_filter($formats));
   $hooks=['Music release'=>'Listen out for ','Radio show'=>'Tune in for ','Event'=>'Join us for ','Podcast'=>'Listen out for '];
   foreach(self::campaigns($uid) as $c){
    if(!is_array($c)||!empty($c['nativeProductId'])||!is_string($c['id']??null)||!preg_match('/^[a-zA-Z0-9_-]{1,80}$/D',$c['id'])||isset($seen[$c['id']])||!is_string($c['name']??null)||!self::valid_day($c['date']??null)||!is_string($c['type']??null)||!isset($hooks[$c['type']])||$c['date']<$day||$c['date']>=$end)continue;
@@ -99,14 +98,15 @@ final class DTRMS_Dex_Weekly {
    $days=new DateTimeImmutable($c['date'].' 12:00:00',new DateTimeZone('UTC'));
    $lead=$hooks[$c['type']].$name.' on '.wp_date('j F',$days->getTimestamp(),$days->getTimezone()).'.';
    $copy=['Facebook'=>$lead."\n\nWho would you share this with?",'Instagram'=>$lead."\n\nSave the date and tag someone who should know. #IndependentMusic"];
-   if($storyOn)$copy['Story']=$name."\n".wp_date('j F',$days->getTimestamp(),$days->getTimezone())."\nFollow for updates.";
+   if($formats['Story'])$copy['Story']=$name."\n".wp_date('j F',$days->getTimestamp(),$days->getTimezone())."\nFollow for updates.";
+   if($formats['TikTok'])$copy['TikTok']=$lead."\n\nFollow for more independent music. #IndependentMusic";
    $drafts=[];foreach($kinds as $platform=>$kind){if(!isset($already[$kind]))$drafts[]=['platform'=>$platform,'text'=>$copy[$platform]];}
    if(count($drafts))$items[]=['id'=>$c['id'],'name'=>$name,'date'=>$c['date'],'type'=>$c['type'],'drafts'=>$drafts];
   }
   usort($items,static function($a,$b){return strcmp($a['date'],$b['date'])?:strcmp($a['id'],$b['id']);});
   $queue=['week'=>$week,'items'=>array_slice($items,0,3)];
   // Leave skips, existing drafts and an unchanged queue alone. Only prune last week's skips on rollover.
-  if($queue!==$prior&&self::enabled($uid)&&self::story_enabled($uid)===$storyOn&&get_option($key,[])===$prior){
+  if($queue!==$prior&&self::enabled($uid)&&self::formats($uid)===$formats&&get_option($key,[])===$prior){
    if(!empty($prior['week'])&&$prior['week']!==$week)delete_option(self::key($uid,'skip_'.$prior['week']));
    update_option($key,$queue,false);
   }
@@ -115,7 +115,7 @@ final class DTRMS_Dex_Weekly {
   self::pause($uid);$q=get_option(self::key($uid,'queue'),[]);
   $shop=get_option(self::key($uid,'shop_queue'),[]);
   foreach(array_unique([$q['week']??null,$shop['week']??null,self::monday(current_datetime())]) as $week)if(self::valid_day($week))delete_option(self::key($uid,'skip_'.$week));
-  foreach(['queue','shop_queue','shop_on','story_on'] as $key)delete_option(self::key($uid,$key));
+  foreach(['queue','shop_queue','shop_on','story_on','tiktok_on'] as $key)delete_option(self::key($uid,$key));
  }
  private static function pause($uid){delete_option(self::key($uid,'on'));wp_clear_scheduled_hook(self::HOOK,[$uid]);}
  static function status(){
@@ -137,10 +137,11 @@ final class DTRMS_Dex_Weekly {
    if(!self::enabled($uid)||!self::shop_available())wp_send_json_error(['message'=>'Start weekly preparation on a site with WooCommerce first.'],409);
    if($mode==='shop-on'){update_option(self::key($uid,'shop_on'),1,false);self::run($uid);}
    else delete_option(self::key($uid,'shop_on'));
-  }elseif($mode==='story-on'||$mode==='story-off'){
+  }elseif(in_array($mode,['story-on','story-off','tiktok-on','tiktok-off'],true)){
    if(!self::enabled($uid))wp_send_json_error(['message'=>'Start weekly preparation first.'],409);
-   if($mode==='story-on')update_option(self::key($uid,'story_on'),1,false);
-   else delete_option(self::key($uid,'story_on'));
+   $option=strpos($mode,'story-')===0?'story_on':'tiktok_on';
+   if(substr($mode,-3)==='-on')update_option(self::key($uid,$option),1,false);
+   else delete_option(self::key($uid,$option));
    self::prepare_campaigns($uid,current_datetime());
   }elseif($mode==='skip'){
    $data=self::read($uid);$week=$_POST['week']??'';$key=$_POST['key']??'';

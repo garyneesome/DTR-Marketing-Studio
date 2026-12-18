@@ -29,6 +29,13 @@ module.exports=async browser=>{
       pack.storyEnabled=false;
       pack.items[0].drafts=pack.items[0].drafts.filter(d=>d.platform!=='Story');
      }
+     if(mode==='tiktok-on'){
+      pack.tiktokEnabled=true;
+      const item=pack.items.find(i=>i.id==='changed');
+      item.name='Updated title';
+      item.drafts=[{platform:'Facebook',text:'Facebook feed for the event.'},{platform:'TikTok',text:'Public caption for the event.'}];
+     }
+     if(mode==='tiktok-off'){pack.tiktokEnabled=false;pack.items.forEach(i=>{i.drafts=i.drafts.filter(d=>d.platform!=='TikTok');});}
      if(mode==='shop-on')pack.shopEnabled=true;
      if(mode==='shop-off')pack.shopEnabled=false;
      if(mode==='skip')pack.skipped.push(p.get('key'));
@@ -55,7 +62,7 @@ module.exports=async browser=>{
      {id:'radio',name:'Demo radio',type:'Radio show',date:d,drafts:[]},
      {id:'changed',name:'Updated title',type:'Event',date:d,drafts:[]}
     ];
-    return {workspace:{revision:0,brand:'DTR',welcome:true,campaigns},pack:{enabled:false,prepared:true,storyEnabled:false,shopAvailable:true,shopEnabled:false,week:DTRMSModel.today(),skipped:[],items:[
+    return {workspace:{revision:0,brand:'DTR',welcome:true,campaigns},pack:{enabled:false,prepared:true,storyEnabled:false,tiktokEnabled:false,shopAvailable:true,shopEnabled:false,week:DTRMSModel.today(),skipped:[],items:[
      {...campaigns[0],drafts:[{platform:'Facebook',text:'Duplicate Facebook copy.'},{platform:'Instagram',text:'Dex drafted an Instagram caption.'}]},
      {...campaigns[1],drafts:[{platform:'Facebook',text:'New Facebook caption for our radio show.'},{platform:'Instagram',text:'New Instagram caption for our radio show.'}]},
      {...campaigns[2],name:'Original title',drafts:[{platform:'Facebook',text:'Old campaign title.'}]}
@@ -264,6 +271,37 @@ module.exports=async browser=>{
    await options.getByRole('button',{name:'Turn off Story suggestions',exact:true}).click();
    await dialog.getByText('Story draft suggestions turned off. Saved Stories are unchanged.',{exact:true}).waitFor();
    assert.equal(byId('release').find(d=>d.kind==='Instagram / Facebook Story').id,savedStory.id);
+   const viewBefore=await dialog.getByText('TikTok',{exact:true}).count();assert.equal(viewBefore,0);
+   await options.getByRole('button',{name:'Suggest TikTok drafts',exact:true}).click();
+   const video=dialog.locator('.ms-dex-caption-card').filter({has:page.getByText('TikTok',{exact:true})});
+   await video.getByText('Caption ready · video to make or import',{exact:true}).waitFor();
+   assert.equal(await video.getByRole('checkbox').isChecked(),false);
+   for(const box of await dialog.locator('#ms-dex-week-queue input[name=include]').all())if(await box.isChecked())await box.uncheck();
+   const both=dialog.locator('.ms-dex-queue-group').filter({has:page.getByRole('heading',{name:'Updated title',exact:true})});
+   await both.locator('.ms-dex-caption-card').filter({has:page.getByText('Facebook',{exact:true})}).getByRole('checkbox').check();
+   await video.locator('summary').click();
+   await video.getByLabel('TikTok caption for Updated title').fill('My public TikTok copy.');
+   await video.getByRole('checkbox').check();
+   await dialog.getByRole('button',{name:'Save selected drafts',exact:true}).click();
+   await dialog.getByRole('heading',{name:'Weekly drafts saved',exact:true}).waitFor();
+   const [feed,clip]=byId('changed');
+   assert.equal(feed.kind,'Facebook post');
+   assert.equal(clip.kind,'TikTok video');assert.equal(clip.videoCaption,'My public TikTok copy.');
+   assert.match(clip.text,/HOOK/);assert.doesNotMatch(clip.text,/Caption:|My public TikTok copy/);
+   assert.equal(clip.videoId,undefined);assert.equal(clip.approved,false);assert.equal(clip.videoApproved,false);
+   assert.notEqual(clip.batchId,feed.batchId,'A TikTok video must not block the saved feed promotion');
+   await dialog.getByRole('button',{name:'Open Updated title · TikTok',exact:true}).click();
+   await page.getByRole('button',{name:'Review TikTok video',exact:true}).click();
+   assert.equal(await dialog.locator('[name="videoCaption"]').inputValue(),'My public TikTok copy.');
+   assert.match(await dialog.locator('[name="text"]').inputValue(),/HOOK/);
+   await dialog.getByRole('button',{name:'Close guide',exact:true}).click();
+   await page.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   await options.locator('summary').click();
+   await options.getByRole('button',{name:'Turn off TikTok suggestions',exact:true}).click();
+   await dialog.getByText('TikTok draft suggestions turned off. Saved drafts are unchanged.',{exact:true}).waitFor();
+   assert.equal(byId('changed')[1].id,clip.id);
+   if(!await dialog.locator('.ms-dex-saved').evaluate(el=>el.open))await dialog.locator('.ms-dex-saved summary').click();
+   await dialog.getByRole('button',{name:'Review Updated title · TikTok',exact:true}).waitFor();
    assert.ok(!actions.some(a=>a.startsWith('dtrms_pub_')&&a!=='dtrms_pub_calendar'||a==='dtrms_ai'));
    assert.deepEqual(errors,[]);
   }finally{await page.close();}

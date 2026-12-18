@@ -1150,24 +1150,25 @@ function dexWeekSavedPromotions(week,newDrafts){
  const start=M.offsetDate(week,-7),end=M.offsetDate(week,6);
  if(!start||!end)return '';
  const groups=state.campaigns.flatMap(x=>M.batchGroups(x).flatMap(g=>{
-  if(!['Dex weekly drafts','Dex shop suggestion'].includes(g.label))return [];
+  if(!isWeeklyDexGroup(g.label))return [];
   const day=g.items.find(d=>d.packageDate>=start&&d.packageDate<=end)?.packageDate;
   return day?[{x,g,day}]:[];
- })).sort((a,b)=>b.day.localeCompare(a.day));
+ })).sort((a,b)=>b.day.localeCompare(a.day)||Number(a.g.label==='Dex weekly TikTok')-Number(b.g.label==='Dex weekly TikTok'));
  if(!groups.length)return '';
  return '<details class="ms-dex-saved"'+(newDrafts?'':' open')+'><summary><strong>Saved promotions</strong> <span>('+groups.length+')</span></summary>'+
  '<p>Pick up a promotion saved this week or last week. Opening it doesn’t approve or publish anything.</p>'+
  groups.map(({x,g,day})=>{
   const kinds=[...new Set(g.items.map(d=>d.kind))].join(' · ');
   return '<div class="ms-flow-group"><div><strong>'+e(x.name)+'</strong><small>'+e(kinds+' · Suggested '+date(day))+'</small><small>'+g.items.filter(M.postReady).length+' of '+g.items.length+' approved</small></div>'+
-   btn('Review '+x.name,'flow-open:'+x.id+'|'+g.id,'quiet')+'</div>';
+   btn('Review '+dexWeekGroupName(x,g.label),'flow-open:'+x.id+'|'+g.id,'quiet')+'</div>';
  }).join('')+'</details>';
 }
 function dexWeeklyDraftSaved(x,d){
  show('Dex · Weekly draft saved','<div class="ms-context-guide"><strong>'+e(x.name+' · '+d.kind)+'</strong><p>Suggested day: '+e(date(d.packageDate))+' · not scheduled.</p><p>Review the wording, link and artwork before approving. You can come back to this draft from Weekly review.</p></div>',btn('Review this draft','dex-week-draft:'+x.id+'|'+d.id,'primary')+dexMailLink(x,d)+btn('Back to weekly review','close','quiet'),{lesson:false,simpleGuide:true});
 }
 let dexWeekPack=cfg.dexWeekly||{},dexWeekBusy=false;
-const dexWeekKinds={Facebook:'Facebook post',Instagram:'Instagram post',Story:'Instagram / Facebook Story'};
+function dexWeekGroupName(x,label){return x.name+(label==='Dex weekly TikTok'?' · TikTok':'');}
+const dexWeekKinds={Facebook:'Facebook post',Instagram:'Instagram post',Story:'Instagram / Facebook Story',TikTok:'TikTok video'};
 function dexWeekRows(pack=dexWeekPack){
  if(!pack.enabled||!pack.prepared||!Array.isArray(pack.items))return [];
  const items=[...pack.items,...(pack.shopEnabled&&pack.shop?[pack.shop]:[])];
@@ -1179,7 +1180,7 @@ function dexWeekRows(pack=dexWeekPack){
   if(!product&&(!x||x.date<M.today()))return [];
   const group=product?'product:'+item.id:item.id;
   return (item.drafts||[]).flatMap(({platform,text})=>{
-   if(!Object.hasOwn(dexWeekKinds,platform)||platform==='Story'&&(!pack.storyEnabled||product)||typeof text!=='string'||!text.trim()||text.length>2200)return [];
+   if(!Object.hasOwn(dexWeekKinds,platform)||platform==='Story'&&(!pack.storyEnabled||product)||platform==='TikTok'&&(!pack.tiktokEnabled||product)||typeof text!=='string'||!text.trim()||text.length>2200)return [];
    const key=group+'|'+platform,kind=dexWeekKinds[platform];
    const saved=x?.drafts.some(d=>d.kind===kind&&!d.contactId),skipped=(pack.skipped||[]).includes(key);
    return [{key,group,productId,item,platform,text,kind,x,saved,skipped}];
@@ -1191,26 +1192,28 @@ function dexWeekQueuePanel(){
  if(!Object.hasOwn(cfg,'dexWeekly'))return '';
  const count=dexWeekRows().filter(row=>!row.saved&&!row.skipped&&(row.x?.drafts.length||0)<100).length;
  const lead=count?count+(count===1?' draft to review':' drafts to review'):dexWeekPack.enabled?'Weekly preparation is on':'Let Dex prepare your week';
- return '<section class="ms-dex-queue-entry" aria-label="Dex weekly drafts"><div><span class="ms-eyebrow">DEX · WEEKLY DRAFTS</span><strong>'+e(lead)+'</strong><small>'+ (dexWeekPack.enabled&&dexWeekPack.storyEnabled?'Facebook, Instagram and Stories':'Facebook and Instagram')+' · nothing is sent</small></div>'+dexWeekQueueButton()+'</section>';
+ return '<section class="ms-dex-queue-entry" aria-label="Dex weekly drafts"><div><span class="ms-eyebrow">DEX · WEEKLY DRAFTS</span><strong>'+e(lead)+'</strong><small>'+ (dexWeekPack.enabled&&(dexWeekPack.storyEnabled||dexWeekPack.tiktokEnabled)?'Feed posts and optional formats':'Facebook and Instagram')+' · nothing is sent</small></div>'+dexWeekQueueButton()+'</section>';
 }
 function dexWeekQueueRender(message=''){
  const p=dexWeekPack,rows=dexWeekRows(),groups=new Map();
  rows.forEach((row,i)=>{if(!groups.has(row.group))groups.set(row.group,{item:row.item,product:!!row.productId,rows:[]});groups.get(row.group).rows.push({...row,i});});
  const open=rows.some(r=>!r.saved&&!r.skipped&&(r.x?.drafts.length||0)<100);
  const cards=[...groups.values()].map(({item,product,rows})=>'<section class="ms-dex-queue-group"><h3>'+e(item.name)+'</h3>'+(product?'<p><strong>New in the shop</strong> · Added in the last 14 days and in stock when checked. Selecting a caption will create one draft campaign.</p><p><a href="'+e(safeUrl(item.link))+'" target="_blank" rel="noopener noreferrer">View product in the shop</a></p>':'<p>Picked because this '+e(item.type.toLowerCase())+' is coming up on '+e(date(item.date))+'.</p>')+'<div class="ms-autopilot-grid">'+rows.map(r=>{
-  const story=r.platform==='Story';
-  const status=r.saved?'Already in your campaign':r.skipped?'Skipped this week':(r.x?.drafts.length||0)>=100?'Draft limit reached':story?'Wording ready · vertical artwork to check':'Caption ready · artwork to check';
+  const story=r.platform==='Story',video=r.platform==='TikTok';
+  const status=r.saved?'Already in your campaign':r.skipped?'Skipped this week':(r.x?.drafts.length||0)>=100?'Draft limit reached':story?'Wording ready · vertical artwork to check':video?'Caption ready · video to make or import':'Caption ready · artwork to check';
   const locked=r.saved||r.skipped||(r.x?.drafts.length||0)>=100;
-  return '<article class="ms-dex-caption-card"><strong>'+e(r.platform)+'</strong><small>'+e(status)+'</small>'+(locked?'':'<label class="ms-task"><input type="checkbox" name="include" value="'+r.i+'"'+(product||story?'':' checked')+'> Save this draft</label><p data-dex-week-preview>'+e(r.text)+'</p><details><summary>Edit '+e(r.platform)+(story?' wording':' caption')+'</summary>'+area(r.platform+(story?' wording for ':' caption for ')+item.name,'caption_'+r.i,r.text,'rows="4" maxlength="2200" data-dex-week-edit')+(story?'<p class="ms-muted">This wording is a guide for the artwork. It won’t be printed on the graphic automatically or sent as a feed caption.</p>':'')+'</details>'+btn('Skip '+r.platform+' this week','dex-week-queue-skip:'+r.i,'quiet'))+'</article>';
+  return '<article class="ms-dex-caption-card"><strong>'+e(r.platform)+'</strong><small>'+e(status)+'</small>'+(locked?'':'<label class="ms-task"><input type="checkbox" name="include" value="'+r.i+'"'+(product||story||video?'':' checked')+'> Save this draft</label><p data-dex-week-preview>'+e(r.text)+'</p><details><summary>Edit '+e(r.platform)+(story?' wording':' caption')+'</summary>'+area(r.platform+(story?' wording for ':' caption for ')+item.name,'caption_'+r.i,r.text,'rows="4" maxlength="2200" data-dex-week-edit')+(story?'<p class="ms-muted">This wording is a guide for the artwork. It won’t be printed on the graphic automatically or sent as a feed caption.</p>':video?'<p class="ms-muted">This is the caption viewers will see. Your video plan is separate. Make or import the clip before approving it.</p>':'')+'</details>'+btn('Skip '+r.platform+' this week','dex-week-queue-skip:'+r.i,'quiet'))+'</article>';
  }).join('')+'</div></section>').join('');
  const intro=p.enabled?'<p>Dex checks upcoming saved campaigns when you open this review and in the background. Check the captions here, then review artwork in the saved promotion.</p>':'<p>Let Dex prepare weekly Facebook and Instagram drafts from upcoming saved music releases, radio shows, events and podcasts. No paid AI, automatic scheduling or automatic publishing.</p>';
  const shop=p.enabled&&p.shopAvailable?'<section class="ms-dex-queue-group"><h3>Shop suggestions</h3><p>'+ (p.shopEnabled?'Dex looks for one recently added, in-stock product on this site each week.':'Optional: let Dex suggest a newly added product from this site’s WooCommerce shop.')+'</p>'+ (p.shopEnabled&&!rows.some(r=>r.productId)?'<p>No new eligible shop suggestion for this review.</p>':'')+btn(p.shopEnabled?'Turn off shop suggestions':'Suggest a shop product','dex-week-queue-mode:'+(p.shopEnabled?'shop-off':'shop-on'),'quiet')+'</section>':'';
- const storyOptions=p.enabled&&Object.hasOwn(p,'storyEnabled')?'<details class="ms-dex-options"'+(message.startsWith('Story draft')?' open':'')+'><summary>Weekly options'+(p.storyEnabled?' · Story drafts on':'')+'</summary><p>Add an optional vertical Story for upcoming campaigns. Select each Story you want to save, then check the artwork. No video is made and nothing is sent.</p>'+btn(p.storyEnabled?'Turn off Story suggestions':'Suggest Story drafts','dex-week-queue-mode:'+(p.storyEnabled?'story-off':'story-on'),'quiet')+'</details>':'';
+ const storyOption=Object.hasOwn(p,'storyEnabled')?'<p>Add an optional vertical Story. Select each Story you want to save, then check the artwork.</p>'+btn(p.storyEnabled?'Turn off Story suggestions':'Suggest Story drafts','dex-week-queue-mode:'+(p.storyEnabled?'story-off':'story-on'),'quiet'):'';
+ const tiktokOption=Object.hasOwn(p,'tiktokEnabled')?'<p>Add an optional TikTok caption and video plan. You make or import the clip separately, without holding up feed posts.</p>'+btn(p.tiktokEnabled?'Turn off TikTok suggestions':'Suggest TikTok drafts','dex-week-queue-mode:'+(p.tiktokEnabled?'tiktok-off':'tiktok-on'),'quiet'):'';
+ const weeklyOptions=p.enabled&&(storyOption||tiktokOption)?'<details class="ms-dex-options"'+(/^(Story|TikTok) draft/.test(message)?' open':'')+'><summary>Weekly options'+(p.storyEnabled?' · Story drafts on':'')+(p.tiktokEnabled?' · TikTok drafts on':'')+'</summary>'+storyOption+tiktokOption+'</details>':'';
  const saved=dexWeekSavedPromotions(p.week,open);
  const empty=p.enabled&&!cards?'<p>'+(p.prepared?'No eligible new drafts from saved campaigns for this review.':'The next WordPress background check will prepare your drafts.')+'</p>':'';
  const form=p.enabled&&cards?'<form id="ms-dex-week-queue">'+cards+'<p class="ms-muted">Saving creates draft groups only. Suggested dates are not bookings.</p><p id="ms-dex-week-queue-status" role="status">'+e(message)+'</p>'+(open?submit('Save selected drafts'):'')+'</form>':'<p id="ms-dex-week-queue-status" role="status">'+e(message)+'</p>';
  const footer=(p.enabled?btn('Pause weekly preparation','dex-week-queue-mode:pause','quiet'):btn('Start weekly preparation','dex-week-queue-mode:start','primary'))+btn('Close','close','quiet');
- show('Review my week',saved+intro+storyOptions+empty+form+shop+dexWeekMailChoices(dexWeekMailBatches(p.week)),footer,{lesson:false,simpleGuide:true,mobileSheet:front,dexQueue:true,dexQueueRows:rows,dexQueueWeek:p.week});
+ show('Review my week',saved+intro+weeklyOptions+empty+form+shop+dexWeekMailChoices(dexWeekMailBatches(p.week)),footer,{lesson:false,simpleGuide:true,mobileSheet:front,dexQueue:true,dexQueueRows:rows,dexQueueWeek:p.week});
 }
 async function dexWeekQueueOpen(){
  if(dexWeekBusy||busy||dirty||err||publishingBusy||mediaSaving||sessionMismatch)return;
@@ -1235,7 +1238,7 @@ async function dexWeekQueueUpdate(mode,key=''){
  try{
   const data=await request('dtrms_dex_weekly_update',{mode,key,week:ref.dexQueueWeek||''});
   dexWeekPack=data.weekly||{};
-  if(modal===ref){render();dexWeekQueueRender(mode==='skip'?'Draft skipped for this week.':mode==='pause'?'Weekly preparation paused. Saved campaign drafts are unchanged.':mode==='shop-on'?'Shop suggestions turned on.':mode==='shop-off'?'Shop suggestions turned off.':mode==='story-on'?'Story draft suggestions turned on.':mode==='story-off'?'Story draft suggestions turned off. Saved Stories are unchanged.':'Weekly preparation started.');}
+  if(modal===ref){render();dexWeekQueueRender(mode==='skip'?'Draft skipped for this week.':mode==='pause'?'Weekly preparation paused. Saved campaign drafts are unchanged.':mode==='shop-on'?'Shop suggestions turned on.':mode==='shop-off'?'Shop suggestions turned off.':mode==='story-on'?'Story draft suggestions turned on.':mode==='story-off'?'Story draft suggestions turned off. Saved Stories are unchanged.':mode==='tiktok-on'?'TikTok draft suggestions turned on.':mode==='tiktok-off'?'TikTok draft suggestions turned off. Saved drafts are unchanged.':'Weekly preparation started.');}
  }catch(ex){if(modal===ref&&status)status.textContent=ex.message;}
  finally{dexWeekBusy=false;}
 }
@@ -1274,14 +1277,26 @@ async function dexWeekQueueSave(f){
    const {item,productId}=items[0].row;
    const x=items[0].row.x||M.newCampaign(identityForNewCampaign({name:item.name,type:M.shopCampaignType(item.name),date:M.today(),link:item.link,nativeProductId:productId,genre:'',audience:'',goal:'Awareness',budget:'0'}));
    if(x.drafts.length+items.length>100)throw Error('Draft limit reached for '+x.name+'. No drafts were saved.');
-   const drafts=M.promotionBatch(x,brand(x),{kinds:items.map(z=>z.row.kind),date:M.today(),phase:items[0].phase,label:productId?'Dex shop suggestion':'Dex weekly drafts',defaults:savedCreationDefaults(x)});
-   if(drafts.length!==items.length)throw Error('Could not prepare these draft groups.');
-   for(const d of drafts){d.text=items.find(z=>z.row.kind===d.kind).text;d.batchMaster=false;d.batchWaiting=false;d.approved=false;}
-   batches.push({x,drafts,productId});
+   const video=items.filter(z=>z.row.kind==='TikTok video'),posts=items.filter(z=>z.row.kind!=='TikTok video');
+   for(const [group,label] of [[posts,productId?'Dex shop suggestion':'Dex weekly drafts'],[video,'Dex weekly TikTok']]){
+    if(!group.length)continue;
+    const drafts=M.promotionBatch(x,brand(x),{kinds:group.map(z=>z.row.kind),date:M.today(),phase:group[0].phase,label,defaults:savedCreationDefaults(x)});
+    if(drafts.length!==group.length)throw Error('Could not prepare these draft groups.');
+    for(const d of drafts){
+     const copy=group.find(z=>z.row.kind===d.kind).text;
+     if(d.kind==='TikTok video'){
+      d.videoCaption=copy;d.videoApproved=false;
+      // Keep the private storyboard out of the caption and remove the template's duplicate caption.
+      d.text=d.text.split('\n\nCaption:')[0];
+     }else d.text=copy;
+     d.batchMaster=false;d.batchWaiting=false;d.approved=false;
+    }
+    batches.push({x,drafts,productId});
+   }
   }
   for(const {x,drafts,productId} of batches){if(productId)state.campaigns.push(x);x.drafts.push(...drafts);delete x.checked.c1;delete x.done.content;}
   await close(true);
-  await confirmedChange(()=>show('Weekly drafts saved','<p>Check artwork and approve each post in its saved promotion. Nothing was scheduled or sent.</p>'+batches.map(({x,drafts})=>btn('Open '+x.name,'flow-open:'+x.id+'|'+drafts[0].batchId,'primary')).join('')+dexWeekMailChoices(batches),btn('Back to weekly review','dex-week-queue','quiet')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true,mobileSheet:front}));
+  await confirmedChange(()=>show('Weekly drafts saved','<p>Check artwork and approve each post in its saved promotion. Nothing was scheduled or sent.</p>'+batches.map(({x,drafts})=>btn('Open '+dexWeekGroupName(x,drafts[0].batchLabel),'flow-open:'+x.id+'|'+drafts[0].batchId,'primary')).join('')+dexWeekMailChoices(batches),btn('Back to weekly review','dex-week-queue','quiet')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true,mobileSheet:front}));
  }catch(ex){if(modal===ref)status.textContent=ex.message||'Could not save the selected weekly drafts.';}
  finally{dexWeekBusy=false;if(f.isConnected)lockMediaForm(f,false);}
 }
@@ -2492,7 +2507,7 @@ function flowPlatforms(cid,quick=false,requested=[]){
 function batchCards(x){
  return M.batchGroups(x).map(g=>`<div class="ms-flow-group"><div><strong>${e(g.label)}</strong><small>${g.items.length} platform${g.items.length===1?'':'s'} · ${g.items.filter(M.postReady).length} approved</small><small>${e(g.items.map(d=>d.kind).join(' · '))}</small></div>${btn('Open group','flow-open:'+x.id+'|'+g.id,front?'quiet':'primary')}</div>`).join('');
 }
-function isWeeklyDexGroup(label){return ['Dex weekly drafts','Dex shop suggestion'].includes(label);}
+function isWeeklyDexGroup(label){return ['Dex weekly drafts','Dex shop suggestion','Dex weekly TikTok'].includes(label);}
 function dexPublishChoice(x,d){return btn('Choose how to publish '+d.kind,'publish-choice:'+x.id+'|'+d.id,'primary');}
 function flowPublishAction(x,d,label){
  const arg=x.id+'|'+d.id;
@@ -2508,12 +2523,12 @@ function flowPage(){
  const recommendedId=front&&known?(journey.action==='review'?next?.d.id:journey.action==='publish'?ready[0]?.d.id:''):'';
  const timing=(d,r)=>r?.receipt?.sentAt?'Sent '+calendarDate(r.receipt.sentAt):r?.receipt?.dueAt?'Scheduled '+calendarDate(r.receipt.dueAt):r?.status==='manualPlanned'&&r.due?'Manual reminder '+calendarDate(r.due):r?.status==='manualCheck'&&r.due?'Handover '+calendarDate(r.due):d.manualPublishedOn?'Recorded '+date(d.manualPublishedOn):d.packageDate?'Suggested '+date(d.packageDate)+' · not scheduled':'No suggested date';
  const heading=calendarBusy?'Checking publishing status…':journey.action==='check-records'?'Check saved publishing records':journey.action==='check-post'?'Resolve the previous publishing attempt':journey.action==='review'?'Prepare and approve your content':journey.action==='publish'?'Your approved content is ready':'No further immediate action';
- return panel('Your selected campaign',`<div class="ms-flow-context"><strong>${e(x.name)}</strong><small>${e(g.label)} · ${g.items.length} platform(s)</small>${['Dex weekly drafts','Dex shop suggestion'].includes(g.label)&&Object.hasOwn(cfg,'dexWeekly')?btn('Back to weekly review','dex-week-queue','quiet'):btn('Ask about this campaign','marketing-assistant:'+x.id,'quiet')}</div>${front?promotionSteps(next||journey.action==='review'?2:3):'<div class="ms-flow-progress"><span>✓ Campaign</span><span>✓ Platforms</span><span '+(next?'aria-current="step"':'')+'>3. Create & review</span><span '+(!next?'aria-current="step"':'')+'>4. Publish</span></div>'}<div class="ms-batch-summary" aria-label="Promotion progress"><span><strong>${journey.approved}/${g.items.length}</strong> approved</span><span><strong>${known?ready.length:'—'}</strong> ready</span><span><strong>${known?journey.planned:'—'}</strong> planned</span><span><strong>${known?journey.completed:'—'}</strong> published / recorded</span></div><h3>${heading}</h3><p${calendarBusy?' role="status"':''}>${calendarBusy?'Review and publishing actions will be available when the check finishes.':!known?(calendarLimited?'Records are incomplete. Check Buffer before continuing.':'Check records to avoid duplicate posts.'):check?'Resolve the earlier attempt first.':journey.action==='publish'?(front&&!isWeeklyDexGroup(g.label)&&preferredPublishRoute(ready[0].d)!=='choose'?'Continue with your usual publishing method, or choose another.':'Choose how to publish.'):next?(next.d.batchMaster?'Review the first post. Studio will adapt its design for the others.':'Review this platform’s version.'):'Your saved publishing records are below.'}</p>${action}`,'ms-guide ms-flow-guide')+panel('Your platform posts',items.map(({d,r})=>`<article class="ms-flow-post${recommendedId===d.id?' ms-flow-recommended':''}"><span class="ms-phone-thumb" data-phone-thumb="${e(d.id)}"><span aria-hidden="true">${isMusicKind(d.kind)?'▶':'▧'}</span><img alt="" hidden></span><div><strong>${e(d.kind)}</strong><small>${e(timing(d,r))}</small><small>${e(!known?'Check saved publishing status':pubLabels[r?.status]||'Needs review')}</small>${bufferFigures(r?.receipt)}${recommendedId===d.id?'<small class="ms-flow-next-label">Next action · use the guide above</small>':''}<div class="ms-flow-actions">${recommendedId===d.id?'':known&&pending.some(i=>i.d.id===d.id)?btn(d.batchWaiting&&next?.d.batchMaster?'Review separately':'Review','flow-review:'+d.id,'quiet'):known&&r?(d.crossBatch&&['ready','manual'].includes(r.status)?flowPublishAction(x,d,'Publish this post'):phoneCalendarAction(r)):''}${btn('Preview','phone-preview:'+d.id,'text-link')}${crossPlatformButton(x,d,'text-link')}</div></div></article>`).join(''))+'<div class="ms-campaign-secondary">'+btn('Back to Content Studio','nav:studio','quiet')+'<details data-tool-group="campaign-more"><summary>More campaign tools</summary>'+(['Dex weekly drafts','Dex shop suggestion'].includes(g.label)&&Object.hasOwn(cfg,'dexWeekly')?btn('Ask about this campaign','marketing-assistant:'+x.id,'quiet'):'')+btn('Campaign research & contacts','step:research','quiet')+btn('View full calendar','nav:publishing','quiet')+'</details></div>';
+ return panel('Your selected campaign',`<div class="ms-flow-context"><strong>${e(x.name)}</strong><small>${e(g.label)} · ${g.items.length} platform(s)</small>${isWeeklyDexGroup(g.label)&&Object.hasOwn(cfg,'dexWeekly')?btn('Back to weekly review','dex-week-queue','quiet'):btn('Ask about this campaign','marketing-assistant:'+x.id,'quiet')}</div>${front?promotionSteps(next||journey.action==='review'?2:3):'<div class="ms-flow-progress"><span>✓ Campaign</span><span>✓ Platforms</span><span '+(next?'aria-current="step"':'')+'>3. Create & review</span><span '+(!next?'aria-current="step"':'')+'>4. Publish</span></div>'}<div class="ms-batch-summary" aria-label="Promotion progress"><span><strong>${journey.approved}/${g.items.length}</strong> approved</span><span><strong>${known?ready.length:'—'}</strong> ready</span><span><strong>${known?journey.planned:'—'}</strong> planned</span><span><strong>${known?journey.completed:'—'}</strong> published / recorded</span></div><h3>${heading}</h3><p${calendarBusy?' role="status"':''}>${calendarBusy?'Review and publishing actions will be available when the check finishes.':!known?(calendarLimited?'Records are incomplete. Check Buffer before continuing.':'Check records to avoid duplicate posts.'):check?'Resolve the earlier attempt first.':journey.action==='publish'?(front&&!isWeeklyDexGroup(g.label)&&preferredPublishRoute(ready[0].d)!=='choose'?'Continue with your usual publishing method, or choose another.':'Choose how to publish.'):next?(next.d.batchMaster?'Review the first post. Studio will adapt its design for the others.':'Review this platform’s version.'):'Your saved publishing records are below.'}</p>${action}`,'ms-guide ms-flow-guide')+panel('Your platform posts',items.map(({d,r})=>`<article class="ms-flow-post${recommendedId===d.id?' ms-flow-recommended':''}"><span class="ms-phone-thumb" data-phone-thumb="${e(d.id)}"><span aria-hidden="true">${isMusicKind(d.kind)?'▶':'▧'}</span><img alt="" hidden></span><div><strong>${e(d.kind)}</strong><small>${e(timing(d,r))}</small><small>${e(!known?'Check saved publishing status':pubLabels[r?.status]||'Needs review')}</small>${bufferFigures(r?.receipt)}${recommendedId===d.id?'<small class="ms-flow-next-label">Next action · use the guide above</small>':''}<div class="ms-flow-actions">${recommendedId===d.id?'':known&&pending.some(i=>i.d.id===d.id)?btn(d.batchWaiting&&next?.d.batchMaster?'Review separately':'Review','flow-review:'+d.id,'quiet'):known&&r?(d.crossBatch&&['ready','manual'].includes(r.status)?flowPublishAction(x,d,'Publish this post'):phoneCalendarAction(r)):''}${btn('Preview','phone-preview:'+d.id,'text-link')}${crossPlatformButton(x,d,'text-link')}</div></div></article>`).join(''))+'<div class="ms-campaign-secondary">'+btn('Back to Content Studio','nav:studio','quiet')+'<details data-tool-group="campaign-more"><summary>More campaign tools</summary>'+(isWeeklyDexGroup(g.label)&&Object.hasOwn(cfg,'dexWeekly')?btn('Ask about this campaign','marketing-assistant:'+x.id,'quiet'):'')+btn('Campaign research & contacts','step:research','quiet')+btn('View full calendar','nav:publishing','quiet')+'</details></div>';
 }
 async function dexReviewedPost(arg){
  const [cid,bid,did]=arg.split('|'),x=state.campaigns.find(z=>z.id===cid),group=x&&M.batchGroups(x).find(g=>g.id===bid);
  const done=group?.items.find(d=>d.id===did);
- if(view!=='batch'||current!==cid||activeBatch!==bid||!group||!['Dex weekly drafts','Dex shop suggestion'].includes(group.label)||!M.postReady(done||{}))return;
+ if(view!=='batch'||current!==cid||activeBatch!==bid||!group||!isWeeklyDexGroup(group.label)||!M.postReady(done||{}))return;
  const back=btn('Back to promotion','flow-open:'+cid+'|'+bid,'quiet'),heading='Approved and saved';
  const opts={lesson:false,simpleGuide:true,mobileSheet:front},summary='<p><strong>'+e(done.kind)+'</strong> is approved. Nothing was published.</p>';
  show(heading,summary+'<p role="status">Checking what’s left to review…</p>',back,opts);

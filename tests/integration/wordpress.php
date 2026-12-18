@@ -284,6 +284,12 @@ if($mode==='seed'){
  dtrms_ci_check($storySkip['skipped']===['weekly-event|Story'],'Weekly Story skip was not persisted');
  $withoutStory=dtrms_ci_ajax('dex_weekly_update',['mode'=>'story-off'])['weekly'];
  dtrms_ci_check(!$withoutStory['storyEnabled']&&$withoutStory['items']===$freshWeek['items']&&get_user_meta($owner,DTR_Marketing_Studio::META,true)===$weekFixture,'Turning Stories off affected feed or saved drafts');
+ dtrms_ci_check(!$freshWeek['tiktokEnabled'],'TikTok must be off by default');
+ dtrms_ci_ajax('dex_weekly_update',['mode'=>'tiktok-on'],false,false);
+ $withVideo=dtrms_ci_ajax('dex_weekly_update',['mode'=>'tiktok-on'])['weekly'];
+ dtrms_ci_check($withVideo['tiktokEnabled']&&!$withVideo['storyEnabled']&&array_column($withVideo['items'][0]['drafts'],'platform')===['Instagram','TikTok'],'Weekly TikTok opt-in changed the regular feed or other format');
+ $withoutVideo=dtrms_ci_ajax('dex_weekly_update',['mode'=>'tiktok-off'])['weekly'];
+ dtrms_ci_check(!$withoutVideo['tiktokEnabled']&&$withoutVideo['items']===$freshWeek['items']&&get_user_meta($owner,DTR_Marketing_Studio::META,true)===$weekFixture,'Turning TikTok suggestions off changed saved campaigns');
  DTRMS_Dex_Weekly::delete_user($owner);
  $freshWeek=dtrms_ci_ajax('dex_weekly_update',['mode'=>'start'])['weekly'];
  dtrms_ci_weekly_handoff($owner,$uid,$freshWeek,$weekFixture);
