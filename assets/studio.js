@@ -1168,6 +1168,21 @@ function dexWeeklyDraftSaved(x,d){
 }
 let dexWeekPack=cfg.dexWeekly||{},dexWeekBusy=false;
 function dexWeekGroupName(x,label){return x.name+(label==='Dex weekly TikTok'?' · TikTok':'');}
+function dexWeekHandoff(batches){
+ const [next,...rest]=M.dexWeeklyHandoff(batches);
+ if(!next)return '<p role="status">No new promotions were saved.</p>';
+ const postCount=batches.reduce((total,row)=>total+row.drafts.length,0);
+ const summary='<p class="ms-dex-handoff-count" role="status">'+postCount+(postCount===1?' draft saved':' drafts saved')+' · Nothing scheduled or sent.</p>';
+ const kindLabel={'Facebook post':'Facebook','Instagram post':'Instagram','Instagram / Facebook Story':'Story','TikTok video':'TikTok'};
+ const describe=({drafts})=>[...new Set(drafts.map(d=>kindLabel[d.kind]||d.kind))].join(' · ');
+ const path=({x,drafts})=>'flow-open:'+x.id+'|'+drafts[0].batchId;
+ const title=({x,drafts})=>dexWeekGroupName(x,drafts[0].batchLabel);
+ const first=next.drafts[0];
+ const guide=first.kind==='TikTok video'?'Check the caption and the finished clip before approving.':next.drafts.every(d=>d.kind==='Instagram / Facebook Story')?'Check the vertical artwork before approving.':'Check the wording and artwork before approving.';
+ const lead='<section class="ms-dex-handoff-next" aria-labelledby="ms-dex-handoff-title"><span class="ms-eyebrow">NEXT STEP</span><h3 id="ms-dex-handoff-title">'+e(next.x.name)+'</h3><small>'+e(describe(next))+'</small><p>'+e(guide)+'</p>'+btn(rest.length?'Review first promotion':'Review this promotion',path(next),'primary')+'</section>';
+ const following=rest.length?'<details class="ms-dex-handoff-others"><summary>Other saved promotions <span>('+rest.length+')</span></summary><ul>'+rest.map(row=>'<li><div><strong>'+e(row.x.name)+'</strong><small>'+e(describe(row))+'</small></div>'+btn('Open '+title(row),path(row),'quiet')+'</li>').join('')+'</ul></details>':'';
+ return '<div class="ms-dex-handoff">'+summary+lead+following+dexWeekMailChoices(batches)+'</div>';
+}
 const dexWeekKinds={Facebook:'Facebook post',Instagram:'Instagram post',Story:'Instagram / Facebook Story',TikTok:'TikTok video'};
 function dexWeekRows(pack=dexWeekPack){
  if(!pack.enabled||!pack.prepared||!Array.isArray(pack.items))return [];
@@ -1296,7 +1311,7 @@ async function dexWeekQueueSave(f){
   }
   for(const {x,drafts,productId} of batches){if(productId)state.campaigns.push(x);x.drafts.push(...drafts);delete x.checked.c1;delete x.done.content;}
   await close(true);
-  await confirmedChange(()=>show('Weekly drafts saved','<p>Check artwork and approve each post in its saved promotion. Nothing was scheduled or sent.</p>'+batches.map(({x,drafts})=>btn('Open '+dexWeekGroupName(x,drafts[0].batchLabel),'flow-open:'+x.id+'|'+drafts[0].batchId,'primary')).join('')+dexWeekMailChoices(batches),btn('Back to weekly review','dex-week-queue','quiet')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true,mobileSheet:front}));
+  await confirmedChange(()=>show('Weekly drafts saved',dexWeekHandoff(batches),btn('Back to weekly review','dex-week-queue','quiet'),{lesson:false,simpleGuide:true,mobileSheet:front}));
  }catch(ex){if(modal===ref)status.textContent=ex.message||'Could not save the selected weekly drafts.';}
  finally{dexWeekBusy=false;if(f.isConnected)lockMediaForm(f,false);}
 }

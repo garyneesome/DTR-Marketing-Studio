@@ -4,9 +4,9 @@ const assert=require('node:assert/strict'),path=require('node:path');
 const clipBytes=Buffer.from('GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAIzEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEjTbuMU6uEHFO7a1OsggId7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjEuNy4xMDNXQYxMYXZmNjEuNy4xMDNEiYhAj0AAAAAAABZUrmvIrgEAAAAAAAA/14EBc8WIr3N2Ppe7l/ecgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QdzWUA4JCwgVq6gaCagQJVsIRVuYEBElTDZ/tzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYxLjcuMTAzc3PWY8CLY8WIr3N2Ppe7l/dnyKFFo4dFTkNPREVSRIeUTGF2YzYxLjE5LjEwMSBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAxLjAwMDAwMDAwMAAfQ7Z19eeBAKPWgQAAgDAGAJ0BKloAoAAARwiFhYiFhIgCAgJ1qgP4A/oCBsqT4Iaqk13EOqpNdxDqqTXcQ6qk13EOqpNdxBgA/v1u8//itYdZxf+K3//TZPFXjP/piwCjmIEB9AARAgAJESQAGAAYWC/0AAiFa2AAABxTu2uRu4+zgQC3iveBAfGCAaPwgQM=','base64');
 const reusableId=require('node:crypto').createHash('sha256').update(clipBytes).digest('hex');
 module.exports=async browser=>{
- for(const [width,front] of [[1120,false],[390,true]]){
+ for(const [width,front] of [[1120,false],[390,true],[320,true]]){
   const page=await browser.newPage({viewport:{width,height:860}});
-  let heldCalendar,refreshCount=0;
+  let heldCalendar,heldSave,refreshCount=0;
   page.setDefaultTimeout(8000);
   let pack,workspace,calendarLimited=false,storedImage='',mediaFailure=false,saveFailure=false,clipUnavailable=true,clipCorrupted=false;const imgId='a'.repeat(64),saves=[],actions=[],errors=[],calendarItems=[];
   page.on('pageerror',err=>errors.push(err.message));
@@ -56,6 +56,7 @@ module.exports=async browser=>{
     }
     if(action==='dtrms_pub_calendar'){if(heldCalendar)await heldCalendar;data={items:calendarItems,limited:calendarLimited};}
     if(action==='dtrms_save'){
+     if(heldSave)await heldSave;
      if(saveFailure)return r.fulfill({status:503,json:{success:false,data:{message:'Not saved'}}});
      workspace=JSON.parse(p.get('state'));workspace.revision++;saves.push(workspace);data={revision:workspace.revision};}
     return r.fulfill({json:{success:true,data}});
@@ -115,14 +116,33 @@ module.exports=async browser=>{
    await save.click();
    await dialog.getByText('The product changed or is no longer available. No drafts were saved. Reopen your weekly review.',{exact:true}).waitFor();
    assert.equal(saves.length,0);
+   let releaseSave;
+   heldSave=new Promise(resolve=>{releaseSave=resolve;});
    pack.shop=product;await shop.getByRole('checkbox').last().check();await save.click();
+   try{
+    await dialog.getByRole('heading',{name:'Saving your work',exact:true}).waitFor();
+    assert.equal(await dialog.getByRole('button',{name:'Review first promotion',exact:true}).count(),0);
+    assert.equal(saves.length,0);
+   }finally{releaseSave();heldSave=null;}
    await dialog.getByRole('heading',{name:'Weekly drafts saved'}).waitFor();
+   const nextReview=dialog.getByRole('button',{name:'Review first promotion',exact:true});
+   const others=dialog.locator('.ms-dex-handoff-others');
+   assert.equal(await dialog.locator('.ms-dex-handoff .ms-btn.primary').count(),1);
+   await dialog.getByText('4 drafts saved · Nothing scheduled or sent.',{exact:true}).waitFor();
+   assert.ok((await nextReview.boundingBox()).height>=44);
+   assert.equal(await others.evaluate(el=>el.open),false);
+   assert.equal(await others.getByRole('button',{name:'Open Demo radio',exact:true}).count(),0);
+   assert.ok(await dialog.locator('.ms-dex-handoff').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   await others.locator('summary').click();
+   assert.equal(await others.getByRole('button',{name:'Open Demo radio',exact:true}).count(),1);
+   await others.locator('summary').click();
    assert.equal(saves.length,1);
    assert.equal(refreshCount,1,'Saving a selection must not refresh its suggestions');
    const byId=id=>workspace.campaigns.find(x=>x.id===id).drafts;
    assert.deepEqual(byId('release').map(d=>[d.kind,d.text,d.approved]),[['Facebook post','Original Facebook post',true],['Instagram post','My edited Instagram caption for this release.',false]]);
    assert.deepEqual(byId('radio').map(d=>[d.kind,d.text,d.approved]),[['Facebook post','Tune in for Demo radio.\n\nWhere to tune in:\nhttps://studioweek.test/listen/?show=7&ref=dex\n\n— Nightshift Radio',false]]);
    assert.ok(byId('radio')[0].batchId);
+   assert.equal(await nextReview.getAttribute('data-action'),'flow-open:release|'+byId('release')[1].batchId);
    const merch=workspace.campaigns.find(c=>c.nativeProductId===22);
    assert.ok(merch);
    assert.equal(merch.link,'https://studioweek.test/product/vinyl/');
@@ -271,7 +291,8 @@ module.exports=async browser=>{
    const savedStory=byId('release').find(d=>d.kind==='Instagram / Facebook Story');
    assert.equal(savedStory.approved,false);assert.equal(savedStory.text,'Demo Story wording');
    assert.equal(savedStory.post.postFormat,'Story / short video cover');
-   await dialog.getByRole('button',{name:'Open Demo release',exact:true}).click();
+   assert.equal(await dialog.locator('.ms-dex-handoff-others').count(),0);
+   await dialog.getByRole('button',{name:'Review this promotion',exact:true}).click();
    await page.getByRole('button',{name:'Review Instagram / Facebook Story',exact:true}).click();
    await dialog.getByRole('button',{name:'Continue to artwork',exact:true}).click();
    assert.deepEqual(await dialog.locator('canvas').first().evaluate(el=>[el.width,el.height]),[1080,1920]);
@@ -300,6 +321,9 @@ module.exports=async browser=>{
    assert.match(clip.text,/HOOK/);assert.doesNotMatch(clip.text,/Caption:|My public TikTok copy/);
    assert.equal(clip.videoId,undefined);assert.equal(clip.approved,false);assert.equal(clip.videoApproved,false);
    assert.notEqual(clip.batchId,feed.batchId,'A TikTok video must not block the saved feed promotion');
+   assert.equal(await dialog.getByRole('button',{name:'Review first promotion',exact:true}).getAttribute('data-action'),'flow-open:changed|'+feed.batchId);
+   assert.equal(await dialog.getByRole('button',{name:'Open Updated title · TikTok',exact:true}).count(),0);
+   await dialog.locator('.ms-dex-handoff-others summary').click();
    await dialog.getByRole('button',{name:'Open Updated title · TikTok',exact:true}).click();
    await page.getByRole('button',{name:'Review TikTok video',exact:true}).click();
    assert.equal(await dialog.locator('[name="videoCaption"]').inputValue(),'My public TikTok copy.');

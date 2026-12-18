@@ -652,3 +652,16 @@ for(const busyTarget of [{videoId:'2'.repeat(64)},{audioId:'3'.repeat(64)},{foot
  assert.equal(M.dexReusableVideo({drafts:[completedClip]},{...weeklyVideo,...busyTarget}),null);
 assert.equal(M.dexReusableVideo({drafts:[weeklyVideo]},weeklyVideo),null);
 console.log('Dex weekly TikTok same-campaign video reuse eligibility passed');
+
+const handoff=(id,date,kind,nativeProductId)=>({x:{id,date,nativeProductId},drafts:[{kind}]});
+const feed1=handoff('first-feed','2026-12-21','Instagram post'),
+ feed2=handoff('later-feed','2026-12-22','Facebook post'),
+ shopReview=handoff('shop','2026-12-20','Facebook post',1),
+ storyReview=handoff('story','2026-12-20','Instagram / Facebook Story'),
+ tiktokReview=handoff('clip','2026-12-19','TikTok video');
+const justSaved=[tiktokReview,shopReview,feed2,storyReview,feed1];
+assert.deepEqual(M.dexWeeklyHandoff(justSaved),[feed1,feed2,shopReview,storyReview,tiktokReview]);
+assert.equal(justSaved[0],tiktokReview);
+assert.deepEqual(M.dexWeeklyHandoff([tiktokReview]),[tiktokReview]);
+assert.deepEqual(M.dexWeeklyHandoff([{x:{},drafts:[]},null]),[]);
+console.log('Dex weekly handoff prioritises campaign feeds and preserves the saved promotion list');

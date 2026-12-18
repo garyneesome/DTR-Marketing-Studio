@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.40. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.41. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
 
 ### Review my week
 
@@ -408,3 +408,7 @@ In **Dex → Review my week**, Dex uses the saved campaign name, date and artist
 ### Reusing a campaign video for TikTok
 
 Open a saved Dex weekly TikTok draft and proceed to the video step. If this campaign already has an approved finished clip, **Use saved campaign video** checks the saved file and opens it in the preview. Use a vertical clip. Your TikTok caption stays as written, and approval is separate: watch the video and check its caption and rights before approving this post.
+
+### What happens after saving weekly drafts?
+
+Dex shows one next step. When you save multiple promotions, **Review first promotion** starts with a campaign feed post if one is included. Open **Other saved promotions** to pick a different group, or return to **Review my week → Saved promotions** later. Saving drafts does not schedule or approve them.

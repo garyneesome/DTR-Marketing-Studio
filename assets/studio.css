@@ -1833,6 +1833,24 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 :is(.ms-dex-mail,.ms-dex-options) summary{cursor:pointer;min-height:44px;align-content:center}
 :is(.ms-dex-mail,.ms-dex-options) .ms-btn{min-height:44px;white-space:normal}
 
+/* Save confirmation: one primary action with optional work disclosed below. */
+#dtrms-app .ms-dex-handoff{display:grid;gap:12px;min-width:0}
+#dtrms-app .ms-dex-handoff-count{margin:0;font-variant-numeric:tabular-nums;text-wrap:pretty}
+#dtrms-app .ms-dex-handoff-next{display:grid;justify-items:start;gap:6px;min-width:0;padding:14px;border:1px solid var(--studio-line,var(--ms-border,#466252));border-radius:16px;background:var(--studio-tint,transparent)}
+#dtrms-app .ms-dex-handoff-next :is(h3,p){margin:0;overflow-wrap:anywhere}
+#dtrms-app .ms-dex-handoff-next h3{text-wrap:balance}
+#dtrms-app .ms-dex-handoff-next p{text-wrap:pretty}
+#dtrms-app .ms-dex-handoff-next .ms-btn{margin:4px 0 0}
+#dtrms-app .ms-dex-handoff :is(.ms-btn,summary){min-height:44px}
+#dtrms-app .ms-dex-handoff .ms-btn{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#dtrms-app .ms-dex-handoff-others summary{cursor:pointer;align-content:center}
+#dtrms-app .ms-dex-handoff-others summary span{font-variant-numeric:tabular-nums}
+#dtrms-app .ms-dex-handoff-others ul{display:grid;gap:0;margin:0;padding:0;list-style:none}
+#dtrms-app .ms-dex-handoff-others li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--studio-line,var(--ms-border,#466252))}
+#dtrms-app .ms-dex-handoff-others li>div{flex:1 1 10em;display:grid;min-width:0;overflow-wrap:anywhere}
+#dtrms-app .ms-dex-handoff>.ms-dex-mail{margin:0}
+@media(max-width:740px){#dtrms-app .ms-dex-handoff-next .ms-btn{width:100%}}
+
 .ms-dex-saved{margin-block:0 1rem;padding:.15rem .85rem .45rem;border:1px solid var(--ms-border,#466252);border-radius:14px}
 .ms-dex-saved summary{min-height:44px;align-content:center;cursor:pointer}
 .ms-dex-saved p{margin-block:.15rem .65rem}
