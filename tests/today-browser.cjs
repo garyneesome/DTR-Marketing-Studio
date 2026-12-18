@@ -42,6 +42,9 @@ try{
   assert.equal(await page.locator('.ms-ask-entry').count(),0);
   assert.equal(await nav.getByRole('button').count(),6);
   assert.equal(await nav.locator('[aria-current=page]').innerText(),'Today');
+  const palette=await nav.locator('[aria-current=page]').evaluate(el=>({active:getComputedStyle(el).color,inactive:getComputedStyle(el.parentElement.querySelector('[data-action="nav:more"]')).color,bg:getComputedStyle(el).backgroundColor}));
+  assert.notEqual(palette.active,palette.inactive);
+  assert.notEqual(palette.bg,'rgba(0, 0, 0, 0)');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No whole-page horizontal overflow: '+width);
   for(const box of await nav.getByRole('button').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().toJSON())))assert.ok(box.width>=44&&box.height>=44,'Targets should be at least 44px: '+width);
   const dockPlacement=await nav.evaluate(el=>({position:getComputedStyle(el).position,bottom:el.getBoundingClientRect().bottom,window:innerHeight}));
