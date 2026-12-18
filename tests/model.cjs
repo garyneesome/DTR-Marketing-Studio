@@ -229,6 +229,11 @@ assert.equal(posts[0].kind,'Facebook post');assert.equal(posts[1].kind,'TikTok v
  assert.equal(M.nextPlatformDraft(c,source,[],false),null);assert.equal(M.nextPlatformDraft(c,source,[],true,true),null);
  assert.equal(M.nextPlatformDraft({...c,drafts:[source,{...ready,manualHandoffAt:'2026-12-12T12:00:00Z'}]},source,[],true),null);
  assert.equal(M.nextPlatformDraft(c,{...source,batchId:''},[],true),null);
+ const lone={...source,batchId:''},other={...ready,batchId:''},loose={...c,drafts:[lone,{...review,batchId:''},{...ready,id:'other-batch'},other]};
+ assert.deepEqual(M.nextPlatformDraft(loose,lone,[],true),{draftId:'b',kind:'Instagram post',action:'publish'});
+ assert.equal(M.nextPlatformDraft(loose,lone,[{campaign:'c',draft:'b',receipt:{state:'queued',id:'existing'}}],true),null);
+ assert.equal(M.nextPlatformDraft({...loose,drafts:[lone,{...other,manualReminderAt:'2027-01-02T16:00:00Z'}]},lone,[],true),null);
+ assert.equal(M.nextPlatformDraft({...loose,drafts:[lone,{...other,contactId:'contact'}]},lone,[],true),null);
 }
 {const cs=[{id:'a',name:'Underground EP'},{id:'b',name:'Radio Friday'}];
  assert.equal(M.contextualMarketingIntent('Create a Facebook post',cs,'a').campaignId,'a');

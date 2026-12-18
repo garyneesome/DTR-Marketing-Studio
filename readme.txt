@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.24
+Stable tag: 0.275.25
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.25: Continue to the next saved platform post from the Buffer receipt, without closing the publish window or sending automatically.
 0.275.24: Guided newsletter setup, local checkout detection, optional Elementor footer placement, and separate compose and test screens.
 0.275.23: Load DTR thumbnails through Studio, enlarge product images and return from campaign review to the same search results.
 

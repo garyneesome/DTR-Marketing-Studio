@@ -1061,9 +1061,15 @@ function resumablePromotion(campaigns,records=[],loaded=false,limited=false,pref
 }
 // Prefer an existing companion over creating a duplicate platform version.
 function nextPlatformDraft(c,source,records=[],loaded=false,limited=false){
- if(!c||!source||!loaded||limited||!source.batchId)return null;
- const group=batchGroups(c).find(g=>g.id===source.batchId);if(!group)return null;
- const candidates=group.items.filter(d=>d.id!==source.id&&d.kind!==source.kind).map(d=>({d,s:phonePostStatus(c,d,records,loaded,limited)})).filter(({d,s})=>!d.manualReminderAt&&!s.protected&&(s.ready||s.review));
+ if(!c||!source||!loaded||limited||source.contactId)return null;
+ const group=source.batchId?batchGroups(c).find(g=>g.id===source.batchId):null;
+ if(source.batchId&&!group)return null;
+ // Older campaigns can have individually saved posts. Use only approved, ungrouped companions there.
+ const items=group?group.items:(c.drafts||[]).filter(d=>!d.batchId&&postReady(d));
+ const sourcePlatform=publishingPlatformKeys[source.kind];
+ const statuses=phonePostStatuses(c,records,loaded,limited);
+ const candidates=items.filter(d=>d.id!==source.id&&!d.contactId&&publishingPlatformKeys[d.kind]&&publishingPlatformKeys[d.kind]!=='general'&&publishingPlatformKeys[d.kind]!==sourcePlatform)
+  .map(d=>({d,s:statuses.get(d.id)})).filter(({d,s})=>!d.manualReminderAt&&s&&!s.protected&&(s.ready||s.review));
  const next=candidates.find(r=>r.s.ready)||candidates[0];
  return next?{draftId:next.d.id,kind:next.d.kind,action:next.s.ready?'publish':'review'}:null;
 }

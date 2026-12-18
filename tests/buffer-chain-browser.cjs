@@ -1,0 +1,77 @@
+const assert=require('node:assert/strict'),path=require('node:path');
+module.exports=async function bufferChain(browser){
+ for(const mode of ['continue','already-sent','unverified']){
+  const page=await browser.newPage({viewport:{width:mode==='continue'?1120:390,height:850}});
+  page.setDefaultTimeout(8000);
+  const errors=[],posts=[],records=[];page.on('pageerror',e=>errors.push(e.message));
+  const campaign='fixture-campaign',ref={state:'queued',status:'scheduled',id:'ig-receipt',delivery:'automatic'};
+  const saved=(draft,key,receipt)=>({key,campaign,draft,receipt});
+  await page.route('https://buffer-chain.test/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
+  await page.route('https://buffer-chain.test/save',async route=>{
+   const raw=route.request().postData(),p=new URLSearchParams(raw);
+   if((route.request().headers()['content-type']||'').includes('multipart/form-data'))
+    for(const m of raw.matchAll(/name="([^"]+)"\r\n\r\n([^\r\n]*)/g))p.set(m[1],m[2]);
+   const action=p.get('action');
+   let data={};
+   if(action==='dtrms_pub_calendar')data={items:records,limited:false};
+   if(action==='dtrms_pub_settings')data={connected:true};
+   if(action==='dtrms_pub_orgs')data={organizations:[{id:'workspace',name:'Fixture workspace'}]};
+   if(action==='dtrms_pub_channels')data={channels:[{id:'ig',name:'Fixture Instagram',service:'instagram',type:'business'},{id:'fb',name:'Fixture Facebook',service:'facebook',type:'page'}]};
+   if(action==='dtrms_pub_receipt')data={receipt:records.find(r=>r.draft===p.get('draft'))?.receipt||null};
+   if(action==='dtrms_pub_schedule'){
+    const draft=p.get('draft');posts.push([draft,p.get('channel')]);
+    const receipt=draft==='instagram'?{...ref,...(mode==='unverified'?{contentVerified:false}:{})}:{...ref,id:'fb-receipt'};
+    records.push(saved(draft,draft+'-key',receipt));data={receipt};
+   }
+   if(action==='dtrms_save')data={revision:1};
+   return route.fulfill({json:{success:true,data}});
+  });
+  await page.goto('https://buffer-chain.test/');
+  await page.addStyleTag({path:path.resolve('assets/studio.css')});
+  await page.evaluate((grouped)=>{
+   const posts=[{id:'instagram',kind:'Instagram post',text:'Instagram fixture caption',approved:true,packageDate:'2027-01-05'},{id:'facebook',kind:'Facebook post',text:'Facebook fixture caption',approved:true,packageDate:'2027-01-05'}];
+   if(grouped)for(const post of posts){post.batchId='batch-one';post.batchLabel='Release promotion';}
+   window.DTRMS={front:true,canConfigure:false,sessionUser:7,ajax:'https://buffer-chain.test/save',nonce:'fixture',state:{revision:0,brand:'DTR',publishingPrefs:{instagram:'Schedule through Buffer',facebook:'Schedule through Buffer'},welcome:true,onboarding:{stage:'complete'},campaigns:[{id:'fixture-campaign',name:'Fixture release',type:'Music release',date:'2027-01-05',drafts:posts}]}};
+  },mode!=='already-sent');
+  for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});
+  await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).click();
+  const dialog=page.getByRole('dialog');
+  await page.locator('.ms-phone-library [data-action="studio-filter:ready"]').click();
+  await page.locator('[data-phone-thumb="instagram"]').click();
+  const publish=dialog.locator('[data-action^="preferred-publish:"]');
+  await publish.click();
+  await dialog.getByRole('radio',{name:'Publish now',exact:true}).check();
+  await dialog.getByRole('button',{name:'Send to Buffer',exact:true}).click();
+  await dialog.getByRole('heading',{name:'Sent to Buffer',exact:true}).waitFor();
+  assert.deepEqual(posts,[['instagram','ig']]);
+  const next=dialog.getByRole('button',{name:'Continue to Facebook post',exact:true});
+  if(mode==='unverified'){
+   assert.equal(await next.count(),0);
+   assert.ok(await dialog.getByText(/returned caption or artwork did not match/).isVisible());
+  }else{
+   await next.waitFor();
+   if(mode==='already-sent')records.push(saved('facebook','from-another-tab',{...ref,id:'other-fb'}));
+   await next.click();
+   if(mode==='already-sent'){
+    await dialog.getByRole('heading',{name:'Review your promotion',exact:true}).waitFor();
+    assert.equal(await dialog.getByRole('button',{name:'Send to Buffer',exact:true}).count(),0);
+   }else{
+    await dialog.getByRole('heading',{name:'Facebook post',exact:true}).waitFor();
+    await dialog.getByText('Facebook fixture caption',{exact:true}).waitFor();
+    assert.notEqual(await page.locator('.ms-shell').getAttribute('inert'),null,'Publishing stays in the guide window');
+    assert.deepEqual(posts,[['instagram','ig']],'Continuing only opens the existing draft');
+    await dialog.locator('[data-action^="preferred-publish:"]').click();
+  await dialog.getByRole('radio',{name:'Publish now',exact:true}).check();
+    await dialog.getByRole('button',{name:'Send to Buffer',exact:true}).click();
+    await dialog.getByRole('heading',{name:'Sent to Buffer',exact:true}).waitFor();
+    await dialog.getByRole('button',{name:'Finish',exact:true}).waitFor();
+    assert.deepEqual(posts,[['instagram','ig'],['facebook','fb']]);
+    assert.equal(await dialog.getByRole('button',{name:/Continue to/}).count(),0);
+   }
+   if(mode==='already-sent')assert.deepEqual(posts,[['instagram','ig']]);
+  }
+  assert.deepEqual(errors,[]);
+  await page.close();
+ }
+ console.log('Buffer receipt continues to the next saved platform; stale or unverified results do not submit a post.');
+};

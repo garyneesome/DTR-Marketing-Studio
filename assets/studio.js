@@ -289,7 +289,34 @@ async function resolveBufferAttempt(key,absent){
  else if(result.receipt){item.receipt=result.receipt;publishingReceipt(result.receipt);}
  }catch(ex){if(s?.isConnected)s.textContent=ex.message;}finally{publishingBusy=false;}
 }
-function publishingReceipt(r){calendarLoaded=false;const sourceCampaign=state.campaigns.find(x=>x.id===publishingSession?.campaign),source=sourceCampaign?.drafts.find(d=>d.id===publishingSession?.draft);show(r.state==='queued'?'Sent to Buffer':'Check your Buffer queue',`<p>${r.state==='queued'?'Buffer has accepted the post. This is a scheduling receipt, not confirmation that it is live.':'An earlier attempt has not been confirmed. Do not create another post until you check Buffer.'}</p>${r.contentVerified===false?'<p><strong>Check the post in Buffer:</strong> the returned caption or artwork did not match the submitted content. Do not send it again.</p>':''}${r.id?'<p>Reference: '+e(r.id)+'</p>':''}${r.dueAt?'<p>Scheduled time: '+e(new Date(r.dueAt).toLocaleString())+'</p>':''}<p>${r.delivery==='notification'?'You will need to finish publishing through your Buffer mobile reminder.':''}</p><p><a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer">Open Buffer to check, reschedule or cancel ↗</a></p>`,(r.state==='pending'&&publishingSession?btn('Resolve previous attempt','pub-check-attempt','primary'):btn(source?.crossBatch?'Continue promotion':'Finish','close','primary'))+((r.state==='queued'&&r.id&&r.contentVerified!==false)?crossPlatformButton(sourceCampaign,source):'')+btn('Open publishing calendar','nav:publishing'),{lesson:false,publishing:true,simpleGuide:true});}
+function publishingReceipt(r){
+ const session=publishingSession,sourceCampaign=state.campaigns.find(x=>x.id===session?.campaign),source=sourceCampaign?.drafts.find(d=>d.id===session?.draft);
+ const accepted=r.state==='queued'&&!!r.id&&r.contentVerified!==false;
+ const currentStatus=accepted?M.nextPlatformDraft(sourceCampaign,source,calendarRecords,calendarLoaded,calendarLimited):null;
+ const check=accepted&&!calendarLoaded&&!calendarBusy&&M.nextPlatformDraft(sourceCampaign,source,calendarRecords,true,false);
+ const body='<p>'+(r.state==='queued'?'Buffer has accepted the post. This is a scheduling receipt, not confirmation that it is live.':'An earlier attempt has not been confirmed. Do not create another post until you check Buffer.')+'</p>'+
+  (r.contentVerified===false?'<p><strong>Check the post in Buffer:</strong> the returned caption or artwork did not match the submitted content. Do not send it again.</p>':'')+
+  (r.id?'<p>Reference: '+e(r.id)+'</p>':'')+(r.dueAt?'<p>Scheduled time: '+e(new Date(r.dueAt).toLocaleString())+'</p>':'')+
+  (r.delivery==='notification'?'<p>You will need to finish publishing through your Buffer mobile reminder.</p>':'')+
+  '<p><a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer">Open Buffer to check, reschedule or cancel ↗</a></p>';
+ const display=(next,checking=false)=>{
+  const nextAction=next?btn((next.action==='review'?'Review ':'Continue to ')+next.kind,'phone-next-platform:'+sourceCampaign.id+'|'+source.id+'|'+next.draftId,'primary'):'';
+  const footer=r.state==='pending'&&session?btn('Resolve previous attempt','pub-check-attempt','primary'):nextAction+btn(next?'Finish for now':source?.crossBatch?'Continue promotion':'Finish','close',next?'quiet':'primary');
+  show(r.state==='queued'?'Sent to Buffer':'Check your Buffer queue',body+
+   (next?'<p class="ms-context-guide"><strong>Next up: '+e(next.kind)+'</strong><br>Continue with the saved post. You will review it before sending.</p>':checking?'<p role="status">Checking for another post in this campaign…</p>':''),footer+
+   (accepted&&!next&&!checking?crossPlatformButton(sourceCampaign,source):'')+btn('Open publishing calendar','nav:publishing','quiet'),{lesson:false,publishing:true,simpleGuide:true});
+ };
+ calendarLoaded=false;
+ display(currentStatus,!!check);
+ if(check){
+  const ref=modal;
+  request('dtrms_pub_calendar',{revision:String(state.revision||0)}).then(data=>{
+   if(modal!==ref||sessionMismatch)return;
+   applyCalendarSnapshot(data);
+   display(M.nextPlatformDraft(sourceCampaign,source,calendarRecords,calendarLoaded,calendarLimited));
+  }).catch(()=>{if(modal===ref)display(null);});
+ }
+}
 async function publishingDisconnect(){if(publishingBusy||!await studioConfirm('Remove the saved Buffer key? Scheduled posts remain in Buffer.'))return;try{await request('dtrms_pub_settings',{disconnect:'yes'});publishingSetup();}catch(ex){studioAlert(ex.message);}}
 
 async function renewStudioSession(){if(!front||!cfg.sessionUser||sessionChecking)return;sessionChecking=true;connectionStatus();try{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);let response,result;try{response=await fetch(cfg.ajax,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action:'dtrms_session'}),signal:controller.signal});result=await response.json();}finally{clearTimeout(timer);}if(!response.ok||!result.success)throw Error('Sign in with your original WordPress account, then check the session again.');if(Number(result.data?.user)!==Number(cfg.sessionUser)){sessionMismatch=true;draftPreviewCache.clear();calendarPreviewCache.clear();throw Error('A different WordPress account is signed in. Sign in with the original account before saving.');}if(typeof result.data?.nonce!=='string'||!result.data.nonce)throw Error('The session could not be renewed.');cfg.nonce=result.data.nonce;sessionMismatch=false;sessionIssue='';connectionNote='Session restored. Retry your save or the interrupted action. No publishing request has been repeated.';}catch(ex){sessionIssue=ex.message||'Session check failed. Keep your work open.';}finally{sessionChecking=false;status();}}
@@ -2437,17 +2464,24 @@ function manualCompletion(x,d){
  show('Manual publication recorded',context+'<p>Your confirmation is saved in the publishing calendar. This is your record, not verification by the social platform.</p>'+progress+(next?'<div class="ms-context-guide"><strong>Next platform</strong><p>'+e(next.kind)+' is already in this promotion. Continue with the saved draft without creating another version.</p>'+btn(label,'phone-next-platform:'+x.id+'|'+d.id+'|'+next.draftId,'primary')+'</div>':reuse?'<div class="ms-context-guide"><strong>Want to reach another platform?</strong><p>Reuse this post to prepare another version. You will review it before publishing.</p>'+crossPlatformButton(x,d,'primary')+'</div>':''),continuation+(group?btn('Open publishing calendar','nav:publishing','quiet'):'')+btn('Close','close','text-link'),{lesson:false,simpleGuide:true});
 }
 async function openNextPlatform(arg){
- if(busy||dirty||err||publishingBusy||mediaSaving)return;
- const [cid,sid,did]=arg.split('|'),x=state.campaigns.find(z=>z.id===cid),source=x?.drafts.find(d=>d.id===sid);if(!source||!await close())return;
+ if(busy||dirty||err||publishingBusy||mediaSaving||sessionMismatch)return;
+ const [cid,sid,did]=arg.split('|'),x=state.campaigns.find(z=>z.id===cid),source=x?.drafts.find(d=>d.id===sid);
+ if(!source)return;
+ const back=btn(source.batchId?'Open promotion':'Open campaign publishing',source.batchId?'flow-open:'+cid+'|'+source.batchId:'step:publishing','primary')+btn('Close','close','quiet');
+ if(modal?.publishing){
+  if(publishingSession?.videoUrl)URL.revokeObjectURL(publishingSession.videoUrl);
+  publishingSession=null;
+ }
  show('Checking your next post','<p role="status">Checking saved publishing records…</p>',btn('Cancel','close','quiet'),{lesson:false,simpleGuide:true});const ref=modal;
  try{
   const r=await request('dtrms_pub_calendar',{revision:String(state.revision||0)});if(modal!==ref)return;
   applyCalendarSnapshot(r);
   const next=M.nextPlatformDraft(x,source,calendarRecords,calendarLoaded,calendarLimited);
-  if(!next||next.draftId!==did||busy||dirty||err||publishingBusy||mediaSaving){show('Review your promotion','<p>The next available post has changed or publishing records are incomplete. Review your saved promotion before continuing.</p>',btn('Open promotion','flow-open:'+cid+'|'+source.batchId,'primary')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true});return;}
-  current=cid;activeBatch=source.batchId;const d=x.drafts.find(z=>z.id===did);close(true);go('batch');
-  if(next.action==='review'){instagramForm(d,d.kind,true);if(modal)modal.phoneIndividual=true;}else phonePostPreview(d.id);
- }catch(ex){if(modal===ref){calendarLoaded=false;show('Could not check the next post','<p>'+e(ex.message)+'</p>',btn('Open promotion','flow-open:'+cid+'|'+source.batchId,'primary')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true});}}
+  if(!next||next.draftId!==did||busy||dirty||err||publishingBusy||mediaSaving||sessionMismatch){show('Review your promotion','<p>The next available post has changed or publishing records are incomplete. Review your saved promotion before continuing.</p>',back,{lesson:false,simpleGuide:true});return;}
+  current=cid;if(source.batchId)activeBatch=source.batchId;
+  const d=x.drafts.find(z=>z.id===did);
+  if(next.action==='review'){instagramForm(d,d.kind,true);if(modal)modal.phoneIndividual=true;}else await phonePostPreview(d.id);
+ }catch(ex){if(modal===ref){calendarLoaded=false;show('Could not check the next post','<p>'+e(ex.message)+'</p>',back,{lesson:false,simpleGuide:true});}}
 }
 async function recordPhonePublication(arg){
  if(modal?.shareBusy)return;
