@@ -1093,38 +1093,44 @@ let dexWeekPack=cfg.dexWeekly||{},dexWeekBusy=false;
 const dexWeekKinds={Facebook:'Facebook post',Instagram:'Instagram post'};
 function dexWeekRows(pack=dexWeekPack){
  if(!pack.enabled||!pack.prepared||!Array.isArray(pack.items))return [];
- return pack.items.flatMap(item=>{
-  const x=state.campaigns.find(c=>c.id===item.id&&c.date===item.date&&c.name===item.name&&c.type===item.type&&!c.nativeProductId);
-  if(!x||x.date<M.today())return [];
+ const items=[...pack.items,...(pack.shopEnabled&&pack.shop?[pack.shop]:[])];
+ return items.flatMap(item=>{
+  const productId=M.nativeProductId(item.productId),product=!!productId;
+  if(product&&(!safeUrl(item.link)||typeof item.name!=='string'||!item.name.trim()||
+   M.websiteCampaignMatches({nativeProductId:productId,link:item.link},state.campaigns).length))return [];
+  const x=product?null:state.campaigns.find(c=>c.id===item.id&&c.date===item.date&&c.name===item.name&&c.type===item.type&&!c.nativeProductId);
+  if(!product&&(!x||x.date<M.today()))return [];
+  const group=product?'product:'+item.id:item.id;
   return (item.drafts||[]).flatMap(({platform,text})=>{
    if(!Object.hasOwn(dexWeekKinds,platform)||typeof text!=='string'||!text.trim()||text.length>2200)return [];
-   const key=item.id+'|'+platform,kind=dexWeekKinds[platform];
-   const saved=x.drafts.some(d=>d.kind===kind&&!d.contactId),skipped=(pack.skipped||[]).includes(key);
-   return [{key,platform,text,kind,x,saved,skipped}];
+   const key=group+'|'+platform,kind=dexWeekKinds[platform];
+   const saved=x?.drafts.some(d=>d.kind===kind&&!d.contactId),skipped=(pack.skipped||[]).includes(key);
+   return [{key,group,productId,item,platform,text,kind,x,saved,skipped}];
   });
  });
 }
 function dexWeekQueueButton(){return btn('Review my week','dex-week-queue','primary');}
 function dexWeekQueuePanel(){
  if(!Object.hasOwn(cfg,'dexWeekly'))return '';
- const count=dexWeekRows().filter(row=>!row.saved&&!row.skipped&&row.x.drafts.length<100).length;
+ const count=dexWeekRows().filter(row=>!row.saved&&!row.skipped&&(row.x?.drafts.length||0)<100).length;
  const lead=count?count+(count===1?' draft to review':' drafts to review'):dexWeekPack.enabled?'Weekly preparation is on':'Let Dex prepare your week';
  return '<section class="ms-dex-queue-entry" aria-label="Dex weekly drafts"><div><span class="ms-eyebrow">DEX · WEEKLY DRAFTS</span><strong>'+e(lead)+'</strong><small>Facebook and Instagram · nothing is sent</small></div>'+dexWeekQueueButton()+'</section>';
 }
 function dexWeekQueueRender(message=''){
  const p=dexWeekPack,rows=dexWeekRows(),groups=new Map();
- rows.forEach((row,i)=>{if(!groups.has(row.x.id))groups.set(row.x.id,{x:row.x,rows:[]});groups.get(row.x.id).rows.push({...row,i});});
- const open=rows.some(r=>!r.saved&&!r.skipped&&r.x.drafts.length<100);
- const cards=[...groups.values()].map(({x,rows})=>'<section class="ms-dex-queue-group"><h3>'+e(x.name)+'</h3><p>Picked because this '+e(x.type.toLowerCase())+' is coming up on '+e(date(x.date))+'.</p><div class="ms-autopilot-grid">'+rows.map(r=>{
-  const status=r.saved?'Already in your campaign':r.skipped?'Skipped this week':r.x.drafts.length>=100?'Draft limit reached':'Caption ready · artwork to check';
-  const locked=r.saved||r.skipped||r.x.drafts.length>=100;
-  return '<article class="ms-dex-caption-card"><strong>'+e(r.platform)+'</strong><small>'+e(status)+'</small>'+(locked?'':'<label class="ms-task"><input type="checkbox" name="include" value="'+r.i+'" checked> Save this draft</label><p data-dex-week-preview>'+e(r.text)+'</p><details><summary>Edit '+e(r.platform)+' caption</summary>'+area(r.platform+' caption for '+x.name,'caption_'+r.i,r.text,'rows="4" maxlength="2200" data-dex-week-edit')+'</details>'+btn('Skip '+r.platform+' this week','dex-week-queue-skip:'+r.i,'quiet'))+'</article>';
+ rows.forEach((row,i)=>{if(!groups.has(row.group))groups.set(row.group,{item:row.item,product:!!row.productId,rows:[]});groups.get(row.group).rows.push({...row,i});});
+ const open=rows.some(r=>!r.saved&&!r.skipped&&(r.x?.drafts.length||0)<100);
+ const cards=[...groups.values()].map(({item,product,rows})=>'<section class="ms-dex-queue-group"><h3>'+e(item.name)+'</h3>'+(product?'<p><strong>New in the shop</strong> · Added in the last 14 days and in stock when checked. Selecting a caption will create one draft campaign.</p><p><a href="'+e(safeUrl(item.link))+'" target="_blank" rel="noopener noreferrer">View product in the shop</a></p>':'<p>Picked because this '+e(item.type.toLowerCase())+' is coming up on '+e(date(item.date))+'.</p>')+'<div class="ms-autopilot-grid">'+rows.map(r=>{
+  const status=r.saved?'Already in your campaign':r.skipped?'Skipped this week':(r.x?.drafts.length||0)>=100?'Draft limit reached':'Caption ready · artwork to check';
+  const locked=r.saved||r.skipped||(r.x?.drafts.length||0)>=100;
+  return '<article class="ms-dex-caption-card"><strong>'+e(r.platform)+'</strong><small>'+e(status)+'</small>'+(locked?'':'<label class="ms-task"><input type="checkbox" name="include" value="'+r.i+'"'+(product?'':' checked')+'> Save this draft</label><p data-dex-week-preview>'+e(r.text)+'</p><details><summary>Edit '+e(r.platform)+' caption</summary>'+area(r.platform+' caption for '+item.name,'caption_'+r.i,r.text,'rows="4" maxlength="2200" data-dex-week-edit')+'</details>'+btn('Skip '+r.platform+' this week','dex-week-queue-skip:'+r.i,'quiet'))+'</article>';
  }).join('')+'</div></section>').join('');
  const intro=p.enabled?'<p>Dex prepares copy from upcoming saved campaigns, even when Studio is closed. Check the captions here, then review artwork in the saved promotion.</p>':'<p>Let Dex prepare Facebook and Instagram drafts once a week from upcoming saved music releases, radio shows, events and podcasts. No paid AI, automatic scheduling or automatic publishing.</p>';
+ const shop=p.enabled&&p.shopAvailable?'<section class="ms-dex-queue-group"><h3>Shop suggestions</h3><p>'+ (p.shopEnabled?'Dex looks for one recently added, in-stock product on this site each week.':'Optional: let Dex suggest a newly added product from this site’s WooCommerce shop.')+'</p>'+ (p.shopEnabled&&!rows.some(r=>r.productId)?'<p>No new eligible shop suggestion for this review.</p>':'')+btn(p.shopEnabled?'Turn off shop suggestions':'Suggest a shop product','dex-week-queue-mode:'+(p.shopEnabled?'shop-off':'shop-on'),'quiet')+'</section>':'';
  const empty=p.enabled&&!cards?'<p>'+(p.prepared?'No eligible new drafts from saved campaigns for this review.':'The next WordPress background check will prepare your drafts.')+'</p>':'';
  const form=p.enabled&&cards?'<form id="ms-dex-week-queue">'+cards+'<p class="ms-muted">Saving creates draft groups only. Suggested dates are not bookings.</p><p id="ms-dex-week-queue-status" role="status">'+e(message)+'</p>'+(open?submit('Save selected drafts'):'')+'</form>':'<p id="ms-dex-week-queue-status" role="status">'+e(message)+'</p>';
  const footer=(p.enabled?btn('Pause weekly preparation','dex-week-queue-mode:pause','quiet'):btn('Start weekly preparation','dex-week-queue-mode:start','primary'))+btn('Close','close','quiet');
- show('Review my week',intro+empty+form,footer,{lesson:false,simpleGuide:true,mobileSheet:front,dexQueue:true,dexQueueRows:rows,dexQueueWeek:p.week});
+ show('Review my week',intro+empty+form+shop,footer,{lesson:false,simpleGuide:true,mobileSheet:front,dexQueue:true,dexQueueRows:rows,dexQueueWeek:p.week});
 }
 async function dexWeekQueueOpen(){
  if(dexWeekBusy||busy||dirty||err||publishingBusy||mediaSaving||sessionMismatch)return;
@@ -1149,7 +1155,7 @@ async function dexWeekQueueUpdate(mode,key=''){
  try{
   const data=await request('dtrms_dex_weekly_update',{mode,key,week:ref.dexQueueWeek||''});
   dexWeekPack=data.weekly||{};
-  if(modal===ref){render();dexWeekQueueRender(mode==='skip'?'Draft skipped for this week.':mode==='pause'?'Weekly preparation paused. Saved campaign drafts are unchanged.':'Weekly preparation started.');}
+  if(modal===ref){render();dexWeekQueueRender(mode==='skip'?'Draft skipped for this week.':mode==='pause'?'Weekly preparation paused. Saved campaign drafts are unchanged.':mode==='shop-on'?'Shop suggestions turned on.':mode==='shop-off'?'Shop suggestions turned off.':'Weekly preparation started.');}
  }catch(ex){if(modal===ref&&status)status.textContent=ex.message;}
  finally{dexWeekBusy=false;}
 }
@@ -1159,7 +1165,7 @@ async function dexWeekQueueSave(f){
  const form=new FormData(f),picked=[...new Set(form.getAll('include').map(Number))],chosen=[];
  for(const i of picked){
   const row=ref.dexQueueRows[i];if(!row||row.saved||row.skipped)continue;
-  const text=String(form.get('caption_'+i)||'').trim(),phase=row.x.date>M.today()?M.instagramPhases[0]:M.instagramPhases[1];
+  const text=String(form.get('caption_'+i)||'').trim(),phase=row.item.date>M.today()?M.instagramPhases[0]:M.instagramPhases[1];
   const issue=!text?'Enter the caption.':text.length>2200?'Use no more than 2,200 characters.':M.captionIssue(text,phase);
   if(issue){status.textContent=row.platform+': '+issue;const field=f.elements['caption_'+i];if(field){field.closest('details').open=true;field.focus();}return;}
   chosen.push({row,text,phase});
@@ -1177,20 +1183,23 @@ async function dexWeekQueueSave(f){
   const perCampaign=new Map();
   for(const item of chosen){
    const live=available.get(item.row.key);
-   if(dexWeekPack.week!==ref.dexQueueWeek||!live||live.text!==item.row.text||live.x!==item.row.x||snapshot.items.some(r=>r.campaign===live.x.id&&r.kind===live.kind))throw Error('A draft, campaign or publishing record changed. Reopen your weekly review.');
-   if(!perCampaign.has(live.x.id))perCampaign.set(live.x.id,[]);
-   perCampaign.get(live.x.id).push(item);
+   if(dexWeekPack.week!==ref.dexQueueWeek||!live||live.text!==item.row.text||live.x!==item.row.x||live.item.link!==item.row.item.link||live.item.name!==item.row.item.name||live.x&&snapshot.items.some(r=>r.campaign===live.x.id&&r.kind===live.kind))throw Error(item.row.productId?'The product changed or is no longer available. No drafts were saved. Reopen your weekly review.':'A draft, campaign or publishing record changed. Reopen your weekly review.');
+   if(!perCampaign.has(live.group))perCampaign.set(live.group,[]);
+   perCampaign.get(live.group).push(item);
   }
   const batches=[];
+  const newCampaigns=[...perCampaign.values()].filter(items=>items[0].row.productId).length;
+  if(state.campaigns.length+newCampaigns>100)throw Error('Campaign limit reached. Deselect the shop product or remove an unused campaign first.');
   for(const items of perCampaign.values()){
-   const x=items[0].row.x;
+   const {item,productId}=items[0].row;
+   const x=items[0].row.x||M.newCampaign(identityForNewCampaign({name:item.name,type:M.shopCampaignType(item.name),date:M.today(),link:item.link,nativeProductId:productId,genre:'',audience:'',goal:'Awareness',budget:'0'}));
    if(x.drafts.length+items.length>100)throw Error('Draft limit reached for '+x.name+'. No drafts were saved.');
-   const drafts=M.promotionBatch(x,brand(x),{kinds:items.map(z=>z.row.kind),date:M.today(),phase:items[0].phase,label:'Dex weekly drafts',defaults:savedCreationDefaults(x)});
+   const drafts=M.promotionBatch(x,brand(x),{kinds:items.map(z=>z.row.kind),date:M.today(),phase:items[0].phase,label:productId?'Dex shop suggestion':'Dex weekly drafts',defaults:savedCreationDefaults(x)});
    if(drafts.length!==items.length)throw Error('Could not prepare these draft groups.');
    for(const d of drafts){d.text=items.find(z=>z.row.kind===d.kind).text;d.batchMaster=false;d.batchWaiting=false;d.approved=false;}
-   batches.push({x,drafts});
+   batches.push({x,drafts,productId});
   }
-  for(const {x,drafts} of batches){x.drafts.push(...drafts);delete x.checked.c1;delete x.done.content;}
+  for(const {x,drafts,productId} of batches){if(productId)state.campaigns.push(x);x.drafts.push(...drafts);delete x.checked.c1;delete x.done.content;}
   await close(true);
   await confirmedChange(()=>show('Weekly drafts saved','<p>Check artwork and approve each post in its saved promotion. Nothing was scheduled or sent.</p>'+batches.map(({x,drafts})=>btn('Open '+x.name,'flow-open:'+x.id+'|'+drafts[0].batchId,'primary')).join(''),btn('Back to weekly review','dex-week-queue','quiet')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true,mobileSheet:front}));
  }catch(ex){if(modal===ref)status.textContent=ex.message||'Could not save the selected weekly drafts.';}

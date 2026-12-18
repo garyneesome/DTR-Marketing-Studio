@@ -31,6 +31,25 @@ function action_week($post,$ok=true,$http=200){
  }
  throw new RuntimeException('Missing weekly endpoint result.');
 }
+$shop_products=[];$shop_scan=0;
+final class DexShopProduct {
+ public $id,$name,$visibility='visible',$status='publish',$stock='instock',$password='',$type='simple',$purchasable=true,$created,$link;
+ function __construct($id,$name){$this->id=$id;$this->name=$name;$this->created=$GLOBALS['clock'];$this->link='https://shop.test/product/'.$id.'/';}
+ function get_id(){return $this->id;}
+ function get_name(){return $this->name;}
+ function get_status(){return $this->status;}
+ function get_catalog_visibility(){return $this->visibility;}
+ function get_stock_status(){return $this->stock;}
+ function is_purchasable(){return $this->purchasable;}
+ function is_type($type){return $type===$this->type;}
+ function get_date_created(){return $this->created;}
+ function get_permalink(){return $this->link;}
+}
+function wc_get_products($args){$GLOBALS['shop_scan']++;expect_week($args['limit']===20&&$args['status']==='publish'&&$args['type']==='simple','Shop scan is not bounded to published simple products.');return array_values($GLOBALS['shop_products']);}
+function wc_get_product($id){return $GLOBALS['shop_products'][$id]??false;}
+function get_post($id){$p=wc_get_product($id);return $p?(object)['post_type'=>'product','post_status'=>$p->status,'post_password'=>$p->password]:null;}
+function wp_parse_url($url){return parse_url($url);}
+function home_url($path){return 'https://shop.test'.$path;}
 require __DIR__.'/../includes/dex-weekly.php';
 function campaign_week($id,$date,$type='Music release',$other=[]){return ['id'=>$id,'name'=>ucfirst($id),'date'=>$date,'type'=>$type]+$other;}
 $workspace[7]=['campaigns'=>[
@@ -67,6 +86,35 @@ $clock=$clock->modify('+7 days');
 DTRMS_Dex_Weekly::run(7);
 $q=DTRMS_Dex_Weekly::read(7);
 expect_week(array_column($q['items'],'id')===['nextweek']&&!$q['skipped'],'A closed-Studio run did not roll to the next week.');
+expect_week($shop_scan===0&&$q['shopAvailable']&&!$q['shopEnabled']&&!$q['shop'],'WooCommerce scan must be separately opt-in.');
+$shop_products=[
+ 11=>new DexShopProduct(11,'Hidden'),12=>new DexShopProduct(12,'Secret'),13=>new DexShopProduct(13,'Sold out'),14=>new DexShopProduct(14,'Private launch'),
+ 15=>new DexShopProduct(15,'Backorders only'),16=>new DexShopProduct(16,'Old listing'),17=>new DexShopProduct(17,'Already promoted'),
+ 18=>new DexShopProduct(18,'External link'),19=>new DexShopProduct(19,'Unavailable'),20=>new DexShopProduct(20,'No variants verified'),21=>new DexShopProduct(21,'Search only'),
+ 22=>new DexShopProduct(22,'New vinyl'),23=>new DexShopProduct(23,'New cap'),
+];
+$shop_products[11]->visibility='hidden';$shop_products[12]->password='private';$shop_products[13]->stock='outofstock';
+$shop_products[14]->status='private';$shop_products[15]->stock='onbackorder';$shop_products[16]->created=$clock->modify('-15 days');
+$shop_products[18]->link='https://external.test/listing';$shop_products[19]->purchasable=false;$shop_products[20]->type='variable';$shop_products[21]->visibility='search';
+$q=action_week(['mode'=>'shop-on']);
+expect_week($shop_scan===1&&$q['shopEnabled']&&$q['shop']['productId']===22&&count($q['shop']['drafts'])===2,'Only one new, public, purchasable and in-stock product should appear.');
+expect_week($q['shop']['link']===$shop_products[22]->link&&strpos($q['shop']['drafts'][0]['text'],$shop_products[22]->link)!==false,'Facebook copy did not use the confirmed store link.');
+expect_week(strpos($q['shop']['drafts'][1]['text'],'https://')===false&&$source===$workspace&&!DTRMS_Dex_Weekly::read(8)['shopEnabled'],'Shop preparation leaked, changed a campaign, or copied a raw link into Instagram.');
+action_week(['mode'=>'skip','week'=>$q['week'],'key'=>'shop-22|Instagram'],false,409);
+$q=action_week(['mode'=>'skip','week'=>$q['week'],'key'=>'product:shop-22|Instagram']);
+expect_week($q['skipped']===['product:shop-22|Instagram'],'Shop skip not persisted.');
+$shop_products[22]->stock='outofstock';
+expect_week(!DTRMS_Dex_Weekly::read(7)['shop'],'Stock was not rechecked on review.');
+$shop_products[22]->stock='instock';$shop_products[22]->link='https://shop.test/new-link/';
+expect_week(!DTRMS_Dex_Weekly::read(7)['shop'],'Changed link should invalidate the cached suggestion.');
+$shop_products[22]->link='https://shop.test/product/22/';
+$workspace[7]['campaigns'][]=campaign_week('manual-match','2026-12-28','Merchandise',['link'=>$shop_products[22]->link]);
+expect_week(!DTRMS_Dex_Weekly::read(7)['shop'],'A manually saved campaign using the same URL must block a duplicate.');
+array_pop($workspace[7]['campaigns']);
+$q=action_week(['mode'=>'shop-off']);
+expect_week(!$q['shopEnabled']&&!$q['shop'],'Shop toggle did not disable suggestions independently.');
+$q=action_week(['mode'=>'shop-on']);
+expect_week($q['shop']['productId']===22&&$q['skipped']===['product:shop-22|Instagram']&&$shop_scan===1,'Re-enabling must preserve the weekly limit and skips.');
 $roles[7]=false;DTRMS_Dex_Weekly::run(7);
 expect_week(!DTRMS_Dex_Weekly::read(7)['enabled']&&!isset($events[7]),'Revoked access must stop future preparation.');
 DTRMS_Dex_Weekly::delete_user(7);

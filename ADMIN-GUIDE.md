@@ -1,6 +1,6 @@
 # DTR Marketing Studio — administrator guide
 
-Release candidate 0.275.26. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
+Release candidate 0.275.27. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
 
 ## Install, update and grant Studio access
 
@@ -92,3 +92,5 @@ For rejected newsletter attempts check FluentSMTP → Email Logs and the sending
 Leave real subscriber sending off. On staging, open Email marketing, save a preview with a recognisable subject and choose **Email saved preview to myself**. Check the WordPress account inbox and junk folder. A WordPress acceptance message only means the mailer accepted the send. The last result stays with the saved preview until the content, audience or account address changes. If it fails, match the test subject and time in **FluentSMTP → Email Logs** and check the selected connection. Do not resend a campaign from this log. A later provider bounce is a separate event; neither a failed preview nor a successful handoff blocks any subscriber.
 
 If a campaign mailer rejects a message or stops with an unknown outcome, review Email Logs before resuming. Only recipients still waiting can continue; failed or uncertain attempts are never retried by Resume.
+
+On the WooCommerce site, weekly shop suggestions are a separate, per-user opt-in. They scan at most 20 newly added simple products from the preceding 14 days and suggest at most one per week. Draft, hidden, search-only, password-protected, backorder-only and linked products are excluded. Verify stock and the product link on staging before enabling live use.

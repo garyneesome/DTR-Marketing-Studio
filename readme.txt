@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.26
+Stable tag: 0.275.27
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.27: Optional WooCommerce product suggestions in Dex’s weekly review, with availability rechecked before saving.
 0.275.26: Opt-in weekly Dex background drafts for Facebook and Instagram, with one review before saving anything to campaigns.
 0.275.25: Continue to the next saved platform post from the Buffer receipt, without closing the publish window or sending automatically.
 0.275.24: Guided newsletter setup, local checkout detection, optional Elementor footer placement, and separate compose and test screens.

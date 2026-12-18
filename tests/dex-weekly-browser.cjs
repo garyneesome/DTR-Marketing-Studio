@@ -16,6 +16,8 @@ module.exports=async browser=>{
      const mode=p.get('mode');
      if(mode==='start')pack.enabled=true;
      if(mode==='pause')pack.enabled=false;
+     if(mode==='shop-on')pack.shopEnabled=true;
+     if(mode==='shop-off')pack.shopEnabled=false;
      if(mode==='skip')pack.skipped.push(p.get('key'));
      data={weekly:pack};
     }
@@ -33,11 +35,12 @@ module.exports=async browser=>{
      {id:'radio',name:'Demo radio',type:'Radio show',date:d,drafts:[]},
      {id:'changed',name:'Updated title',type:'Event',date:d,drafts:[]}
     ];
-    return {workspace:{revision:0,brand:'DTR',welcome:true,campaigns},pack:{enabled:false,prepared:true,week:DTRMSModel.today(),skipped:[],items:[
+    return {workspace:{revision:0,brand:'DTR',welcome:true,campaigns},pack:{enabled:false,prepared:true,shopAvailable:true,shopEnabled:false,week:DTRMSModel.today(),skipped:[],items:[
      {...campaigns[0],drafts:[{platform:'Facebook',text:'Duplicate Facebook copy.'},{platform:'Instagram',text:'Dex drafted an Instagram caption.'}]},
      {...campaigns[1],drafts:[{platform:'Facebook',text:'New Facebook caption for our radio show.'},{platform:'Instagram',text:'New Instagram caption for our radio show.'}]},
      {...campaigns[2],name:'Original title',drafts:[{platform:'Facebook',text:'Old campaign title.'}]}
-    ]}};
+    ],shop:{id:'shop-22',productId:22,name:'New vinyl',type:'Shop product',link:'https://studioweek.test/product/vinyl/',
+     date:DTRMSModel.today(),drafts:[{platform:'Facebook',text:'Take a closer look at New vinyl.\n\nhttps://studioweek.test/product/vinyl/'},{platform:'Instagram',text:'Get to know New vinyl.'}]}}};
    });
    workspace=fixtures.workspace;pack=fixtures.pack;
    await page.evaluate(({front,workspace,pack})=>{window.DTRMS={front,version:'0.275.26',ajax:'https://studioweek.test/ajax',nonce:'test',state:workspace,dexWeekly:pack};},{front,workspace,pack});
@@ -53,6 +56,12 @@ module.exports=async browser=>{
    assert.equal(await dialog.getByText('Duplicate Facebook copy.',{exact:true}).count(),0);
    const release=dialog.locator('.ms-dex-queue-group').filter({has:page.getByRole('heading',{name:'Demo release'})});
    const radio=dialog.locator('.ms-dex-queue-group').filter({has:page.getByRole('heading',{name:'Demo radio'})});
+   assert.equal(await dialog.getByRole('heading',{name:'New vinyl'}).count(),0);
+   await dialog.getByRole('button',{name:'Suggest a shop product'}).click();
+   const shop=dialog.locator('.ms-dex-queue-group').filter({has:page.getByRole('heading',{name:'New vinyl'})});
+   await shop.getByRole('heading').waitFor();
+   assert.equal(await shop.locator('input:checked').count(),0);
+   assert.equal(await shop.getByRole('link',{name:'View product in the shop'}).getAttribute('href'),'https://studioweek.test/product/vinyl/');
    await radio.getByRole('button',{name:'Skip Instagram this week'}).click();
    await dialog.getByText('Skipped this week',{exact:true}).waitFor();
    assert.deepEqual(pack.skipped,['radio|Instagram']);
@@ -62,16 +71,27 @@ module.exports=async browser=>{
    calendarLimited=true;await save.click();
    await dialog.getByText('Publishing records are incomplete. No drafts were saved.',{exact:true}).waitFor();
    assert.equal(saves.length,0);
-   calendarLimited=false;await save.click();
+   calendarLimited=false;
+   await shop.getByRole('checkbox').first().check();
+   const product=pack.shop;pack.shop=null;
+   await save.click();
+   await dialog.getByText('The product changed or is no longer available. No drafts were saved. Reopen your weekly review.',{exact:true}).waitFor();
+   assert.equal(saves.length,0);
+   pack.shop=product;await save.click();
    await dialog.getByRole('heading',{name:'Weekly drafts saved'}).waitFor();
    assert.equal(saves.length,1);
    const byId=id=>workspace.campaigns.find(x=>x.id===id).drafts;
    assert.deepEqual(byId('release').map(d=>[d.kind,d.text,d.approved]),[['Facebook post','Original Facebook post',true],['Instagram post','My edited Instagram caption for this release.',false]]);
    assert.deepEqual(byId('radio').map(d=>[d.kind,d.text,d.approved]),[['Facebook post','New Facebook caption for our radio show.',false]]);
    assert.ok(byId('radio')[0].batchId);
+   const merch=workspace.campaigns.find(c=>c.nativeProductId===22);
+   assert.ok(merch);
+   assert.equal(merch.link,'https://studioweek.test/product/vinyl/');
+   assert.deepEqual(merch.drafts.map(d=>[d.kind,d.approved]),[['Facebook post',false]]);
    await dialog.getByRole('button',{name:'Back to weekly review'}).click();
    await dialog.getByText('Already in your campaign',{exact:true}).first().waitFor();
    assert.equal(await dialog.getByRole('button',{name:'Save selected drafts'}).count(),0);
+   assert.equal(await dialog.getByRole('heading',{name:'New vinyl'}).count(),0);
    await dialog.getByRole('button',{name:'Pause weekly preparation'}).click();
    await dialog.getByText('Weekly preparation paused. Saved campaign drafts are unchanged.',{exact:true}).waitFor();
    assert.equal(saves.length,1);
