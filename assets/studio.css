@@ -1832,3 +1832,9 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .ms-dex-mail{margin-block:12px;border-top:1px solid var(--studio-line,#bdcee3);padding-top:6px}
 .ms-dex-mail summary{cursor:pointer;min-height:44px;align-content:center}
 .ms-dex-mail .ms-btn{min-height:44px;white-space:normal}
+
+.ms-dex-saved{margin-block:0 1rem;padding:.15rem .85rem .45rem;border:1px solid var(--ms-border,#466252);border-radius:14px}
+.ms-dex-saved summary{min-height:44px;align-content:center;cursor:pointer}
+.ms-dex-saved p{margin-block:.15rem .65rem}
+.ms-dex-saved .ms-flow-group>div{min-width:0;overflow-wrap:anywhere}
+.ms-dex-saved .ms-btn{min-height:44px;max-width:100%;white-space:normal}

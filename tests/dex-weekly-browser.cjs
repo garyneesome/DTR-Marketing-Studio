@@ -101,12 +101,30 @@ module.exports=async browser=>{
    await dialog.getByText('Already in your campaign',{exact:true}).first().waitFor();
    assert.equal(await dialog.getByRole('button',{name:'Save selected drafts'}).count(),0);
    assert.equal(await dialog.getByRole('heading',{name:'New vinyl'}).count(),0);
+   const saved=dialog.locator('.ms-dex-saved');
+   assert.equal(await saved.getByRole('button',{name:/^Review /}).count(),3);
+   assert.equal(await saved.getByText('0 of 1 approved',{exact:true}).count(),3);
+   assert.equal(await saved.getByRole('button',{name:'Review Demo release',exact:true}).getAttribute('data-action'),'flow-open:release|'+byId('release')[1].batchId);
    await mailChoices.locator('summary').click();
    assert.equal(await mailChoices.getByRole('link',{name:'Demo radio',exact:true}).getAttribute('href'),single.href);
    await dialog.getByRole('button',{name:'Pause weekly preparation'}).click();
    await dialog.getByText('Weekly preparation paused. Saved campaign drafts are unchanged.',{exact:true}).waitFor();
+   // Starting a new week or pausing preparation must not strand a just-saved promotion.
+   const originalWeek=pack.week;
+   pack.week=await page.evaluate(d=>DTRMSModel.offsetDate(d,7),originalWeek);
+   await dialog.getByRole('button',{name:'Close',exact:true}).click();
+   await enter();
+   await saved.getByRole('button',{name:'Review Demo release',exact:true}).click();
+   await page.getByRole('heading',{name:'Your selected campaign',exact:true}).waitFor();
+   await page.getByRole('button',{name:'Review Instagram post',exact:true}).waitFor();
+   assert.equal(await page.locator('.ms-flow-post').count(),1);
+   assert.equal(await page.locator('.ms-flow-post').getByText('Facebook post',{exact:true}).count(),0);
+   pack.week=await page.evaluate(d=>DTRMSModel.offsetDate(d,14),originalWeek);
+   await page.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   await dialog.getByRole('button',{name:'Start weekly preparation'}).waitFor();
+   assert.equal(await saved.count(),0);
    assert.equal(saves.length,1);
-   assert.ok(!actions.some(a=>a==='dtrms_pub_schedule'||a==='dtrms_ai'));
+   assert.ok(!actions.some(a=>a.startsWith('dtrms_pub_')&&a!=='dtrms_pub_calendar'||a==='dtrms_ai'));
    assert.deepEqual(errors,[]);
   }finally{await page.close();}
  }
