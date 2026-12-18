@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.38. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.39. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
 
 ### Review my week
 
@@ -400,3 +400,7 @@ Open **Today → Weekly review** for two answers: **What worked last week** and 
 Expand Background captions to start weekly or monthly copy for up to three upcoming saved releases, radio shows, events or podcasts. The first run covers today through the next six days or through month end. WordPress checks daily, even with Studio closed. If you change a campaign, save it, then choose **Refresh captions now**. Dex updates this window without moving the next check. Check dates and existing promotions before saving or copying the text. Stop and clear removes these suggestions. This schedule runs separately from device planning and never publishes.
 
 In Dex’s weekly or monthly marketing plan, open **Find a shop product** to locate older products by name or exact SKU (for example, `sku:ABC123`). Select the matching product yourself, especially if it’s hidden from the catalogue. Check its direct link as a customer before publishing. Searching does not create drafts or change your automatic plan.
+
+### Campaign details in weekly captions
+
+In **Dex → Review my week**, Dex uses the saved campaign name, date and artist or brand. Add the public destination under **Edit campaign → Release or website link** if you want it in the suggested Facebook post. Instagram, Stories and TikTok don’t get a pasted URL or an assumed link in bio. Private notes stay out. Changes affect new suggestions, not drafts you already saved.

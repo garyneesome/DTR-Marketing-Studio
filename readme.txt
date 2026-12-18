@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.38
+Stable tag: 0.275.39
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.39: Dex uses the saved campaign identity and adds the saved public link to Facebook suggestions, with wording tailored to each format.
 0.275.38: Optional weekly TikTok draft groups have separate captions and private video plans, so unfinished video never holds up feed posts.
 0.275.37: Optional weekly vertical Story drafts join the same review without changing normal feed drafts or publishing automatically.
 0.275.36: Reopening the weekly review and daily background checks pick up newly saved or rescheduled campaigns without changing saved drafts or this week’s skips.

@@ -62,7 +62,7 @@ require __DIR__.'/../includes/dex-weekly.php';
 function campaign_week($id,$date,$type='Music release',$other=[]){return ['id'=>$id,'name'=>ucfirst($id),'date'=>$date,'type'=>$type]+$other;}
 $workspace[7]=['campaigns'=>[
  campaign_week('first','2026-12-21','Radio show',['drafts'=>[['kind'=>'Facebook post','approved'=>true,'text'=>'Leave this alone']]]),
- campaign_week('second','2026-12-22','Music release'),
+ campaign_week('second','2026-12-22','Music release',['identity'=>['name'=>'Subsurface Sound'],'link'=>'https://release.example/ep?track=2&source=studio','notes'=>'Do not announce the secret collaboration','audience'=>'Internal customer segment','budget'=>801]),
  campaign_week('shop','2026-12-23','Music release',['nativeProductId'=>17]),
  campaign_week('wrongtype','2026-12-23','Product'),
  campaign_week('invalid','2026-12-99','Event'),
@@ -79,6 +79,11 @@ expect_week($events[7]===DTRMS_Dex_Weekly::HOOK&&$q['prepared']&&$q['week']==='2
 expect_week(array_column($q['items'],'id')===['first','second','third'],'Expected a bounded and sorted list from saved eligible campaigns.');
 expect_week(array_column($q['items'][0]['drafts'],'platform')===['Instagram'],'Existing Facebook draft was duplicated.');
 expect_week(array_column($q['items'][1]['drafts'],'platform')===['Facebook','Instagram'],'Missing pair of platform drafts.');
+$releaseCopy=array_column($q['items'][1]['drafts'],'text','platform');
+expect_week($releaseCopy['Facebook']==="Second lands on 22 December.\n\nRelease details:\nhttps://release.example/ep?track=2&source=studio\n\n— Subsurface Sound",'Factual release copy must preserve the exact public link and campaign identity.');
+expect_week($releaseCopy['Instagram']==="Second lands on 22 December.\n\nSave the release date.\n\n— Subsurface Sound",'Instagram must omit the URL and avoid claiming there is a link in bio.');
+foreach($releaseCopy as $copy)expect_week(strpos($copy,'secret collaboration')===false&&strpos($copy,'customer segment')===false&&strpos($copy,'801')===false,'Private campaign inputs leaked into a caption.');
+expect_week(strpos($q['items'][0]['drafts'][0]['text'],'Tune in for First on 21 December.')===0&&strpos($q['items'][2]['drafts'][1]['text'],'someone you’d bring')!==false,'Campaign formats are not using distinct copy.');
 expect_week($source===$workspace&&!DTRMS_Dex_Weekly::read(8)['enabled'],'Preparing drafts must be private and leave the canonical workspace alone.');
 action_week(['mode'=>'skip','week'=>'2026-12-14','key'=>'second|Facebook'],false,409);
 action_week(['mode'=>'skip','week'=>$q['week'],'key'=>'third|TikTok'],false,409);
@@ -87,6 +92,7 @@ expect_week($skipped['skipped']===['second|Facebook'],'Skips were not persisted.
 DTRMS_Dex_Weekly::run(7);
 expect_week($skipped===DTRMS_Dex_Weekly::read(7),'Rerunning with the same campaigns changed the queue.');
 $workspace[7]['campaigns'][1]['name']='Renamed second';
+$workspace[7]['campaigns'][1]['link']='https://release.example/updated';
 $workspace[7]['campaigns'][]=campaign_week('late-add','2026-12-22','Event');
 $refreshFixture=$workspace;$beforeRefresh=$opts;$sameSchedule=$events;
 $nonce=false;status_week(['refresh'=>'1'],false,403);$nonce=true;
@@ -94,6 +100,14 @@ expect_week(status_week()===$skipped&&$opts===$beforeRefresh,'Plain status or a 
 $refreshed=status_week(['refresh'=>'1']);
 expect_week(array_column($refreshed['items'],'id')===['first','late-add','second'],'Opening review did not include the late-added campaign.');
 expect_week($refreshed['items'][2]['name']==='Renamed second'&&strpos($refreshed['items'][2]['drafts'][0]['text'],'Renamed second')!==false,'Opening review used stale wording.');
+expect_week(strpos($refreshed['items'][2]['drafts'][0]['text'],'https://release.example/updated')!==false&&strpos($refreshed['items'][2]['drafts'][0]['text'],'track=2')===false,'Review kept a stale destination.');
+foreach(['','/relative','//somewhere.example','https://example.org/has a space','https://example.org\\@other.example','https://name:password@example.org','javascript:alert(1)','file:///tmp/file'] as $invalid){
+ $workspace[7]['campaigns'][1]['link']=$invalid;
+ $copy=status_week(['refresh'=>'1'])['items'][2]['drafts'][0]['text'];
+ expect_week($copy==="Renamed second lands on 22 December.\n\nSave the release date.\n\n— Subsurface Sound",'Missing or malformed link did not fall back to standalone text.');
+}
+$workspace=$refreshFixture;
+expect_week(status_week(['refresh'=>'1'])===$refreshed,'Restoring the link did not restore the proposal.');
 expect_week($refreshed['skipped']===$skipped['skipped']&&$workspace===$refreshFixture&&$events===$sameSchedule,'Review refresh changed skips, saved drafts or schedule.');
 $workspace[7]['campaigns'][1]['date']='2026-12-29';
 array_pop($workspace[7]['campaigns']); // Late campaign cancelled; the renamed campaign is rescheduled outside the window.

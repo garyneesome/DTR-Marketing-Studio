@@ -83,23 +83,50 @@ final class DTRMS_Dex_Weekly {
   self::prepare_shop($uid,$now);
   self::prepare_campaigns($uid,$now);
  }
+ // Only use the public-facing fields from this saved campaign. Never use notes,
+ // private plans or another campaign's brand, and never fetch or guess a URL.
+ private static function caption_link($loose){
+  if(!is_string($loose))return '';
+  $link=trim($loose);
+  if(!$link||strlen($link)>1000||preg_match('/[\x00-\x20\x7f\\\\]/',$link)||!filter_var($link,FILTER_VALIDATE_URL))return '';
+  $url=wp_parse_url($link);
+  return in_array(strtolower($url['scheme']??''),['http','https'],true)&&!empty($url['host'])&&!isset($url['user'])&&!isset($url['pass'])?$link:'';
+ }
+ private static function caption_copy($campaign,$name,$date){
+  $type=$campaign['type'];
+  $specific=[
+   'Music release'=>[$name.' lands on '.$date.'.','Release details:','Save the release date.','Save this for release day.'],
+   'Radio show'=>['Tune in for '.$name.' on '.$date.'.','Where to tune in:','Save the date and share it with someone who’ll tune in.','Save this for the next show.'],
+   'Event'=>['Join us for '.$name.' on '.$date.'.','Event details:','Save the date and share it with someone you’d bring.','Who would you bring?'],
+   'Podcast'=>[$name.' is on the calendar for '.$date.'.','Podcast details:','Save the date for your next listen.','Save this for your next listen.'],
+  ][$type];
+  [$lead,$linkLabel,$socialAction,$videoAction]=$specific;
+  $identity=$campaign['identity']['name']??null;
+  $identity=is_string($identity)&&strlen($identity)<=480?sanitize_text_field($identity):'';
+  // The identity may already be in the title; avoid repeating it as a sign-off.
+  $signature=$identity!==''&&stripos($name,$identity)===false?"\n\n— ".$identity:'';
+  $link=self::caption_link($campaign['link']??null);
+  return [
+   'Facebook'=>$lead.($link!==''?"\n\n".$linkLabel."\n".$link:"\n\n".$socialAction).$signature,
+   'Instagram'=>$lead."\n\n".$socialAction.$signature,
+   'Story'=>$name."\n".$date.($identity!==''&&$signature!==''?"\n".$identity:''),
+   'TikTok'=>$lead."\n\n".$videoAction,
+  ];
+ }
  private static function prepare_campaigns($uid,$now){
   $week=self::monday($now);$day=$now->format('Y-m-d');
   $end=$now->modify('+7 days')->format('Y-m-d');
   $key=self::key($uid,'queue');$prior=get_option($key,[]);
   $items=[];$seen=[];$formats=self::formats($uid);
   $kinds=self::KINDS+array_intersect_key(['Story'=>self::STORY,'TikTok'=>self::TIKTOK],array_filter($formats));
-  $hooks=['Music release'=>'Listen out for ','Radio show'=>'Tune in for ','Event'=>'Join us for ','Podcast'=>'Listen out for '];
+  $eligible=['Music release','Radio show','Event','Podcast'];
   foreach(self::campaigns($uid) as $c){
-   if(!is_array($c)||!empty($c['nativeProductId'])||!is_string($c['id']??null)||!preg_match('/^[a-zA-Z0-9_-]{1,80}$/D',$c['id'])||isset($seen[$c['id']])||!is_string($c['name']??null)||!self::valid_day($c['date']??null)||!is_string($c['type']??null)||!isset($hooks[$c['type']])||$c['date']<$day||$c['date']>=$end)continue;
+   if(!is_array($c)||!empty($c['nativeProductId'])||!is_string($c['id']??null)||!preg_match('/^[a-zA-Z0-9_-]{1,80}$/D',$c['id'])||isset($seen[$c['id']])||!is_string($c['name']??null)||!self::valid_day($c['date']??null)||!is_string($c['type']??null)||!in_array($c['type'],$eligible,true)||$c['date']<$day||$c['date']>=$end)continue;
    $seen[$c['id']]=true;
    $name=sanitize_text_field($c['name']);if($name==='')continue;
    $already=[];foreach((array)($c['drafts']??[]) as $d){if(is_array($d)&&empty($d['contactId'])&&is_string($d['kind']??null))$already[$d['kind']]=true;}
    $days=new DateTimeImmutable($c['date'].' 12:00:00',new DateTimeZone('UTC'));
-   $lead=$hooks[$c['type']].$name.' on '.wp_date('j F',$days->getTimestamp(),$days->getTimezone()).'.';
-   $copy=['Facebook'=>$lead."\n\nWho would you share this with?",'Instagram'=>$lead."\n\nSave the date and tag someone who should know. #IndependentMusic"];
-   if($formats['Story'])$copy['Story']=$name."\n".wp_date('j F',$days->getTimestamp(),$days->getTimezone())."\nFollow for updates.";
-   if($formats['TikTok'])$copy['TikTok']=$lead."\n\nFollow for more independent music. #IndependentMusic";
+   $copy=self::caption_copy($c,$name,wp_date('j F',$days->getTimestamp(),$days->getTimezone()));
    $drafts=[];foreach($kinds as $platform=>$kind){if(!isset($already[$kind]))$drafts[]=['platform'=>$platform,'text'=>$copy[$platform]];}
    if(count($drafts))$items[]=['id'=>$c['id'],'name'=>$name,'date'=>$c['date'],'type'=>$c['type'],'drafts'=>$drafts];
   }

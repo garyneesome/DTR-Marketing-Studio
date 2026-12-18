@@ -253,13 +253,16 @@ if($mode==='seed'){
  $skipped=dtrms_ci_ajax('dex_weekly_update',['mode'=>'skip','key'=>'weekly-event|Instagram','week'=>$week['week']])['weekly'];
  dtrms_ci_check($skipped['skipped']===['weekly-event|Instagram'],'Weekly skip lost');
  $laterFixture=$weekFixture;
- $laterFixture['campaigns'][]=['id'=>'weekly-late','type'=>'Event','name'=>'Later campaign addition','date'=>current_datetime()->modify('+1 day')->format('Y-m-d')];
+ $laterFixture['campaigns'][]=['id'=>'weekly-late','type'=>'Event','name'=>'Later campaign addition','date'=>current_datetime()->modify('+1 day')->format('Y-m-d'),'link'=>'https://example.org/event/?ref=studio&show=1','identity'=>['name'=>'Studio QA identity'],'notes'=>'Private event note'];
  $weeklySchedule=wp_next_scheduled(DTRMS_Dex_Weekly::HOOK,[$owner]);
  update_user_meta($owner,DTR_Marketing_Studio::META,$laterFixture);
  dtrms_ci_ajax('dex_weekly_status',['refresh'=>'1'],false,false);
  dtrms_ci_check(dtrms_ci_ajax('dex_weekly_status')['weekly']===$skipped,'Plain or invalid status refreshed the weekly queue');
  $reopened=dtrms_ci_ajax('dex_weekly_status',['refresh'=>'1'])['weekly'];
  dtrms_ci_check(array_column($reopened['items'],'id')===['weekly-event','weekly-late']&&$reopened['skipped']===$skipped['skipped'],'Reopening Dex did not pick up the late campaign or lost a skip');
+ $eventCaptions=array_column($reopened['items'][1]['drafts'],'text','platform');
+ dtrms_ci_check(strpos($eventCaptions['Facebook'],"Event details:\nhttps://example.org/event/?ref=studio&show=1")!==false&&strpos($eventCaptions['Facebook'],'— Studio QA identity')!==false,'Weekly Facebook draft did not preserve the saved destination and identity');
+ dtrms_ci_check(strpos($eventCaptions['Instagram'],'https://')===false&&strpos(implode(' ',$eventCaptions),'Private event note')===false,'Private fields or raw Instagram URL leaked into a draft');
  dtrms_ci_check(wp_next_scheduled(DTRMS_Dex_Weekly::HOOK,[$owner])===$weeklySchedule&&get_user_meta($owner,DTR_Marketing_Studio::META,true)===$laterFixture,'Refreshing Dex changed saved campaigns or schedule');
  $laterFixture['campaigns'][1]['date']=current_datetime()->modify('+10 days')->format('Y-m-d');
  update_user_meta($owner,DTR_Marketing_Studio::META,$laterFixture);

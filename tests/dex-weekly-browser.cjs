@@ -64,7 +64,7 @@ module.exports=async browser=>{
     ];
     return {workspace:{revision:0,brand:'DTR',welcome:true,campaigns},pack:{enabled:false,prepared:true,storyEnabled:false,tiktokEnabled:false,shopAvailable:true,shopEnabled:false,week:DTRMSModel.today(),skipped:[],items:[
      {...campaigns[0],drafts:[{platform:'Facebook',text:'Duplicate Facebook copy.'},{platform:'Instagram',text:'Dex drafted an Instagram caption.'}]},
-     {...campaigns[1],drafts:[{platform:'Facebook',text:'New Facebook caption for our radio show.'},{platform:'Instagram',text:'New Instagram caption for our radio show.'}]},
+     {...campaigns[1],drafts:[{platform:'Facebook',text:'Tune in for Demo radio.\n\nWhere to tune in:\nhttps://studioweek.test/listen/?show=7&ref=dex\n\n— Nightshift Radio'},{platform:'Instagram',text:'Save the date for Demo radio.\n\n— Nightshift Radio'}]},
      {...campaigns[2],name:'Original title',drafts:[{platform:'Facebook',text:'Old campaign title.'}]}
     ],shop:{id:'shop-22',productId:22,name:'New vinyl',type:'Shop product',link:'https://studioweek.test/product/vinyl/',
      date:DTRMSModel.today(),drafts:[{platform:'Facebook',text:'Take a closer look at New vinyl.\n\nhttps://studioweek.test/product/vinyl/'},{platform:'Instagram',text:'Get to know New vinyl.'}]}}};
@@ -84,6 +84,8 @@ module.exports=async browser=>{
    assert.equal(await dialog.getByText('Duplicate Facebook copy.',{exact:true}).count(),0);
    const release=dialog.locator('.ms-dex-queue-group').filter({has:page.getByRole('heading',{name:'Demo release'})});
    const radio=dialog.locator('.ms-dex-queue-group').filter({has:page.getByRole('heading',{name:'Demo radio'})});
+   assert.match(await radio.locator('[data-dex-week-preview]').first().innerText(),/listen\/\?show=7&ref=dex/);
+   assert.doesNotMatch(await radio.locator('[data-dex-week-preview]').last().innerText(),/https?:/);
    assert.equal(await dialog.getByRole('heading',{name:'New vinyl'}).count(),0);
    await dialog.getByRole('button',{name:'Suggest a shop product'}).click();
    const shop=dialog.locator('.ms-dex-queue-group').filter({has:page.getByRole('heading',{name:'New vinyl'})});
@@ -111,7 +113,7 @@ module.exports=async browser=>{
    assert.equal(refreshCount,1,'Saving a selection must not refresh its suggestions');
    const byId=id=>workspace.campaigns.find(x=>x.id===id).drafts;
    assert.deepEqual(byId('release').map(d=>[d.kind,d.text,d.approved]),[['Facebook post','Original Facebook post',true],['Instagram post','My edited Instagram caption for this release.',false]]);
-   assert.deepEqual(byId('radio').map(d=>[d.kind,d.text,d.approved]),[['Facebook post','New Facebook caption for our radio show.',false]]);
+   assert.deepEqual(byId('radio').map(d=>[d.kind,d.text,d.approved]),[['Facebook post','Tune in for Demo radio.\n\nWhere to tune in:\nhttps://studioweek.test/listen/?show=7&ref=dex\n\n— Nightshift Radio',false]]);
    assert.ok(byId('radio')[0].batchId);
    const merch=workspace.campaigns.find(c=>c.nativeProductId===22);
    assert.ok(merch);
@@ -129,6 +131,8 @@ module.exports=async browser=>{
    await dialog.getByRole('button',{name:'Back to weekly review'}).click();
    await dialog.getByText('Already in your campaign',{exact:true}).first().waitFor();
    assert.equal(await dialog.getByRole('button',{name:'Save selected drafts'}).count(),0);
+   assert.match(await radio.locator('[data-dex-week-preview]').first().innerText(),/listen\/\?show=7&ref=dex/);
+   assert.doesNotMatch(await radio.locator('[data-dex-week-preview]').last().innerText(),/https?:/);
    assert.equal(await dialog.getByRole('heading',{name:'New vinyl'}).count(),0);
    const saved=dialog.locator('.ms-dex-saved');
    assert.equal(await saved.getByRole('button',{name:/^Review /}).count(),3);
