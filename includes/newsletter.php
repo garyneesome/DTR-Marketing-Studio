@@ -1,7 +1,11 @@
 <?php
 if (!defined('ABSPATH')) exit;
 
+require_once __DIR__.'/newsletter-setup.php';
+
 final class DTRMS_Newsletter {
+    use DTRMS_Newsletter_Setup;
+    private static $signup_rendered=false;
     const TOPICS=['music'=>'Music releases','shop'=>'Merchandise and offers','radio'=>'Radio and events','education'=>'Mentoring and education'];
     const CONSENT='I agree to receive marketing emails from Dark Trooper Recordings about my selected topics. I can unsubscribe at any time.';
     const CHECKOUT_CONSENT='Email me Dark Trooper Recordings news about music, merchandise, offers, radio and education. I can unsubscribe at any time.';
@@ -108,7 +112,6 @@ final class DTRMS_Newsletter {
                 return $saved?'Campaign '.$job['state'].'.':'No change saved.';
             }
             if($job['state']!=='queued'||$job['start']>$now)return;
-            if(!empty($job['attempts'])&&max($job['attempts'])>$now-60){self::arm(max($job['attempts'])+60);return;}
             $limits=get_option('dtrms_mail_limits');
             $draft=$job['draft'];
             if(!get_option('dtrms_mail_enabled')||!$limits||!user_can($job['owner'],'manage_options')||!self::fresh_product($draft,$job['owner'])){
@@ -116,9 +119,11 @@ final class DTRMS_Newsletter {
                 update_option(self::JOB,$job,false);return;
             }
             if(!$job['pending']){$job['state']='complete';update_option(self::JOB,$job,false);return;}
+            $interval=self::delivery_interval($limits);
+            if(!empty($job['attempts'])&&max($job['attempts'])>$now-$interval){self::arm(max($job['attempts'])+$interval);return;}
             $job['attempts']=array_values(array_filter($job['attempts'],static function($at)use($now){return $at>$now-DAY_IN_SECONDS;}));
             $hour=array_values(array_filter($job['attempts'],static function($at)use($now){return $at>$now-HOUR_IN_SECONDS;}));
-            $next=$now+60;
+            $next=$now+$interval;
             if(count($hour)>=$limits['hour'])$next=max($next,$hour[0]+HOUR_IN_SECONDS+1);
             if(count($job['attempts'])>=$limits['day'])$next=max($next,$job['attempts'][0]+DAY_IN_SECONDS+1);
             if(!self::arm($next)){
@@ -341,9 +346,10 @@ final class DTRMS_Newsletter {
         add_shortcode('dtr_newsletter_signup',[__CLASS__,'form']);
         add_action('woocommerce_account_dashboard',[__CLASS__,'account']);
         add_action('wp_footer',[__CLASS__,'popup']);
+        add_action('elementor/theme/after_do_footer',[__CLASS__,'elementor_footer']);
         add_action('template_redirect',[__CLASS__,'route'],-10);
         add_action('template_redirect',[__CLASS__,'record_visit'],20);
-        if(get_option('dtrms_mail_checkout') && get_option('dtrms_mail_enabled')){
+        if(get_option('dtrms_mail_enabled')){
             add_action('woocommerce_after_order_notes',[__CLASS__,'checkout']);
             add_action('woocommerce_checkout_order_processed',[__CLASS__,'order'],10,3);
         }
@@ -450,6 +456,7 @@ final class DTRMS_Newsletter {
     }
     static function form($atts=[]){
         if(!get_option('dtrms_mail_enabled')||!is_ssl())return '';
+        self::$signup_rendered=true;
         $compact=($atts['layout']??'')==='compact';
         $origin=in_array($atts['origin']??'',['popup','account'],true)?$atts['origin']:($compact?'footer':'signup');
         $form='<form method="post" action="'.esc_url(self::url('join')).'" style="background:#101913;color:white;padding:24px;border-radius:16px;max-width:580px;margin:auto">
@@ -463,14 +470,14 @@ final class DTRMS_Newsletter {
         return $compact?'<details style="background:#101913;border-radius:12px;margin:12px 0"><summary style="padding:14px;color:#9ced72;cursor:pointer">Join the mailing list</summary>'.$form.'</details>':$form;
     }
     static function checkout(){
-        if(is_ssl())echo '<p><label><input type="checkbox" name="dtr_join" value="yes"> '.esc_html(self::CHECKOUT_CONSENT).'</label></p>';
+        if(is_ssl()&&self::checkout_enabled('classic'))echo '<p><label><input type="checkbox" name="dtr_join" value="yes"> '.esc_html(self::CHECKOUT_CONSENT).'</label></p>';
     }
     static function order($id,$data,$order){
-        if(is_ssl()&&self::field('dtr_join')==='yes'&&$order instanceof WC_Order)
+        if(is_ssl()&&self::checkout_enabled('classic')&&self::field('dtr_join')==='yes'&&$order instanceof WC_Order)
             self::request($order->get_billing_email(),$order->get_billing_first_name(),implode(',',array_keys(self::TOPICS)),'checkout');
     }
     private static function block_signup_enabled(){
-        return is_ssl()&&get_option('dtrms_mail_enabled')&&get_option('dtrms_mail_checkout_block');
+        return is_ssl()&&self::checkout_enabled('block');
     }
     static function register_block_opt_in(){
         if(!self::block_signup_enabled()||!function_exists('woocommerce_register_additional_checkout_field'))return;
@@ -577,8 +584,10 @@ final class DTRMS_Newsletter {
         return $wpdb->update(self::table(),['status'=>'unsubscribed','withdrawn'=>time(),'proof'=>'','first_name'=>''],['id'=>$id,'proof'=>$proof,'status'=>'active']);
     }
     private static function page_document($title,$body){
+        $desk=$title==='Email marketing';
+        $assets=$desk?'<style>'.file_get_contents(__DIR__.'/../assets/newsletter-desk.css').'</style><script defer src="'.esc_url(add_query_arg('ver',DTR_Marketing_Studio::VERSION,plugins_url('assets/newsletter-desk.js',dirname(__DIR__).'/dtr-marketing-studio.php'))).'"></script>':'';
         return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.esc_html($title).'</title>
-        <style>body{background:#0b100e;color:#eef6ee;font:17px/1.5 system-ui;margin:auto;padding:22px;max-width:660px;overflow-wrap:anywhere}section,details{background:#17221c;border:1px solid #334439;border-radius:16px;padding:18px;margin:16px 0}a,summary,strong{color:#a2f481}button,input,textarea,select{font:inherit;padding:11px;border-radius:10px;border:none;max-width:100%;box-sizing:border-box}input:not([type=checkbox]),textarea,select{width:100%;margin-bottom:12px}button{background:#9ced72;color:#0a180e;margin:8px 0;font-weight:bold}button,summary{cursor:pointer}small{color:#bccabe}fieldset{border:0;padding:0}h1{line-height:1.15}</style></head><body><strong>DARK TROOPER RECORDINGS</strong><h1>'.esc_html($title).'</h1>'.$body.'</body></html>';
+        <style>body{background:#0b100e;color:#eef6ee;font:17px/1.5 system-ui;margin:auto;padding:22px;max-width:660px;overflow-wrap:anywhere}section,details{background:#17221c;border:1px solid #334439;border-radius:16px;padding:18px;margin:16px 0}a,summary,strong{color:#a2f481}button,input,textarea,select{font:inherit;padding:11px;border-radius:10px;border:none;max-width:100%;box-sizing:border-box}input:not([type=checkbox]),textarea,select{width:100%;margin-bottom:12px}button{background:#9ced72;color:#0a180e;margin:8px 0;font-weight:bold}button,summary{cursor:pointer}small{color:#bccabe}fieldset{border:0;padding:0}h1{line-height:1.15}</style>'.$assets.'</head><body'.($desk?' class="dm-desk"':'').'><strong>DARK TROOPER RECORDINGS</strong><h1>'.esc_html($title).'</h1>'.$body.'</body></html>';
     }
     private static function page($title,$body){
         header('Content-Type: text/html; charset=UTF-8');
@@ -717,7 +726,7 @@ final class DTRMS_Newsletter {
         return $options?'<details><summary>Dex shop suggestions · '.count($options).'</summary>'.implode('',$options).'</details>':'';
     }
     private static function picker($nonce,$search){
-        $out='<details '.($search?'open':'').'><summary>Let Dex write a product email</summary><form method="post">'.$nonce.'<label>Product name or sku:code<input name="product_query" maxlength="100" value="'.esc_attr(self::field('product_query')).'"></label><button name="task" value="search">Find products</button></form>';
+        $out='<details '.($search?'open':'').'><summary>Let Dex write a product email</summary><p>Search this shop by name or SKU. Dex fills in the product details for you to review.</p><form method="post">'.$nonce.'<label>Product name or SKU<input name="product_query" placeholder="e.g. DTR mug or sku:MUG01" maxlength="100" value="'.esc_attr(self::field('product_query')).'"></label><button name="task" value="search">Find products</button></form>';
         if($search){
             $query=DTRMS_Shop::search_args(['post_type'=>'product','post_status'=>'publish','has_password'=>false,'numberposts'=>24,'fields'=>'ids'],sanitize_text_field(self::field('product_query')));
             $options='';
@@ -1072,7 +1081,9 @@ final class DTRMS_Newsletter {
                 $link=$draft['post']['postLink']??$campaign['link']??'';
                 $body=sanitize_textarea_field($draft['text']);
                 $id=hash('sha256',wp_json_encode([$subject,$body,$link,$draft['kind']]));
-                $sources[$id]=['subject'=>$subject,'body'=>$body,'url'=>is_string($link)&&strpos($link,'https://')===0?esc_url_raw($link,['https']):'','kind'=>$draft['kind']];
+                $type=$campaign['type']??'';
+                $topic=preg_match('/radio|event|show/i',$type)?'radio':(preg_match('/mentor|education|course/i',$type)?'education':(preg_match('/merch|shop|product/i',$type)?'shop':'music'));
+                $sources[$id]=['subject'=>$subject,'body'=>$body,'topic'=>$topic,'url'=>is_string($link)&&strpos($link,'https://')===0?esc_url_raw($link,['https']):'','kind'=>$draft['kind']];
                 if(count($sources)>=30)return $sources;
             }
         }
@@ -1086,7 +1097,7 @@ final class DTRMS_Newsletter {
         $sources=self::sources($workspace);
         $copy=null;$task='';
         $monthly=null;
-        if(!$post&&!isset($_GET['roundup'])&&!isset($_GET['promotion']))$monthly=self::monthly($workspace,wp_date('Y-m-d'));
+        if(!$post&&(($_GET['mail_step']??'')==='compose'||isset($_GET['monthly']))&&!isset($_GET['roundup'])&&!isset($_GET['promotion']))$monthly=self::monthly($workspace,wp_date('Y-m-d'));
         if(!$post&&isset($_GET['monthly'])){
             if(!$monthly||!is_string($_GET['monthly'])||!hash_equals(hash('sha256',wp_json_encode($monthly)),$_GET['monthly']))self::page('Your plan changed','<a href="'.esc_url(self::url()).'">Refresh newsletter ideas</a>');
             $copy=$monthly;
@@ -1102,7 +1113,11 @@ final class DTRMS_Newsletter {
         }
         $key='_dtrms_newsletter_draft_'.get_current_blog_id();
         $draft=get_user_meta($uid,$key,true);
-        if(!is_array($draft))$draft=['subject'=>'','body'=>'','url'=>'','topic'=>'music'];
+        $draft=(is_array($draft)?$draft:[])+['subject'=>'','body'=>'','url'=>'','topic'=>'music'];
+        $step=is_string($_GET['mail_step']??null)?$_GET['mail_step']:'home';
+        if(!in_array($step,['home','setup','placement','delivery','compose','preview','manage'],true))$step='home';
+        if($copy)$step='compose';
+        if(isset($_GET['pg']))$step='manage';
         if($post){
             check_admin_referer('dtr-mail-desk');
             $task=self::field('task');
@@ -1118,9 +1133,36 @@ final class DTRMS_Newsletter {
                 }
                 $notice=self::transition($task,$draft,self::field('version'),$start);
             }
-            if($admin&&$task==='settings'){
-                if(self::field('enable')&&!self::install())wp_die('Could not create the local mailing list.');
-                update_option('dtrms_mail_enabled',self::field('enable')==='yes');
+            if($admin&&$task==='signup_settings'){
+                $enable=self::field('enable')==='yes';
+                if($enable&&!self::install())wp_die('Could not create the local mailing list.');
+                update_option('dtrms_mail_enabled',$enable);
+                if(!$enable)self::pause_for_settings();
+                $step='placement';
+                $notice=$enable?'Local signup is on. Choose where people can find it.':'Local signup is off. You can still prepare and test emails.';
+            }
+            if($admin&&$task==='placement_settings'){
+                update_option('dtrms_mail_checkout_auto',in_array(self::checkout_type(),['classic','block'],true)&&self::field('checkout_auto')==='yes');
+                update_option('dtrms_mail_footer',self::elementor_footer_available()&&self::field('footer')==='yes');
+                update_option('dtrms_mail_popup',self::field('popup')==='yes');
+                $step='delivery';
+                $notice='Signup placements saved. Next, review delivery.';
+            }
+            if($admin&&in_array($task,['delivery_settings','delivery_150'],true)){
+                $confirmed=self::field('provider300')==='yes';
+                $step='delivery';
+                if($task==='delivery_150'&&(!$confirmed||self::field('delivery')!=='yes'||!get_option('dtrms_mail_enabled'))){
+                    $notice='To use the 150/hour preset, enable signups, allow scheduling and confirm your SMTP allowance.';
+                }else{
+                    $enabled=get_option('dtrms_mail_enabled')&&self::field('delivery')==='yes';
+                    $cap=self::delivery_limits($enabled,$confirmed,self::field('hour'),self::field('day'),$task==='delivery_150');
+                    update_option('dtrms_mail_limits',$cap,false);
+                    update_option('dtrms_mail_provider_300',$confirmed,false);
+                    if(!$enabled)self::pause_for_settings();
+                    $notice=$cap?'Saved: up to '.$cap['hour'].' per hour and '.$cap['day'].' per day. No newsletter was queued.':'Subscriber sending is off. Drafts and tests are still available.';
+                }
+            }
+            if($admin&&$task==='tracking_settings'){
                 $visits=self::field('visits')==='yes';
                 if($visits&&!self::install_visits())wp_die('Could not create the local visit report.');
                 $sales=$visits&&self::field('sales')==='yes';
@@ -1129,16 +1171,8 @@ final class DTRMS_Newsletter {
                 update_option('dtrms_mail_sales',$sales);
                 update_option('dtrms_mail_opens',$visits&&self::field('opens')==='yes');
                 update_option('dtrms_mail_visits',$visits);
-                update_option('dtrms_mail_popup',self::field('popup')==='yes');
-                update_option('dtrms_mail_checkout',self::field('checkout')==='yes');
-                update_option('dtrms_mail_checkout_block',function_exists('woocommerce_register_additional_checkout_field')&&self::field('checkout_block')==='yes');
-                $enabled=self::field('enable')==='yes'&&self::field('delivery')==='yes';
-                update_option('dtrms_mail_limits',$enabled?['hour'=>min(60,max(1,absint(self::field('hour')))),'day'=>min(500,max(1,absint(self::field('day'))))]:false,false);
-                if(!$enabled){
-                    $current=get_option(self::JOB,[]);
-                    if(($current['state']??'')==='queued')self::transition('pause',[],$current['id']);
-                }
-                $notice='Settings saved.';
+                $step='delivery';
+                $notice='Reporting settings saved.';
             }
             if($admin&&$task==='csv')self::download();
             if($admin&&$task==='block'){
@@ -1188,65 +1222,81 @@ final class DTRMS_Newsletter {
         }
         $nonce=wp_nonce_field('dtr-mail-desk','_wpnonce',false,false);
         $on=get_option('dtrms_mail_enabled');$limits=get_option('dtrms_mail_limits');
-        $out='<a href="'.esc_url(DTR_Marketing_Studio::studio_url()).'">&larr; Studio</a><p role="status">'.esc_html($notice).'</p>';
-        $checkout_block=function_exists('woocommerce_register_additional_checkout_field')?
-            '<p><label><input type="checkbox" name="checkout_block" value="yes" '.checked(get_option('dtrms_mail_checkout_block'),true,false).'> Offer signup in the WooCommerce Checkout Block</label> <small>Uses the Additional information section. Leave off if your shop uses classic checkout.</small></p>':'';
-        if($admin)$out.='<details '.(!$on?'open':'').'><summary>Newsletter setup</summary><form method="post">'.$nonce.'<p><label><input type="checkbox" name="enable" value="yes" '.checked($on,true,false).'> Enable local signup</label></p><p><label><input type="checkbox" name="popup" value="yes" '.checked(get_option('dtrms_mail_popup'),true,false).'> Show a homepage signup invitation to guests once per tab</label></p><p><label><input type="checkbox" name="checkout" value="yes" '.checked(get_option('dtrms_mail_checkout'),true,false).'> Offer signup at classic WooCommerce checkout</label></p>'.$checkout_block.'<p><label><input type="checkbox" name="visits" value="yes" '.checked(get_option('dtrms_mail_visits'),true,false).'> Count visits to this website from new newsletter campaigns by topic</label></p><p><label><input type="checkbox" name="opens" value="yes" '.checked(get_option('dtrms_mail_opens'),true,false).'> Offer optional campaign image counting in subscriber preferences (requires visit counting)</label></p><p><label><input type="checkbox" name="sales" value="yes" '.checked(get_option('dtrms_mail_sales'),true,false).'> Match newsletter visits to paid WooCommerce orders (requires visit counting and WooCommerce order attribution)</label></p><p><label><input type="checkbox" name="delivery" value="yes" '.checked((bool)$limits,true,false).'> Enable real subscriber sending. I have checked mail provider limits.</label></p><label>Hourly limit<input type="number" min="1" max="60" name="hour" value="'.(int)($limits['hour']??10).'"></label><label>Daily limit<input type="number" min="1" max="500" name="day" value="'.(int)($limits['day']??50).'"></label><button name="task" value="settings">Save settings</button><p>Paste this into an Elementor Shortcode widget</p><code>[dtr_newsletter_signup]</code></form></details>';
-        if($monthly&&!$copy)$out.='<section><strong>'.esc_html($monthly['subject']).'</strong><p>Dex prepared '.count($monthly['sections']).' promotions from your saved plans.</p><a href="'.esc_url(add_query_arg('monthly',hash('sha256',wp_json_encode($monthly)),self::url())).'">Review monthly newsletter</a></section>';
-        if($on)$out.=self::report($admin);
-        if(!$post&&!$copy&&self::shop_available())$out.=self::ideas($nonce);
-        if(self::shop_available())$out.=self::picker($nonce,$task==='search');
-        if($copy)$draft=$copy+['topic'=>$draft['topic']];
-        $options='';
-        foreach(self::TOPICS as $topic=>$label){
-            $count=$on?(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $table WHERE status='active' AND FIND_IN_SET(%s,topics)",$topic)):0;
-            $options.='<option value="'.$topic.'" '.selected($draft['topic'],$topic,false).'>'.esc_html($label).($on?' · '.$count.' confirmed':'').'</option>';
+        if($copy||in_array($task,['search','generate','reuse','blank','announce'],true))$step='compose';
+        if(in_array($task,['save','test','receipt','queue'],true))$step='preview';
+        if(in_array($task,['find','pause','resume','cancel','block','remove'],true))$step='manage';
+        $out='<nav class="dm-nav" aria-label="Email marketing"><a href="'.esc_url(DTR_Marketing_Studio::studio_url()).'">&larr; Studio</a><a href="'.esc_url(self::url()).'">Email home</a></nav>';
+        if($notice!=='')$out.='<p class="dm-notice" role="status">'.esc_html($notice).'</p>';
+        if($step==='home')self::page('Email marketing',$out.self::hub($admin,$on,$limits,!empty($draft['subject'])));
+        if(in_array($step,['setup','placement','delivery'],true)){
+            if(!$admin)wp_die('Administrator access required.',403);
+            self::page('Email marketing',$out.self::setup_screen($step,$nonce,$on,$limits));
         }
-        if($sources){
-            $out.='<details><summary>Start from an approved social post</summary><form method="post">'.$nonce.'<select aria-label="Approved post" name="source">';
-            foreach($sources as $id=>$item)$out.='<option value="'.esc_attr($id).'">'.esc_html($item['subject'].' · '.$item['kind'].' · '.wp_html_excerpt($item['body'],45)).'</option>';
-            $out.='</select><button name="task" value="reuse">Use this post</button></form></details>';
-        }
-        $extra='';
-        $multi=!empty($draft['sections']);
-        if($multi){
-            $extra=self::section_fields($draft);
-            $out.='<form method="post">'.$nonce.'<button name="task" value="blank">Start a plain newsletter</button></form>';
-        }
-        if(!empty($draft['product'])){
-            $product=$draft['product'];
-            $extra='<input type="hidden" name="product_id" value="'.(int)$product['id'].'"><input type="hidden" name="snapshot" value="'.esc_attr($draft['snapshot']).'"><p>'.esc_html($product['title'].' · '.($product['price']?:'See shop for current prices')).'</p>';
-            if($product['visibility']!=='visible')$extra.='<p><label><input type="checkbox" name="direct" value="yes" required> I intend to promote this hidden or limited-visibility product by direct link.</label></p>';
-            if($product['image'])$extra.='<p><label><input type="checkbox" name="art" value="yes" '.checked(!empty($draft['art']),true,false).'> Include the shop image. I have permission to use it.</label></p>';
-            $out.='<form method="post">'.$nonce.'<button name="task" value="blank">Start a plain newsletter</button></form>';
+        if($step==='preview'&&empty($draft['subject']))$step='compose';
+        if($step==='compose'){
+            $out.='<nav class="dm-steps" aria-label="Compose steps"><span aria-current="step">1 · Write</span>'.(!empty($draft['subject'])?'<a href="'.esc_url(self::mail_screen('preview')).'">2 · Saved preview &amp; test</a>':'<span>2 · Preview &amp; test</span>').'</nav>';
+            if($copy)$draft=$copy+['topic'=>$draft['topic']];
+            if(!$copy&&($sources||$monthly||self::shop_available())){
+                $out.='<section class="dm-start"><span class="dm-kicker">START YOUR EMAIL</span><h2>What’s the news?</h2><p>Write below, or let Dex prepare a first draft from something you’ve already made.</p>';
+                if(self::shop_available())$out.=self::picker($nonce,$task==='search');
+                if($sources){
+                    $out.='<details><summary>Reuse an approved social post</summary><form method="post">'.$nonce.'<label>Choose a saved post<select name="source">';
+                    foreach($sources as $id=>$item)$out.='<option value="'.esc_attr($id).'">'.esc_html($item['subject'].' · '.$item['kind'].' · '.wp_html_excerpt($item['body'],45)).'</option>';
+                    $out.='</select></label><button name="task" value="reuse">Use this post</button></form></details>';
+                }
+                if($monthly)$out.='<p><a href="'.esc_url(add_query_arg('monthly',hash('sha256',wp_json_encode($monthly)),self::mail_screen('compose'))).'">Review Dex’s monthly newsletter idea &rarr;</a></p>';
+                if(!$post&&self::shop_available())$out.=self::ideas($nonce);
+                $out.='</section>';
+            }
+            $options='';
+            foreach(self::TOPICS as $topic=>$label){
+                $count=$on?(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $table WHERE status='active' AND FIND_IN_SET(%s,topics)",$topic)):0;
+                $options.='<option value="'.$topic.'" '.selected($draft['topic'],$topic,false).'>'.esc_html($label).($on?' · '.$count.' confirmed':'').'</option>';
+            }
+            $extra='';
+            $multi=!empty($draft['sections']);
+            if($multi){
+                $extra=self::section_fields($draft);
+                $out.='<form method="post">'.$nonce.'<button name="task" value="blank">Start a plain newsletter</button></form>';
+            }
+            if(!empty($draft['product'])){
+                $product=$draft['product'];
+                $extra='<input type="hidden" name="product_id" value="'.(int)$product['id'].'"><input type="hidden" name="snapshot" value="'.esc_attr($draft['snapshot']).'"><p>'.esc_html($product['title'].' · '.($product['price']?:'See shop for current prices')).'</p>';
+                if($product['visibility']!=='visible')$extra.='<p><label><input type="checkbox" name="direct" value="yes" required> I intend to promote this hidden or limited-visibility product by direct link.</label></p>';
+                if($product['image'])$extra.='<p><label><input type="checkbox" name="art" value="yes" '.checked(!empty($draft['art']),true,false).'> Include the shop image. I have permission to use it.</label></p>';
+                $out.='<form method="post">'.$nonce.'<button name="task" value="blank">Start a plain newsletter</button></form>';
+            }
+            $out.='<div class="dm-composer"><section class="dm-write"><span class="dm-kicker">YOUR DRAFT</span><h2>Write the email</h2><form method="post" action="'.esc_url(self::mail_screen('compose')).'" data-dm-compose>'.$nonce.($multi?'<input type="hidden" name="topic" value="'.esc_attr($draft['topic']).'"><p><label><input type="checkbox" name="personalised" value="yes" '.checked(self::personalised($draft),true,false).'> Personalise sections by subscriber interests</label></p><small>Everyone receives the same subject and introduction. Keep both general. Turn this off to reach only subscribers who chose every topic.</small>':'<label>Who’s it for?<small>Only confirmed subscribers to the chosen topic can receive it.</small><select name="topic">'.$options.'</select></label>').'<label>Subject line<input name="subject" placeholder="e.g. New on Dark Trooper this Friday" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="8" placeholder="Lead with the news and tell people what they can do next.">'.esc_textarea($draft['body']).'</textarea></label>'.$extra.($multi?'':'<details '.($draft['url']?'open':'').'><summary>Button link · optional</summary><p>Paste the product, release or event page. Studio adds a button matched to the topic.</p><label>Destination<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label></details>').'<button name="task" value="save">Save and preview &rarr;</button><small>No email is sent when you save.</small></form></section>'.
+                '<aside class="dm-live" data-dm-live hidden><span class="dm-kicker">QUICK PREVIEW</span><div class="dm-envelope"><small>DARK TROOPER RECORDINGS</small><p data-dm-topic></p><h3 data-dm-subject></h3><p data-dm-body></p><span class="dm-button" data-dm-link hidden>Open link</span></div><p>Save to see the full email, including product images or roundup sections.</p></aside></div>';
+            self::page('Email marketing',$out);
         }
         $testTo=wp_get_current_user()->user_email;
-        $showPreview=!$copy&&$draft['subject'];
-        $out.='<section><strong>Your newsletter draft</strong><p>Save and preview before testing. '.($admin&&$limits?'Scheduling uses the saved preview only.':'Subscriber sending is unavailable.').'</p>'.(!$showPreview?self::preview_recipient($testTo):'').'<form method="post">'.$nonce.($multi?'<input type="hidden" name="topic" value="'.esc_attr($draft['topic']).'"><p><label><input type="checkbox" name="personalised" value="yes" '.checked(self::personalised($draft),true,false).'> Personalise sections by subscriber interests</label></p><small>Everyone receives the same subject and introduction. Keep both general. Turn this off to reach only subscribers who chose every topic.</small>':'<label>Audience<select name="topic">'.$options.'</select></label>').'<label>Subject<input name="subject" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="7">'.esc_textarea($draft['body']).'</textarea></label>'.$extra.($multi?'':'<label>Button link<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label>').'<button name="task" value="save">Save and preview</button></form></section>';
+        $showPreview=$step==='preview'&&$draft['subject'];
         $saved_ids=$showPreview&&$on?self::recipients($draft):null;
         if($showPreview){
-            $out.='<section><strong>Saved preview</strong>'.self::preview($draft).'</section>';
+            $out.='<nav class="dm-steps" aria-label="Compose steps"><a href="'.esc_url(self::mail_screen('compose')).'">&larr; 1 · Edit draft</a><span aria-current="step">2 · Preview &amp; test</span></nav><section class="dm-saved"><span class="dm-kicker">SAVED PREVIEW</span><h2>Review your email</h2>'.self::preview($draft).'</section>';
             $out.=self::readiness_panel($uid,$draft,$nonce,$testTo,count($saved_ids??[]),$admin,$on,$limits);
         }
-        if(!$copy&&self::personalised($draft)&&count(self::topics_for($draft))>1){
+        if($showPreview&&self::personalised($draft)&&count(self::topics_for($draft))>1){
             $out.='<details><summary>Preview by subscriber interest</summary>';
             foreach(self::topics_for($draft) as $topic){
                 $out.='<details><summary>'.esc_html(self::TOPICS[$topic]).' only</summary>'.self::preview(self::edition($draft,[$topic])).'</details>';
             }
             $out.='</details>';
         }
-        if($admin)$out.=self::queue_panel($draft,$nonce,!$copy,$saved_ids);
-        if($admin&&$on){
+        if($admin)$out.=self::queue_panel($draft,$nonce,$showPreview,$saved_ids);
+        if($step==='manage'&&$on)$out.=self::report($admin);
+        if($step==='manage'&&$admin&&$on){
             $page=max(1,absint($_GET['pg']??1));$offset=($page-1)*25;
             $search=$task==='find'?self::field('address'):'';
-            $out.='<details '.($search?'open':'').'><summary>Subscribers · page '.$page.'</summary><form method="post" action="'.esc_url(self::url()).'">'.$nonce.'<label>Find by email<input name="address" type="email" required value="'.esc_attr($search).'"></label><button name="task" value="find">Find subscriber</button></form><form method="post">'.$nonce.'<button name="task" value="csv">Export all statuses as CSV</button></form>';
+            $out.='<details '.($search?'open':'').'><summary>Subscribers · page '.$page.'</summary><form method="post" action="'.esc_url(self::mail_screen('manage')).'">'.$nonce.'<label>Find by email<input name="address" type="email" required value="'.esc_attr($search).'"></label><button name="task" value="find">Find subscriber</button></form><form method="post">'.$nonce.'<button name="task" value="csv">Export all statuses as CSV</button></form>';
             $rows=$search?$wpdb->get_results($wpdb->prepare("SELECT * FROM $table WHERE email=%s",$search)):$wpdb->get_results($wpdb->prepare("SELECT * FROM $table ORDER BY id DESC LIMIT 26 OFFSET %d",$offset));
             if($search&&!$rows)$out.='<p>No matching subscriber.</p>';
             foreach(array_slice($rows,0,25) as $r){
                 $out.='<p>'.esc_html($r->email.' · '.$r->status).'<br><small>'.esc_html($r->source.' · '.$r->topics.' · requested '.gmdate('d/m/Y',$r->requested)).'</small></p>';
                 if($r->status==='active')$out.='<details><summary>Manage</summary><form method="post">'.$nonce.'<input type="hidden" name="subscriber" value="'.(int)$r->id.'"><input type="hidden" name="proof" value="'.esc_attr($r->proof).'"><button name="task" value="remove">Unsubscribe this address</button></form><details><summary>Confirmed hard bounce</summary><form method="post">'.$nonce.'<input type="hidden" name="subscriber" value="'.(int)$r->id.'"><input type="hidden" name="proof" value="'.esc_attr($r->proof).'"><button name="task" value="block">Block delivery and future signups</button></form></details></details>';
             }
-            foreach([$page-1,$page+1] as $n)if($n>0&&($n<$page||count($rows)>25))$out.=' <a href="'.esc_url(add_query_arg('pg',$n,self::url())).'">Page '.$n.'</a>';
+            foreach([$page-1,$page+1] as $n)if($n>0&&($n<$page||count($rows)>25))$out.=' <a href="'.esc_url(add_query_arg('pg',$n,self::mail_screen('manage'))).'">Page '.$n.'</a>';
             $out.='</details>';
         }
         self::page('Email marketing',$out);

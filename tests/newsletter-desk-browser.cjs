@@ -1,0 +1,58 @@
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const { readFileSync } = require('node:fs');
+module.exports = async function newsletterDesk(browser) {
+    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'compose'].map(key =>
+        [key, execFileSync(process.env.DTRMS_PHP || 'php', ['tests/newsletter-desk.php', key], { encoding: 'utf8' })]));
+    for (const width of [320, 1024]) {
+        const page = await browser.newPage({ viewport: { width, height: 800 } });
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await page.route('https://desk.test/**', async route => {
+            const url = new URL(route.request().url());
+            if (url.pathname === '/assets/newsletter-desk.js') {
+                return route.fulfill({ contentType: 'application/javascript', body: readFileSync('assets/newsletter-desk.js') });
+            }
+            if(route.request().method()==='POST'){
+                const values=Object.fromEntries(new URLSearchParams(route.request().postData()));
+                assert.equal(values.task,'save','Only a draft is saved, never a test or a queue submission');
+                const body=execFileSync(process.env.DTRMS_PHP || 'php',['tests/newsletter-desk.php','save',JSON.stringify(values)],{encoding:'utf8'});
+                return route.fulfill({contentType:'text/html',body});
+            }
+            await route.fulfill({ contentType: 'text/html', body: screens[url.searchParams.get('mail_step') || 'home'] });
+        });
+        await page.goto('https://desk.test/?dtrms_mail=desk');
+        assert.equal(await page.getByRole('checkbox').count(), 0);
+        await page.getByRole('link', { name: 'Start guided setup' }).click();
+        assert.equal(await page.getByRole('checkbox').count(), 1);
+        await page.getByRole('link', { name: '2 · Where to show it' }).click();
+        assert.ok(await page.getByText('Found this site’s classic WooCommerce checkout.').isVisible());
+        assert.equal(await page.getByRole('checkbox', { name: /unticked signup/ }).isChecked(), false);
+        await page.getByRole('link', { name: '3 · Sending' }).click();
+        assert.ok(!(await page.getByRole('checkbox', { name: /verified at least/ }).isVisible()));
+        await page.locator('summary').filter({ hasText: 'Use 150/hour' }).click();
+        assert.equal(await page.getByRole('checkbox', { name: /verified at least/ }).isChecked(), false);
+        await page.getByRole('link', { name: 'Create a test draft' }).click();
+        await page.locator('[data-dm-live]').waitFor();
+        assert.equal(await page.getByRole('button', { name: /test|queue/i }).count(), 0);
+        await page.getByRole('textbox', { name: 'Subject line' }).fill('<Try our new release>');
+        await page.getByRole('textbox', { name: 'Message' }).fill('First line\nSecond line');
+        assert.equal(await page.locator('[data-dm-subject]').textContent(), '<Try our new release>');
+        assert.equal(await page.locator('[data-dm-body]').textContent(), 'First line\nSecond line');
+        await page.locator('summary').filter({ hasText: 'Button link' }).click();
+        await page.getByRole('textbox', { name: 'Destination' }).fill('https://example.test/release');
+        assert.ok(await page.locator('[data-dm-link]').isVisible());
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        assert.deepEqual(errors, []);
+        if(process.env.DTRMS_NEWSLETTER_SCREENSHOTS)await page.screenshot({path:process.env.DTRMS_NEWSLETTER_SCREENSHOTS+'/'+width+'.png',fullPage:true});
+        await page.getByRole('textbox', { name: 'Subject line' }).fill('Release preview');
+        await page.getByRole('button', { name: /Save and preview/ }).click();
+        await page.getByRole('heading',{name:'Review your email'}).waitFor();
+        assert.ok(await page.getByRole('heading',{name:'Release preview'}).isVisible());
+        assert.ok(await page.getByText('studio-operator@example.test',{exact:true}).isVisible());
+        assert.ok(await page.getByRole('button',{name:'Email saved preview to myself'}).isVisible());
+        assert.equal(await page.getByRole('button',{name:/Queue for/}).count(),0);
+        await page.close();
+    }
+    console.log('Newsletter setup and composer browser checks passed at 320px and 1024px');
+};

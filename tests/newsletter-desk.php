@@ -1,0 +1,100 @@
+<?php
+define('ABSPATH',__DIR__);
+class DTR_Marketing_Studio {
+    const VERSION='fixture';
+    const META='workspace';
+    static function studio_url(){return 'https://desk.test/studio/';}
+}
+function esc_html($s){return htmlspecialchars($s,ENT_QUOTES,'UTF-8');}
+function esc_attr($s){return esc_html($s);}
+function esc_url($s){return esc_html($s);}
+function esc_textarea($s){return esc_html($s);}
+function checked($a,$b,$echo=false){return $a==$b?'checked':'';}
+function selected($a,$b,$echo=false){return $a===$b?'selected':'';}
+function absint($v){return abs((int)$v);}
+function get_option($key,$default=false){return $GLOBALS['opts'][$key]??$default;}
+function get_the_privacy_policy_link(){return '<a href="/privacy">Privacy policy</a>';}
+function wp_create_nonce($v){return $v.'-stub';}
+function wp_nonce_field($action,$name,$referer,$display){return '<input type="hidden" name="_wpnonce" value="fixture">';}
+function wp_date($v){return gmdate($v);}
+function wp_timezone(){return new DateTimeZone('UTC');}
+function wp_get_current_user(){return (object)['user_email'=>'studio-operator@example.test'];}
+function get_current_user_id(){return 7;}
+function get_current_blog_id(){return 9;}
+function current_user_can($cap){return $cap==='manage_options';}
+function get_user_meta($id,$key,$single){return $GLOBALS['test_meta'][$key]??[];}
+function update_user_meta($id,$key,$value){$GLOBALS['test_meta'][$key]=$value;return true;}
+function is_email($address){return filter_var($address,FILTER_VALIDATE_EMAIL);}
+function wp_json_encode($value){return json_encode($value);}
+function wp_salt($key){return 'fixture-'.$key;}
+function check_admin_referer($action){if(($_POST['_wpnonce']??'')!=='fixture')throw new LogicException('Missing fixture nonce');}
+function wp_unslash($v){return $v;}
+function wp_slash($v){return $v;}
+function sanitize_text_field($s){return trim(strip_tags($s));}
+function sanitize_textarea_field($s){return trim(strip_tags($s));}
+function wp_html_excerpt($s,$length){return substr($s,0,$length);}
+function esc_url_raw($s,$protocols){return $s===''||parse_url($s,PHP_URL_SCHEME)==='https'?$s:'';}
+function wp_http_validate_url($s){return filter_var($s,FILTER_VALIDATE_URL);}
+
+function is_ssl(){return true;}
+function is_preview(){return false;}
+function is_customize_preview(){return false;}
+function home_url($path,$scheme='https'){return $scheme.'://desk.test'.$path;}
+function plugins_url($path,$entry){return home_url('/'.$path);}
+function add_query_arg($name,$value,$url){return $url.(strpos($url,'?')===false?'?':'&').rawurlencode($name).'='.rawurlencode($value);}
+function wc_get_page_id($name){return $name==='checkout'&&isset($GLOBALS['test_page'])?15:-1;}
+function get_post($id){return $GLOBALS['test_page']??null;}
+function has_shortcode($text,$type){return strpos($text,'['.$type.']')!==false;}
+function has_block($block,$post){return strpos($post->post_content,'<!-- wp:'.$block.' ')!==false;}
+function get_post_meta($id,$key,$one){return $GLOBALS['layout']??'';}
+function woocommerce_register_additional_checkout_field($args){$GLOBALS['registered']=$args;}
+function elementor_theme_do_location($name){}
+require dirname(__DIR__).'/includes/newsletter.php';
+function must($ok,$message){if(!$ok){fwrite(STDERR,$message."\n");exit(1);}}
+function invoke($name,...$args){$method=new ReflectionMethod(DTRMS_Newsletter::class,$name);$method->setAccessible(true);return $method->invoke(null,...$args);}
+$GLOBALS['opts']=[];
+if(isset($argv[1])){
+    $GLOBALS['test_page']=(object)['post_status'=>'publish','post_content'=>'[woocommerce_checkout]'];
+    $_GET=['mail_step'=>$argv[1]];
+    $GLOBALS['wpdb']=new class { public $prefix='wp_'; };
+    if($argv[1]==='save'){
+        $_POST=json_decode($argv[2],true);
+        invoke('desk',true);
+    }
+    invoke('desk',false);
+}
+must(invoke('checkout_type')==='none','Do not offer a checkout on Studio-only sites');
+$GLOBALS['test_page']=(object)['post_status'=>'draft','post_content'=>'[woocommerce_checkout]'];
+must(invoke('checkout_type')==='none','Draft checkout not detected as live');
+$GLOBALS['test_page']->post_status='publish';
+$GLOBALS['opts']=['dtrms_mail_enabled'=>true,'dtrms_mail_checkout'=>true];
+must(invoke('checkout_type')==='classic','Detect assigned checkout shortcode');
+must(invoke('checkout_enabled','classic'),'Keep old saved settings until placement is reviewed');
+$GLOBALS['opts']['dtrms_mail_checkout_auto']=true;
+must(invoke('checkout_enabled','classic')&&!invoke('checkout_enabled','block'),'Only classic enabled for classic');
+$GLOBALS['test_page']->post_content='<!-- wp:woocommerce/checkout {"fixture":true} /-->';
+must(invoke('checkout_type')==='block','Detect assigned block checkout');
+must(!invoke('checkout_enabled','classic')&&invoke('checkout_enabled','block'),'Automatically follow the configured type');
+$GLOBALS['opts']['dtrms_mail_checkout_auto']='';
+must(!invoke('checkout_enabled','classic')&&!invoke('checkout_enabled','block'),'Explicit off overrides older manual switches');
+$GLOBALS['test_page']->post_content='[unknown_checkout_builder]';
+must(invoke('checkout_type')==='unknown','Do not guess where custom checkouts have no known field hook');
+$GLOBALS['layout']='[{"widgetType":"woocommerce-checkout-page"}]';
+must(invoke('checkout_type')==='classic','Recognise the Elementor checkout widget');
+must(invoke('delivery_limits',false,true,150,50,true)===false,'Preset never enables sending by itself');
+must(invoke('delivery_limits',true,false,150,50,true)===['hour'=>60,'day'=>50],'Unconfirmed provider cannot raise the existing limit');
+must(invoke('delivery_limits',true,true,10,50,true)===['hour'=>150,'day'=>50],'Confirmed preset does not raise daily limit');
+must(invoke('delivery_interval',['hour'=>150])===24&&invoke('delivery_interval',['hour'=>60])===60,'Confirmed preset adjusts queue cadence without unbounded batches');
+$nonce='<input name="_wpnonce" value="fixture">';
+must(strpos(invoke('hub',true,false,false,false),'name="delivery"')===false,'Do not show setup options on landing page');
+must(strpos(invoke('setup_screen','placement',$nonce,true,false),'Show the signup below Elementor footers')!==false,'Placement documents reversible runtime footer option');
+must(strpos(invoke('setup_screen','setup',$nonce,false,false),'name="visits"')===false,'Do not expose tracking in the first step');
+must(strpos(invoke('setup_screen','delivery',$nonce,true,false),'name="provider300"')!==false,'Explain how the rate preset is approved');
+$footer=new class { public $printed=false; function did_location($location){return $this->printed&&$location==='footer';} };
+$GLOBALS['opts']['dtrms_mail_footer']=true;
+ob_start();DTRMS_Newsletter::elementor_footer($footer);$html=ob_get_clean();
+must($html==='','Nothing added unless Elementor rendered a footer here');
+$footer->printed=true;
+ob_start();DTRMS_Newsletter::elementor_footer($footer);DTRMS_Newsletter::elementor_footer($footer);$html=ob_get_clean();
+must(substr_count($html,'dtrms-footer-signup')===1&&strpos($html,'name="agree"')!==false,'One compact footer form with explicit consent');
+echo "Newsletter desk setup, checkout selection, footer and rate fixtures passed.\n";
