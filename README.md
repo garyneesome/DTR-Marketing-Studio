@@ -1,8 +1,8 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.275.20 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.275.21 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
 
-## Current quick start (0.275.20)
+## Current quick start (0.275.21)
 
 Current handover documents: [User guide](USER-GUIDE.md), [Administrator guide](ADMIN-GUIDE.md) and [Release acceptance checklist](RELEASE-CHECKLIST.md). The in-app Help centre remains the role-specific source of guidance.
 
@@ -474,7 +474,7 @@ Build infrastructure: pin both GitHub Actions jobs to Ubuntu 24.04 LTS instead o
 
 ## Website and publishing acceptance checklist
 
-- Configure the default HTTPS website under Settings → Website source. The public WordPress REST API and WooCommerce Store API must be available to the browser. Custom types require their developer-provided public REST collection name.
+- In Dex, paste a public HTTPS site, shop, product or article link. Studio detects the likely content and looks for public WordPress and WooCommerce results. Browse a same-site shop with WordPress permissions, or use an external link manually if the site does not share its details. Optional filters include a developer-supplied public collection name.
 - Import one real post, page, product and (where present) custom release. Confirm title, source link, campaign type and promotional date. Verify the original artwork and rights before importing; if cross-origin image access fails, upload the cleared original instead.
 - Prepare a campaign with two platforms; inspect teaser, launch and follow-up groups. Each draft requires approval. For video, select cleared audio, render and review the actual file.
 - On Android and iPhone, verify dictation availability, keyboard fallback, image preview, native share sheet, caption copying, correct account selection and manual completion. Test server-side Buffer scheduling using a dedicated test channel. Check receipts before retrying; never reschedule an uncertain attempt just to check it.

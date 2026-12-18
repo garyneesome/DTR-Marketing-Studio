@@ -1,6 +1,6 @@
 # DTR Marketing Studio — release acceptance checklist
 
-Candidate: 0.275.20. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. On a physical phone, open Dex from a scrolled Today screen, close it, and confirm you return to the same position. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
+Candidate: 0.275.21. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. On a physical phone, open Dex from a scrolled Today screen, close it, and confirm you return to the same position. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 Record site, installed version, CI run, tester/date, WordPress/PHP versions, phone/OS/browser, backup and rollback reference. Record each outcome as pass, fail, blocked or not applicable (reason required). Keep the record private and omit credentials.
 

@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.20. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.21. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
 
 For a newsletter test, check **Test recipient** in Email marketing before saving. It is the signed-in WordPress account email, not a subscriber address. If the test is accepted by WordPress, confirm it reached that mailbox.
 
@@ -42,7 +42,7 @@ Open Content and tap **View my posts**. Use **List** to scan captions and dates 
 Start with one real release, event or service. Use the simple publishing flow for posts, or the full campaign guide for research and results.
 
 1. Open Today or Home and choose Create & publish. Select a saved campaign or Create a new campaign.
-2. Enter a name, date and optional release URL and genre. Add goal, budget and audience if helpful. Import website content can retrieve public posts, pages, WooCommerce products or a custom public REST collection; always confirm the campaign date and type.
+2. Enter a name, date and optional release URL and genre. Add goal, budget and audience if helpful. In Dex, choose Import website content and paste the address of a site, shop or individual item. Select a result or use its link manually if the site will not share details. Confirm the campaign date and type.
 3. Choose the platforms and prepare the posts. Return to Today to resume your saved promotion.
 
 **Example:** For a jungle EP, aim for 100 outbound release-link clicks rather than vague exposure.

@@ -189,6 +189,18 @@ assert.equal(posts[0].kind,'Facebook post');assert.equal(posts[1].kind,'TikTok v
 {const base='https://example.com/music/';
  assert.equal(M.websiteBase(base),base);assert.equal(M.websiteBase('https://user:pass@example.com/'),'');assert.equal(M.websiteBase('https://127.0.0.1/'),'');assert.equal(M.websiteBase('https://example.local/'),'');assert.equal(M.websiteBase('http://example.com/'),'');
  assert.ok(M.websiteEndpoint(base,'Posts','jungle').startsWith(base+'wp-json/wp/v2/posts?'));assert.ok(M.websiteEndpoint(base,'Products','').includes('wc/store/v1/products'));assert.equal(M.websiteEndpoint(base,'constructor',''),'');
+ assert.deepEqual(M.websiteTarget('example.com/shop?utm_source=test#products'),{link:'https://example.com/shop/',base:'https://example.com/',kind:'shop',slug:'',preferredBase:''});
+ assert.equal(M.websiteTarget('https://example.com/shop/hidden-course/').kind,'product');
+ assert.equal(M.websiteTarget('https://example.com/shop/hidden-course/').slug,'hidden-course');
+ assert.equal(M.websiteTarget('https://example.com/wp/shop/').preferredBase,'https://example.com/wp/');
+ assert.equal(M.websiteTarget('https://example.com/product-category/clothes/').kind,'shop');
+ assert.equal(M.websiteTarget('https://example.com/?token=secret'),null);
+ assert.equal(M.websiteTarget('https://user:pass@example.com/shop/'),null);
+ assert.equal(M.websiteTarget('https://127.0.0.1/shop/'),null);
+ const slugEndpoint=new URL(M.websiteEndpoint('https://example.com/','Products','','','hidden-course'));
+ assert.equal(slugEndpoint.pathname,'/wp-json/wc/store/v1/products');assert.equal(slugEndpoint.searchParams.get('slug'),'hidden-course');
+ assert.equal(new URL(M.websiteEndpoint(base,'Pages','','','',true)).searchParams.get('rest_route'),'/wp/v2/pages');
+ assert.deepEqual(M.websiteTypes({release:{name:'Music releases',rest_base:'releases',rest_namespace:'wp/v2'},guest:{name:'People',rest_base:'users',rest_namespace:'wp/v2'}}),[{collection:'Custom content',custom:'releases',label:'Music releases'}]);
  const rows=M.websiteItems([{id:1,status:'publish',title:{rendered:'Jungle &amp; Bass'},excerpt:{rendered:'<p>New release</p>'},link:'https://example.com/music/release/'},{id:2,status:'private',title:{rendered:'Private'},link:'https://example.com/private'},{id:3,status:'publish',title:{rendered:'Wrong link'},link:'https://elsewhere.test/'}],'Posts',base);
  assert.equal(rows.length,1);assert.equal(rows[0].title,'Jungle & Bass');assert.equal(rows[0].summary,'New release');assert.equal(rows[0].type,'Music release');assert.equal(M.websiteCustomCollection('users'),'');assert.equal(M.websiteCustomCollection('../posts'),'');assert.ok(M.websiteEndpoint(base,'Custom content','','releases').includes('/wp/v2/releases?'));assert.equal(M.websiteEndpoint(base,'Custom content','','users'),'');assert.equal(M.websiteItems([{id:4,status:'publish',title:{rendered:'New EP'},link:'https://example.com/releases/new-ep/'}],'Custom content',base)[0].type,'Music release');
  const products=M.websiteItems([{id:2,name:'Hoodie',permalink:'https://example.com/product/hoodie/',short_description:'Cotton &amp; print',images:[{src:'https://cdn.example.com/hoodie.png'}]}],'Products',base);assert.equal(products[0].type,'Merchandise');assert.equal(products[0].image,'https://cdn.example.com/hoodie.png');

@@ -1781,3 +1781,12 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
  .dtrms-front #dtrms-app #ms-modal .ms-simple-video-dialog{padding:10px 12px;border-radius:14px}
  .dtrms-front #dtrms-app .ms-simple-video-wizard[data-wizard-current=artwork] #ms-instagram-canvas{width:min(100%,178px,35dvh * 9 / 16)}
 }
+
+/* Public link importer: one primary action, with optional controls out of the way. */
+.ms-import-form #ms-website-hint{margin-block:0 .8rem}
+.ms-import-form .ms-import-filters{margin-block:.8rem .35rem}
+.ms-import-filters>summary{min-height:44px;align-content:center;cursor:pointer}
+.ms-import-form #ms-website-status:empty{display:none}
+.ms-import-group{margin-block:.85rem}
+.ms-import-group h3{margin-block:0 .45rem;text-wrap:balance}
+.ms-import-recovery p{margin-block:0 .6rem;text-wrap:pretty}

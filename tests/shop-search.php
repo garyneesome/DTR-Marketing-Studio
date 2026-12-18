@@ -12,3 +12,53 @@ verify(DTRMS_Shop::search_args($base,'SKU: PARENT')===$base+['post__in'=>[10]],'
 verify(DTRMS_Shop::search_args($base,'sku:VAR-RED')===$base+['post__in'=>[10]],'Variation SKU did not select parent');
 foreach(['sku:DENIED','sku:missing','sku:'] as $q)verify(DTRMS_Shop::search_args($base,$q)===$base+['post__in'=>[0]],'Missing or inaccessible SKU widened query');
 echo "Shop SKU search and catalogue filter fixtures passed\n";
+
+$public=DTRMS_Shop::public_products_url('mugs & prints','');
+verify(strpos($public,'https://darktrooperrecordings.co.uk/wp-json/wc/store/v1/products?')===0,'Public catalogue destination changed');
+parse_str(parse_url($public,PHP_URL_QUERY),$params);
+verify($params['search']==='mugs & prints'&&$params['catalog_visibility']==='visible','Browse query differs');
+$exact=DTRMS_Shop::public_products_url('', 'sample-hidden-product');
+parse_str(parse_url($exact,PHP_URL_QUERY),$params);
+verify($params['slug']==='sample-hidden-product'&&!isset($params['catalog_visibility']),'Exact public product should not require catalogue listing');
+echo "Fixed public catalogue URL fixtures passed\n";
+final class ShopEndpointReply extends RuntimeException {
+    public $status,$data;
+    public function __construct($status,$data){$this->status=$status;$this->data=$data;}
+}
+final class DTRMS_Access {public static function allowed(){return $GLOBALS['shop_access'];}}
+function check_ajax_referer($action,$key){verify($action==='dtrms_save'&&$key==='nonce','Missing nonce guard');}
+function nocache_headers(){}
+function wp_unslash($v){return $v;}
+function sanitize_text_field($v){return strip_tags($v);}
+function get_current_user_id(){return 7;}
+function get_transient($key){return $GLOBALS['shop_cache'][$key]??false;}
+function set_transient($key,$value,$ttl){$GLOBALS['shop_cache'][$key]=$value;}
+function is_wp_error($r){return false;}
+function wp_remote_retrieve_response_code($r){return $r['status'];}
+function wp_remote_retrieve_header($r,$name){return 'application/json; charset=UTF-8';}
+function wp_remote_retrieve_body($r){return $r['body'];}
+function wp_send_json_error($data,$status){throw new ShopEndpointReply($status,$data);}
+function wp_send_json_success($data){throw new ShopEndpointReply(200,$data);}
+function wp_safe_remote_get($url,$args){
+    verify(strpos($url,'https://darktrooperrecordings.co.uk/wp-json/wc/store/v1/products?')===0,'Unexpected outbound route');
+    verify($args['redirection']===0&&$args['limit_response_size']===524289&&count($args['headers'])===1,'Outbound request is not narrowly bounded');
+    $GLOBALS['shop_requests']++;
+    return $GLOBALS['shop_response'];
+}
+function public_catalogue_reply(){
+    try{DTRMS_Shop::public_products();}catch(ShopEndpointReply $r){return $r;}
+    throw new RuntimeException('No response');
+}
+$shop_requests=0;$shop_cache=[];$shop_access=false;$shop_response=['status'=>200,'body'=>'[{"id":42}]'];
+$_POST=['url'=>'https://ignored.invalid/','query'=>'a search','slug'=>''];
+verify(public_catalogue_reply()->status===403&&$shop_requests===0,'Unauthorised outbound lookup');
+$shop_access=true;
+verify(public_catalogue_reply()->data===['items'=>[['id'=>42]]],'Public catalogue results missing');
+verify(public_catalogue_reply()->status===200&&$shop_requests===1,'Recently loaded public results were not reused');
+$_POST['slug']='../../private';
+verify(public_catalogue_reply()->status===400&&$shop_requests===1,'Unexpected slug was sent');
+$_POST['slug']='other-product';$shop_response=['status'=>302,'body'=>''];
+verify(public_catalogue_reply()->status===502&&$shop_requests===2,'Redirect was not rejected');
+$shop_response=['status'=>200,'body'=>str_repeat(' ',524289)];
+verify(public_catalogue_reply()->status===502&&$shop_requests===3,'Overlarge product response accepted');
+echo "Public catalogue access and transport fixtures passed\n";

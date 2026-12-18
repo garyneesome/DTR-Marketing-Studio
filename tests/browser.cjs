@@ -646,6 +646,14 @@ for(const admin of [false,true]){
 const importPage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});let importedState=null,importUploads=0,importPublishes=0,importCollision=false;const importErrors=[];
 importPage.on('pageerror',e=>importErrors.push(e.message));
 await importPage.route('https://import.test/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
+await importPage.route('https://import.test/wp-json/wp/v2/types',route=>route.fulfill({json:{release:{name:'Music releases',rest_namespace:'wp/v2',rest_base:'releases'}}}));
+await importPage.route('https://public-shop.test/**',route=>{
+ const u=new URL(route.request().url());
+ if(u.pathname!=='/wp-json/wc/store/v1/products')return route.fulfill({status:404,json:{},headers:{'access-control-allow-origin':'*'}});
+ const mug={id:6,name:'Test green mug',permalink:'https://public-shop.test/shop/test-green-mug/',short_description:'A green ceramic mug.',is_in_stock:true};
+ const unrelated={id:7,name:'Unrelated product',permalink:'https://public-shop.test/shop/unrelated/'};
+ return route.fulfill({json:u.searchParams.get('slug')==='blocked-item'?{}:[mug,unrelated],status:u.searchParams.get('slug')==='blocked-item'?403:200,headers:{'access-control-allow-origin':'*'}});
+});
 await importPage.route('https://import.test/wp-json/wp/v2/releases?**',route=>route.fulfill({json:[{id:5,status:'publish',title:{rendered:'Imported EP'},excerpt:{rendered:'<p>Independent release.</p>'},link:'https://import.test/releases/ep/',_embedded:{'wp:featuredmedia':[{source_url:'https://import.test/cover.png'}]}}]}));
 let importPng='';
 await importPage.route('https://import.test/cover.png',route=>route.fulfill({contentType:'image/png',body:Buffer.from(importPng.split(',')[1],'base64')}));
@@ -653,6 +661,10 @@ await importPage.route('https://import.test/save',async route=>{
  const request=route.request(),raw=request.postData()||'',multipart=(request.headers()['content-type']||'').includes('multipart/form-data'),p=new URLSearchParams(raw);
  if(multipart){for(const match of raw.matchAll(/name="(action|image)"\r\n\r\n([^\r\n]*)/g))p.set(match[1],match[2]);}
  const action=p.get('action');
+ if(action==='dtrms_public_shop_products'){
+  assert.equal(p.get('slug'),'');assert.equal(p.get('query'),'');assert.equal(p.has('url'),false);
+  return route.fulfill({json:{success:true,data:{items:[{id:77,name:'DTR green beanie',permalink:'https://darktrooperrecordings.co.uk/shop/green-beanie/',is_in_stock:true}]}}});
+ }
  if(action==='dtrms_shop_products'){
   const query=p.get('query')||'',visibility=p.get('visibility')||'All products',category=p.get('category')||'';
   const product={id:17,title:'Hidden mentoring product',sku:'MENTOR',status:'draft',visibility:'hidden',passwordProtected:false,link:'',summary:'A pre-launch product.',inStock:true};
@@ -667,7 +679,7 @@ await importPage.route('https://import.test/save',async route=>{
 });
 await importPage.goto('https://import.test/');await importPage.addStyleTag({path:path.resolve('assets/studio.css')});
 importPng=await importPage.evaluate(()=>{const cv=document.createElement('canvas');cv.width=64;cv.height=64;cv.getContext('2d').fillRect(0,0,64,64);return cv.toDataURL('image/png');});
-await importPage.evaluate(()=>{window.DTRMS={front:true,canConfigure:false,nativeShop:true,version:'0.124.1',ajax:'https://import.test/save',nonce:'test',providers:{},state:{revision:0,campaigns:[],brand:'DTR',welcome:true,onboarding:{stage:'complete'},mediaFavourites:[{kind:'Logo',id:'b'.repeat(64),name:'Saved test logo'}]}};});
+await importPage.evaluate(()=>{window.DTRMS={front:true,canConfigure:false,nativeShop:true,publicShopOrigin:'https://darktrooperrecordings.co.uk/',version:'0.124.1',ajax:'https://import.test/save',nonce:'test',providers:{},state:{revision:0,campaigns:[],brand:'DTR',welcome:true,onboarding:{stage:'complete'},mediaFavourites:[{kind:'Logo',id:'b'.repeat(64),name:'Saved test logo'}]}};});
 for(const name of ['model','artwork','av','music','training','studio'])await importPage.addScriptTag({path:path.resolve('assets/'+name+'.js')});
 // Native picker: hidden/pre-launch state, SKU search and retained filters after returning.
 await importPage.getByRole('button',{name:'Ask Dex',exact:true}).tap();
@@ -696,9 +708,32 @@ assert.equal(await importPage.locator('#ms-native-shop [name="visibility"]').inp
 await importPage.getByRole('button',{name:'Close',exact:true}).tap();
 await importPage.getByRole('button',{name:'Ask Dex',exact:true}).tap();
 await importPage.getByRole('button',{name:'Import website content',exact:true}).tap();
-await importPage.locator('#ms-website-import [name="collection"]').selectOption('Custom content');
-await importPage.locator('#ms-website-import [name="custom"]').fill('releases');
-await importPage.getByRole('button',{name:'Find website content',exact:true}).tap();
+const siteLink=importPage.getByRole('textbox',{name:'Website link'});
+const findLink=importPage.getByRole('button',{name:'Find website content',exact:true});
+assert.equal(await importPage.getByText('Narrow the search (optional)',{exact:true}).locator('..').evaluate(el=>el.open),false);
+await siteLink.fill('https://darktrooperrecordings.co.uk/shop/');
+await findLink.tap();
+await importPage.locator('#ms-website-results').getByRole('button',{name:/DTR green beanie/}).waitFor();
+await siteLink.fill('https://public-shop.test/shop');
+await findLink.tap();
+await importPage.locator('#ms-website-results').getByRole('button',{name:/Test green mug/}).waitFor();
+assert.equal(await importPage.getByRole('heading',{name:'Products',exact:true}).count(),1);
+await siteLink.fill('https://public-shop.test/shop/test-green-mug/');
+await findLink.tap();
+await importPage.getByText('Found a match for your link.',{exact:true}).waitFor();
+assert.equal(await importPage.locator('#ms-website-results').getByRole('button',{name:/Unrelated product/}).count(),0);
+await siteLink.fill('https://public-shop.test/shop/blocked-item/');
+await findLink.tap();
+await importPage.getByText('This product’s details could not be read.',{exact:true}).waitFor();
+await importPage.getByRole('button',{name:'Use the link without importing'}).tap();
+assert.equal(await importPage.locator('#ms-marketing-campaign [name="link"]').inputValue(),'https://public-shop.test/shop/blocked-item/');
+assert.equal(importedState,null);
+await importPage.getByRole('button',{name:'Cancel',exact:true}).tap();
+await importPage.getByRole('button',{name:'Ask Dex',exact:true}).tap();
+await importPage.getByRole('button',{name:'Import website content',exact:true}).tap();
+await siteLink.fill('https://import.test/releases/ep/');
+await findLink.tap();
+await importPage.getByRole('heading',{name:'Music releases',exact:true}).waitFor();
 await importPage.getByRole('button',{name:/Imported EP/}).tap();
 assert.equal(await importPage.locator('#ms-marketing-campaign [name="type"]').inputValue(),'Music release');
 await importPage.locator('#ms-marketing-campaign [name="date"]').fill(await importPage.evaluate(()=>window.DTRMSModel.offsetDate(window.DTRMSModel.today(),5)));

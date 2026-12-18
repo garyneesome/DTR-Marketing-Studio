@@ -37,6 +37,43 @@ final class DTRMS_Shop {
             'image'=>wp_get_attachment_image_url($product->get_image_id(),'woocommerce_thumbnail')?:''
         ];
     }
+    // Fixed public catalogue only. Never forward a user-supplied host, path,
+    // credentials or headers. The Store API needs no cookies or shop access.
+    const PUBLIC_SHOP='https://darktrooperrecordings.co.uk/';
+    public static function public_products_url($query,$slug) {
+        $args=['per_page'=>12,'_fields'=>'id,name,permalink,short_description,description,images,is_in_stock'];
+        if($slug!=='')$args['slug']=$slug;
+        else {
+            $args['catalog_visibility']='visible';
+            if($query!=='')$args['search']=$query;
+        }
+        return self::PUBLIC_SHOP.'wp-json/wc/store/v1/products?'.http_build_query($args,'','&',PHP_QUERY_RFC3986);
+    }
+    public static function public_products() {
+        check_ajax_referer('dtrms_save','nonce');
+        nocache_headers();
+        if(!DTRMS_Access::allowed())wp_send_json_error(['message'=>'Studio access required.'],403);
+        $query=isset($_POST['query'])&&is_string($_POST['query'])?trim(sanitize_text_field(wp_unslash($_POST['query']))):'';
+        $slug=isset($_POST['slug'])&&is_string($_POST['slug'])?wp_unslash($_POST['slug']):'';
+        if(strlen($query)>400||($slug!==''&&!preg_match('/^[A-Za-z0-9_-]{1,200}$/D',$slug)))wp_send_json_error(['message'=>'Use a shorter search or a product link.'],400);
+        $url=self::public_products_url($query,$slug);
+        $key='dtrms_public_shop_'.hash('sha256',$url);
+        $cached=get_transient($key);
+        if(is_array($cached))wp_send_json_success(['items'=>$cached]);
+        $limit='dtrms_public_shop_limit_'.get_current_user_id();
+        $count=(int)get_transient($limit);
+        if($count>=18)wp_send_json_error(['message'=>'Too many searches. Try again shortly.'],429);
+        set_transient($limit,$count+1,60);
+        $top=524288;
+        $r=wp_safe_remote_get($url,['timeout'=>8,'redirection'=>0,'limit_response_size'=>$top+1,'headers'=>['Accept'=>'application/json']]);
+        if(is_wp_error($r)||(int)wp_remote_retrieve_response_code($r)!==200||stripos((string)wp_remote_retrieve_header($r,'content-type'),'application/json')!==0)wp_send_json_error(['message'=>'This shop did not share its product list.'],502);
+        $body=wp_remote_retrieve_body($r);
+        $items=strlen($body)<=$top?json_decode($body,true,32):null;
+        if(!is_array($items)||array_values($items)!==$items)wp_send_json_error(['message'=>'The shop response could not be read.'],502);
+        $items=array_slice($items,0,12);
+        set_transient($key,$items,90);
+        wp_send_json_success(['items'=>$items]);
+    }
     public static function review() {
         check_ajax_referer('dtrms_save','nonce');
         nocache_headers();header('Cache-Control: private, no-store, max-age=0',true);
