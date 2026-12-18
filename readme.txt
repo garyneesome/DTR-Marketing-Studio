@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.12
+Stable tag: 0.275.13
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.13: review background captions together, save selected new platforms as one group, and keep existing campaign posts unchanged.
 
 0.275.12: search the local WooCommerce catalogue by product name or exact SKU directly from Dex’s plan. Results require selection, and stale products are rejected before creating drafts. Refresh attributed sales when a partial refund is removed in WooCommerce.
 
