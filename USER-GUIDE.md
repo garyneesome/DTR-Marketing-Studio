@@ -1,6 +1,10 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.25. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.26. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+
+### Review my week
+
+From Today or Weekly review, choose **Review my week → Start weekly preparation**. Dex checks upcoming saved music releases, radio shows, events and podcasts while Studio is closed. Up to three campaigns get local Facebook and Instagram copy. Shop-linked campaigns are not included in this first version. Edit or skip a caption, then save the selected drafts. Open the saved promotions to check artwork and approve individual posts. Dex leaves existing versions alone and never schedules or sends from this screen. Pause stops future preparation without removing saved draft groups.
 
 For a newsletter test, check **Test recipient** on the saved preview screen. It is the signed-in WordPress account email, not a subscriber address. If the test is accepted by WordPress, confirm it reached that mailbox.
 

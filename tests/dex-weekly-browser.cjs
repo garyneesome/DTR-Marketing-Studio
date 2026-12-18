@@ -1,0 +1,83 @@
+'use strict';
+const assert=require('node:assert/strict'),path=require('node:path');
+module.exports=async browser=>{
+ for(const [width,front] of [[1120,false],[390,true]]){
+  const page=await browser.newPage({viewport:{width,height:860}});
+  page.setDefaultTimeout(8000);
+  let pack,workspace,calendarLimited=false;const saves=[],actions=[],errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  try{
+   await page.route('https://studioweek.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><main class="dtrms-wrap'+(front?' dtrms-front':'')+'"><div id="dtrms-app"></div></main>'}));
+   await page.route('https://studioweek.test/ajax',r=>{
+    const p=new URLSearchParams(r.request().postData()),action=p.get('action');actions.push(action);
+    let data={};
+    if(action==='dtrms_dex_weekly_status')data={weekly:pack};
+    if(action==='dtrms_dex_weekly_update'){
+     const mode=p.get('mode');
+     if(mode==='start')pack.enabled=true;
+     if(mode==='pause')pack.enabled=false;
+     if(mode==='skip')pack.skipped.push(p.get('key'));
+     data={weekly:pack};
+    }
+    if(action==='dtrms_pub_calendar')data={items:[],limited:calendarLimited};
+    if(action==='dtrms_save'){workspace=JSON.parse(p.get('state'));workspace.revision++;saves.push(workspace);data={revision:workspace.revision};}
+    return r.fulfill({json:{success:true,data}});
+   });
+   await page.goto('https://studioweek.test/');
+   await page.addStyleTag({path:path.resolve('assets/studio.css')});
+   for(const asset of ['model','artwork','training','music','av'])await page.addScriptTag({path:path.resolve('assets/'+asset+'.js')});
+   const fixtures=await page.evaluate(()=>{
+    const d=DTRMSModel.offsetDate(DTRMSModel.today(),1);
+    const campaigns=[
+     {id:'release',name:'Demo release',type:'Music release',date:d,drafts:[{id:'keep',kind:'Facebook post',text:'Original Facebook post',approved:true}]},
+     {id:'radio',name:'Demo radio',type:'Radio show',date:d,drafts:[]},
+     {id:'changed',name:'Updated title',type:'Event',date:d,drafts:[]}
+    ];
+    return {workspace:{revision:0,brand:'DTR',welcome:true,campaigns},pack:{enabled:false,prepared:true,week:DTRMSModel.today(),skipped:[],items:[
+     {...campaigns[0],drafts:[{platform:'Facebook',text:'Duplicate Facebook copy.'},{platform:'Instagram',text:'Dex drafted an Instagram caption.'}]},
+     {...campaigns[1],drafts:[{platform:'Facebook',text:'New Facebook caption for our radio show.'},{platform:'Instagram',text:'New Instagram caption for our radio show.'}]},
+     {...campaigns[2],name:'Original title',drafts:[{platform:'Facebook',text:'Old campaign title.'}]}
+    ]}};
+   });
+   workspace=fixtures.workspace;pack=fixtures.pack;
+   await page.evaluate(({front,workspace,pack})=>{window.DTRMS={front,version:'0.275.26',ajax:'https://studioweek.test/ajax',nonce:'test',state:workspace,dexWeekly:pack};},{front,workspace,pack});
+   await page.addScriptTag({path:path.resolve('assets/studio.js')});
+   const guide=page.getByRole('button',{name:'Close guide',exact:true});if(await guide.count())await guide.click();
+   const dialog=page.locator('#ms-modal');
+   const enter=()=>page.getByRole('button',{name:'Review my week',exact:true}).click();
+   await enter();
+   await dialog.getByRole('button',{name:'Start weekly preparation'}).click();
+   await dialog.getByText('Caption ready · artwork to check',{exact:true}).first().waitFor();
+   assert.equal(saves.length,0);
+   assert.equal(await dialog.getByText('Old campaign title.',{exact:true}).count(),0);
+   assert.equal(await dialog.getByText('Duplicate Facebook copy.',{exact:true}).count(),0);
+   const release=dialog.locator('.ms-dex-queue-group').filter({has:dialog.getByRole('heading',{name:'Demo release'})});
+   const radio=dialog.locator('.ms-dex-queue-group').filter({has:dialog.getByRole('heading',{name:'Demo radio'})});
+   await radio.getByRole('button',{name:'Skip Instagram this week'}).click();
+   await dialog.getByText('Skipped this week',{exact:true}).waitFor();
+   assert.deepEqual(pack.skipped,['radio|Instagram']);
+   await release.locator('summary').filter({hasText:'Edit Instagram caption'}).click();
+   await release.getByLabel('Instagram caption for Demo release').fill('My edited Instagram caption for this release.');
+   const save=dialog.getByRole('button',{name:'Save selected drafts'});
+   calendarLimited=true;await save.click();
+   await dialog.getByText('Publishing records are incomplete. No drafts were saved.',{exact:true}).waitFor();
+   assert.equal(saves.length,0);
+   calendarLimited=false;await save.click();
+   await dialog.getByRole('heading',{name:'Weekly drafts saved'}).waitFor();
+   assert.equal(saves.length,1);
+   const byId=id=>workspace.campaigns.find(x=>x.id===id).drafts;
+   assert.deepEqual(byId('release').map(d=>[d.kind,d.text,d.approved]),[['Facebook post','Original Facebook post',true],['Instagram post','My edited Instagram caption for this release.',false]]);
+   assert.deepEqual(byId('radio').map(d=>[d.kind,d.text,d.approved]),[['Facebook post','New Facebook caption for our radio show.',false]]);
+   assert.ok(byId('radio')[0].batchId);
+   await dialog.getByRole('button',{name:'Back to weekly review'}).click();
+   await dialog.getByText('Already in your campaign',{exact:true}).first().waitFor();
+   assert.equal(await dialog.getByRole('button',{name:'Save selected drafts'}).count(),0);
+   await dialog.getByRole('button',{name:'Pause weekly preparation'}).click();
+   await dialog.getByText('Weekly preparation paused. Saved campaign drafts are unchanged.',{exact:true}).waitFor();
+   assert.equal(saves.length,1);
+   assert.ok(!actions.some(a=>a==='dtrms_pub_schedule'||a==='dtrms_ai'));
+   assert.deepEqual(errors,[]);
+  }finally{await page.close();}
+ }
+ console.log('Dex weekly review: desktop/mobile, opt-in, skip, edit, grouped drafts, duplicate and incomplete-record protection, no scheduling.');
+};

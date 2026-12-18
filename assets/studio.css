@@ -1807,3 +1807,11 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-import-large-preview{margin:0;display:grid;justify-items:center;gap:10px;text-align:center}
 #dtrms-app .ms-import-large-preview img{display:block;max-width:100%;max-height:min(64vh,600px);object-fit:contain;border-radius:10px}
 #dtrms-app .ms-import-large-preview figcaption{font-weight:600;text-wrap:balance}
+
+/* Weekly Dex inbox: one entry point, with status visible without colour. */
+.ms-dex-queue-entry{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;padding:1rem 1.15rem;margin-block:.85rem;border:1px solid var(--ms-border,#466252);border-radius:16px}
+.ms-dex-queue-entry>div,.ms-dex-queue-group .ms-dex-caption-card{display:grid;gap:.4rem}
+.ms-dex-queue-entry strong{font-size:1.1rem}
+.ms-dex-queue-group{padding-block:.75rem;border-block-end:1px solid var(--ms-border,#466252)}
+.ms-dex-queue-group h3{margin-block:.25rem}
+.ms-dex-queue-group .ms-dex-caption-card textarea{min-height:6rem}

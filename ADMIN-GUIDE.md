@@ -1,6 +1,6 @@
 # DTR Marketing Studio — administrator guide
 
-Release candidate 0.275.25. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
+Release candidate 0.275.26. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
 
 ## Install, update and grant Studio access
 
@@ -80,6 +80,8 @@ Campaign image counting requires separate subscriber permission in their private
 
 ### Optional permanent bounce notifications
 Without a compatible sender keep using manual suppression. A trusted server adapter can send verified permanent newsletter failures by HTTPS POST to /?dtrms_mail=bounce. Set DTRMS_BOUNCE_SECRET in private site configuration to a dedicated random secret of at least 32 bytes. Do not share it with the browser. Authenticate your provider's event first and restrict it to this site's newsletter traffic. Send raw JSON with type hard_bounce, email, timestamp (current Unix seconds), and failed_at (actual failure in Unix seconds). X-DTRMS-Signature is the lowercase hex HMAC-SHA256 of those exact bytes using the secret. Requests must arrive within five minutes of signing. A 204 response also covers unknown and already suppressed addresses. Temporary delivery errors must never trigger this adapter. There is no built-in provider connection.
+
+**Review my week** is a separate, opt-in draft queue for each Studio manager. It uses the site's timezone and WordPress cron event `dtrms_weekly_drafts`. The first review is prepared on activation; later checks run daily for the next weekly review. If WP-Cron is disabled, use your host's normal scheduled WordPress cron runner. No AI providers are called and no publishing permission changes. Pause from the review screen to remove that user's cron event.
 
 Background captions require working WP-Cron. Check dtrms_background_copy for the manager ID. Stop and clear captions before uninstalling. No external AI or mail service is used.
 

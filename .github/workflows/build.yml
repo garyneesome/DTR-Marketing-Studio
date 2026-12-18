@@ -76,6 +76,7 @@ jobs:
           php tests/access.php
           php tests/login.php
           php tests/recovery.php
+          php tests/dex-weekly.php
           php tests/upgrade.php
           php tests/updates.php
           php tests/av.php
