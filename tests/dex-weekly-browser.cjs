@@ -3,12 +3,13 @@ const assert=require('node:assert/strict'),path=require('node:path');
 module.exports=async browser=>{
  for(const [width,front] of [[1120,false],[390,true]]){
   const page=await browser.newPage({viewport:{width,height:860}});
+  let heldCalendar;
   page.setDefaultTimeout(8000);
   let pack,workspace,calendarLimited=false,storedImage='',mediaFailure=false,saveFailure=false;const imgId='a'.repeat(64),saves=[],actions=[],errors=[],calendarItems=[];
   page.on('pageerror',err=>errors.push(err.message));
   try{
    await page.route('https://studioweek.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><main class="dtrms-wrap'+(front?' dtrms-front':'')+'"><div id="dtrms-app"></div></main>'}));
-   await page.route('https://studioweek.test/ajax',r=>{
+   await page.route('https://studioweek.test/ajax',async r=>{
     const raw=r.request().postData(),p=new URLSearchParams(raw);
     if((r.request().headers()['content-type']||'').includes('multipart/form-data')){
      for(const match of raw.matchAll(/name="([^"]+)"\r\n\r\n([^\r\n]*)/g))p.set(match[1],match[2]);
@@ -30,7 +31,7 @@ module.exports=async browser=>{
      if(mediaFailure||p.get('id')!==imgId)return r.fulfill({json:{success:false,data:{message:'Image unavailable'}}});
      data={data:storedImage};
     }
-    if(action==='dtrms_pub_calendar')data={items:calendarItems,limited:calendarLimited};
+    if(action==='dtrms_pub_calendar'){if(heldCalendar)await heldCalendar;data={items:calendarItems,limited:calendarLimited};}
     if(action==='dtrms_save'){
      if(saveFailure)return r.fulfill({status:503,json:{success:false,data:{message:'Not saved'}}});
      workspace=JSON.parse(p.get('state'));workspace.revision++;saves.push(workspace);data={revision:workspace.revision};}
@@ -126,8 +127,17 @@ module.exports=async browser=>{
    pack.week=await page.evaluate(d=>DTRMSModel.offsetDate(d,7),originalWeek);
    await dialog.getByRole('button',{name:'Close',exact:true}).click();
    await enter();
-   await saved.getByRole('button',{name:'Review Demo release',exact:true}).click();
-   await page.getByRole('heading',{name:'Your selected campaign',exact:true}).waitFor();
+   let finishCalendar;
+   heldCalendar=new Promise(resolve=>{finishCalendar=resolve;});
+   try{
+    await saved.getByRole('button',{name:'Review Demo release',exact:true}).click();
+    await page.getByRole('heading',{name:'Your selected campaign',exact:true}).waitFor();
+    const flow=page.locator('.ms-flow-guide');
+    await flow.getByRole('heading',{name:'Checking publishing status…',exact:true}).waitFor();
+    await flow.getByRole('status').filter({hasText:'Review and publishing actions will be available when the check finishes.'}).waitFor();
+    assert.equal(await page.locator('button[data-action^="flow-review:"]').count(),0);
+    assert.equal(await page.locator('button[data-action^="publish-choice:"]').count(),0);
+   }finally{heldCalendar=null;finishCalendar();}
    await page.getByRole('button',{name:'Review Instagram post',exact:true}).waitFor();
    assert.equal(await page.locator('.ms-flow-post').count(),1);
    assert.equal(await page.locator('.ms-flow-post').getByText('Facebook post',{exact:true}).count(),0);
