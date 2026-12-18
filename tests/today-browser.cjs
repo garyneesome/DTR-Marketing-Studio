@@ -69,6 +69,8 @@ try{
     await page.locator(selector).first().waitFor();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No overflow in '+label+' at '+width);
     if(label==='Calendar'){
+     await page.getByText('Saved records loaded.',{exact:true}).waitFor();
+     await page.locator('.ms-agenda-statuses button').first().waitFor({state:'visible'});
      const labels=await page.locator('.ms-agenda-statuses button').evaluateAll(items=>items.map(el=>({text:el.textContent,width:el.clientWidth,scrollWidth:el.scrollWidth,height:el.offsetHeight,wrap:getComputedStyle(el).overflowWrap})));
      assert.equal(labels.length,7);
      for(const item of labels)assert.ok(item.scrollWidth<=item.width+1&&item.height>=44&&item.wrap==='normal',width+'px calendar filter: '+JSON.stringify(item));
