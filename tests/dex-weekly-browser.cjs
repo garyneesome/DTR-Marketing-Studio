@@ -4,7 +4,7 @@ module.exports=async browser=>{
  for(const [width,front] of [[1120,false],[390,true]]){
   const page=await browser.newPage({viewport:{width,height:860}});
   page.setDefaultTimeout(8000);
-  let pack,workspace,calendarLimited=false,storedImage='',mediaFailure=false,saveFailure=false;const imgId='a'.repeat(64),saves=[],actions=[],errors=[];
+  let pack,workspace,calendarLimited=false,storedImage='',mediaFailure=false,saveFailure=false;const imgId='a'.repeat(64),saves=[],actions=[],errors=[],calendarItems=[];
   page.on('pageerror',err=>errors.push(err.message));
   try{
    await page.route('https://studioweek.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><main class="dtrms-wrap'+(front?' dtrms-front':'')+'"><div id="dtrms-app"></div></main>'}));
@@ -30,7 +30,7 @@ module.exports=async browser=>{
      if(mediaFailure||p.get('id')!==imgId)return r.fulfill({json:{success:false,data:{message:'Image unavailable'}}});
      data={data:storedImage};
     }
-    if(action==='dtrms_pub_calendar')data={items:[],limited:calendarLimited};
+    if(action==='dtrms_pub_calendar')data={items:calendarItems,limited:calendarLimited};
     if(action==='dtrms_save'){
      if(saveFailure)return r.fulfill({status:503,json:{success:false,data:{message:'Not saved'}}});
      workspace=JSON.parse(p.get('state'));workspace.revision++;saves.push(workspace);data={revision:workspace.revision};}
@@ -189,11 +189,31 @@ module.exports=async browser=>{
    await dialog.getByText(/All posts in this promotion are approved/).waitFor();
    assert.equal(saves.length,5);
    assert.equal(await dialog.getByRole('button',{name:/Review .* next/}).count(),0);
-   await dialog.getByRole('button',{name:'View promotion',exact:true}).click();
+   const publishFirst=dialog.getByRole('button',{name:'Choose how to publish Instagram post',exact:true});
+   await publishFirst.click();
+   const methods=dialog.locator('.ms-publish-methods');
+   await methods.getByText('Share on my phone',{exact:true}).waitFor();
+   await methods.getByText('Publish with Buffer',{exact:true}).waitFor();
+   assert.equal(await dialog.locator('.ms-publish-context strong').textContent(),'Instagram post');
+   assert.equal(await dialog.getByRole('button',{name:'Send to Buffer',exact:true}).count(),0);
+   await dialog.getByRole('button',{name:'Back to promotion',exact:true}).click();
    await page.locator('.ms-batch-summary').getByText('2/2',{exact:true}).waitFor();
+   // If the first post was sent elsewhere after the group opened, the shortcut must not let it go out again.
+   const alreadySent=byId(merch.id).find(d=>d.kind==='Instagram post');
+   const groupAction=page.getByRole('button',{name:'Choose how to publish Instagram post',exact:true});
+   await groupAction.waitFor();
+   calendarItems.push({key:'already-sent',campaign:merch.id,draft:alreadySent.id,receipt:{state:'sent',status:'sent',delivery:'automatic',id:'already-published'}});
+   await groupAction.click();
+   await dialog.getByRole('heading',{name:'Check before publishing',exact:true}).waitFor();
+   assert.equal(await methods.count(),0);
+   await dialog.getByRole('button',{name:'Close',exact:true}).click();
+   await page.locator('.ms-flow-guide').getByRole('button',{name:'Choose how to publish Facebook post',exact:true}).click();
+   await methods.getByText('Share on my phone',{exact:true}).waitFor();
+   assert.equal(await dialog.locator('.ms-publish-context strong').textContent(),'Facebook post');
+   assert.equal(saves.length,5);
    assert.ok(!actions.some(a=>a.startsWith('dtrms_pub_')&&a!=='dtrms_pub_calendar'||a==='dtrms_ai'));
    assert.deepEqual(errors,[]);
   }finally{await page.close();}
  }
- console.log('Dex weekly review: desktop/mobile, opt-in, skip, edit, grouped drafts, duplicate and incomplete-record protection, private artwork reuse, confirmed next-draft review, and no publishing.');
+ console.log('Dex weekly review: desktop/mobile, opt-in, skip, edit, grouped drafts, duplicate and incomplete-record protection, private artwork reuse, confirmed next-draft review and a duplicate-safe method picker with no publishing.');
 };
