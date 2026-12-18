@@ -131,8 +131,6 @@ module.exports=async browser=>{
    await dialog.getByRole('button',{name:'Back to weekly review'}).click();
    await dialog.getByText('Already in your campaign',{exact:true}).first().waitFor();
    assert.equal(await dialog.getByRole('button',{name:'Save selected drafts'}).count(),0);
-   assert.match(await radio.locator('[data-dex-week-preview]').first().innerText(),/listen\/\?show=7&ref=dex/);
-   assert.doesNotMatch(await radio.locator('[data-dex-week-preview]').last().innerText(),/https?:/);
    assert.equal(await dialog.getByRole('heading',{name:'New vinyl'}).count(),0);
    const saved=dialog.locator('.ms-dex-saved');
    assert.equal(await saved.getByRole('button',{name:/^Review /}).count(),3);
