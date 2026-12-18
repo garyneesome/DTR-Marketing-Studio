@@ -60,7 +60,7 @@ final class DTRMS_Shop {
         $raw_page=$_POST['page']??'1';
         if(!is_string($raw_page)||!preg_match('/^[1-9][0-9]{0,2}$/D',$raw_page)||(int)$raw_page>100)wp_send_json_error(['message'=>'Invalid shop page.'],400);
         $url=self::public_products_url($query,$slug,(int)$raw_page);
-        $key='dtrms_public_pages_'.hash('sha256',$url);
+        $key='dtrms_public_images_'.hash('sha256',$url);
         $cached=get_transient($key);
         if(is_array($cached))wp_send_json_success($cached);
         $limit='dtrms_public_shop_limit_'.get_current_user_id();
@@ -74,9 +74,49 @@ final class DTRMS_Shop {
         $items=strlen($body)<=$top?json_decode($body,true,32):null;
         if(!is_array($items)||array_values($items)!==$items)wp_send_json_error(['message'=>'The shop response could not be read.'],502);
         $pages=(string)wp_remote_retrieve_header($r,'x-wp-totalpages');
-        $payload=['items'=>array_slice($items,0,12),'totalPages'=>preg_match('/^[0-9]{1,10}$/D',$pages)?min(100,(int)$pages):null];
+        $items=array_slice($items,0,12);
+        foreach($items as &$item){
+            if(!is_array($item)||!is_array($item['images'][0]??null))continue;
+            foreach(['src','thumbnail'] as $kind)$item['images'][0][$kind.'_proof']=self::public_image_proof($item['images'][0][$kind]??'');
+        }
+        unset($item);
+        $payload=['items'=>$items,'totalPages'=>preg_match('/^[0-9]{1,10}$/D',$pages)?min(100,(int)$pages):null];
         set_transient($key,$payload,90);
         wp_send_json_success($payload);
+    }
+    // Only public catalogue image fields from the fixed DTR host are signed.
+    public static function public_image_url($url) {
+        if(!is_string($url)||strlen($url)>1000||strpos($url,self::PUBLIC_SHOP.'wp-content/uploads/')!==0)return '';
+        $path=substr($url,strlen(self::PUBLIC_SHOP.'wp-content/uploads/'));
+        return preg_match('~^(?:[0-9]{4}/[0-9]{2}/)?[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:png|jpe?g|webp)$~iD',$path)?$url:'';
+    }
+    public static function public_image_proof($url) {
+        return self::public_image_url($url)?hash_hmac('sha256',$url,wp_salt('nonce')):'';
+    }
+    public static function public_image_data($url,$proof) {
+        $expected=self::public_image_proof($url);
+        if($expected===''||!is_string($proof)||!hash_equals($expected,$proof))return null;
+        $limit=1600000;
+        $r=wp_safe_remote_get($url,['timeout'=>7,'redirection'=>0,'limit_response_size'=>$limit+1,'headers'=>['Accept'=>'image/png,image/jpeg,image/webp']]);
+        if(is_wp_error($r)||(int)wp_remote_retrieve_response_code($r)!==200)return null;
+        $bytes=wp_remote_retrieve_body($r);
+        if(strlen($bytes)<12||strlen($bytes)>$limit)return null;
+        $info=@getimagesizefromstring($bytes);
+        $mime=$info['mime']??'';
+        if(!in_array($mime,['image/png','image/jpeg','image/webp'],true)||($info[0]??0)*($info[1]??0)>20000000)return null;
+        return [$mime,$bytes];
+    }
+    public static function public_image() {
+        if(!is_ssl()||!DTRMS_Access::allowed()||($_SERVER['REQUEST_METHOD']??'')!=='GET')wp_die('Studio access required.','',['response'=>403]);
+        check_admin_referer('dtrms_public_shop_image');
+        $url=isset($_GET['source'])&&is_string($_GET['source'])?wp_unslash($_GET['source']):'';
+        $proof=isset($_GET['proof'])&&is_string($_GET['proof'])?wp_unslash($_GET['proof']):'';
+        $image=self::public_image_data($url,$proof);
+        if(!$image)wp_die('Product image unavailable.','',['response'=>404]);
+        header('Cache-Control: private, max-age=300',true);
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Type: '.$image[0]);
+        echo $image[1];exit;
     }
     public static function review() {
         check_ajax_referer('dtrms_save','nonce');

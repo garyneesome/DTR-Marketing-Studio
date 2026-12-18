@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.22. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.23. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
 
 For a newsletter test, check **Test recipient** in Email marketing before saving. It is the signed-in WordPress account email, not a subscriber address. If the test is accepted by WordPress, confirm it reached that mailbox.
 

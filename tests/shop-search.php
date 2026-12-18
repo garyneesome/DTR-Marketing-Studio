@@ -39,7 +39,12 @@ function wp_remote_retrieve_header($r,$name){return ['content-type'=>'applicatio
 function wp_remote_retrieve_body($r){return $r['body'];}
 function wp_send_json_error($data,$status){throw new ShopEndpointReply($status,$data);}
 function wp_send_json_success($data){throw new ShopEndpointReply(200,$data);}
+function wp_salt($scheme){return 'test-only-shop-fixture-salt';}
 function wp_safe_remote_get($url,$args){
+    if(strpos($url,'https://darktrooperrecordings.co.uk/wp-content/uploads/')===0){
+        verify($args['redirection']===0&&$args['limit_response_size']===1600001,'Image fetch is not bounded');
+        $GLOBALS['image_requests']++;return $GLOBALS['image_response'];
+    }
     verify(strpos($url,'https://darktrooperrecordings.co.uk/wp-json/wc/store/v1/products?')===0,'Unexpected outbound route');
     verify($args['redirection']===0&&$args['limit_response_size']===524289&&count($args['headers'])===1,'Outbound request is not narrowly bounded');
     $GLOBALS['shop_requests']++;
@@ -66,3 +71,17 @@ verify(public_catalogue_reply()->status===502&&$shop_requests===3,'Redirect was 
 $shop_response=['status'=>200,'body'=>str_repeat(' ',524289)];
 verify(public_catalogue_reply()->status===502&&$shop_requests===4,'Overlarge product response accepted');
 echo "Public catalogue access and transport fixtures passed\n";
+
+$image='https://darktrooperrecordings.co.uk/wp-content/uploads/2026/10/example-300x300.png';
+$proof=DTRMS_Shop::public_image_proof($image);verify(strlen($proof)===64,'No product thumbnail proof');
+foreach(['https://elsewhere.test/wp-content/uploads/2026/10/example.png','https://darktrooperrecordings.co.uk/wp-content/uploads/2026/10/../other.png','https://darktrooperrecordings.co.uk/wp-content/uploads/example.svg','https://darktrooperrecordings.co.uk/wp-content/uploads/example.png?body=private'] as $denied)verify(DTRMS_Shop::public_image_proof($denied)==='','Unexpected remote image path accepted');
+$image_requests=0;
+$png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1fkAAAAASUVORK5CYII=');
+$image_response=['status'=>200,'body'=>$png];
+verify(DTRMS_Shop::public_image_data($image,'not-a-proof')===null&&$image_requests===0,'Invalid proof triggered lookup');
+verify(DTRMS_Shop::public_image_data($image,$proof)===['image/png',$png]&&$image_requests===1,'Valid public thumbnail could not load');
+$image_response=['status'=>200,'body'=>'<html>Not an image</html>'];
+verify(DTRMS_Shop::public_image_data($image,$proof)===null,'Non-image response accepted');
+$image_response=['status'=>302,'body'=>$png];
+verify(DTRMS_Shop::public_image_data($image,$proof)===null,'Image redirect accepted');
+echo "Signed public product image, MIME and redirect fixtures passed\n";

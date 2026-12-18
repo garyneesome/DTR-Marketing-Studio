@@ -45,6 +45,8 @@ foreach($expected as $name){
     $GLOBALS['signed_in']=false;check(gate_status($hook)===401,'Anonymous access allowed by '.$name);$GLOBALS['signed_in']=true;
 }
 check(count($GLOBALS['hooks']['admin_post_dtrms_install_release'][10]??[])===1&&is_callable($GLOBALS['hooks']['admin_post_dtrms_install_release'][10][0]),'Missing authorised installation handler');
+check(is_callable($GLOBALS['hooks']['admin_post_dtrms_public_shop_image'][10][0]??null),'Missing authenticated image handler');
+check(!isset($GLOBALS['hooks']['admin_post_nopriv_dtrms_public_shop_image']),'Unauthenticated image handler registered');
 check(!isset($GLOBALS['hooks']['admin_post_nopriv_dtrms_install_release']),'Unauthenticated installation endpoint registered');
 $public=array_values(array_filter(array_keys($GLOBALS['hooks']),function($name){return strpos($name,'wp_ajax_nopriv_dtrms_')===0;}));
 check($public===['wp_ajax_nopriv_dtrms_session'],'Unexpected unauthenticated endpoint');
