@@ -128,3 +128,11 @@ verify(strpos($html,'Finished · review needed')!==false&&strpos($html,'1 failed
 verify(strpos($html,'<script>')===false&&strpos($html,'FluentSMTP')!==false,'Queue rendering lost escaping or guidance');
 verify(strpos($html,'<button')===false,'Finished queue unexpectedly shows send controls');
 echo "Newsletter queue rendering passed\n";
+
+$page=new ReflectionMethod(DTRMS_Newsletter::class,'page_document');
+$page->setAccessible(true);
+$document=$page->invoke(null,'Café & records','<p>£25 · fête — vinyl</p>');
+verify(strpos($document,'<head><meta charset="utf-8">')<1024&&strpos($document,'<head><meta charset="utf-8">')!==false,'Newsletter page needs its own early UTF-8 declaration');
+verify(strpos($document,'<title>Café &amp; records</title>')!==false&&strpos($document,'<h1>Café &amp; records</h1>')!==false,'Newsletter title lost correct escaping or Unicode');
+verify(strpos($document,'</head><body>')!==false&&strpos($document,'<p>£25 · fête — vinyl</p>')!==false,'Newsletter body lost its head boundary or Unicode text');
+echo "Newsletter document encoding passed\n";
