@@ -1353,3 +1353,7 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-autopilot-choice span{min-width:0;flex:1;overflow-wrap:anywhere}
 #dtrms-app .ms-autopilot-choice :is(strong,small){display:block;margin-bottom:4px}
 #dtrms-app #ms-autopilot .ms-btn[type=submit]{width:100%;min-height:50px}
+
+#dtrms-app .ms-dex-shop-search{margin:12px 0;padding:12px 14px;border:1px solid var(--line);border-radius:15px;background:var(--studio-panel)}
+#dtrms-app .ms-dex-shop-search summary{min-height:44px;cursor:pointer;font-weight:700;align-content:center}
+#dtrms-app .ms-dex-shop-search .ms-btn{min-height:44px}

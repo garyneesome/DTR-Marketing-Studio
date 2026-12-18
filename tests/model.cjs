@@ -510,6 +510,11 @@ console.log('Quick edit safety and exact caption link checks passed');
  const plan=M.autopilotPlan(existing,products,[],opts,{},day);
  assert.deepEqual(plan.map(r=>r.key),['campaign:hidden','campaign:launch','product:50']);
  assert.equal(plan[0].visibility,'hidden');
+ const scoped={...opts,shopQuery:'sku:OLD-DTR'};
+ assert.deepEqual(M.autopilotPlan(existing,[products[1]],[],scoped,{},day).map(r=>r.key),['campaign:hidden']);
+ assert.deepEqual(M.autopilotPlan(existing,[],[],scoped,{},day),[]);
+ assert.deepEqual(M.autopilotPlan(existing,[{...products[1],inStock:false}],[],scoped,{},day),[]);
+
  assert.equal(M.autopilotProduct({...product,visibility:'hidden',status:'private'}),false);
  assert.equal(M.autopilotProduct({...product,visibility:'hidden',passwordProtected:true}),false);
  assert.equal(M.autopilotProduct({...product,visibility:'hidden',inStock:false}),false);

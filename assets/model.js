@@ -1437,6 +1437,7 @@ function autopilotPlan(campaigns=[],products=[],records=[],options={},prefs={},d
   if(ids.length&&!ids.includes(c.id)||options.type&&c.type!==options.type||options.products&&!nativeProductId(c.nativeProductId)&&!['Merchandise','Mentoring','Education course'].includes(c.type))continue;
   if(!offsetDate(c.date,0)||c.date>end||recentCampaign(c)||c.drafts?.length>=100||!c.name)continue;
   const id=nativeProductId(c.nativeProductId),linked=products.find(p=>id?nativeProductId(p.id)===id:!!p.link&&p.link===c.link);
+  if(options.shopQuery&&!autopilotProduct(linked))continue;
   if((id||linked||['Merchandise','Mentoring','Education course'].includes(c.type))&&(!autopilotProduct(linked)||linked.link!==c.link))continue;
   candidates.push({key:'campaign:'+c.id,campaignId:c.id,productId:linked?.id||0,visibility:linked?.visibility||'',title:c.name,type:c.type,link:c.link||'',release:c.date,reason:c.date>=start?'Upcoming campaign':'No dated promotion in the recent planning window',priority:c.date>=start?0:2,capacity:100-(c.drafts?.length||0)});
  }

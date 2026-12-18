@@ -809,9 +809,10 @@ assert.equal(importPublishes,0);
 assert.deepEqual(importErrors,[]);await importPage.close();
 // Dex review-based automation: hidden products are opt-in; fresh check before one save.
 const dexPage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
-let dexLive=null,dexCalendar=[],dexSaved=null,dexPublishes=0,dexReviews=0,dexUploads=0;
+let dexLive=null,dexCalendar=[],dexSaved=null,dexPublishes=0,dexReviews=0,dexUploads=0,dexSearches=[];
 const dexProduct={id:61,title:'Dex fixture hoodie',status:'publish',visibility:'visible',passwordProtected:false,inStock:true,link:'https://dex.test/product/hoodie/',image:'https://dex.test/hoodie.png',onSale:false};
 const dexHidden={...dexProduct,id:62,title:'Hidden course fixture',visibility:'hidden',link:'https://dex.test/hidden/',image:'https://dex.test/missing.png'};
+const dexOlder={...dexHidden,id:64,title:'Older hidden course fixture',link:'https://dex.test/older/',image:''};
 await dexPage.route('https://dex.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
 await dexPage.route('https://dex.test/hoodie.png',r=>r.fulfill({contentType:'image/png',body:Buffer.from(importPng.split(',')[1],'base64')}));
 await dexPage.route('https://dex.test/missing.png',r=>r.fulfill({status:404,body:''}));
@@ -821,8 +822,12 @@ await dexPage.route('https://dex.test/save',r=>{
  const a=p.get('action');
  if(a==='dtrms_ai'){const ctx=JSON.parse(p.get('context'));return r.fulfill({json:{success:true,data:{text:ctx.name==='Dex fixture hoodie'?'Wear the Dex fixture hoodie on your next night out.':'Get a 50% discount on Hidden course fixture today.'}}});}
  if(a==='dtrms_session')return r.fulfill({json:{success:true,data:{user:17,version:'0.241.0',nonce:'test'}}});
- if(a==='dtrms_shop_products')return r.fulfill({json:{success:true,data:{products:[dexProduct,dexHidden,{...dexHidden,id:63,title:'Protected course fixture',passwordProtected:true}],more:false}}});
- if(a==='dtrms_shop_product_review'){dexReviews++;assert.ok(['61','62'].includes(p.get('id')));return r.fulfill({json:{success:true,data:{product:p.get('id')==='62'?dexHidden:dexProduct}}});}
+ if(a==='dtrms_shop_products'){
+  const query=p.get('query');dexSearches.push(query);assert.equal(p.get('visibility'),'Published');
+  const products=query==='sku:OLD-DTR'?[dexOlder]:query?[]:[dexProduct,dexHidden,{...dexHidden,id:63,title:'Protected course fixture',passwordProtected:true}];
+  return r.fulfill({json:{success:true,data:{products,more:false}}});
+ }
+ if(a==='dtrms_shop_product_review'){dexReviews++;const product=[dexProduct,dexHidden,dexOlder].find(row=>String(row.id)===p.get('id'));assert.ok(product);return r.fulfill({json:{success:true,data:{product}}});}
  if(a==='dtrms_media_store'){dexUploads++;assert.match(p.get('image'),/^data:image\/png;base64,/);return r.fulfill({json:{success:true,data:{id:'a'.repeat(64)}}});}
  if(a==='dtrms_media_read')return r.fulfill({json:{success:true,data:{data:importPng}}});
  if(a==='dtrms_pub_orgs')return r.fulfill({json:{success:true,data:{organizations:[{id:'other',name:'Other workspace'},{id:'org',name:'Dex workspace'}]}}});
@@ -875,6 +880,32 @@ await dexPage.getByRole('button',{name:'Guide me',exact:true}).tap();
 await dexPage.getByRole('heading',{name:'Dex · Your marketing plan',exact:true}).waitFor();
 assert.equal(await dexPage.locator('#ms-autopilot input[name="opportunity"]').count(),2);
 assert.equal(await dexPage.getByText('Protected course fixture',{exact:true}).count(),0);
+const shopSearch=dexPage.locator('#ms-dex-shop-search');
+await dexPage.getByText('Find a shop product',{exact:true}).tap();
+const searchBox=shopSearch.getByRole('searchbox');
+const searchShop=shopSearch.getByRole('button',{name:'Search shop',exact:true});
+await searchBox.fill('No matching fixture');await searchShop.tap();
+await dexPage.getByText('No eligible matching products fit this plan.',{exact:false}).waitFor();
+assert.equal(await dexPage.locator('#ms-autopilot').count(),0);
+await searchBox.fill('sku:OLD-DTR');await searchShop.tap();
+const olderChoice=dexPage.locator('.ms-autopilot-choice').filter({hasText:'Older hidden course fixture'}).locator('input');
+await olderChoice.waitFor();
+assert.equal(await dexPage.locator('#ms-autopilot [name=opportunity]').count(),1);
+assert.equal(await olderChoice.isChecked(),false);
+assert.equal(await dexPage.getByText('Dex fixture hoodie',{exact:true}).count(),0);
+assert.equal(await dexPage.locator('#ms-dex-repeat').count(),0);
+assert.deepEqual(dexSearches.slice(-2),['No matching fixture','sku:OLD-DTR']);
+await olderChoice.check();
+dexOlder.inStock=false;
+await dexPage.getByRole('button',{name:'Prepare selected promotions',exact:true}).tap();
+await dexPage.getByText(/A selected shop product changed or is no longer eligible/).waitFor();
+assert.equal(dexSaved,null);assert.equal(dexPublishes,0);
+dexOlder.inStock=true;dexReviews=0;
+await dexPage.getByRole('button',{name:'Back to all ideas',exact:true}).tap();
+await dexPage.locator('.ms-autopilot-choice').filter({hasText:'Dex fixture hoodie'}).waitFor();
+assert.equal(await olderChoice.count(),0);
+assert.equal(await dexPage.locator('#ms-autopilot [name=opportunity]').count(),2);
+
 const hiddenChoice=dexPage.locator('.ms-autopilot-choice').filter({hasText:'Hidden course fixture'}).locator('input');
 assert.equal(await hiddenChoice.isChecked(),false);
 await hiddenChoice.check();
@@ -995,6 +1026,26 @@ assert.equal(dexSaved.campaigns[0].nativeProductId,61);
 assert.equal(dexSaved.campaigns[0].drafts.length,4);
 assert.ok(dexSaved.campaigns[0].drafts.every(d=>!d.approved));
 assert.equal(dexUploads,previousUploads);
+assert.equal(dexPublishes,1);
+// A targeted, explicitly selected older product saves only its own draft group.
+await dexPage.evaluate(key=>localStorage.removeItem(key),repeatKey);
+dexSaved=null;dexCalendar=[];
+await loadDexFixture();
+await dexPage.locator('[data-action="dex-period"]').tap();
+await dexPage.locator('[data-action="autopilot"]').tap();
+await dexPage.getByText('Find a shop product',{exact:true}).tap();
+await searchBox.fill('sku:OLD-DTR');await searchShop.tap();
+await olderChoice.waitFor();
+assert.equal(await olderChoice.isChecked(),false);
+await dexPage.getByRole('button',{name:'Prepare selected promotions',exact:true}).tap();
+await dexPage.getByText('Choose at least one opportunity.',{exact:true}).waitFor();
+assert.equal(dexSaved,null);
+await olderChoice.check();
+await dexPage.getByRole('button',{name:'Prepare selected promotions',exact:true}).tap();
+await dexPage.getByRole('heading',{name:'Dex · Promotions prepared',exact:true}).waitFor();
+assert.equal(dexSaved.campaigns.length,1);
+assert.equal(dexSaved.campaigns[0].nativeProductId,64);
+assert.ok(dexSaved.campaigns[0].drafts.length>0&&dexSaved.campaigns[0].drafts.every(d=>!d.approved));
 assert.equal(dexPublishes,1);
 await dexPage.close();
 console.log('Desktop, mobile and private front-end browser smoke checks passed');
