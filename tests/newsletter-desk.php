@@ -26,7 +26,8 @@ function get_user_meta($id,$key,$single){return $GLOBALS['test_meta'][$key]??[];
 function update_user_meta($id,$key,$value){$GLOBALS['test_meta'][$key]=$value;return true;}
 function is_email($address){return filter_var($address,FILTER_VALIDATE_EMAIL);}
 function wp_json_encode($value){return json_encode($value);}
-function wp_salt($key){return 'fixture-'.$key;}
+function wp_salt($key='auth'){return 'fixture-'.$key;}
+function wp_die($message,$title='',$args=[]){echo esc_html($message);exit;}
 function check_admin_referer($action){if(($_POST['_wpnonce']??'')!=='fixture')throw new LogicException('Missing fixture nonce');}
 function wp_unslash($v){return $v;}
 function wp_slash($v){return $v;}
@@ -57,7 +58,16 @@ if(isset($argv[1])){
     $GLOBALS['test_page']=(object)['post_status'=>'publish','post_content'=>'[woocommerce_checkout]'];
     $_GET=['mail_step'=>$argv[1]];
     $GLOBALS['wpdb']=new class { public $prefix='wp_'; };
-    if($argv[1]==='save'){
+    if(in_array($argv[1],['promotion','replace','stale'],true)){
+        $GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=['subject'=>$argv[1]==='stale'?'Saved in another tab':'Earlier plain draft','body'=>'Keep this copy.','url'=>'','topic'=>'music'];
+    }
+    if($argv[1]==='promotion'){
+        $GLOBALS['test_meta']['workspace']=['campaigns'=>[['id'=>'week-radio','name'=>'Friday radio','type'=>'Radio show','link'=>'https://example.test/listen','drafts'=>[
+            ['batchId'=>'weekly-batch','batchLabel'=>'Dex weekly drafts','kind'=>'Instagram post','text'=>"Tune in on Friday.\n\nSave the date and tag someone who should know. #IndependentMusic"]
+        ]]]];
+        $_GET=['promotion'=>'week-radio','batch'=>'weekly-batch'];
+    }
+    if(in_array($argv[1],['save','replace','stale'],true)){
         $_POST=json_decode($argv[2],true);
         invoke('desk',true);
     }

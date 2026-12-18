@@ -43,7 +43,7 @@ module.exports=async browser=>{
      date:DTRMSModel.today(),drafts:[{platform:'Facebook',text:'Take a closer look at New vinyl.\n\nhttps://studioweek.test/product/vinyl/'},{platform:'Instagram',text:'Get to know New vinyl.'}]}}};
    });
    workspace=fixtures.workspace;pack=fixtures.pack;
-   await page.evaluate(({front,workspace,pack})=>{window.DTRMS={front,version:'0.275.26',ajax:'https://studioweek.test/ajax',nonce:'test',state:workspace,dexWeekly:pack};},{front,workspace,pack});
+   await page.evaluate(({front,workspace,pack})=>{window.DTRMS={front,nativeShop:true,mailDesk:'https://studioweek.test/?dtrms_mail=desk',version:'0.275.26',ajax:'https://studioweek.test/ajax',nonce:'test',state:workspace,dexWeekly:pack};},{front,workspace,pack});
    await page.addScriptTag({path:path.resolve('assets/studio.js')});
    const guide=page.getByRole('button',{name:'Close guide',exact:true});if(await guide.count())await guide.click();
    const dialog=page.locator('#ms-modal');
@@ -88,10 +88,21 @@ module.exports=async browser=>{
    assert.ok(merch);
    assert.equal(merch.link,'https://studioweek.test/product/vinyl/');
    assert.deepEqual(merch.drafts.map(d=>[d.kind,d.approved]),[['Facebook post',false]]);
+   const mailChoices=dialog.locator('.ms-dex-mail');
+   await mailChoices.locator('summary').click();
+   const single=new URL(await mailChoices.getByRole('link',{name:'Demo radio',exact:true}).getAttribute('href'));
+   assert.equal(single.searchParams.get('promotion'),'radio');
+   assert.equal(single.searchParams.get('batch'),byId('radio')[0].batchId);
+   const roundup=new URL(await mailChoices.getByRole('link',{name:'Combine these promotions into one email'}).getAttribute('href'));
+   const refs=JSON.parse(roundup.searchParams.get('roundup'));
+   assert.deepEqual(refs,[['release',byId('release')[1].batchId],['radio',byId('radio')[0].batchId],[merch.id,merch.drafts[0].batchId]]);
+
    await dialog.getByRole('button',{name:'Back to weekly review'}).click();
    await dialog.getByText('Already in your campaign',{exact:true}).first().waitFor();
    assert.equal(await dialog.getByRole('button',{name:'Save selected drafts'}).count(),0);
    assert.equal(await dialog.getByRole('heading',{name:'New vinyl'}).count(),0);
+   await mailChoices.locator('summary').click();
+   assert.equal(await mailChoices.getByRole('link',{name:'Demo radio',exact:true}).getAttribute('href'),single.href);
    await dialog.getByRole('button',{name:'Pause weekly preparation'}).click();
    await dialog.getByText('Weekly preparation paused. Saved campaign drafts are unchanged.',{exact:true}).waitFor();
    assert.equal(saves.length,1);

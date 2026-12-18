@@ -1828,3 +1828,7 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .ms-dex-week-evidence p{margin:0}
 .ms-dex-week-count{font-variant-numeric:tabular-nums;font-weight:700}
 .ms-dex-example-image{display:block;width:auto;max-width:100%;max-height:45vh;object-fit:contain;margin:10px auto;border-radius:10px;outline:1px solid #0002;outline-offset:-1px}
+
+.ms-dex-mail{margin-block:12px;border-top:1px solid var(--studio-line,#bdcee3);padding-top:6px}
+.ms-dex-mail summary{cursor:pointer;min-height:44px;align-content:center}
+.ms-dex-mail .ms-btn{min-height:44px;white-space:normal}

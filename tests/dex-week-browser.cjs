@@ -42,7 +42,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
    await page.goto('https://studio.test/');
    await page.addStyleTag({path:path.resolve('assets/studio.css')});
    for(const asset of ['model','artwork','training','music','av'])await page.addScriptTag({path:path.resolve('assets/'+asset+'.js')});
-   await page.evaluate(saved=>{window.DTRMS={front:true,nativeShop:true,version:'0.275.7',ajax:'https://studio.test/save',nonce:'test',state:saved||{revision:7,brand:'DTR',welcome:true,campaigns:[
+   await page.evaluate(saved=>{window.DTRMS={front:true,nativeShop:true,mailDesk:'https://studio.test/?dtrms_mail=desk',version:'0.275.7',ajax:'https://studio.test/save',nonce:'test',state:saved||{revision:7,brand:'DTR',welcome:true,campaigns:[
     {id:'older',name:'Previous show',type:'Radio show',date:'2026-10-25'},
     {id:'release',name:'Winter Release',type:'Music release',date:'2026-12-20'}
    ]}};},savedState);
@@ -104,6 +104,9 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   assert.equal(resumed[0].dexReviewWeek,'2026-12-14');
   const persisted={...saves[1],revision:saves[1].revision+1};
   await openWeekly(persisted);
+  const draftLink=new URL(await hint.locator('[data-dex-week-draft]').getByRole('link',{name:'Prepare a newsletter'}).getAttribute('href'));
+  assert.equal(draftLink.searchParams.get('promotion'),'release');
+  assert.equal(draftLink.searchParams.get('batch'),draft.batchId);
   await hint.getByRole('button',{name:'Continue weekly draft',exact:true}).click();
   await editor.waitFor();
   assert.equal(await editor.locator('[name="text"]').inputValue(),'Kept my changes after reopening Dex.');

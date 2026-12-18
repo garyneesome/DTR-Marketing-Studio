@@ -1,10 +1,12 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.28. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.29. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
 
 ### Review my week
 
 From Today or Weekly review, choose **Review my week → Start weekly preparation**. Dex checks upcoming saved music releases, radio shows, events and podcasts while Studio is closed. Up to three campaigns get local Facebook and Instagram copy. Edit or skip a caption, then save the selected drafts. Open the saved promotions to check artwork and approve individual posts. Dex leaves existing versions alone and never schedules or sends from this screen. Pause stops future preparation without removing saved draft groups.
+
+After saving weekly social drafts, open **Prepare a newsletter** from the result screen or from **Review my week**. Pick a promotion, or combine them into one newsletter. The editor pre-fills the subject, copy and subscriber topic; check those and the link before saving. An existing email draft is untouched unless you confirm replacement. Shop promotions require product editing permission to reuse their product information. Saving never sends anything.
 
 If WooCommerce runs on the same site, choose **Suggest a shop product** in that review. Dex can suggest one newly added, in-stock standard product per week. The shop captions start unchecked. Select the ones you want to create one new draft campaign, then check its artwork and approve normally. Existing campaigns, hidden and password-protected products, and products that can’t be bought are skipped. Dex doesn’t add prices or sale claims.
 

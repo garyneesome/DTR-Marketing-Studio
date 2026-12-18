@@ -220,6 +220,13 @@ if($mode==='seed'){
  $planned=['campaigns'=>[['id'=>'radio1','type'=>'Radio show','name'=>'Breakbeat Kulture','link'=>'https://example.org/listen','drafts'=>[['batchId'=>'monthly','batchLabel'=>'Dex monthly promotion','kind'=>'Facebook post','text'=>"Tune in on Friday! #music\nhttps://example.org/listen"]]]]];
  $prepared=DTRMS_Newsletter::plan_copy($planned,'radio1','monthly');
  dtrms_ci_check($prepared['topic']==='radio'&&strpos($prepared['body'],'Tune in')!==false&&strpos($prepared['body'],'#music')===false&&strpos($prepared['body'],'https://')===false,'Newsletter adaptation');
+ $weeklyPlan=['campaigns'=>[['id'=>'wk','type'=>'Radio show','name'=>'Radio this week','link'=>'https://example.org/listen','drafts'=>[
+  ['batchId'=>'selected','batchLabel'=>'Dex weekly drafts','kind'=>'Facebook post','contactId'=>'private','text'=>'Never include private outreach'],
+  ['batchId'=>'selected','batchLabel'=>'Dex weekly drafts','kind'=>'Instagram post','text'=>"Tune in this Friday.\n\nSave the date and tag someone who should know. #IndependentMusic"]
+ ]]]];
+ $weeklyCopy=DTRMS_Newsletter::plan_copy($weeklyPlan,'wk','selected');
+ dtrms_ci_check($weeklyCopy&&$weeklyCopy['topic']==='radio'&&$weeklyCopy['url']==='https://example.org/listen'&&strpos($weeklyCopy['body'],'Tune in')!==false&&strpos($weeklyCopy['body'],'tag someone')===false&&strpos($weeklyCopy['body'],'private outreach')===false,'Wrong weekly newsletter copy, link or audience topic');
+ dtrms_ci_check(!DTRMS_Newsletter::plan_copy($weeklyPlan,['wk'],'selected')&&!DTRMS_Newsletter::plan_copy($weeklyPlan,'wk','unselected'),'Unexpected newsletter source accepted');
  dtrms_ci_check(!DTRMS_Newsletter::plan_copy($planned,'other','monthly')&&!DTRMS_Newsletter::plan_copy($planned,'radio1','old'),'Unrelated plan selected');
  foreach(['radio'=>'RADIO & EVENTS','music'=>'RELEASE NEWS','shop'=>'FROM THE SHOP','education'=>'MENTORING & EDUCATION'] as $topic=>$heading){
   $html=$renderMail->invoke(null,['topic'=>$topic]+$prepared,'https://example.org/manage');

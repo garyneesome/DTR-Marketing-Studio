@@ -2,11 +2,12 @@ const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { readFileSync } = require('node:fs');
 module.exports = async function newsletterDesk(browser) {
-    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'compose'].map(key =>
+    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'compose', 'promotion'].map(key =>
         [key, execFileSync(process.env.DTRMS_PHP || 'php', ['tests/newsletter-desk.php', key], { encoding: 'utf8' })]));
     for (const width of [320, 1024]) {
         const page = await browser.newPage({ viewport: { width, height: 800 } });
         const errors = [];
+        let staleDraft=false;
         page.on('pageerror', error => errors.push(error.message));
         await page.route('https://desk.test/**', async route => {
             const url = new URL(route.request().url());
@@ -16,10 +17,12 @@ module.exports = async function newsletterDesk(browser) {
             if(route.request().method()==='POST'){
                 const values=Object.fromEntries(new URLSearchParams(route.request().postData()));
                 assert.equal(values.task,'save','Only a draft is saved, never a test or a queue submission');
-                const body=execFileSync(process.env.DTRMS_PHP || 'php',['tests/newsletter-desk.php','save',JSON.stringify(values)],{encoding:'utf8'});
+                const fixture=staleDraft?'stale':values.replacement==='yes'?'replace':'save';
+                const body=execFileSync(process.env.DTRMS_PHP || 'php',['tests/newsletter-desk.php',fixture,JSON.stringify(values)],{encoding:'utf8'});
                 return route.fulfill({contentType:'text/html',body});
             }
-            await route.fulfill({ contentType: 'text/html', body: screens[url.searchParams.get('mail_step') || 'home'] });
+            const screen=url.searchParams.has('promotion')?'promotion':url.searchParams.get('mail_step')||'home';
+            await route.fulfill({ contentType: 'text/html', body: screens[screen] });
         });
         await page.goto('https://desk.test/?dtrms_mail=desk');
         assert.equal(await page.getByRole('checkbox').count(), 0);
@@ -52,6 +55,28 @@ module.exports = async function newsletterDesk(browser) {
         assert.ok(await page.getByText('studio-operator@example.test',{exact:true}).isVisible());
         assert.ok(await page.getByRole('button',{name:'Email saved preview to myself'}).isVisible());
         assert.equal(await page.getByRole('button',{name:/Queue for/}).count(),0);
+        await page.goto('https://desk.test/?dtrms_mail=desk&promotion=week-radio&batch=weekly-batch');
+        const replacement=page.getByRole('checkbox',{name:/Replace the saved draft/});
+        assert.ok((await replacement.getAttribute('required'))!==null);
+        assert.equal(await replacement.isChecked(),false);
+        assert.equal(await page.getByRole('textbox',{name:'Subject line'}).inputValue(),'Friday radio');
+        const text=await page.getByRole('textbox',{name:'Message'}).inputValue();
+        assert.match(text,/Tune in on Friday/);
+        assert.doesNotMatch(text,/#IndependentMusic|tag someone/);
+        assert.equal(await page.locator('select[name="topic"]').inputValue(),'radio');
+        await page.getByRole('button',{name:/Save and preview/}).click();
+        assert.equal(await page.getByRole('heading',{name:'Review your email'}).count(),0);
+        await replacement.check();
+        staleDraft=true;
+        await page.getByRole('button',{name:/Save and preview/}).click();
+        await page.getByText(/Your saved draft changed/).waitFor();
+        staleDraft=false;
+        await page.goto('https://desk.test/?dtrms_mail=desk&promotion=week-radio&batch=weekly-batch');
+        await replacement.check();
+        await page.getByRole('button',{name:/Save and preview/}).click();
+        await page.getByRole('heading',{name:'Friday radio'}).waitFor();
+        assert.equal(await page.getByRole('button',{name:/Queue for/}).count(),0);
+        assert.deepEqual(errors,[]);
         await page.close();
     }
     console.log('Newsletter setup and composer browser checks passed at 320px and 1024px');

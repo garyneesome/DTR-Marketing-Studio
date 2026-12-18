@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.28
+Stable tag: 0.275.29
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.29: Turn saved weekly Dex promotions into a newsletter draft or roundup. Confirm before replacing existing email copy.
 0.275.28: Dex explains what worked last week, shows the original saved submission when available, and gives a clear next promotion.
 0.275.27: Optional WooCommerce product suggestions in Dex’s weekly review, with availability rechecked before saving.
 0.275.26: Opt-in weekly Dex background drafts for Facebook and Instagram, with one review before saving anything to campaigns.

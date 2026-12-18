@@ -1043,14 +1043,16 @@ final class DTRMS_Newsletter {
         return $sections;
     }
     static function plan_copy($state,$campaign,$batch){
-        if(!$campaign||!$batch)return null;
+        foreach([$campaign,$batch] as $ref)if(!is_string($ref)||!preg_match('/^[A-Za-z0-9_-]{1,80}$/D',$ref))return null;
         foreach((array)($state['campaigns']??[]) as $c){
             if(($c['id']??null)!==$campaign)continue;
             $text='';$found=false;
+            $labels=['Dex weekly promotion','Dex monthly promotion','Dex weekly drafts','Dex shop suggestion'];
             foreach((array)($c['drafts']??[]) as $d){
-                if(($d['batchId']??null)!==$batch||!in_array($d['batchLabel']??'',['Dex weekly promotion','Dex monthly promotion'],true))continue;
+                if(!empty($d['contactId'])||($d['batchId']??null)!==$batch||!in_array($d['batchLabel']??'',$labels,true))continue;
+                if(in_array($d['batchLabel'],['Dex weekly promotion','Dex monthly promotion'],true))$found=true;
+                if(!in_array($d['kind']??'',['Facebook post','Instagram post'],true)||!is_string($d['text']??null)||!trim($d['text']))continue;
                 $found=true;
-                if(!in_array($d['kind']??'',['Facebook post','Instagram post'],true)||empty($d['text']))continue;
                 $text=sanitize_textarea_field($d['text']);
                 if($d['kind']==='Facebook post')break;
             }
@@ -1067,6 +1069,8 @@ final class DTRMS_Newsletter {
             $url=is_string($link)&&strpos($link,'https://')===0?esc_url_raw($link,['https']):'';
             if($url)$text=preg_replace('/^\\h*'.preg_quote($url,'/').'\\h*$/m','',$text);
             $text=trim(preg_replace('/(?:^|\s)#[\p{L}\p{N}_]+/u',' ',$text));
+            // Strip only the known boilerplate on its own line; keep edited public wording.
+            $text=trim(preg_replace('/^\h*(?:Who would you share this with\?|Save the date and tag someone who should know\.)\h*$/m','',$text));
             if(!$text)$text='Here’s the latest from Dark Trooper Recordings about '.$name.'.';
             return ['subject'=>wp_html_excerpt($name,150),'body'=>"Hello,\n\n".$text."\n\nThanks for supporting Dark Trooper Recordings.",'topic'=>$topic,'url'=>$url];
         }
@@ -1089,6 +1093,9 @@ final class DTRMS_Newsletter {
         }
         return $sources;
     }
+    private static function draft_stamp($draft,$replacement){
+        return hash_hmac('sha256',wp_json_encode([get_current_blog_id(),get_current_user_id(),$replacement,$draft]),wp_salt('nonce'));
+    }
     private static function desk($post){
         global $wpdb;
         $admin=current_user_can('manage_options');
@@ -1109,11 +1116,11 @@ final class DTRMS_Newsletter {
         }elseif(!$post&&isset($_GET['promotion'],$_GET['batch'])){
             $copy=self::plan_copy($workspace,wp_unslash($_GET['promotion']),wp_unslash($_GET['batch']));
             if(!$copy)self::page('Promotion unavailable','Check the saved plan, product and permissions. <a href="'.esc_url(self::url()).'">Open email marketing</a>');
-            $notice='Dex prepared this email from your plan. Review the wording, audience and destination before saving. Nothing has been scheduled.';
+            $notice='Dex prepared a starting point from your saved promotion. Check the wording, subscriber topic and link before saving. Nothing has been sent.';
         }
         $key='_dtrms_newsletter_draft_'.get_current_blog_id();
-        $draft=get_user_meta($uid,$key,true);
-        $draft=(is_array($draft)?$draft:[])+['subject'=>'','body'=>'','url'=>'','topic'=>'music'];
+        $stored=get_user_meta($uid,$key,true);
+        $draft=(is_array($stored)?$stored:[])+['subject'=>'','body'=>'','url'=>'','topic'=>'music'];
         $step=is_string($_GET['mail_step']??null)?$_GET['mail_step']:'home';
         if(!in_array($step,['home','setup','placement','delivery','compose','preview','manage'],true))$step='home';
         if($copy)$step='compose';
@@ -1199,6 +1206,9 @@ final class DTRMS_Newsletter {
                 $notice=$copy?'Review the wording, audience and link. Your saved draft changes only when you save.':'This post changed. Choose another post.';
             }
             if($task==='save'){
+                $replacement=self::field('replacement')==='yes';
+                if(!hash_equals(self::draft_stamp($draft,$replacement),self::field('draft_stamp')))wp_die('Your saved draft changed. Use Back to copy any edits you want to keep, then reopen Email marketing.', '', ['response'=>409]);
+                if($replacement&&self::field('confirm_replace')!=='yes')wp_die('Confirm that you want to replace the saved draft, or go back to keep it.', '', ['response'=>409]);
                 $draft=['subject'=>wp_html_excerpt(sanitize_text_field(self::field('subject')),150),'body'=>sanitize_textarea_field(self::field('body')),'url'=>esc_url_raw(self::field('url'),['https']),'topic'=>self::field('topic')];
                 if(!$draft['subject']||!$draft['body']||!isset(self::TOPICS[$draft['topic']])||strlen($draft['body'])>30000||($draft['url']&&!wp_http_validate_url($draft['url'])))wp_die('Check subject, message and link.');
                 if(self::field('stories')){
@@ -1214,7 +1224,7 @@ final class DTRMS_Newsletter {
                     $draft['snapshot']=$fresh['snapshot'];
                     $draft['art']=self::field('art')==='yes';
                 }
-                update_user_meta($uid,$key,wp_slash($draft));
+                update_user_meta($uid,$key,wp_slash($draft),$stored);
                 $notice=get_user_meta($uid,$key,true)===$draft?'Saved your draft.':'Could not save. Please try again.';
             }
             if($task==='test')$notice=self::submit_preview_test($uid,$draft,self::field('preview_request'));
@@ -1234,6 +1244,9 @@ final class DTRMS_Newsletter {
         }
         if($step==='preview'&&empty($draft['subject']))$step='compose';
         if($step==='compose'){
+            $replacement=$copy&&!empty($draft['subject']);
+            $draftFields='<input type="hidden" name="draft_stamp" value="'.esc_attr(self::draft_stamp($draft,(bool)$replacement)).'"><input type="hidden" name="replacement" value="'.($replacement?'yes':'no').'">';
+            if($replacement)$draftFields.='<p class="dm-notice"><label><input type="checkbox" name="confirm_replace" value="yes" required> Replace the saved draft “'.esc_html($draft['subject']).'” when I save.</label> <a href="'.esc_url(self::mail_screen('preview')).'">View saved draft instead</a></p>';
             $out.='<nav class="dm-steps" aria-label="Compose steps"><span aria-current="step">1 · Write</span>'.(!empty($draft['subject'])?'<a href="'.esc_url(self::mail_screen('preview')).'">2 · Saved preview &amp; test</a>':'<span>2 · Preview &amp; test</span>').'</nav>';
             if($copy)$draft=$copy+['topic'=>$draft['topic']];
             if(!$copy&&($sources||$monthly||self::shop_available())){
@@ -1266,7 +1279,7 @@ final class DTRMS_Newsletter {
                 if($product['image'])$extra.='<p><label><input type="checkbox" name="art" value="yes" '.checked(!empty($draft['art']),true,false).'> Include the shop image. I have permission to use it.</label></p>';
                 $out.='<form method="post">'.$nonce.'<button name="task" value="blank">Start a plain newsletter</button></form>';
             }
-            $out.='<div class="dm-composer"><section class="dm-write"><span class="dm-kicker">YOUR DRAFT</span><h2>Write the email</h2><form method="post" action="'.esc_url(self::mail_screen('compose')).'" data-dm-compose>'.$nonce.($multi?'<input type="hidden" name="topic" value="'.esc_attr($draft['topic']).'"><p><label><input type="checkbox" name="personalised" value="yes" '.checked(self::personalised($draft),true,false).'> Personalise sections by subscriber interests</label></p><small>Everyone receives the same subject and introduction. Keep both general. Turn this off to reach only subscribers who chose every topic.</small>':'<label>Who’s it for?<small>Only confirmed subscribers to the chosen topic can receive it.</small><select name="topic">'.$options.'</select></label>').'<label>Subject line<input name="subject" placeholder="e.g. New on Dark Trooper this Friday" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="8" placeholder="Lead with the news and tell people what they can do next.">'.esc_textarea($draft['body']).'</textarea></label>'.$extra.($multi?'':'<details '.($draft['url']?'open':'').'><summary>Button link · optional</summary><p>Paste the product, release or event page. Studio adds a button matched to the topic.</p><label>Destination<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label></details>').'<button name="task" value="save">Save and preview &rarr;</button><small>No email is sent when you save.</small></form></section>'.
+            $out.='<div class="dm-composer"><section class="dm-write"><span class="dm-kicker">YOUR DRAFT</span><h2>Write the email</h2><form method="post" action="'.esc_url(self::mail_screen('compose')).'" data-dm-compose>'.$nonce.($multi?'<input type="hidden" name="topic" value="'.esc_attr($draft['topic']).'"><p><label><input type="checkbox" name="personalised" value="yes" '.checked(self::personalised($draft),true,false).'> Personalise sections by subscriber interests</label></p><small>Everyone receives the same subject and introduction. Keep both general. Turn this off to reach only subscribers who chose every topic.</small>':'<label>Who’s it for?<small>Only confirmed subscribers to the chosen topic can receive it.</small><select name="topic">'.$options.'</select></label>').'<label>Subject line<input name="subject" placeholder="e.g. New on Dark Trooper this Friday" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="8" placeholder="Lead with the news and tell people what they can do next.">'.esc_textarea($draft['body']).'</textarea></label>'.$extra.($multi?'':'<details '.($draft['url']?'open':'').'><summary>Button link · optional</summary><p>Paste the product, release or event page. Studio adds a button matched to the topic.</p><label>Destination<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label></details>').$draftFields.'<button name="task" value="save">Save and preview &rarr;</button><small>No email is sent when you save.</small></form></section>'.
                 '<aside class="dm-live" data-dm-live hidden><span class="dm-kicker">QUICK PREVIEW</span><div class="dm-envelope"><small>DARK TROOPER RECORDINGS</small><p data-dm-topic></p><h3 data-dm-subject></h3><p data-dm-body></p><span class="dm-button" data-dm-link hidden>Open link</span></div><p>Save to see the full email, including product images or roundup sections.</p></aside></div>';
             self::page('Email marketing',$out);
         }

@@ -1114,19 +1114,37 @@ async function dexWeekExample(key){
 }
 function dexWeekCard(w){
  const d=dexNext(w),b=weeklyBufferData(w),saved=dexSavedWeekDraft(w);
- const followup=saved?'<div class="ms-note" data-dex-week-draft><strong>'+ (saved.locked?'Saved weekly post':'Weekly draft ready to finish')+'</strong><p>'+e(saved.x.name+' · '+saved.d.kind+(saved.d.packageDate?' · '+date(saved.d.packageDate):''))+'</p>'+btn(saved.locked?'View saved weekly post':'Continue weekly draft','dex-week-draft:'+saved.x.id+'|'+saved.d.id,saved.locked?'quiet':'primary')+'</div>':'';
+ const followup=saved?'<div class="ms-note" data-dex-week-draft><strong>'+ (saved.locked?'Saved weekly post':'Weekly draft ready to finish')+'</strong><p>'+e(saved.x.name+' · '+saved.d.kind+(saved.d.packageDate?' · '+date(saved.d.packageDate):''))+'</p>'+btn(saved.locked?'View saved weekly post':'Continue weekly draft','dex-week-draft:'+saved.x.id+'|'+saved.d.id,saved.locked?'quiet':'primary')+dexMailLink(saved.x,saved.d)+'</div>':'';
  const details=b?'<details class="ms-dex-week-details"><summary>How Dex compares posts</summary><p>Post clicks aren’t necessarily website visits. Dex compares saved cumulative totals for posts on the same account in the same format, with at least 100 impressions and a reported positive click count. Missing figures aren’t zero.</p></details>':'';
  return '<section class="ms-context-guide ms-dex-week-brief" data-dex-week><h3>Dex · Your week in brief</h3><section aria-label="What worked last week"><h4>What worked last week</h4>'+(b?'<p class="ms-muted">'+e(weeklyBufferRange(b)+' · '+weeklyBufferCoverage(b))+'</p>':'')+dexWeekWinCard(b)+weeklyFiguresControls(w)+details+'</section><section aria-label="What to promote next"><h4>What to promote next</h4><p>'+e(d.text)+'</p>'+(d.why?'<p class="ms-muted">'+e(d.why)+'</p>':'')+followup+(d.id?btn('Plan this promotion','dex-week-pick:'+d.token,saved&&!saved.locked?'quiet':'primary'):'')+'</section></section>';
 }
+function dexMailLink(x,d,label='Prepare a newsletter'){
+ if(!cfg.mailDesk||!x?.id||!d?.batchId||(x.nativeProductId&&!cfg.nativeShop))return '';
+ const link=new URL(cfg.mailDesk,location.href);
+ link.searchParams.set('promotion',x.id);
+ link.searchParams.set('batch',d.batchId);
+ return '<a class="ms-btn quiet" target="_blank" rel="noopener noreferrer" href="'+e(link.href)+'">'+e(label)+'</a>';
+}
+function dexWeekMailChoices(batches){
+ const available=batches.filter(({x,drafts})=>dexMailLink(x,drafts[0]));
+ if(!available.length)return '';
+ const single=available.length===1;
+ const combined=new URL(cfg.mailDesk,location.href);
+ combined.searchParams.set('roundup',JSON.stringify(available.map(({x,drafts})=>[x.id,drafts[0].batchId])));
+ return '<details class="ms-dex-mail"><summary>Prepare a newsletter</summary><p>Bring the selected promotion into Email marketing. Opening it won’t change a saved email or send anything.</p>'+
+ (!single?'<a class="ms-btn quiet" target="_blank" rel="noopener noreferrer" href="'+e(combined.href)+'">Combine these promotions into one email</a>':'')+
+ available.map(({x,drafts})=>dexMailLink(x,drafts[0],single?'Draft email for '+x.name:x.name)).join('')+'</details>';
+}
+function dexWeekMailBatches(week){
+ const end=M.offsetDate(week,6);
+ if(!end)return [];
+ return state.campaigns.flatMap(x=>{
+  const draft=[...x.drafts].reverse().find(d=>d.batchId&&['Dex weekly drafts','Dex shop suggestion'].includes(d.batchLabel)&&['Facebook post','Instagram post'].includes(d.kind)&&d.packageDate>=week&&d.packageDate<=end);
+  return draft?[{x,drafts:[draft]}]:[];
+ }).filter(({x,drafts})=>dexMailLink(x,drafts[0])).slice(0,4);
+}
 function dexWeeklyDraftSaved(x,d){
- let newsletter='';
- if(cfg.mailDesk){
-  const link=new URL(cfg.mailDesk,location.href);
-  link.searchParams.set('promotion',x.id);
-  link.searchParams.set('batch',d.batchId);
-  newsletter='<a class="ms-btn quiet" target="_blank" rel="noopener noreferrer" href="'+e(link.href)+'">Prepare a newsletter</a>';
- }
- show('Dex · Weekly draft saved','<div class="ms-context-guide"><strong>'+e(x.name+' · '+d.kind)+'</strong><p>Suggested day: '+e(date(d.packageDate))+' · not scheduled.</p><p>Review the wording, link and artwork before approving. You can come back to this draft from Weekly review.</p></div>',btn('Review this draft','dex-week-draft:'+x.id+'|'+d.id,'primary')+newsletter+btn('Back to weekly review','close','quiet'),{lesson:false,simpleGuide:true});
+ show('Dex · Weekly draft saved','<div class="ms-context-guide"><strong>'+e(x.name+' · '+d.kind)+'</strong><p>Suggested day: '+e(date(d.packageDate))+' · not scheduled.</p><p>Review the wording, link and artwork before approving. You can come back to this draft from Weekly review.</p></div>',btn('Review this draft','dex-week-draft:'+x.id+'|'+d.id,'primary')+dexMailLink(x,d)+btn('Back to weekly review','close','quiet'),{lesson:false,simpleGuide:true});
 }
 let dexWeekPack=cfg.dexWeekly||{},dexWeekBusy=false;
 const dexWeekKinds={Facebook:'Facebook post',Instagram:'Instagram post'};
@@ -1169,7 +1187,7 @@ function dexWeekQueueRender(message=''){
  const empty=p.enabled&&!cards?'<p>'+(p.prepared?'No eligible new drafts from saved campaigns for this review.':'The next WordPress background check will prepare your drafts.')+'</p>':'';
  const form=p.enabled&&cards?'<form id="ms-dex-week-queue">'+cards+'<p class="ms-muted">Saving creates draft groups only. Suggested dates are not bookings.</p><p id="ms-dex-week-queue-status" role="status">'+e(message)+'</p>'+(open?submit('Save selected drafts'):'')+'</form>':'<p id="ms-dex-week-queue-status" role="status">'+e(message)+'</p>';
  const footer=(p.enabled?btn('Pause weekly preparation','dex-week-queue-mode:pause','quiet'):btn('Start weekly preparation','dex-week-queue-mode:start','primary'))+btn('Close','close','quiet');
- show('Review my week',intro+empty+form+shop,footer,{lesson:false,simpleGuide:true,mobileSheet:front,dexQueue:true,dexQueueRows:rows,dexQueueWeek:p.week});
+ show('Review my week',intro+empty+form+shop+dexWeekMailChoices(dexWeekMailBatches(p.week)),footer,{lesson:false,simpleGuide:true,mobileSheet:front,dexQueue:true,dexQueueRows:rows,dexQueueWeek:p.week});
 }
 async function dexWeekQueueOpen(){
  if(dexWeekBusy||busy||dirty||err||publishingBusy||mediaSaving||sessionMismatch)return;
@@ -1240,7 +1258,7 @@ async function dexWeekQueueSave(f){
   }
   for(const {x,drafts,productId} of batches){if(productId)state.campaigns.push(x);x.drafts.push(...drafts);delete x.checked.c1;delete x.done.content;}
   await close(true);
-  await confirmedChange(()=>show('Weekly drafts saved','<p>Check artwork and approve each post in its saved promotion. Nothing was scheduled or sent.</p>'+batches.map(({x,drafts})=>btn('Open '+x.name,'flow-open:'+x.id+'|'+drafts[0].batchId,'primary')).join(''),btn('Back to weekly review','dex-week-queue','quiet')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true,mobileSheet:front}));
+  await confirmedChange(()=>show('Weekly drafts saved','<p>Check artwork and approve each post in its saved promotion. Nothing was scheduled or sent.</p>'+batches.map(({x,drafts})=>btn('Open '+x.name,'flow-open:'+x.id+'|'+drafts[0].batchId,'primary')).join('')+dexWeekMailChoices(batches),btn('Back to weekly review','dex-week-queue','quiet')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true,mobileSheet:front}));
  }catch(ex){if(modal===ref)status.textContent=ex.message||'Could not save the selected weekly drafts.';}
  finally{dexWeekBusy=false;if(f.isConnected)lockMediaForm(f,false);}
 }
