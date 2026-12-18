@@ -1,0 +1,92 @@
+(async function(){
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('node:path');
+const browser=await chromium.launch({headless:true,...(process.env.DTR_CHROMIUM?{executablePath:process.env.DTR_CHROMIUM}:{})});
+try{
+ for(const viewport of [{width:390,height:844},{width:320,height:530}]){
+  const page=await browser.newPage({viewport,isMobile:true,hasTouch:true}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  let saved=null,revision=0,publishes=0,unexpectedRequests=0;
+  await page.route('**/*',async route=>{
+   const request=route.request();
+   if(request.url()==='https://phone.test/')return route.fulfill({contentType:'text/html',body:'<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'});
+   if(request.url()!=='https://phone.test/save'){unexpectedRequests++;return route.abort();}
+   const params=new URLSearchParams(request.postData()),action=params.get('action');
+   let data={};
+   if(action==='dtrms_pub_calendar')data={limited:false,items:[]};
+   if(action==='dtrms_save'){saved=JSON.parse(params.get('state'));data={revision:++revision};}
+   if(action==='dtrms_pub_schedule')publishes++;
+   return route.fulfill({json:{success:true,data}});
+  });
+  await page.goto('https://phone.test/');
+  await page.addStyleTag({path:path.resolve('assets/studio.css')});
+  await page.evaluate(()=>{
+   window.DTRMS={front:true,canConfigure:false,sessionUser:7,ajax:'https://phone.test/save',nonce:'fixture',providers:{},
+    state:{revision:0,publishingPrefs:{facebook:'Use my phone'},campaigns:[{id:'release',name:'Test release',type:'Music release',date:'2027-01-09',
+    drafts:[{id:'facebook-draft',kind:'Facebook post',text:'Test caption for the release',approved:true,packageDate:'2027-01-09',post:{postPhase:'Launch day / available now'}}]}],
+    brand:'DTR',welcome:true,onboarding:{stage:'complete'},studioTheme:{accent:'#22824a',background:'#f7faf8',textColour:'#173b28'}}};
+   window.shareInvocations=0;window.shareAvailabilityProbes=0;
+   Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>{window.shareAvailabilityProbes++;return true;}});
+   Object.defineProperty(navigator,'share',{configurable:true,value:()=>{window.shareInvocations++;return new Promise(()=>{});}});
+   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.testCaption=value;}}});
+  });
+  for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});
+  const contrast=async()=>page.locator('.ms-mobile-tile:visible').evaluateAll(els=>els.map(el=>{
+   const l=rgb=>rgb.match(/\d+/g).slice(0,3).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((a,n,i)=>a+n*[.2126,.7152,.0722][i],0);
+   const a=l(getComputedStyle(el).backgroundColor);
+   return Array.from(el.querySelectorAll('strong,small')).map(label=>{const b=l(getComputedStyle(label).color);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);});
+  }));
+  await page.locator('.ms-mobile-launcher h2').waitFor();
+  assert.ok((await contrast()).flat().every(n=>n>=4.5),'Today should not show washed-out tile labels.');
+  const more=page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More',exact:true});
+  await more.tap();
+  await page.getByRole('button',{name:'Media library',exact:true}).waitFor();
+  const ratios=(await contrast()).flat();
+  assert.ok(ratios.length>=10&&ratios.every(n=>n>=4.5),'More should show readable labels and descriptions.');
+  await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).tap();
+  await page.locator('[data-phone-thumb="facebook-draft"]').tap();
+  await page.getByRole('dialog').getByRole('button',{name:'Share on my phone',exact:true}).tap();
+  await page.getByRole('heading',{name:'Publish to Facebook',exact:true}).waitFor();
+  assert.ok(saved.campaigns[0].drafts[0].manualHandoffAt,'Prepare must save a recoverable handover.');
+  const guide=page.getByRole('dialog'),main=guide.locator('[data-share-primary]'),options=guide.locator('.ms-share-options');
+  assert.equal(await guide.getByRole('button',{name:'Open phone share sheet',exact:true}).count(),0);
+  assert.equal(await main.getByRole('button').count(),1);
+  assert.equal(await options.evaluate(el=>el.open),false);
+  const box=await guide.boundingBox(),body=await guide.locator('.ms-dialog-body').boundingBox();
+  assert.ok(box.height<=viewport.height&&body.height>=140,'Phone sheet must leave room for its actual controls.');
+  await guide.locator('.ms-share-file-preview summary').tap();
+  await guide.getByRole('img',{name:'Prepared promotional artwork'}).waitFor();
+  await guide.locator('.ms-share-file-preview summary').tap();
+  await main.getByRole('button',{name:'Copy caption',exact:true}).tap();
+  assert.equal(await page.evaluate(()=>window.testCaption),'Test caption for the release');
+  assert.equal(await main.getByRole('button').count(),1);
+  const download=page.waitForEvent('download');
+  await main.getByRole('button',{name:'Download finished image',exact:true}).tap();
+  assert.equal((await download).suggestedFilename(),'dtr-promotion.png');
+  assert.equal(await main.getByRole('button',{name:'I have published this post',exact:true}).count(),1);
+  assert.equal(await guide.getByRole('button',{name:'Not published — try again',exact:true}).count(),0);
+  await page.evaluate(()=>{window.dispatchEvent(new Event('blur'));window.dispatchEvent(new Event('focus'));});
+  await guide.getByRole('button',{name:'Close guide',exact:true}).tap();
+  await guide.waitFor({state:'hidden'});
+  assert.equal(await page.locator('.ms-shell').getAttribute('inert'),null);
+  await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More',exact:true}).tap();
+  await page.getByRole('button',{name:'Media library',exact:true}).waitFor();
+  await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).tap();
+  await page.locator('[data-phone-thumb="facebook-draft"]').tap();
+  await guide.getByRole('button',{name:'Check phone publication',exact:true}).tap();
+  await guide.getByRole('button',{name:'I checked — not published',exact:true}).tap();
+  await page.locator('.ms-confirm-dialog [data-confirm-yes]').tap();
+  await page.getByRole('heading',{name:'Phone handover cleared',exact:true}).waitFor();
+  assert.ok((await guide.boundingBox()).height<viewport.height*.72,'Recovery should not have a full-height blank page.');
+  await guide.getByRole('button',{name:'Close guide',exact:true}).tap();
+  await guide.waitFor({state:'hidden'});
+  assert.equal(saved.campaigns[0].drafts[0].manualHandoffAt,undefined);
+  assert.equal(saved.campaigns[0].drafts[0].manualPublishedOn,undefined);
+  assert.equal(publishes,0);
+  assert.equal(unexpectedRequests,0);
+  assert.deepEqual(await page.evaluate(()=>[window.shareInvocations,window.shareAvailabilityProbes]),[0,0]);
+  assert.deepEqual(errors,[]);
+  await page.close();
+ }
+ console.log('Facebook on Android-sized touch screens: readable tiles, compact steps, local download only and unlocked Studio.');
+}finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1365,3 +1365,26 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-dex-caption-card:has(details[open]) [data-dex-caption-preview]{display:none}
 #dtrms-app .ms-dex-caption-card summary{display:list-item;min-height:44px;cursor:pointer;padding-block:10px}
 #dtrms-app .ms-dex-caption-card textarea[aria-invalid=true]{border-color:#e87474}
+
+/* A pale tile must never inherit the white label from the coloured tiles. */
+.dtrms-front #dtrms-app .ms-mobile-tile-grid .ms-mobile-tile.soft[data-tile-kind] {
+ background:var(--studio-panel,#fff);color:var(--ink);border-color:var(--line);
+}
+.dtrms-front #dtrms-app .ms-mobile-tile-grid .ms-mobile-tile.soft[data-tile-kind] :is(strong,small) {
+ color:var(--ink);
+}
+.dtrms-front #dtrms-app .ms-mobile-tile-grid .ms-mobile-tile.soft[data-tile-kind] :is(svg,.ms-tile-chevron) {
+ color:var(--ink);
+}
+.dtrms-front #dtrms-app .ms-mobile-tile-grid .ms-mobile-tile.soft[data-tile-kind] svg {
+ background:var(--studio-tint,#edf7f1);
+}
+#dtrms-app .ms-mobile-share .ms-share-steps {display:block}
+#dtrms-app .ms-mobile-share :is(.ms-share-file-preview,.ms-share-options) {margin:6px 0 0;padding:0 10px;border:1px solid var(--line);border-radius:10px}
+#dtrms-app .ms-mobile-share :is(.ms-share-file-preview,.ms-share-options)>summary {min-height:44px;padding:10px 0;color:var(--ink);cursor:pointer}
+#dtrms-app .ms-mobile-share [data-share-secondary] {display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+#dtrms-app .ms-mobile-share [data-share-secondary] .ms-btn {min-height:44px;margin:0}
+#dtrms-app .ms-mobile-share #ms-share-status:empty {display:none}
+#dtrms-app .ms-mobile-share .ms-share-caption {margin-top:8px}
+#dtrms-app .ms-mobile-share [data-share-file-player] img {max-width:100%;max-height:42dvh;object-fit:contain;display:block;margin:0 auto 8px;border-radius:8px}
+#dtrms-app .ms-dialog:has(.ms-mobile-share)>.ms-dialog-foot:empty {display:none}

@@ -369,7 +369,7 @@ function aiProgressPopup(title,message,onCancel=null,compact=false){
 const studioConfirm=message=>studioQuestion(message);
 const studioAlert=message=>{void studioQuestion(message,true);};
 
-function drawModal(){const el=root.querySelector('#ms-modal');if(!el)return;disposePhonePreview(modal);el.classList.toggle('ms-mobile-sheet-overlay',!!(front&&modal?.mobileSheet));if(!modal){el.innerHTML='';el.hidden=true;root.querySelector('.ms-shell')?.removeAttribute('inert');return;}el.hidden=false;root.querySelector('.ms-shell')?.setAttribute('inert','');el.innerHTML=`<div class="ms-dialog ${modal.simpleGuide?'ms-dialog-simple':''}${modal.phonePreview||modal.previewGallery?' ms-mobile-preview-dialog':''}${front&&modal.mobileSheet?' ms-mobile-sheet':''}${modal.saveProgress?' ms-saving-dialog':''}" role="dialog" aria-modal="true" aria-labelledby="ms-dialog-title">${front&&modal.mobileSheet?'<div class="ms-sheet-handle" aria-hidden="true"></div>':''}<div class="ms-dialog-head">${modal.simpleGuide?'<h2 id="ms-dialog-title" tabindex="-1">'+e(modal.title)+'</h2>':'<span class="ms-eyebrow">YOUR MARKETING GUIDE</span>'}<div class="ms-dialog-head-actions">${!modal.saveProgress&&!modal.saveRecovery?btn('Step help','screen-help','quiet','aria-label="Step help"'):''}${btn('✕','close','quiet','aria-label="Close guide"'+(modal.saveProgress&&busy?' disabled':''))}</div></div>${modal.simpleGuide?'':'<h2 id="ms-dialog-title" tabindex="-1">'+e(modal.title)+'</h2>'}${connectionMarkup()}<div class="ms-dialog-body">${modalLesson(modal)?front?'<details class="ms-phone-lesson"><summary>Help with this step</summary>'+lessonMarkup(modalLesson(modal),true)+'</details>':lessonMarkup(modalLesson(modal),true):''}${modal.body}</div><div id="ms-dialog-save" class="ms-dialog-save" hidden><p data-save-message role="status" aria-live="polite"></p><p class="ms-save-help">Keep this tab open until your changes are confirmed.</p>${btn('Retry save','retry','quiet')}${btn('Export backup','export','quiet')}</div><div class="ms-dialog-foot">${modal.footer}</div></div>`;status();el.querySelector('h2').focus({preventScroll:front});}
+function drawModal(){const el=root.querySelector('#ms-modal');if(!el)return;disposePhonePreview(modal);el.classList.toggle('ms-mobile-sheet-overlay',!!(front&&modal?.mobileSheet));if(!modal){el.innerHTML='';el.hidden=true;root.querySelector('.ms-shell')?.removeAttribute('inert');return;}el.hidden=false;root.querySelector('.ms-shell')?.setAttribute('inert','');el.innerHTML=`<div class="ms-dialog ${modal.simpleGuide?'ms-dialog-simple':''}${modal.phonePreview||modal.previewGallery?' ms-mobile-preview-dialog':''}${front&&modal.mobileSheet?' ms-mobile-sheet':''}${modal.saveProgress?' ms-saving-dialog':''}" role="dialog" aria-modal="true" aria-labelledby="ms-dialog-title">${front&&modal.mobileSheet?'<div class="ms-sheet-handle" aria-hidden="true"></div>':''}<div class="ms-dialog-head">${modal.simpleGuide?'<h2 id="ms-dialog-title" tabindex="-1">'+e(modal.title)+'</h2>':'<span class="ms-eyebrow">YOUR MARKETING GUIDE</span>'}<div class="ms-dialog-head-actions">${!modal.saveProgress&&!modal.saveRecovery?btn('Step help','screen-help','quiet','aria-label="Step help"'):''}${btn('✕','close','quiet','aria-label="Close guide"'+(modal.saveProgress&&busy?' disabled':''))}</div></div>${modal.simpleGuide?'':'<h2 id="ms-dialog-title" tabindex="-1">'+e(modal.title)+'</h2>'}${connectionMarkup()}<div class="ms-dialog-body">${modalLesson(modal)?front?'<details class="ms-phone-lesson"><summary>Help with this step</summary>'+lessonMarkup(modalLesson(modal),true)+'</details>':lessonMarkup(modalLesson(modal),true):''}${modal.body}</div><div id="ms-dialog-save" class="ms-dialog-save" hidden><p data-save-message role="status" aria-live="polite"></p><p class="ms-save-help">Keep this tab open until your changes are confirmed.</p>${btn('Retry save','retry','quiet')}${btn('Export backup','export','quiet')}</div><div class="ms-dialog-foot">${modal.footer}</div></div>`;status();if(modal.shareReserved)phoneShareControls(modal);el.querySelector('h2').focus({preventScroll:front});}
 async function close(force=false){stopMarketingVoice();if((modal?.crossBusy||modal?.quickBusy)&&!force){studioAlert('Finish saving your selected posts first.');return false;}if(modal?.nativeShareAttempt&&!force)recoverNativeShare(modal);if(modal?.shareBusy&&!force){studioAlert('Finish or cancel the phone share sheet first.');return false;}if(modal?.saveProgress&&!force&&busy)return false;if(modal?.saveRecovery&&!force){saveContinuation=null;}if(modal?.music?.controller&&!force){studioAlert('Cancel video creation or finish the render before leaving.');return false;}if(publishingBusy&&!force){studioAlert('Publishing is being checked. Keep this window open until the result is known.');return false;}if((modal?.footagePreparing||modal?.videoImporting||modal?.igLoading||modal?.musicRestoring)&&!force){studioAlert('Finish opening your media before closing this window.');return false;}if(mediaSaving&&!force){studioAlert('Artwork is being saved. Finish saving before closing this window.');return false;}if(!force&&(root.querySelector('.ms-dialog form[data-edited]')||adviceEdited())&&!await studioQuestion('Discard unsaved changes in this window?',false,!!unsavedRecovery()))return false;const wasArt=modal?.art;modal?.websiteController?.abort();if(modal?.publishing){if(publishingSession?.videoUrl)URL.revokeObjectURL(publishingSession.videoUrl);publishingSession=null;}reusePreviewDispose(modal);disposePhonePreview(modal);musicDispose(modal);modal=null;if(wasArt){artSession=null;render();}else drawModal();if(returnFocus?.isConnected)returnFocus.focus({preventScroll:front});else root.querySelector('#ms-main-title')?.focus({preventScroll:front});returnFocus=null;queueDeferredCalendar();return true;}
 let guidedCampaign=null;
 function guidedHere(stage){return !!guidedCampaign&&guidedCampaign.campaignId===c()?.id&&guidedCampaign.stage===stage;}
@@ -2245,7 +2245,7 @@ async function publishingChoice(arg){
  const methods=M.publishingMethods(d,calendarRecords,cid,true,calendarLimited),preference=M.publishingPreference(d.kind,state.publishingPrefs),reminder=M.manualReminder(d),recommended=reminder?'Remind me later':preference==='Ask me each time'?(methods.server?'Schedule through Buffer':'Use my phone'):preference==='Schedule through Buffer'&&!methods.server?'Use my phone':preference;
  const options=[
   ...(methods.server?[{icon:'↗',title:'Publish with Buffer',detail:d.kind==='Instagram / Facebook Story'?'Send artwork directly without your phone gallery':'Send now or choose a scheduled time',label:'Review & schedule',action:'hybrid-server:'+arg,method:'Schedule through Buffer'}]:[]),
-  {icon:'▣',title:'Share on my phone',detail:'Open your social app with prepared content',label:'Prepare for sharing',action:'phone-share:'+did,method:'Use my phone'},
+  {icon:'▣',title:'Share on my phone',detail:d.kind==='Facebook post'?'Save the image and caption, then open Facebook yourself':'Share the prepared file or download it',label:'Prepare for sharing',action:'phone-share:'+did,method:'Use my phone'},
   {icon:'◷',title:'Manual reminder',detail:reminder?'Planned for '+calendarDate(reminder):'Publish it yourself later',label:reminder?'Manage reminder':'Choose reminder time',action:'manual-plan:'+arg,method:'Remind me later'}
  ].sort((a,b)=>Number(b.method===recommended)-Number(a.method===recommended));
  show('Choose how to publish',`<div class="ms-publish-context"><strong>${e(d.kind)}</strong><small>${e(x.name)}</small></div><p class="ms-muted">Choose a method to review the next step. Nothing is sent from this screen.</p><div class="ms-publish-methods">${options.map(o=>`<section class="ms-publish-method"><div class="ms-publish-method-heading"><span aria-hidden="true" class="ms-method-icon">${o.icon}</span><div>${front&&o.method===recommended?'<small class="ms-method-recommended">Recommended method</small>':''}<strong>${e(o.title)}</strong><small>${e(o.detail)}</small></div></div>${btn(o.label,o.action,o.method===recommended?'primary':'quiet')}</section>`).join('')}</div>${reminder?'<p class="ms-muted">Cancel the reminder before switching to Buffer.</p>':''}<details><summary>Already published?</summary>${btn('Record manual publication','phone-published:'+arg,'quiet')}</details>`,(front?btn('Back to post preview','publish-preview:'+arg,'quiet'):'')+btn('Cancel','close','quiet'),{lesson:false,simpleGuide:true,mobileSheet:true});
@@ -2319,7 +2319,7 @@ async function clearPhoneHandoff(arg){
  const [cid,did]=arg.split('|'),x=state.campaigns.find(z=>z.id===cid),d=x?.drafts.find(z=>z.id===did);
  if(!d?.manualHandoffAt||!await freshPublishingChoice(cid,did,'clear'))return;
  const ref=modal;if(!await studioConfirm('Have you checked the correct social account and confirmed that this post was not published or scheduled there? Clearing this handover will allow another publishing attempt.'))return;if(modal!==ref)return;
- delete d.manualHandoffAt;close(true);await confirmedChange(()=>show('Phone handover cleared','<p>Your saved post is ready to try again. Any existing manual reminder remains unchanged.</p>',btn('Try phone publishing again','phone-share-direct:'+arg,'primary')+btn('Other publishing options','publish-choice:'+arg,'quiet')+btn('Close','close'),{lesson:false,simpleGuide:true}));
+ delete d.manualHandoffAt;close(true);await confirmedChange(()=>show('Phone handover cleared','<p>Your saved post is ready to try again. Any existing manual reminder remains unchanged.</p>',btn('Prepare post again','phone-share-direct:'+arg,'primary')+btn('Other publishing options','publish-choice:'+arg,'text-link'),{lesson:false,simpleGuide:true,mobileSheet:true}));
 }
 async function phonePrepareShare(id,cid=current){
  const x=state.campaigns.find(z=>z.id===cid),d=x?.drafts.find(z=>z.id===id);if(!d||!M.postReady(d)||busy||dirty||err){studioAlert('Save and approve the exact post before sharing.');return;}
@@ -2343,25 +2343,33 @@ function sharePayload(file,caption){
 function shareJourney(ref){
  if(!ref)return '';
  const handed=!!(ref.shareDelivered||ref.shareDownloaded);
- return guidedSteps(['Caption','Share',ref.shareUncertain?'Check':'Confirm'],handed||ref.shareUncertain?2:M.phoneCaptionReady(ref)?1:0);
+ return guidedSteps(['Caption',ref.shareFacebook?'Download':'Share',ref.shareUncertain?'Check':'Confirm'],handed||ref.shareUncertain?2:M.phoneCaptionReady(ref)?1:0);
 }
 function updateShareJourney(ref){
- if(modal!==ref||!front)return;const host=root.querySelector('[data-share-journey]'),hint=root.querySelector('[data-share-next]');
- const handed=!!(ref.shareDelivered||ref.shareDownloaded),state=ref.shareUncertain?'check':handed?'confirm':M.phoneCaptionReady(ref)?'share':'caption';
- if(host&&host.dataset.current!==state){host.dataset.current=state;host.innerHTML=shareJourney(ref);}const workflow=root.querySelector('.ms-mobile-share');if(workflow)workflow.dataset.shareStage=state;
- if(hint){const text=ref.shareUncertain?'Check the social app first. You can review the saved post here without sending it again.':handed?'Did you publish in the social app? Confirm publication below, or choose Not published — try again.':M.phoneCaptionReady(ref)?'Open the share sheet or download your media. Paste the caption if needed.':'First copy your caption. Some apps ignore shared text.';if(hint.textContent!==text)hint.textContent=text;}
+ if(modal!==ref)return;const host=root.querySelector('[data-share-journey]'),hint=root.querySelector('[data-share-next]');
+ const handed=!!(ref.shareDelivered||ref.shareDownloaded),state=ref.nativeShareAttempt?'waiting':ref.shareUncertain?'check':handed?'confirm':M.phoneCaptionReady(ref)?'share':'caption';
+ if(host&&host.dataset.current!==state){host.dataset.current=state;host.innerHTML=shareJourney(ref);}
+ const workflow=root.querySelector('.ms-mobile-share');if(workflow)workflow.dataset.shareStage=state;
+ if(hint){
+  const text=ref.nativeShareAttempt?'Return to Studio after sharing or close this guide.':ref.shareUncertain?'Check the social app before trying again. Studio will not resend anything.':handed?(ref.shareFacebook?'Open Facebook yourself, attach the downloaded image and paste the caption. Confirm here only after the post is live.':'Check that the artwork and caption are live in the intended account, then confirm here.'):M.phoneCaptionReady(ref)?(ref.shareFacebook?'Save the finished image. Studio won’t open Facebook or its photo picker.':ref.sharePreferredAction==='phone-share-download'?'Download the prepared file, then open your social app.':'Send the prepared file to your social app, or download it under More options.'):'Copy the caption so it’s ready to paste.';
+  if(hint.textContent!==text)hint.textContent=text;
+ }
 }
 function showPhoneShare(data){
- const {shareFile:file,shareCaption:caption,shareArg:arg,shareVideo:video,shareKind:kind}=data,payload=sharePayload(file,caption),platform=kind==='Facebook post'?'Facebook':kind==='Instagram post'?'Instagram':kind==='TikTok video'?'TikTok':kind==='Instagram / Facebook Story'?'your Story':'your social app';
- const combined=!!payload?.text;
- show('Publish to '+platform,`<div class="ms-share-workflow ms-mobile-share" data-share-stage="caption">${front?'<div data-share-journey data-current="caption">'+shareJourney(data)+'</div>':''}<div class="ms-publish-context"><strong>${e(kind)}</strong><small>${video?'Video':'Artwork'} and caption ready</small>${data.shareCampaignName?'<small>'+e(data.shareCampaignName)+'</small>':''}</div><p>${payload?'Open the share sheet and choose '+e(platform)+'.':'Download your media and open '+e(platform)+'.'} Check the account and caption before publishing.${payload&&(kind==='Facebook post'||kind==='Instagram / Facebook Story')?' Choose the intended social destination. Your prepared file is already being sent. If the social app asks to select photos, cancel rather than selecting unrelated pictures.':''}</p>${front?'<p class="ms-share-next" data-share-next role="status">Copy your caption before leaving Studio. Some apps ignore shared text.</p>':''}<details class="ms-share-file-preview"><summary>Preview the exact ${video?'video':'image'} to share</summary><div data-share-file-player></div><p class="ms-muted">Prepared file only — not a live social post.</p></details><div class="ms-share-steps">${caption.trim()?btn('Copy caption','phone-share-caption','primary'):''}${payload?btn('Open phone share sheet','phone-share-now','primary'):btn('Download finished '+(video?'video':'image'),'phone-share-download','primary')}${payload?btn('Download finished '+(video?'video':'image'),'phone-share-download','quiet'):''}</div><p id="ms-share-status" role="status">${combined?'Ready to share the media and caption together.':payload?'This device supports file sharing. Copy the caption if the app needs it.':'File sharing is unavailable. Download the file and copy the caption.'}</p><div class="ms-share-completion"><p>After posting in the social app, confirm the media and caption are live.</p>${btn('I have published this post','phone-published:'+arg,'primary','disabled')}</div>${front?'<details class="ms-share-caption-details"><summary>View or manually copy caption</summary>':''}<label class="ms-field ms-share-caption"><span>Caption — paste if the app leaves it blank</span><textarea name="share-caption" readonly rows="3">${e(caption)}</textarea></label>${caption.trim()?btn('I copied the caption manually','phone-caption-manual','quiet'):''}${front?'</details>':''}<p class="ms-caption-copy-state" data-caption-copy-state role="status">${front?'':combined?'Some social apps ignore shared text. Copy the caption before opening the app if needed.':'Copy the caption before leaving Studio so you can paste it into the social app.'}</p></div>`,btn('Review this handover','phone-share-check','primary','hidden')+btn('Recover interrupted share','phone-share-recover','primary','hidden')+btn('Not published — try again','phone-share-retry','quiet','hidden')+btn('Check publication later','phone-handoff:'+arg,'quiet')+btn('Cancel — nothing published','phone-share-release','quiet'),{lesson:false,simpleGuide:true,...data,shareReserved:true,sharePreferredAction:payload?'phone-share-now':'phone-share-download',captionReady:false,shareDelivered:false,shareDownloaded:false,shareAttempted:false,shareUncertain:false});
- const ref=modal;phoneShareControls(ref);const details=root.querySelector('.ms-share-file-preview');details?.addEventListener('toggle',()=>{
-  if(modal!==ref||!details.open||ref.previewMediaUrl||sessionMismatch)return;
-  const player=details.querySelector('[data-share-file-player]'),el=document.createElement(video?'video':'img');
-  ref.previewMediaUrl=URL.createObjectURL(file);if(video){el.controls=true;el.playsInline=true;el.preload='metadata';el.setAttribute('aria-label','Prepared video');}else el.alt='Prepared promotional artwork';
-  el.addEventListener('error',()=>{if(modal===ref)player.textContent='Preview unavailable on this device. The prepared file is retained.';},{once:true});el.src=ref.previewMediaUrl;player.replaceChildren(el);
- });
+ const {shareFile:file,shareCaption:caption,shareArg:arg,shareVideo:video,shareKind:kind}=data;
+ const facebook=kind==='Facebook post',payload=facebook?null:sharePayload(file,caption),platform=facebook?'Facebook':kind==='Instagram post'?'Instagram':kind==='TikTok video'?'TikTok':kind==='Instagram / Facebook Story'?'your Story':'your social app';
+ const preferred=payload?'phone-share-now':'phone-share-download';
+ show('Publish to '+platform,`<div class="ms-share-workflow ms-mobile-share" data-share-stage="caption">${front?'<div data-share-journey></div>':''}<div class="ms-publish-context"><strong>${e(kind)}</strong>${data.shareCampaignName?'<small>'+e(data.shareCampaignName)+'</small>':''}</div><p class="ms-share-next" data-share-next></p><div class="ms-share-steps" data-share-primary></div><p id="ms-share-status" role="status"></p><details class="ms-share-file-preview"><summary>Preview finished ${video?'video':'image'}</summary><div data-share-file-player></div></details><details class="ms-share-options"><summary>More options</summary><div data-share-secondary></div>${caption.trim()?'<label class="ms-field ms-share-caption"><span>Caption to paste</span><textarea name="share-caption" readonly rows="3">'+e(caption)+'</textarea></label>'+btn('I copied the caption manually','phone-caption-manual','quiet'):''}${facebook?'<p class="ms-muted">For a Facebook Page, Buffer can send the image directly if connected. Facebook controls any permissions it requests when you add a photo yourself.</p>':''}</details><div data-share-controls hidden>${caption.trim()?btn('Copy caption','phone-share-caption','primary'):''}${payload?btn('Open phone share sheet','phone-share-now','primary'):''}${btn('Download finished '+(video?'video':'image'),'phone-share-download','primary')}${btn('I have published this post','phone-published:'+arg,'primary')}${btn('Review this handover','phone-share-check','primary')}${btn('Recover interrupted share','phone-share-recover','primary')}${btn('Not published — try again','phone-share-retry','quiet')}${btn('Check publication later','phone-handoff:'+arg,'quiet')}${btn('Cancel — nothing published','phone-share-release','quiet')}</div></div>`,'',{lesson:false,simpleGuide:true,mobileSheet:true,...data,shareReserved:true,shareFacebook:facebook,sharePreferredAction:preferred,captionReady:false,shareDelivered:false,shareDownloaded:false,shareAttempted:false,shareUncertain:false});
 }
+root.addEventListener('toggle',ev=>{
+ const details=ev.target,ref=modal;
+ if(!ref?.shareFile||!details.matches?.('.ms-share-file-preview')||!details.open||ref.previewMediaUrl||sessionMismatch)return;
+ const player=details.querySelector('[data-share-file-player]'),video=ref.shareVideo,el=document.createElement(video?'video':'img');
+ ref.previewMediaUrl=URL.createObjectURL(ref.shareFile);
+ if(video){el.controls=true;el.playsInline=true;el.preload='metadata';el.setAttribute('aria-label','Prepared video');}else el.alt='Prepared promotional artwork';
+ el.addEventListener('error',()=>{if(modal===ref)player.textContent='Preview unavailable on this device. The prepared file is retained.';},{once:true});
+ el.src=ref.previewMediaUrl;player.replaceChildren(el);
+},true);
 function captionReady(ref,message,manual=false){
  if(modal!==ref)return;ref.captionReady=true;const status=root.querySelector('#ms-share-status'),copyState=root.querySelector('[data-caption-copy-state]');if(status)status.textContent=message;if(copyState)copyState.textContent=manual?'You confirmed the caption was copied manually. Paste it in the social app if needed.':'Caption copied — paste it into the intended social app if needed.';phoneShareControls(ref);
 }
@@ -2376,20 +2384,28 @@ function shareStillReserved(ref){
  return !!(ref?.shareReserved&&d?.manualHandoffAt&&d.manualHandoffAt===ref.shareReservedAt&&!d.manualPublishedOn&&!busy&&!dirty&&!err&&!sessionMismatch);
 }
 function phoneShareControls(ref){
- if(modal!==ref)return;
- const recover=root.querySelector('[data-action="phone-share-recover"]');if(recover)recover.hidden=!ref.nativeShareAttempt;
- const disabled=ref.shareBusy||!shareStillReserved(ref),actions=M.phoneTransferActions(ref),captionOK=M.phoneCaptionReady(ref);updateShareJourney(ref);
- const check=root.querySelector('[data-action="phone-share-check"]');if(check){check.hidden=!ref.shareUncertain;check.disabled=disabled;}
- const record=root.querySelector('[data-action^="phone-published:"]'),foot=root.querySelector('.ms-dialog-foot'),completion=root.querySelector('.ms-share-completion');
- if(record&&foot&&completion){if(actions.record){if(record.parentElement!==foot)foot.prepend(record);completion.hidden=true;}else{if(record.parentElement!==completion)completion.append(record);completion.hidden=!!ref.shareUncertain;}}
- for(const b of root.querySelectorAll('[data-action="phone-share-now"],[data-action="phone-share-download"],[data-action="phone-share-caption"],[data-action="phone-caption-manual"],[data-action="phone-share-release"],[data-action="phone-share-retry"],[data-action^="phone-published:"],[data-action^="phone-handoff:"]')){
-  const action=b.dataset.action;
-  if(action==='phone-share-retry'){b.hidden=!actions.check;b.disabled=disabled||!actions.check;continue;}
-  b.disabled=disabled||(['phone-share-now','phone-share-download'].includes(action)&&(!actions.transfer||!captionOK))||(action.startsWith('phone-published:')&&!actions.record);
-  if(action==='phone-share-release')b.hidden=!!ref.shareUncertain;
-  if(['phone-share-now','phone-share-download','phone-share-caption'].includes(action)){const primary=action==='phone-share-caption'?!captionOK:captionOK&&actions.transfer&&action===ref.sharePreferredAction;b.classList.toggle('primary',primary);b.classList.toggle('quiet',!primary);}
-  if(action==='phone-share-caption'){const next=ref.captionReady?'Copy caption again':'Copy caption';if(b.textContent!==next)b.textContent=next;}
+ if(modal!==ref||!ref?.shareReserved)return;
+ const workflow=root.querySelector('.ms-mobile-share');if(!workflow)return;
+ const main=workflow.querySelector('[data-share-primary]'),more=workflow.querySelector('[data-share-secondary]'),stash=workflow.querySelector('[data-share-controls]'),options=workflow.querySelector('.ms-share-options');
+ const invalid=!shareStillReserved(ref),disabled=ref.shareBusy||invalid,actions=M.phoneTransferActions(ref),captionOK=M.phoneCaptionReady(ref);
+ const primary=ref.nativeShareAttempt?'phone-share-recover':ref.shareUncertain?'phone-share-check':actions.record?'phone-published:'+ref.shareArg:!captionOK?'phone-share-caption':ref.sharePreferredAction;
+ updateShareJourney(ref);
+ const movedFromFocus=workflow.contains(document.activeElement)&&document.activeElement?.dataset.action!==primary;
+ const changed=main.firstElementChild?.dataset.action!==primary;
+ if(changed)options.open=false;
+ for(const b of workflow.querySelectorAll('[data-share-primary] > button,[data-share-secondary] > button,[data-share-controls] > button')){
+  const action=b.dataset.action,isPrimary=action===primary;
+  const optional=action==='phone-share-caption'||action==='phone-share-download'&&captionOK&&actions.transfer||
+   action==='phone-share-release'&&!ref.shareUncertain||action==='phone-share-retry'&&actions.check||action.startsWith('phone-handoff:');
+  const target=isPrimary?main:(!ref.nativeShareAttempt&&optional?more:stash);
+  if(b.parentElement!==target)target.append(b);
+  b.disabled=action==='phone-share-recover'?invalid:disabled;
+  b.classList.toggle('primary',isPrimary);b.classList.toggle('quiet',!isPrimary);
+  if(action==='phone-share-caption')b.textContent=ref.captionReady?'Copy caption again':'Copy caption';
  }
+ const manual=workflow.querySelector('[data-action="phone-caption-manual"]');if(manual)manual.disabled=disabled;
+ options.hidden=!!ref.nativeShareAttempt;
+ if(changed&&movedFromFocus)main.firstElementChild?.focus({preventScroll:true});
 }
 async function reviewInterruptedShare(){
  const ref=modal;if(!ref?.shareUncertain||ref.shareBusy||!shareStillReserved(ref))return;
@@ -2412,7 +2428,7 @@ async function retryPhoneShare(){
 // prompt). Keep the saved handover and invalidate its transient promise without resending.
 function recoverNativeShare(ref=modal){
  if(modal!==ref||!ref?.nativeShareAttempt)return;
- ref.nativeShareAttempt=null;ref.shareBusy=false;ref.shareAttempted=true;ref.shareUncertain=true;
+ clearTimeout(ref.nativeShareAttempt.timer);ref.nativeShareAttempt=null;ref.shareBusy=false;ref.shareAttempted=true;ref.shareUncertain=true;
  const status=root.querySelector('#ms-share-status');if(status)status.textContent='Phone sharing was interrupted. Close the social app or photo picker, then check whether anything was published. Your saved artwork is safe.';
  phoneShareControls(ref);
 }
@@ -2420,21 +2436,23 @@ document.addEventListener('visibilitychange',()=>{
  const ref=modal,attempt=ref?.nativeShareAttempt;if(!attempt)return;
  if(document.hidden)attempt.left=true;else if(attempt.left)recoverNativeShare(ref);
 });
+window.addEventListener('blur',()=>{if(modal?.nativeShareAttempt)modal.nativeShareAttempt.left=true;});
+window.addEventListener('focus',()=>{if(modal?.nativeShareAttempt?.left)recoverNativeShare(modal);});
 window.addEventListener('pageshow',ev=>{if(ev.persisted&&modal?.nativeShareAttempt)recoverNativeShare(modal);});
 async function phoneShareNow(){
- const ref=modal,file=ref?.shareFile,status=root.querySelector('#ms-share-status');if(!file||!status||!shareStillReserved(ref)||ref.shareBusy||!M.phoneTransferActions(ref).transfer||!M.phoneCaptionReady(ref))return;
+ const ref=modal,file=ref?.shareFile,status=root.querySelector('#ms-share-status');if(!file||!status||ref.shareFacebook||!shareStillReserved(ref)||ref.shareBusy||!M.phoneTransferActions(ref).transfer||!M.phoneCaptionReady(ref))return;
  const payload=sharePayload(file,ref.shareCaption);if(!payload){status.textContent='File sharing is unavailable. Download the media and paste the caption in your social app.';return;}
- const attempt={left:false};ref.nativeShareAttempt=attempt;ref.shareBusy=true;phoneShareControls(ref);
+ const attempt={left:false,timer:setTimeout(()=>{if(ref.nativeShareAttempt===attempt)recoverNativeShare(ref);},12000)};ref.nativeShareAttempt=attempt;ref.shareBusy=true;phoneShareControls(ref);
  status.textContent='Waiting for your phone. If sharing is interrupted, close the social app or picker and choose Recover interrupted share.';
  // No await before navigator.share: the native API requires a direct user gesture.
  try{await navigator.share(payload);if(ref.nativeShareAttempt!==attempt||modal!==ref)return;ref.shareAttempted=true;ref.shareDelivered=true;status.textContent='Share sheet finished. Publish in the social app if needed, then confirm here. If you cancelled, choose Not published — try again.';}
  catch(ex){if(ref.nativeShareAttempt!==attempt||modal!==ref)return;if(ex.name!=='AbortError'){ref.shareAttempted=true;ref.shareUncertain=true;}status.textContent=ex.name==='AbortError'?'Sharing cancelled. Try again, or cancel if nothing was published.':'The share outcome could not be confirmed. Check your social account before trying again.';}
- finally{if(ref.nativeShareAttempt===attempt){ref.nativeShareAttempt=null;ref.shareBusy=false;phoneShareControls(ref);}}
+ finally{clearTimeout(attempt.timer);if(ref.nativeShareAttempt===attempt){ref.nativeShareAttempt=null;ref.shareBusy=false;phoneShareControls(ref);}}
 }
 function phoneShareDownload(){
  const ref=modal;if(!ref?.shareFile||!shareStillReserved(ref)||ref.shareBusy||!M.phoneTransferActions(ref).transfer||!M.phoneCaptionReady(ref))return;
  // This opens a download, not proof that a file was saved or a post published.
- try{window.DTRMSArt.saveFile(ref.shareFile.name,ref.shareFile);ref.shareDownloaded=true;phoneShareControls(ref);root.querySelector('#ms-share-status').textContent='Download requested. Open the social app, add the file and paste the caption if needed. If the file is missing, check and clear this handover before trying again.';}catch(ex){root.querySelector('#ms-share-status').textContent=ex.message||'Could not download the media.';}
+ try{window.DTRMSArt.saveFile(ref.shareFile.name,ref.shareFile);ref.shareDownloaded=true;phoneShareControls(ref);root.querySelector('#ms-share-status').textContent='Download requested. If the file did not save, use More options to try again after checking the social account.';}catch(ex){root.querySelector('#ms-share-status').textContent=ex.message||'Could not download the media.';}
 }
 async function releaseUnusedPhoneShare(){
  const ref=modal;if(!shareStillReserved(ref)||ref.shareBusy)return;

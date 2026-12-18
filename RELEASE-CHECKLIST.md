@@ -1,6 +1,6 @@
 # DTR Marketing Studio — release acceptance checklist
 
-Candidate: 0.275.16. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
+Candidate: 0.275.17. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 Record site, installed version, CI run, tester/date, WordPress/PHP versions, phone/OS/browser, backup and rollback reference. Record each outcome as pass, fail, blocked or not applicable (reason required). Keep the record private and omit credentials.
 
@@ -18,6 +18,7 @@ Record site, installed version, CI run, tester/date, WordPress/PHP versions, pho
 - [ ] Generate and watch a local music video; confirm sound, movement, legibility and file compatibility. Try Lightweight on a slower device.
 - [ ] Reuse a saved post across platforms; check format, caption, original draft and approval independently.
 - [ ] Test phone sharing and download with a dry run; copy caption, preview file, check destination. Confirm cancelling safely; verify uncertain handovers prevent repeat sends.
+- [ ] On Android, prepare a Facebook feed post. Confirm Studio copies the caption and downloads the exact image without launching Facebook or a picker. Switch back from Facebook, and check that Close leaves the saved post recoverable. Check the Today and More labels on the installed theme.
 - [ ] Test manual reminders, calendar time, actual account confirmation and next-platform continuation.
 - [ ] Test keyboard navigation, custom colours, portrait/landscape, text sizing and responsiveness. Record actual mobile performance observations.
 - [ ] Test save interruption, session expiry, stale revision, missing media and provider outage; preserve existing work.
