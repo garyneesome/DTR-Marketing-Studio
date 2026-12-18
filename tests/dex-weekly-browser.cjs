@@ -4,7 +4,7 @@ module.exports=async browser=>{
  for(const [width,front] of [[1120,false],[390,true]]){
   const page=await browser.newPage({viewport:{width,height:860}});
   page.setDefaultTimeout(8000);
-  let pack,workspace,calendarLimited=false,storedImage='',mediaFailure=false;const imgId='a'.repeat(64),saves=[],actions=[],errors=[];
+  let pack,workspace,calendarLimited=false,storedImage='',mediaFailure=false,saveFailure=false;const imgId='a'.repeat(64),saves=[],actions=[],errors=[];
   page.on('pageerror',err=>errors.push(err.message));
   try{
    await page.route('https://studioweek.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><main class="dtrms-wrap'+(front?' dtrms-front':'')+'"><div id="dtrms-app"></div></main>'}));
@@ -31,7 +31,9 @@ module.exports=async browser=>{
      data={data:storedImage};
     }
     if(action==='dtrms_pub_calendar')data={items:[],limited:calendarLimited};
-    if(action==='dtrms_save'){workspace=JSON.parse(p.get('state'));workspace.revision++;saves.push(workspace);data={revision:workspace.revision};}
+    if(action==='dtrms_save'){
+     if(saveFailure)return r.fulfill({status:503,json:{success:false,data:{message:'Not saved'}}});
+     workspace=JSON.parse(p.get('state'));workspace.revision++;saves.push(workspace);data={revision:workspace.revision};}
     return r.fulfill({json:{success:true,data}});
    });
    await page.goto('https://studioweek.test/');
@@ -163,9 +165,35 @@ module.exports=async browser=>{
    assert.equal(byId(merch.id).find(d=>d.kind==='Instagram post').post.postImageFit,'Preserve artwork');
    assert.equal(actions.filter(a=>a==='dtrms_media_store').length,1);
    assert.equal(saves.length,3);
+   // The next action is earned only after the current draft is saved and publishing records are complete.
+   const approve=async kind=>{
+    await dialog.getByRole('heading',{name:'Create your '+kind,exact:true}).waitFor();
+    await dialog.getByRole('button',{name:'Review my draft',exact:true}).click();
+    await dialog.getByRole('checkbox',{name:'I have checked the wording, link and artwork rights'}).check();
+    await dialog.getByRole('button',{name:'Approve & save',exact:true}).click();
+   };
+   await page.getByRole('button',{name:'Review Instagram post',exact:true}).click();
+   saveFailure=true;await approve('Instagram post');
+   await dialog.getByRole('heading',{name:'Your changes are not confirmed',exact:true}).waitFor();
+   assert.equal(await dialog.getByRole('button',{name:'Review Facebook post next',exact:true}).count(),0);
+   assert.equal(saves.length,3);
+   saveFailure=false;calendarLimited=true;
+   await dialog.getByRole('button',{name:'Retry & continue',exact:true}).click();
+   await dialog.getByRole('button',{name:'Check again',exact:true}).waitFor();
+   assert.equal(await dialog.getByRole('button',{name:'Review Facebook post next',exact:true}).count(),0);
+   assert.equal(saves.length,4);
+   calendarLimited=false;
+   await dialog.getByRole('button',{name:'Check again',exact:true}).click();
+   await dialog.getByRole('button',{name:'Review Facebook post next',exact:true}).click();
+   await approve('Facebook post');
+   await dialog.getByText(/All posts in this promotion are approved/).waitFor();
+   assert.equal(saves.length,5);
+   assert.equal(await dialog.getByRole('button',{name:/Review .* next/}).count(),0);
+   await dialog.getByRole('button',{name:'View promotion',exact:true}).click();
+   await page.locator('.ms-batch-summary').getByText('2/2',{exact:true}).waitFor();
    assert.ok(!actions.some(a=>a.startsWith('dtrms_pub_')&&a!=='dtrms_pub_calendar'||a==='dtrms_ai'));
    assert.deepEqual(errors,[]);
   }finally{await page.close();}
  }
- console.log('Dex weekly review: desktop/mobile, opt-in, skip, edit, grouped drafts, duplicate and incomplete-record protection, one private image reused without approval or scheduling.');
+ console.log('Dex weekly review: desktop/mobile, opt-in, skip, edit, grouped drafts, duplicate and incomplete-record protection, private artwork reuse, confirmed next-draft review, and no publishing.');
 };

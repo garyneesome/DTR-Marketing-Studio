@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.31
+Stable tag: 0.275.32
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.32: Approve and save a Dex post, then review the next draft in the same promotion without publishing.
 0.275.31: Reuse the saved private image from the other platform in a weekly Dex promotion without copying the caption or approval.
 0.275.30: Reopen saved Dex promotions from this week or last week, even with weekly preparation paused.
 0.275.29: Turn saved weekly Dex promotions into a newsletter draft or roundup. Confirm before replacing existing email copy.
