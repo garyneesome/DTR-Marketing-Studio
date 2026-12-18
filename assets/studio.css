@@ -1671,7 +1671,7 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
  background:var(--mix-amber-wash);border-color:var(--mix-amber-line);
 }
 .dtrms-front #dtrms-app .ms-mobile-next[data-studio-priority=check] .ms-eyebrow{color:var(--mix-amber)}
-.dtrms-front #dtrms-app .ms-phone-filters.ms-agenda-statuses{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.dtrms-front #dtrms-app .ms-phone-filters.ms-agenda-statuses{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .dtrms-front #dtrms-app .ms-agenda-statuses .ms-btn{min-height:44px;padding:6px;line-height:1.25;border-radius:10px}
 .dtrms-front #dtrms-app .ms-agenda-statuses .ms-btn.quiet:not([aria-pressed=true]){
  background:var(--filter-wash,var(--studio-panel));color:var(--filter-ink,var(--ink));border-color:transparent;
@@ -1707,11 +1707,10 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 }
 @media(max-width:740px){
  .dtrms-front #dtrms-app .ms-top{padding-top:calc(9px + env(safe-area-inset-top,0px))}
- .dtrms-front #dtrms-app .ms-agenda-statuses [data-action="phone-cal-filter:all"]{grid-column:auto}
+ .dtrms-front #dtrms-app .ms-agenda-statuses [data-action="phone-cal-filter:all"]{grid-column:1/-1}
 }
 @media(max-width:380px){
- .dtrms-front #dtrms-app .ms-phone-filters.ms-agenda-statuses{grid-template-columns:repeat(3,minmax(0,1fr))}
- .dtrms-front #dtrms-app .ms-agenda-statuses [data-action="phone-cal-filter:all"]{grid-column:span 2}
+ .dtrms-front #dtrms-app .ms-phone-filters.ms-agenda-statuses{grid-template-columns:repeat(2,minmax(0,1fr))}
  #dtrms-app .ms-dex-sheet .ms-dex-shortcut svg{width:16px;height:16px}
 }
 /* Android can present a wide viewport in portrait. Keep it phone-shaped, not two tiny desktop columns. */

@@ -2,7 +2,7 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('node:path');
 const browser=await chromium.launch({headless:true,...(process.env.DTR_CHROMIUM?{executablePath:process.env.DTR_CHROMIUM}:{})});
 try{
- for(const [width,height,mobile,campaigns] of [[320,570,true,true],[390,844,true,true],[915,415,true,true],[980,1550,true,true],[390,844,true,false],[1280,900,false,true]]){
+ for(const [width,height,mobile,campaigns] of [[320,570,true,true],[360,800,true,true],[390,844,true,true],[915,415,true,true],[980,1550,true,true],[390,844,true,false],[1280,900,false,true]]){
   const page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile}),errors=[],writes=[];
   page.setDefaultTimeout(8000);
   page.on('pageerror',err=>errors.push(err.message));
@@ -68,6 +68,11 @@ try{
     await nav.getByRole('button',{name:label,exact:true}).click();
     await page.locator(selector).first().waitFor();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No overflow in '+label+' at '+width);
+    if(label==='Calendar'){
+     const labels=await page.locator('.ms-agenda-statuses button').evaluateAll(items=>items.map(el=>({text:el.textContent,width:el.clientWidth,scrollWidth:el.scrollWidth,height:el.offsetHeight,wrap:getComputedStyle(el).overflowWrap})));
+     assert.equal(labels.length,7);
+     for(const item of labels)assert.ok(item.scrollWidth<=item.width+1&&item.height>=44&&item.wrap==='normal',width+'px calendar filter: '+JSON.stringify(item));
+    }
     if(label==='Campaigns'){
      const colours=await page.locator('.ms-campaign-card-icon').evaluateAll(els=>els.map(el=>getComputedStyle(el).backgroundColor));
      assert.equal(new Set(colours).size,2,'Music and education campaigns have distinct artwork accents.');
