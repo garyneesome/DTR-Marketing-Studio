@@ -109,4 +109,5 @@ try{
  }
  console.log('Today: responsive navigation, thumb-reachable Dex, real shortcuts, saved scroll and accessible focus.');
 }finally{await browser.close();}
+await require('./phone-video-browser.cjs')();
 })().catch(e=>{console.error(e);process.exitCode=1;});

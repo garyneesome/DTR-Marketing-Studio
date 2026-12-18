@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.19. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.20. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
 
 For a newsletter test, check **Test recipient** in Email marketing before saving. It is the signed-in WordPress account email, not a subscriber address. If the test is accepted by WordPress, confirm it reached that mailbox.
 
@@ -28,6 +28,10 @@ Choose a campaign or All campaigns. Check shows publishing problems, due Buffer 
 ## Quickly reuse a saved post
 
 Open a saved post and choose Reuse this post. Send as is makes a separate copy and continues to your chosen publishing method; Modify opens the wording first for image posts, or the video editor for video posts. The original is unchanged. New versions have no inherited suggested publishing day. Changing a destination replaces only an exact matching full URL in the caption, not a similar product link. Studio checks fresh publishing records before saving quick edits and modified copies. If the check fails, your typed wording stays in the editor so you can retry without starting again.
+
+## Make a TikTok or short video
+
+Check the vertical cover, then tap **Continue to video**. Open **Change the cover** only if you want to upload artwork, use your library, change colours or generate a new image. Add a music track to create a video, or choose **Already have a finished video?** to upload one. Styles, clips and previews are in **Fine-tune styles, clips and previews**. Watch the finished video and confirm the checks before approving; **Save for later** keeps an unfinished draft without publishing.
 
 ## Find a saved post on your phone
 

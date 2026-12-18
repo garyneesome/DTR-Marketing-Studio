@@ -1743,3 +1743,41 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
  .dtrms-front #dtrms-app .ms-dex-heading strong{font-size:clamp(24px,3.5vw,38px)}
  .dtrms-front #dtrms-app .ms-dex-heading p{font-size:clamp(19px,2.5vw,27px)}
 }
+
+/* Guided short video: one decision at a time, without a sticky action tray. */
+.dtrms-front #dtrms-app .ms-simple-video-dialog .ms-dialog-head{margin-bottom:4px}
+.dtrms-front #dtrms-app .ms-simple-video-dialog:not(:has([data-wizard-current=wording])) .ms-step-intro{display:none}
+.dtrms-front #dtrms-app .ms-simple-video-wizard #ms-wizard-progress{margin:10px 0 14px;padding:0;background:none;border:0;display:grid;gap:3px}
+.dtrms-front #dtrms-app .ms-simple-video-wizard #ms-wizard-progress h3{margin:0;text-wrap:balance}
+.dtrms-front #dtrms-app .ms-simple-video-wizard #ms-context-guide:is([data-guide-target=next],[data-guide-target=music],[data-guide-target=rights],[data-guide-target=create-video],[data-guide-target=video-approval],[data-guide-target=approval],[data-guide-target=save]){display:none}
+.dtrms-front #dtrms-app .ms-simple-video-wizard #ms-context-guide .ms-editor-help{display:none}
+.dtrms-front #dtrms-app .ms-simple-video-wizard[data-wizard-current=artwork] .ms-instagram-grid{grid-template-columns:minmax(0,1fr);gap:10px;max-width:640px;margin-inline:auto}
+.dtrms-front #dtrms-app .ms-simple-video-wizard[data-wizard-current=artwork] .ms-instagram-preview{
+ position:static;width:100%;display:grid;justify-items:center;gap:6px;padding:10px 12px;
+ background:var(--mix-violet-wash,#f4effa);border:1px solid var(--line);border-radius:16px;
+}
+.dtrms-front #dtrms-app .ms-simple-video-wizard[data-wizard-current=artwork] :is(.ms-instagram-header,#ms-caption-label,#ms-instagram-preview-text,#ms-instagram-count,.ms-post-exports,[data-wizard-part=artwork]>h3){display:none}
+.dtrms-front #dtrms-app .ms-simple-video-wizard[data-wizard-current=artwork] #ms-instagram-canvas{width:min(100%,196px,34dvh * 9 / 16);height:auto;aspect-ratio:9/16;border-radius:9px;box-shadow:0 0 0 1px #0002,0 5px 14px #26193c26}
+.dtrms-front #dtrms-app .ms-simple-video-wizard .ms-artwork-enlarge{width:auto;min-height:44px;background:transparent;padding:6px 12px;margin:0;border-color:transparent}
+.dtrms-front #dtrms-app .ms-simple-video-wizard .ms-video-cover-options{width:100%;max-width:none;padding:0 12px;margin:6px 0 0;border:1px solid var(--line);border-radius:13px;background:var(--studio-panel,#fff)}
+.dtrms-front #dtrms-app .ms-simple-video-wizard .ms-video-cover-options>summary{min-height:48px;align-content:center;color:var(--ink);font-weight:700;cursor:pointer}
+.dtrms-front #dtrms-app .ms-simple-video-wizard .ms-video-cover-options[open]{padding-bottom:12px}
+.dtrms-front #dtrms-app .ms-simple-video-wizard .ms-video-cover-options .ms-art-layout,
+.dtrms-front #dtrms-app .ms-simple-video-wizard [data-wizard-part=artwork] :is(#ms-identity-logo-status:empty,#ms-instagram-image-status:empty){display:none}
+.dtrms-front #dtrms-app .ms-simple-video-wizard .ms-wizard-actions{position:static;inset:auto;box-shadow:none;margin:10px auto 0;max-width:640px;padding:9px 0 0;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}
+.dtrms-front #dtrms-app .ms-simple-video-wizard .ms-wizard-actions>.ms-btn.primary{grid-column:1/-1;min-height:48px}
+.dtrms-front #dtrms-app .ms-simple-video-wizard .ms-wizard-actions>.ms-btn:not(.primary){min-height:44px;border-color:transparent;margin:0;padding:5px 8px}
+.dtrms-front #dtrms-app .ms-simple-video-wizard .ms-wizard-actions>[data-action=wizard-back]{grid-column:1;grid-row:4}
+.dtrms-front #dtrms-app .ms-simple-video-wizard .ms-wizard-actions>[data-action=wizard-later]{grid-column:2;grid-row:4}
+.dtrms-front #dtrms-app .ms-simple-video-wizard .ms-wizard-actions>.ms-btn.primary{grid-row:2}
+.dtrms-front #dtrms-app .ms-simple-video-wizard .ms-wizard-actions>button[type=submit]:not(.primary){grid-column:1/-1;grid-row:3;border-color:var(--line)}
+.dtrms-front #dtrms-app .ms-simple-video-wizard :is(.ms-video-source-card,.ms-auto-video){border-radius:14px}
+.dtrms-front #dtrms-app .ms-simple-video-wizard :is(#ms-music-tools,#ms-final-video-summary){max-width:640px;margin-inline:auto}
+@media(orientation:portrait) and (pointer:coarse){
+ .dtrms-front #dtrms-app #ms-modal:has(.ms-simple-video-dialog){padding:8px 0}
+ .dtrms-front #dtrms-app #ms-modal .ms-simple-video-dialog{width:min(100%,720px);max-height:calc(100dvh - 16px);max-width:none}
+}
+@media(max-width:480px){
+ .dtrms-front #dtrms-app #ms-modal .ms-simple-video-dialog{padding:10px 12px;border-radius:14px}
+ .dtrms-front #dtrms-app .ms-simple-video-wizard[data-wizard-current=artwork] #ms-instagram-canvas{width:min(100%,178px,35dvh * 9 / 16)}
+}
