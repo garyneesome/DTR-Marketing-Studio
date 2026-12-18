@@ -40,11 +40,12 @@ final class DTRMS_Shop {
     // Fixed public catalogue only. Never forward a user-supplied host, path,
     // credentials or headers. The Store API needs no cookies or shop access.
     const PUBLIC_SHOP='https://darktrooperrecordings.co.uk/';
-    public static function public_products_url($query,$slug) {
+    public static function public_products_url($query,$slug,$page=1) {
         $args=['per_page'=>12,'_fields'=>'id,name,permalink,short_description,description,images,is_in_stock'];
         if($slug!=='')$args['slug']=$slug;
         else {
             $args['catalog_visibility']='visible';
+            $args['page']=max(1,min(100,(int)$page));
             if($query!=='')$args['search']=$query;
         }
         return self::PUBLIC_SHOP.'wp-json/wc/store/v1/products?'.http_build_query($args,'','&',PHP_QUERY_RFC3986);
@@ -56,10 +57,12 @@ final class DTRMS_Shop {
         $query=isset($_POST['query'])&&is_string($_POST['query'])?trim(sanitize_text_field(wp_unslash($_POST['query']))):'';
         $slug=isset($_POST['slug'])&&is_string($_POST['slug'])?wp_unslash($_POST['slug']):'';
         if(strlen($query)>400||($slug!==''&&!preg_match('/^[A-Za-z0-9_-]{1,200}$/D',$slug)))wp_send_json_error(['message'=>'Use a shorter search or a product link.'],400);
-        $url=self::public_products_url($query,$slug);
-        $key='dtrms_public_shop_'.hash('sha256',$url);
+        $raw_page=$_POST['page']??'1';
+        if(!is_string($raw_page)||!preg_match('/^[1-9][0-9]{0,2}$/D',$raw_page)||(int)$raw_page>100)wp_send_json_error(['message'=>'Invalid shop page.'],400);
+        $url=self::public_products_url($query,$slug,(int)$raw_page);
+        $key='dtrms_public_pages_'.hash('sha256',$url);
         $cached=get_transient($key);
-        if(is_array($cached))wp_send_json_success(['items'=>$cached]);
+        if(is_array($cached))wp_send_json_success($cached);
         $limit='dtrms_public_shop_limit_'.get_current_user_id();
         $count=(int)get_transient($limit);
         if($count>=18)wp_send_json_error(['message'=>'Too many searches. Try again shortly.'],429);
@@ -70,9 +73,10 @@ final class DTRMS_Shop {
         $body=wp_remote_retrieve_body($r);
         $items=strlen($body)<=$top?json_decode($body,true,32):null;
         if(!is_array($items)||array_values($items)!==$items)wp_send_json_error(['message'=>'The shop response could not be read.'],502);
-        $items=array_slice($items,0,12);
-        set_transient($key,$items,90);
-        wp_send_json_success(['items'=>$items]);
+        $pages=(string)wp_remote_retrieve_header($r,'x-wp-totalpages');
+        $payload=['items'=>array_slice($items,0,12),'totalPages'=>preg_match('/^[0-9]{1,10}$/D',$pages)?min(100,(int)$pages):null];
+        set_transient($key,$payload,90);
+        wp_send_json_success($payload);
     }
     public static function review() {
         check_ajax_referer('dtrms_save','nonce');

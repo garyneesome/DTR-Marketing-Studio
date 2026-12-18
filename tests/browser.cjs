@@ -663,7 +663,10 @@ await importPage.route('https://import.test/save',async route=>{
  const action=p.get('action');
  if(action==='dtrms_public_shop_products'){
   assert.equal(p.get('slug'),'');assert.equal(p.get('query'),'');assert.equal(p.has('url'),false);
-  return route.fulfill({json:{success:true,data:{items:[{id:77,name:'DTR green beanie',permalink:'https://darktrooperrecordings.co.uk/shop/green-beanie/',is_in_stock:true}]}}});
+  const page=Number(p.get('page'));
+  assert.ok(page===1||page===2);
+  const items=page===1?[{id:77,name:'DTR green beanie',permalink:'https://darktrooperrecordings.co.uk/shop/green-beanie/',images:[{thumbnail:'https://import.test/cover.png',src:'https://import.test/original.png'}],is_in_stock:true}]:[{id:78,name:'DTR blue hoodie',permalink:'https://darktrooperrecordings.co.uk/shop/blue-hoodie/',is_in_stock:true}];
+  return route.fulfill({json:{success:true,data:{items,totalPages:2}}});
  }
  if(action==='dtrms_shop_products'){
   const query=p.get('query')||'',visibility=p.get('visibility')||'All products',category=p.get('category')||'';
@@ -714,7 +717,24 @@ assert.equal(await importPage.locator('#ms-website-import [name="collection"] op
 assert.equal(await importPage.getByText('Narrow the search (optional)',{exact:true}).locator('..').evaluate(el=>el.open),false);
 await siteLink.fill('https://darktrooperrecordings.co.uk/shop/');
 await findLink.tap();
-await importPage.locator('#ms-website-results').getByRole('button',{name:/DTR green beanie/}).waitFor();
+const dtrResults=importPage.locator('#ms-website-results'),firstDtr=dtrResults.getByRole('button',{name:/DTR green beanie/});
+await firstDtr.waitFor();
+const dtrThumb=firstDtr.locator('img');
+assert.match(await dtrThumb.getAttribute('src'),/cover[.]png$/);
+await dtrThumb.scrollIntoViewIfNeeded();
+await importPage.waitForFunction(()=>document.querySelector('#ms-website-results .ms-import-card img')?.naturalWidth>0);
+assert.ok((await dtrThumb.boundingBox()).width>=60);
+await dtrResults.getByRole('button',{name:'More products'}).tap();
+await dtrResults.getByRole('button',{name:/DTR blue hoodie/}).waitFor();
+await dtrResults.getByText('Page 2 of 2',{exact:true}).waitFor();
+assert.equal(await firstDtr.count(),0);
+assert.equal(await dtrResults.getByRole('button',{name:'More products'}).count(),0);
+assert.equal(await dtrResults.locator('.ms-import-thumb svg').count(),1);
+await dtrResults.getByRole('button',{name:'Previous products'}).tap();
+await firstDtr.waitFor();
+await siteLink.fill('https://darktrooperrecordings.co.uk/shop/page/2/');
+await findLink.tap();
+await dtrResults.getByRole('button',{name:/DTR blue hoodie/}).waitFor();
 await siteLink.fill('https://public-shop.test/shop');
 await findLink.tap();
 await importPage.locator('#ms-website-results').getByRole('button',{name:/Test green mug/}).waitFor();

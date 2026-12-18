@@ -1790,3 +1790,14 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .ms-import-group{margin-block:.85rem}
 .ms-import-group h3{margin-block:0 .45rem;text-wrap:balance}
 .ms-import-recovery p{margin-block:0 .6rem;text-wrap:pretty}
+
+/* Thumbnails stay visible without making shop results into oversized tiles. */
+#dtrms-app #ms-website-results .ms-import-card{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:12px;min-height:88px;padding:11px}
+#dtrms-app #ms-website-results .ms-import-card>div{min-width:0}
+#dtrms-app #ms-website-results .ms-import-card strong,#dtrms-app #ms-website-results .ms-import-card small{display:block}
+#dtrms-app #ms-website-results .ms-import-card small:first-of-type{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#dtrms-app #ms-website-results .ms-import-thumb{position:relative;display:grid;grid-column:1;grid-row:1;place-items:center;inline-size:64px;block-size:64px;overflow:hidden;border:1px solid var(--studio-line,#d9e4df);border-radius:10px;background:var(--studio-tint,#f1f6f3);color:var(--studio-quiet,var(--ink,#172331))}
+#dtrms-app #ms-website-results .ms-import-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:var(--studio-panel,#fff)}
+#dtrms-app #ms-website-results .ms-import-pages{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+#dtrms-app #ms-website-results .ms-import-pages .ms-btn{width:auto;min-height:44px}
+#dtrms-app #ms-website-results .ms-import-pages span{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:.875rem}

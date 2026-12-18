@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.21
+Stable tag: 0.275.22
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.22: Public shop results show product thumbnails and let you browse later pages.
 
 0.275.21: Paste a shop or item link to find public content without choosing a content type first.
 

@@ -1676,20 +1676,30 @@ async function websitePublicJson(url,signal){
  if(Number(res.headers.get('content-length'))>524288||!res.body?.getReader)throw Error('Response could not be read safely');
  const reader=res.body.getReader(),decoder=new TextDecoder();let raw='',total=0;
  try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>524288){await reader.cancel();throw Error('Response too large');}raw+=decoder.decode(value,{stream:true});}raw+=decoder.decode();}finally{reader.releaseLock();}
- return JSON.parse(raw);
+ return {items:JSON.parse(raw),totalPages:M.websiteTotalPages(res.headers.get('x-wp-totalpages'))};
 }
-async function websiteSearch(f,d){
+function websiteNextPage(value){
+ const f=root.querySelector('#ms-website-import'),next=Number(value),current=modal?.websitePage;
+ if(!f||modal.websiteBusy||!Number.isInteger(next)||next<1||next>100||!(next===current-1||next===current+1&&modal.websiteCanNext))return;
+ return websiteSearch(f,Object.fromEntries(new FormData(f)),next);
+}
+function websiteImportThumbnail(r){
+ const placeholder='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.3"/><path d="m4 17 5-4 3 2 4-5 4 5"/></svg>';
+ return '<span class="ms-import-thumb" aria-hidden="true">'+placeholder+(r.thumbnail?'<img src="'+e(r.thumbnail)+'" alt="" width="64" height="64" loading="lazy" decoding="async" referrerpolicy="no-referrer">':'')+'</span>';
+}
+async function websiteSearch(f,d,requestedPage){
  const ref=modal,host=f.parentElement?.querySelector('#ms-website-results'),status=f.querySelector('#ms-website-status'),target=M.websiteTarget(d.base),query=String(d.query||'').trim();
  if(!ref?.websiteImport||ref.websiteBusy||!host)return;
  if(!target){status.textContent='Paste the public website, shop or item link. Use HTTPS and leave out any login details.';return;}
  if(d.collection==='Custom content'&&!M.websiteCustomCollection(d.custom)){status.textContent='Enter the collection name, or choose Let Studio decide.';return;}
- if(cfg.nativeShop&&target.kind==='shop'&&['Auto','Products'].includes(d.collection)&&target.base===M.websiteTarget(cfg.siteUrl||location.origin)?.base&&/^\/(?:shop|store|products)\/$/i.test(new URL(target.link).pathname)){
-  await nativeShop(1,query);return;
- }
- ref.websiteBusy=true;ref.websiteRows=[];ref.websiteLink='';lockMediaForm(f,true);host.innerHTML='';status.textContent=target.kind==='shop'?'Looking for products in this shop…':'Looking for public website content…';
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);ref.websiteController=controller;
  const exact=target.slug&&!query;
  const selected=d.collection==='Auto'?(target.kind==='shop'||target.kind==='product'?['Products']:['Products','Pages','Posts']):[d.collection];
+ const paged=!exact&&selected.length===1&&selected[0]==='Products',page=paged?M.websitePage(requestedPage??target.page):1;
+ if(cfg.nativeShop&&target.kind==='shop'&&['Auto','Products'].includes(d.collection)&&target.base===M.websiteTarget(cfg.siteUrl||location.origin)?.base&&/^\/(?:shop|store|products)(?:\/page\/\d+)?\/$/i.test(new URL(target.link).pathname)){
+  await nativeShop(page,query);return;
+ }
+ ref.websiteBusy=true;ref.websiteRows=[];ref.websiteLink='';lockMediaForm(f,true);host.innerHTML='';status.textContent=paged?'Loading products on page '+page+'…':'Looking for public website content…';
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);ref.websiteController=controller;
  const bases=[...new Set([target.preferredBase,target.base].filter(Boolean))];
  const get=async builder=>{
   let failure;
@@ -1704,17 +1714,17 @@ async function websiteSearch(f,d){
   const {collection,custom}=entry;
   const slug=exact?target.slug:'';
   // The DTR catalogue is public but does not allow cross-site browser reads.
-  const payload=collection==='Products'&&target.base===cfg.publicShopOrigin&&!target.preferredBase
-    ?(await request('dtrms_public_shop_products',{query,slug})).items
-    :await get((b,p)=>M.websiteEndpoint(b,collection,query,custom,slug,p));
-  if(!Array.isArray(payload))throw Error('Unexpected response');
-  const rows=M.websiteItems(payload,collection,target.base);
-  return {...entry,rows:exact?rows.filter(r=>r.link.replace(/\/$/,'')===target.link.replace(/\/$/,'')):rows};
+  const data=collection==='Products'&&target.base===cfg.publicShopOrigin&&!target.preferredBase
+    ?await request('dtrms_public_shop_products',{query,slug,page:String(page)})
+    :await get((b,p)=>M.websiteEndpoint(b,collection,query,custom,slug,p,page));
+  if(!Array.isArray(data.items))throw Error('Unexpected response');
+  const rows=M.websiteItems(data.items,collection,target.base);
+  return {...entry,count:data.items.length,totalPages:M.websiteTotalPages(data.totalPages),rows:exact?rows.filter(r=>r.link.replace(/\/$/,'')===target.link.replace(/\/$/,'')):rows};
  };
  try{
   const entries=selected.map(c=>({collection:c,custom:d.custom,label:c==='Custom content'?d.custom:c}));
   const customTypes=d.collection==='Auto'&&(target.kind==='page'||target.kind==='site')
-    ?get((b,p)=>new URL(p?'?rest_route=%2Fwp%2Fv2%2Ftypes':'wp-json/wp/v2/types',b).href).then(M.websiteTypes,()=>[])
+    ?get((b,p)=>new URL(p?'?rest_route=%2Fwp%2Fv2%2Ftypes':'wp-json/wp/v2/types',b).href).then(data=>M.websiteTypes(data.items),()=>[])
     :Promise.resolve([]);
   const outcomes=await Promise.all([Promise.allSettled(entries.map(collection)),customTypes.then(types=>Promise.allSettled(types.map(collection)))]);
   if(modal!==ref||!host.isConnected)return;
@@ -1724,14 +1734,21 @@ async function websiteSearch(f,d){
    const buttons=group.rows.map(r=>{
     if(seen.has(r.link.replace(/\/$/,'')))return '';
     seen.add(r.link.replace(/\/$/,''));const i=rows.push(r)-1,existing=M.websiteCampaignMatches(r,state.campaigns);
-    return '<button type="button" class="ms-flow-campaign" data-action="website-select:'+i+'"><strong>'+e(r.title)+'</strong><small>'+e(r.summary.slice(0,140)||group.label)+'</small>'+(existing.length?'<small>Already used in a campaign</small>':'')+'</button>';
+    return '<button type="button" class="ms-flow-campaign ms-import-card" data-action="website-select:'+i+'">'+websiteImportThumbnail(r)+'<div><strong>'+e(r.title)+'</strong><small>'+e(r.summary.slice(0,140)||group.label)+'</small>'+(existing.length?'<small>Already used in a campaign</small>':'')+'</div></button>';
    }).join('');
    return buttons?'<section class="ms-import-group"><h3>'+e(group.label)+'</h3><div class="ms-flow-picker">'+buttons+'</div></section>':'';
   }).join('');
   ref.websiteRows=rows;ref.websiteLink=target.link;ref.websiteLinkType=selected.length===1&&selected[0]==='Products'&&target.kind!=='shop'?'Merchandise':'Other';delete f.dataset.edited;
   const failed=!resolved.length,shop=target.kind==='shop'||selected.length===1&&selected[0]==='Products';
-  status.textContent=rows.length?(exact?'Found a match for your link.':rows.length+' items found. Choose one to promote.'):failed?(shop?(exact?'This product’s details could not be read.':'This shop did not share its product list with Studio.'):'Studio couldn’t read the public details from this website.'):(exact?'No public item matched this exact link.':'No matching public items found. Try a different name or link.');
-  host.innerHTML=sections+(!rows.length?'<div class="ms-context-guide ms-import-recovery"><p>'+e(shop&&!exact?'Try the link to an individual product, or keep this link and enter the details yourself.':'Check the link, or keep it and enter the details yourself.')+'</p>'+btn('Use the link without importing','website-use-link','quiet')+'</div>':'');
+  status.textContent=rows.length?(exact?'Found a match for your link.':(paged?'Page '+page+': '+rows.length+' products.':rows.length+' items found.')+' Choose one to promote.'):failed?(shop?(exact?'This product’s details could not be read.':'This shop did not share its product list with Studio.'):'Studio couldn’t read the public details from this website.'):(exact?'No public item matched this exact link.':'No matching public items found. Try a different name or link.');
+  const products=paged?resolved.find(g=>g.collection==='Products'):null,totalPages=products?.totalPages;
+  const canNext=!!products&&page<100&&(totalPages==null?products.count>=12:page<totalPages);
+  ref.websitePage=paged?page:0;ref.websiteCanNext=canNext;
+  const pager=paged&&(page>1||canNext)?'<nav class="ms-import-pages" aria-label="Shop results pages">'+(page>1?btn('Previous products','website-page:'+(page-1),'quiet'):'')+'<span>Page '+page+(totalPages>=page?' of '+totalPages:'')+'</span>'+(canNext?btn('More products','website-page:'+(page+1),'primary'):'')+'</nav>':'';
+  if(paged&&page>1&&!rows.length)status.textContent=failed?'Couldn’t load page '+page+'. Try the previous page.':'No products on page '+page+'. Try the previous page.';
+  host.innerHTML=sections+pager+(!rows.length?'<div class="ms-context-guide ms-import-recovery"><p>'+e(shop&&!exact?'Try the link to an individual product, or keep this link and enter the details yourself.':'Check the link, or keep it and enter the details yourself.')+'</p>'+btn('Use the link without importing','website-use-link','quiet')+'</div>':'');
+  for(const img of host.querySelectorAll('.ms-import-thumb img')){img.addEventListener('error',()=>img.remove(),{once:true});if(img.complete&&!img.naturalWidth)img.remove();}
+  if(requestedPage!==undefined)host.querySelector('.ms-import-card, .ms-import-pages button')?.focus();
  }finally{clearTimeout(timer);ref.websiteBusy=false;ref.websiteController=null;if(f.isConnected)lockMediaForm(f,false);}
 }
 function websiteSelect(arg){
@@ -3437,7 +3454,7 @@ case 'dex-plan-retry':case 'dex-plan-reset':{
  const vertical=!!root.querySelector('#ms-dex-vertical:checked');
  const options=op==='dex-month'?M.autopilotRequest('Plan next month',[],M.today()):{};
  if(await close())await autopilotOpen({...options,vertical});break;
-}case 'shop-link-issues':if(await close())await shopLinkIssues(arg);break;case 'shop-link-detail':shopLinkDetail(arg);break;case 'shop-link-edit':await editShopLinkDraft(arg);break;case 'shop-review':if(await close())await reviewShopProduct(arg);break;case 'shop-review-apply':await applyShopProductLink();break;case 'ai-availability-check':await refreshAIAvailability();break;case 'learned-preferences':reviewLearnedPreferences();break;case 'website-import':if(await close())websiteImportForm(arg==='products'?'Products':'Auto');break;case 'native-shop-reset':if(!modal?.websiteBusy)await nativeShop();break;case 'native-shop':{const q=modal?.shopQuery||'',v=modal?.shopVisibility||'All products',cat=modal?.shopCategory||'';if(await close())await nativeShop(Math.max(1,Number(arg)||1),q,v,cat);break;}case 'website-select':websiteSelect(arg);break;case 'website-use-link':if(modal?.websiteLink&&!modal.websiteBusy)marketingCampaignForm({link:modal.websiteLink,type:modal.websiteLinkType});break;case 'website-new':{const r=modal?.websiteNew;if(r)marketingCampaignForm({name:r.title,type:r.type,link:r.status&&r.status!=='publish'?'':r.link,source:r,platforms:[]});break;}case 'marketing-open':if(await close()){current=arg;go('overview');}break;case 'marketing-voice':startMarketingVoice(b);break;case 'marketing-assistant':if(await close()){if(b.matches('.ms-dex-tab'))b.focus({preventScroll:true});marketingAssistant('',arg);}break;case 'marketing-example':if(front)marketingAnswer(arg);else marketingAssistant(arg,modal?.marketingContext||'');break;case 'marketing-choose':{const p=modal?.marketingPlan,q=modal?.marketingQuery;if(p&&q)marketingAnswer(q,{...p,campaignId:''});break;}case 'marketing-go':await marketingGo(arg);break;case 'marketing-ai':await marketingAI();break;case 'wizard-show-next':showWizardNext();break;case 'wizard-caption-preview':setWizardCaptionPreview(!modal?.wizard?.captionPreview);break;case 'wizard-next':wizardMove(1);break;case 'wizard-back':wizardMove(-1);break;case 'wizard-later':wizardLater();break;case 'package-review':packageReview();break;
+}case 'shop-link-issues':if(await close())await shopLinkIssues(arg);break;case 'shop-link-detail':shopLinkDetail(arg);break;case 'shop-link-edit':await editShopLinkDraft(arg);break;case 'shop-review':if(await close())await reviewShopProduct(arg);break;case 'shop-review-apply':await applyShopProductLink();break;case 'ai-availability-check':await refreshAIAvailability();break;case 'learned-preferences':reviewLearnedPreferences();break;case 'website-import':if(await close())websiteImportForm(arg==='products'?'Products':'Auto');break;case 'native-shop-reset':if(!modal?.websiteBusy)await nativeShop();break;case 'native-shop':{const q=modal?.shopQuery||'',v=modal?.shopVisibility||'All products',cat=modal?.shopCategory||'';if(await close())await nativeShop(Math.max(1,Number(arg)||1),q,v,cat);break;}case 'website-select':websiteSelect(arg);break;case 'website-page':await websiteNextPage(arg);break;case 'website-use-link':if(modal?.websiteLink&&!modal.websiteBusy)marketingCampaignForm({link:modal.websiteLink,type:modal.websiteLinkType});break;case 'website-new':{const r=modal?.websiteNew;if(r)marketingCampaignForm({name:r.title,type:r.type,link:r.status&&r.status!=='publish'?'':r.link,source:r,platforms:[]});break;}case 'marketing-open':if(await close()){current=arg;go('overview');}break;case 'marketing-voice':startMarketingVoice(b);break;case 'marketing-assistant':if(await close()){if(b.matches('.ms-dex-tab'))b.focus({preventScroll:true});marketingAssistant('',arg);}break;case 'marketing-example':if(front)marketingAnswer(arg);else marketingAssistant(arg,modal?.marketingContext||'');break;case 'marketing-choose':{const p=modal?.marketingPlan,q=modal?.marketingQuery;if(p&&q)marketingAnswer(q,{...p,campaignId:''});break;}case 'marketing-go':await marketingGo(arg);break;case 'marketing-ai':await marketingAI();break;case 'wizard-show-next':showWizardNext();break;case 'wizard-caption-preview':setWizardCaptionPreview(!modal?.wizard?.captionPreview);break;case 'wizard-next':wizardMove(1);break;case 'wizard-back':wizardMove(-1);break;case 'wizard-later':wizardLater();break;case 'package-review':packageReview();break;
 case 'package-create':packageCreate();break;
 case 'package-next':packageNext();break;case 'package-skip':packageNext(arg);break;case 'reuse-style':styleReview();break;
 case 'art-new':artForm();break;
@@ -3523,7 +3540,7 @@ case 'reopen':delete x.done[arg];change();break;case 'save-continue':retryContin
 root.addEventListener('focusin',ev=>{const item=ev.target.closest('.ms-guided-field');if(!item)return;const form=item.closest('form');form?.querySelectorAll('.ms-guided-field.current').forEach(el=>el.classList.remove('current'));item.classList.add('current');});
 function invalidateWebsiteResults(){
  if(!modal?.websiteLink)return;
- modal.websiteRows=[];modal.websiteLink='';
+ modal.websiteRows=[];modal.websiteLink='';modal.websitePage=0;modal.websiteCanNext=false;
  root.querySelector('#ms-website-results').replaceChildren();
  root.querySelector('#ms-website-status').textContent='Search again to see matching content.';
 }
