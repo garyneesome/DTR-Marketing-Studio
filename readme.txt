@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.36
+Stable tag: 0.275.37
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.37: Optional weekly vertical Story drafts join the same review without changing normal feed drafts or publishing automatically.
 0.275.36: Reopening the weekly review and daily background checks pick up newly saved or rescheduled campaigns without changing saved drafts or this week’s skips.
 0.275.35: Wait for the publishing check before offering review or publishing actions.
 0.275.34: After confirming manual publication in Dex, continue directly to the next saved platform’s publishing choices or draft review.

@@ -277,6 +277,15 @@ if($mode==='seed'){
  dtrms_ci_check(!wp_next_scheduled(DTRMS_Dex_Weekly::HOOK,[$owner]),'Paused weekly event remained scheduled');
  DTRMS_Dex_Weekly::delete_user($owner);
  $freshWeek=dtrms_ci_ajax('dex_weekly_update',['mode'=>'start'])['weekly'];
+ dtrms_ci_check(!$freshWeek['storyEnabled'],'Weekly Story suggestions were on by default');
+ $withStory=dtrms_ci_ajax('dex_weekly_update',['mode'=>'story-on'])['weekly'];
+ dtrms_ci_check($withStory['storyEnabled']&&array_column($withStory['items'][0]['drafts'],'platform')===['Instagram','Story'],'Weekly Story opt-in did not keep feed suggestions');
+ $storySkip=dtrms_ci_ajax('dex_weekly_update',['mode'=>'skip','key'=>'weekly-event|Story','week'=>$withStory['week']])['weekly'];
+ dtrms_ci_check($storySkip['skipped']===['weekly-event|Story'],'Weekly Story skip was not persisted');
+ $withoutStory=dtrms_ci_ajax('dex_weekly_update',['mode'=>'story-off'])['weekly'];
+ dtrms_ci_check(!$withoutStory['storyEnabled']&&$withoutStory['items']===$freshWeek['items']&&get_user_meta($owner,DTR_Marketing_Studio::META,true)===$weekFixture,'Turning Stories off affected feed or saved drafts');
+ DTRMS_Dex_Weekly::delete_user($owner);
+ $freshWeek=dtrms_ci_ajax('dex_weekly_update',['mode'=>'start'])['weekly'];
  dtrms_ci_weekly_handoff($owner,$uid,$freshWeek,$weekFixture);
  DTRMS_Dex_Weekly::delete_user($owner);
  delete_user_meta($owner,DTR_Marketing_Studio::META);

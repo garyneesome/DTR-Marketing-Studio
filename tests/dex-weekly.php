@@ -140,6 +140,27 @@ expect_week(!$q['shopEnabled']&&!$q['shop'],'Shop toggle did not disable suggest
 $q=action_week(['mode'=>'shop-on']);
 expect_week($q['shop']['productId']===22&&$q['skipped']===['product:shop-22|Instagram']&&$shop_scan===1,'Re-enabling must preserve the weekly limit and skips.');
 expect_week(status_week(['refresh'=>'1'])===$q&&$shop_scan===1,'Review refresh rotated the pinned shop suggestion.');
+$uid=8;$workspace[8]=['campaigns'=>[
+ campaign_week('with-story','2026-12-28','Radio show',['drafts'=>[['kind'=>DTRMS_Dex_Weekly::STORY,'approved'=>true,'text'=>'Do not replace this Story']]]),
+ campaign_week('new-story','2026-12-29','Event'),
+]];$storyFixture=$workspace;
+action_week(['mode'=>'story-on'],false,409);
+$q=action_week(['mode'=>'start']);$scheduled=$events;
+expect_week(!$q['storyEnabled']&&array_column($q['items'][1]['drafts'],'platform')===['Facebook','Instagram'],'Stories must be off by default.');
+$nonce=false;action_week(['mode'=>'story-on'],false,403);$nonce=true;
+$q=action_week(['mode'=>'story-on']);
+expect_week($q['storyEnabled']&&array_column($q['items'][0]['drafts'],'platform')===['Facebook','Instagram'],'The saved Story was duplicated.');
+expect_week(array_column($q['items'][1]['drafts'],'platform')===['Facebook','Instagram','Story']&&strpos($q['items'][1]['drafts'][2]['text'],'29 December')!==false,'Missing short, dated Story wording.');
+$q=action_week(['mode'=>'skip','week'=>$q['week'],'key'=>'new-story|Story']);
+expect_week($q['skipped']===['new-story|Story'],'A Story cannot be skipped independently.');
+$q=action_week(['mode'=>'story-off']);
+expect_week(!$q['storyEnabled']&&array_column($q['items'][1]['drafts'],'platform')===['Facebook','Instagram'],'Disabling Stories removed feed drafts or kept a Story suggestion.');
+$q=action_week(['mode'=>'story-on']);
+expect_week($q['skipped']===['new-story|Story']&&$storyFixture===$workspace&&$events===$scheduled,'Story preferences changed weekly skips, saved drafts or the schedule.');
+action_week(['mode'=>'pause']);$q=action_week(['mode'=>'start']);
+expect_week($q['storyEnabled']&&$q['skipped']===['new-story|Story'],'Pausing lost the Story preference or weekly skip.');
+DTRMS_Dex_Weekly::delete_user(8);
+$uid=7;
 $roles[7]=false;DTRMS_Dex_Weekly::run(7);
 expect_week(!DTRMS_Dex_Weekly::read(7)['enabled']&&!isset($events[7]),'Revoked access must stop future preparation.');
 DTRMS_Dex_Weekly::delete_user(7);

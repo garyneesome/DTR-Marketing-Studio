@@ -21,6 +21,14 @@ module.exports=async browser=>{
      const mode=p.get('mode');
      if(mode==='start')pack.enabled=true;
      if(mode==='pause')pack.enabled=false;
+     if(mode==='story-on'){
+      pack.storyEnabled=true;
+      pack.items[0].drafts.push({platform:'Story',text:'Demo release\nTonight\nFollow for updates.'});
+     }
+     if(mode==='story-off'){
+      pack.storyEnabled=false;
+      pack.items[0].drafts=pack.items[0].drafts.filter(d=>d.platform!=='Story');
+     }
      if(mode==='shop-on')pack.shopEnabled=true;
      if(mode==='shop-off')pack.shopEnabled=false;
      if(mode==='skip')pack.skipped.push(p.get('key'));
@@ -47,7 +55,7 @@ module.exports=async browser=>{
      {id:'radio',name:'Demo radio',type:'Radio show',date:d,drafts:[]},
      {id:'changed',name:'Updated title',type:'Event',date:d,drafts:[]}
     ];
-    return {workspace:{revision:0,brand:'DTR',welcome:true,campaigns},pack:{enabled:false,prepared:true,shopAvailable:true,shopEnabled:false,week:DTRMSModel.today(),skipped:[],items:[
+    return {workspace:{revision:0,brand:'DTR',welcome:true,campaigns},pack:{enabled:false,prepared:true,storyEnabled:false,shopAvailable:true,shopEnabled:false,week:DTRMSModel.today(),skipped:[],items:[
      {...campaigns[0],drafts:[{platform:'Facebook',text:'Duplicate Facebook copy.'},{platform:'Instagram',text:'Dex drafted an Instagram caption.'}]},
      {...campaigns[1],drafts:[{platform:'Facebook',text:'New Facebook caption for our radio show.'},{platform:'Instagram',text:'New Instagram caption for our radio show.'}]},
      {...campaigns[2],name:'Original title',drafts:[{platform:'Facebook',text:'Old campaign title.'}]}
@@ -223,6 +231,39 @@ module.exports=async browser=>{
    await methods.getByText('Share on my phone',{exact:true}).waitFor();
    assert.equal(await dialog.locator('.ms-publish-context strong').textContent(),'Facebook post');
    assert.equal(saves.length,5);
+   assert.ok(!actions.some(a=>a.startsWith('dtrms_pub_')&&a!=='dtrms_pub_calendar'||a==='dtrms_ai'));
+   assert.deepEqual(errors,[]);
+   // Optional vertical Story stays out of the default flow; a Story-only group is not a newsletter source.
+   await dialog.getByRole('button',{name:'Back to promotion',exact:true}).click();
+   await page.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   await dialog.getByRole('button',{name:'Start weekly preparation',exact:true}).click();
+   const options=dialog.locator('details').filter({has:page.locator('summary').filter({hasText:'Weekly options'})});
+   const suggest=options.getByRole('button',{name:'Suggest Story drafts',exact:true});
+   assert.equal(await suggest.isVisible(),false);
+   await options.locator('summary').click();await suggest.click();
+   const story=dialog.locator('.ms-dex-caption-card').filter({has:page.getByText('Story',{exact:true})});
+   await story.getByText('Wording ready · vertical artwork to check',{exact:true}).waitFor();
+   assert.equal(await story.getByRole('checkbox').isChecked(),false);
+   for(const box of await dialog.locator('#ms-dex-week-queue input[name=include]').all())if(await box.isChecked())await box.uncheck();
+   await story.locator('summary').click();
+   await story.getByLabel('Story wording for Demo release').fill('Demo Story wording');
+   await story.getByRole('checkbox').check();
+   await dialog.getByRole('button',{name:'Save selected drafts',exact:true}).click();
+   await dialog.getByRole('heading',{name:'Weekly drafts saved',exact:true}).waitFor();
+   assert.equal(await dialog.getByText('Prepare a newsletter',{exact:true}).count(),0);
+   const savedStory=byId('release').find(d=>d.kind==='Instagram / Facebook Story');
+   assert.equal(savedStory.approved,false);assert.equal(savedStory.text,'Demo Story wording');
+   assert.equal(savedStory.post.postFormat,'Story / short video cover');
+   await dialog.getByRole('button',{name:'Open Demo release',exact:true}).click();
+   await page.getByRole('button',{name:'Review Instagram / Facebook Story',exact:true}).click();
+   await dialog.getByRole('button',{name:'Continue to artwork',exact:true}).click();
+   assert.deepEqual(await dialog.locator('canvas').first().evaluate(el=>[el.width,el.height]),[1080,1920]);
+   await dialog.getByRole('button',{name:'Close guide',exact:true}).click();
+   await page.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   await options.locator('summary').click();
+   await options.getByRole('button',{name:'Turn off Story suggestions',exact:true}).click();
+   await dialog.getByText('Story draft suggestions turned off. Saved Stories are unchanged.',{exact:true}).waitFor();
+   assert.equal(byId('release').find(d=>d.kind==='Instagram / Facebook Story').id,savedStory.id);
    assert.ok(!actions.some(a=>a.startsWith('dtrms_pub_')&&a!=='dtrms_pub_calendar'||a==='dtrms_ai'));
    assert.deepEqual(errors,[]);
   }finally{await page.close();}
