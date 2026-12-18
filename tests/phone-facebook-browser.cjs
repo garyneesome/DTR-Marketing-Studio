@@ -19,16 +19,17 @@ try{
   });
   await page.goto('https://phone.test/');
   await page.addStyleTag({path:path.resolve('assets/studio.css')});
-  await page.evaluate(()=>{
+  await page.evaluate(ready=>{
    window.DTRMS={front:true,canConfigure:false,sessionUser:7,ajax:'https://phone.test/save',nonce:'fixture',providers:{},
     state:{revision:0,publishingPrefs:{facebook:'Use my phone'},campaigns:[{id:'release',name:'Test release',type:'Music release',date:'2027-01-09',
-    drafts:[{id:'facebook-draft',kind:'Facebook post',text:'Test caption for the release',approved:true,packageDate:'2027-01-09',post:{postPhase:'Launch day / available now'}}]}],
+    drafts:[{id:'facebook-draft',kind:'Facebook post',text:'Test caption for the release',approved:true,packageDate:'2027-01-09',post:{postPhase:'Launch day / available now'},batchId:'dex-group',batchLabel:'Dex weekly drafts'},
+    {id:'instagram-draft',kind:'Instagram post',text:'Instagram test caption',approved:ready,packageDate:'2027-01-09',batchId:'dex-group',batchLabel:'Dex weekly drafts'}]}],
     brand:'DTR',welcome:true,onboarding:{stage:'complete'},studioTheme:{accent:'#22824a',background:'#f7faf8',textColour:'#173b28'}}};
    window.shareInvocations=0;window.shareAvailabilityProbes=0;
    Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>{window.shareAvailabilityProbes++;return true;}});
    Object.defineProperty(navigator,'share',{configurable:true,value:()=>{window.shareInvocations++;return new Promise(()=>{});}});
    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.testCaption=value;}}});
-  });
+  },viewport.width===390);
   for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});
   const contrast=async()=>page.locator('.ms-mobile-tile:visible').evaluateAll(els=>els.map(el=>{
    const l=rgb=>rgb.match(/\d+/g).slice(0,3).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((a,n,i)=>a+n*[.2126,.7152,.0722][i],0);
@@ -44,6 +45,8 @@ try{
   const ratios=(await contrast()).flat();
   assert.ok(ratios.length>=10&&ratios.every(n=>n>=4.5),'More should show readable labels and descriptions.');
   await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).tap();
+  // Searching Content also shows individual posts from a group.
+  await page.locator('#ms-studio-search').fill('Test caption for the release');
   await page.locator('[data-phone-thumb="facebook-draft"]').tap();
   await page.getByRole('dialog').getByRole('button',{name:'Share on my phone',exact:true}).tap();
   await page.getByRole('heading',{name:'Publish to Facebook',exact:true}).waitFor();
@@ -82,12 +85,39 @@ try{
   await guide.waitFor({state:'hidden'});
   assert.equal(saved.campaigns[0].drafts[0].manualHandoffAt,undefined);
   assert.equal(saved.campaigns[0].drafts[0].manualPublishedOn,undefined);
+  // Reopen a manual handover after leaving the guide, record Facebook and continue to the exact Instagram draft.
+  await page.locator('[data-phone-thumb="facebook-draft"]').tap();
+  await guide.getByRole('button',{name:'Share on my phone',exact:true}).tap();
+  await guide.getByRole('heading',{name:'Publish to Facebook',exact:true}).waitFor();
+  await guide.getByRole('button',{name:'Close guide',exact:true}).tap();
+  await guide.waitFor({state:'hidden'});
+  await page.locator('[data-phone-thumb="facebook-draft"]').tap();
+  await guide.getByRole('button',{name:'Check phone publication',exact:true}).tap();
+  await guide.getByRole('button',{name:'Record manual publication',exact:true}).tap();
+  await page.locator('.ms-confirm-dialog [data-confirm-yes]').tap();
+  await guide.getByRole('heading',{name:'Manual publication recorded',exact:true}).waitFor();
+  assert.equal(saved.campaigns[0].drafts[0].manualHandoffAt,undefined);
+  assert.match(saved.campaigns[0].drafts[0].manualPublishedOn,/^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(saved.campaigns[0].drafts[1].manualPublishedOn,undefined);
+  assert.equal(saved.campaigns[0].drafts[1].manualHandoffAt,undefined);
+  const recordedRevision=revision;
+  if(viewport.width===390){
+   await guide.getByRole('button',{name:'Choose how to publish Instagram post',exact:true}).tap();
+   await guide.getByText('Publish with Buffer',{exact:true}).waitFor();
+   assert.equal(await guide.locator('.ms-publish-context strong').textContent(),'Instagram post');
+   assert.equal(await guide.getByRole('button',{name:'Send to Buffer',exact:true}).count(),0);
+  }else{
+   await guide.getByRole('button',{name:'Review Instagram post next',exact:true}).tap();
+   await guide.getByRole('heading',{name:'Create your Instagram post',exact:true}).waitFor();
+   assert.equal(await guide.getByLabel('Your promotional content').inputValue(),'Instagram test caption');
+  }
+  assert.equal(revision,recordedRevision);
   assert.equal(publishes,0);
   assert.equal(unexpectedRequests,0);
   assert.deepEqual(await page.evaluate(()=>[window.shareInvocations,window.shareAvailabilityProbes]),[0,0]);
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('Facebook on Android-sized touch screens: readable tiles, compact steps, local download only and unlocked Studio.');
+ console.log('Facebook on Android-sized touch screens: readable tiles, compact steps, local download only, unlocked Studio, and guarded continuation after recording a Dex post.');
 }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -2677,6 +2677,14 @@ function manualCompletion(x,d){
  const reuse=!next&&!group&&M.crossPlatformTargets(d).length,continuation=group?btn('Continue promotion','flow-open:'+x.id+'|'+group.id,next?'quiet':'primary'):btn('Open publishing calendar','nav:publishing',reuse?'quiet':'primary');
  const context='<div class="ms-publication-complete"><span class="ms-publication-complete-icon" aria-hidden="true">✓</span><div><strong>'+e(d.kind)+'</strong><small>'+e(x.name)+'</small><small>Confirmation saved · '+e(date(d.manualPublishedOn))+'</small></div></div>';
  const progress=journey?.known?'<div class="ms-publication-progress"><p><strong>'+e(group.label)+'</strong></p><div class="ms-publication-counts"><div><strong>'+journey.completed+'</strong><small>Recorded or sent</small></div><div><strong>'+journey.planned+'</strong><small>Planned</small></div><div><strong>'+journey.ready.length+'</strong><small>Ready</small></div><div><strong>'+journey.pending.length+'</strong><small>To review</small></div></div>'+(journey.check?'<p class="ms-muted">A publishing record also needs checking. Open your promotion to review it.</p>':'')+'</div>':'';
+ if(group&&isWeeklyDexGroup(group.label)){
+  const back=btn('Back to promotion','flow-open:'+x.id+'|'+group.id,next?'quiet':'primary');
+  const nextLabel=next?.action==='publish'?'Choose how to publish '+next.kind:next?'Review '+next.kind+' next':'';
+  const nextAction=next?btn(nextLabel,'phone-next-platform:'+x.id+'|'+d.id+'|'+next.draftId,'primary'):'';
+  show('Manual publication recorded',context+'<p>Studio saved your confirmation. It did not verify the post with the social platform.</p>'+
+   (next?'<p>Continue with the saved '+e(next.kind)+'. Nothing will be sent automatically.</p>':''),nextAction+back+btn('Close','close','text-link'),{lesson:false,simpleGuide:true,mobileSheet:front});
+  return;
+ }
  show('Manual publication recorded',context+'<p>Your confirmation is saved in the publishing calendar. This is your record, not verification by the social platform.</p>'+progress+(next?'<div class="ms-context-guide"><strong>Next platform</strong><p>'+e(next.kind)+' is already in this promotion. Continue with the saved draft without creating another version.</p>'+btn(label,'phone-next-platform:'+x.id+'|'+d.id+'|'+next.draftId,'primary')+'</div>':reuse?'<div class="ms-context-guide"><strong>Want to reach another platform?</strong><p>Reuse this post to prepare another version. You will review it before publishing.</p>'+crossPlatformButton(x,d,'primary')+'</div>':''),continuation+(group?btn('Open publishing calendar','nav:publishing','quiet'):'')+btn('Close','close','text-link'),{lesson:false,simpleGuide:true});
 }
 async function openNextPlatform(arg){
@@ -2696,7 +2704,11 @@ async function openNextPlatform(arg){
   if(!next||next.draftId!==did||busy||dirty||err||publishingBusy||mediaSaving||sessionMismatch){show('Review your promotion','<p>The next available post has changed or publishing records are incomplete. Review your saved promotion before continuing.</p>',back,{lesson:false,simpleGuide:true});return;}
   current=cid;if(source.batchId)activeBatch=source.batchId;
   const d=x.drafts.find(z=>z.id===did);
-  if(next.action==='review'){instagramForm(d,d.kind,true);if(modal)modal.phoneIndividual=true;}else await phonePostPreview(d.id);
+  const dexManual=source.manualPublishedOn&&source.batchId&&isWeeklyDexGroup(source.batchLabel);
+  if(dexManual&&view!=='batch')go('batch');
+  if(next.action==='review'){instagramForm(d,d.kind,true);if(modal)modal.phoneIndividual=true;}
+  else if(dexManual)await publishingChoice(cid+'|'+did);
+  else await phonePostPreview(d.id);
  }catch(ex){if(modal===ref){calendarLoaded=false;show('Could not check the next post','<p>'+e(ex.message)+'</p>',back,{lesson:false,simpleGuide:true});}}
 }
 async function recordPhonePublication(arg){

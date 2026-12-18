@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.33
+Stable tag: 0.275.34
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.34: After confirming manual publication in Dex, continue directly to the next saved platform’s publishing choices or draft review.
 0.275.33: From an approved Dex promotion, choose how to publish the next ready post without leaving the guide or sending automatically.
 0.275.32: Approve and save a Dex post, then review the next draft in the same promotion without publishing.
 0.275.31: Reuse the saved private image from the other platform in a weekly Dex promotion without copying the caption or approval.
