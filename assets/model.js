@@ -885,7 +885,7 @@ function dexWeeklySavedGroups(campaigns,week){
   return day?[{x,g,day}]:[];
  })).sort((a,b)=>b.day.localeCompare(a.day)||Number(a.g.label==='Dex weekly TikTok')-Number(b.g.label==='Dex weekly TikTok'));
 }
-function dexWeeklyNextAction(groups,week,calendar){
+function dexWeeklyNextAction(groups,week,calendar,{recovery=false}={}){
  const snapshot=calendarSnapshot(calendar);
  if(!snapshot||snapshot.limited)return null;
  const recordsByCampaign=new Map();
@@ -895,6 +895,7 @@ function dexWeeklyNextAction(groups,week,calendar){
  }
  const work=(groups||[]).flatMap(row=>{
   const journey=batchJourney(row.x,row.g,recordsByCampaign.get(row.x.id)||[],true);
+  if(recovery)return journey.action==='check-post'?[{...row,action:'check',check:journey.check,drafts:row.g.items}]:[];
   if(journey.action==='review')return [{...row,action:'review',review:journey.next.d,drafts:journey.pending.map(i=>i.d)}];
   if(journey.action==='publish'&&journey.ready.length){
    const drafts=journey.ready.map(i=>i.d);

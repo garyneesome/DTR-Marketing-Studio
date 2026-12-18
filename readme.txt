@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.43
+Stable tag: 0.275.44
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.44: Dex weekly review surfaces unfinished publishing checks without suggesting that you resend.
 0.275.43: Weekly review points to approved promotions to publish without acting on pending or incomplete publishing records.
 0.275.42: Reopen weekly review to continue the next unchecked saved promotion when the publishing history is complete.
 0.275.41: Weekly saves show one recommended promotion to review; other saved promotions and the optional newsletter remain available.

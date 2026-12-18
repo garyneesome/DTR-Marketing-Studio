@@ -1862,3 +1862,6 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .ms-dex-saved .ms-btn{min-height:44px;max-width:100%;white-space:normal}
 
 [data-wizard-part="artwork"] [data-action="dex-art-reuse"]{min-height:44px;margin-block:0 .45rem;max-width:100%;white-space:normal}
+
+#dtrms-app .ms-dex-recovery{border-inline-start:4px solid #b8833a}
+#dtrms-app .ms-dex-recovery small{overflow-wrap:anywhere}

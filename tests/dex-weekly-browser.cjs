@@ -409,6 +409,27 @@ module.exports=async browser=>{
    await openApproved.click();
    await batch.getByRole('button',{name:'Choose how to publish Facebook post',exact:true}).waitFor();
    assert.equal(saves.length,beforePublishPreview);
+   // An unclear Buffer handoff is visible without hiding a different ready promotion.
+   const finishedIndex=calendarItems.findIndex(r=>r.campaign==='release'),confirmed=calendarItems[finishedIndex];
+   calendarItems[finishedIndex]={...confirmed,key:'waiting-release',channel:'Demo Buffer account',receipt:{state:'pending',at:new Date().toISOString()}};
+   await page.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   await openApproved.waitFor();
+   const recovery=dialog.getByRole('region',{name:'Check a previous post',exact:true});
+   await recovery.getByText(/Demo release · /).waitFor();
+   await recovery.getByRole('button',{name:'Open publishing check',exact:true}).click();
+   await batch.getByRole('heading',{name:'Resolve the previous publishing attempt',exact:true}).waitFor();
+   assert.equal(await batch.getByRole('button',{name:/Choose how to publish/}).count(),0);
+   await batch.getByRole('button',{name:'Resolve previous attempt',exact:true}).click();
+   await dialog.getByText(/If the post is already there, do not send it again/).waitFor();
+   await dialog.getByRole('button',{name:'Check later',exact:true}).click();
+   await page.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   await recovery.getByRole('button',{name:'Open publishing check',exact:true}).waitFor();
+   // If the receipt changes after the card renders, reopening checks again rather than using the old lock.
+   calendarItems[finishedIndex]=confirmed;
+   await recovery.getByRole('button',{name:'Open publishing check',exact:true}).click();
+   await batch.getByText('Your saved publishing records are below.',{exact:true}).waitFor();
+   assert.equal(await batch.getByRole('button',{name:'Resolve previous attempt',exact:true}).count(),0);
+   assert.equal(saves.length,beforePublishPreview);
 
    assert.ok(!actions.some(a=>a.startsWith('dtrms_pub_')&&a!=='dtrms_pub_calendar'||a==='dtrms_ai'));
    assert.deepEqual(errors,[]);
