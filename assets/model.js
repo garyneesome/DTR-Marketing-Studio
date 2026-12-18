@@ -1119,32 +1119,36 @@ function weeklyBufferRefreshRows(records,start,now=Date.now()){
 function weeklyBuffer(campaigns,records,start){
  const from=offsetDate(start,-7),to=offsetDate(start,-1);
  const posts=weeklyBufferPosts(records,start),groups=new Map(),leaders=[],wins=[];
- let counted=0;
+ let counted=0,eligible=0;
  for(const {row,day} of posts){
   const r=row.receipt,counts=r.bufferCounts;
   if(!counts||!Object.values(counts).some(n=>Number.isSafeInteger(n)&&n>0))continue;
   counted++;
   const campaign=campaigns.find(c=>c.id===row.campaign);
   if(!campaign||!row.kind||!row.channelId||!Number.isSafeInteger(counts.impressions)||counts.impressions<100||!Number.isSafeInteger(counts.clicks)||counts.clicks<=0||counts.clicks>counts.impressions)continue;
+  eligible++;
   const key=JSON.stringify([row.channelId,row.kind]);
   if(!groups.has(key))groups.set(key,[]);
-  groups.get(key).push({id:campaign.id,day,name:campaign.name,kind:row.kind,channel:row.channel||'',clicks:counts.clicks,impressions:counts.impressions,rate:counts.clicks/counts.impressions});
+  groups.get(key).push({id:campaign.id,day,name:campaign.name,kind:row.kind,channel:row.channel||'',key:typeof row.key==='string'?row.key:'',hasPreview:r.hasPreview===true,clicks:counts.clicks,impressions:counts.impressions,rate:counts.clicks/counts.impressions});
  }
  for(const group of groups.values()){
   group.sort((a,b)=>b.rate-a.rate);
   if(group.length<2||group[0].rate===group[1].rate)continue;
-  const top=group[0];
-  wins.push(top);
-  leaders.push(top.name+' · '+top.kind+(top.channel?' · '+top.channel:'')+' — '+top.clicks+' post clicks from '+top.impressions+' impressions. Highest ratio among '+group.length+' comparable posts. Posted '+top.day+'.');
+  wins.push({...group[0],peers:group.length});
  }
- return {from,to,sent:posts.length,counted,leaders,wins};
+ // Surface better-supported groups first without comparing rates across formats/accounts.
+ wins.sort((a,b)=>b.peers-a.peers||b.day.localeCompare(a.day)||a.key.localeCompare(b.key)||a.id.localeCompare(b.id));
+ for(const top of wins){
+  leaders.push(top.name+' · '+top.kind+(top.channel?' · '+top.channel:'')+' — '+top.clicks+' post clicks from '+top.impressions+' impressions. Highest ratio among '+top.peers+' comparable posts. Posted '+top.day+'.');
+ }
+ return {from,to,sent:posts.length,counted,eligible,leaders,wins};
 }
 function weeklyPick(plans,wins,day){
  const launches=plans.filter(p=>p.release>=day);
  const pool=launches.length?launches:plans;
- for(const win of wins){
-  const p=pool.find(p=>p.campaignId===win.id&&p.platforms.includes(win.kind));
-  if(p)return {...p,learned:win.kind};
+ for(const p of pool){
+  const win=wins.find(w=>w.id===p.campaignId&&p.platforms.includes(w.kind));
+  if(win)return {...p,learned:win.kind,evidence:win};
  }
  return pool[0];
 }

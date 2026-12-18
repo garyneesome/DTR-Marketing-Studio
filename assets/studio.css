@@ -1815,3 +1815,16 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .ms-dex-queue-group{padding-block:.75rem;border-block-end:1px solid var(--ms-border,#466252)}
 .ms-dex-queue-group h3{margin-block:.25rem}
 .ms-dex-queue-group .ms-dex-caption-card textarea{min-height:6rem}
+
+/* Two questions, one primary action. Evidence stays readable in the phone sheet. */
+.ms-dex-week-brief{gap:12px}
+.ms-dex-week-brief>section+section{border-top:1px solid var(--studio-line,#bdcee3);padding-top:12px}
+.ms-dex-week-brief h3,.ms-dex-week-brief h4{margin:0 0 6px;text-wrap:balance}
+.ms-dex-week-brief :is(p,small){overflow-wrap:anywhere;text-wrap:pretty}
+.ms-dex-week-brief :is(.ms-btn,summary){min-height:44px}
+.ms-dex-week-brief summary{align-content:center;cursor:pointer}
+.ms-dex-week-brief .ms-btn{margin-top:6px;max-width:100%;white-space:normal}
+.ms-dex-week-evidence{display:grid;justify-items:start;gap:4px;margin:8px 0;padding:10px;border:1px solid var(--studio-line,#bdcee3);border-radius:10px;background:var(--studio-panel,#fff);overflow-wrap:anywhere}
+.ms-dex-week-evidence p{margin:0}
+.ms-dex-week-count{font-variant-numeric:tabular-nums;font-weight:700}
+.ms-dex-example-image{display:block;width:auto;max-width:100%;max-height:45vh;object-fit:contain;margin:10px auto;border-radius:10px;outline:1px solid #0002;outline-offset:-1px}

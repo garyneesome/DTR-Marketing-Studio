@@ -9,13 +9,19 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await page.clock.setFixedTime(new Date('2026-12-17T12:00:00Z'));
   const entry=(id,campaign,clicks)=>({key:id,campaign,draft:id,kind:'Instagram post',channelId:'dtr-ig',channel:'DTR Instagram',receipt:{state:'queued',status:'sent',id,delivery:'automatic',sentAt:'2026-12-07T12:00:00Z',dueAt:'2026-12-07T12:00:00Z',bufferCounts:{clicks,impressions:200}}});
   const records=[entry('receipt-a','older',5),entry('receipt-b','release',20)];
+  records[1].receipt.hasPreview=true;
   const conflict={key:'occupied',campaign:'different',draft:'already-scheduled',kind:'Instagram post',channelId:'dtr-ig',receipt:{state:'queued',status:'scheduled',id:'occupied-post',dueAt:'2026-12-20T12:00:00Z'}};
-  let occupied=false,publishingRecord=null,refreshFailure='';
+  let occupied=false,publishingRecord=null,refreshFailure='',limited=false,previewMissing=false;
   await page.route('https://studio.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body>'}));
   await page.route('https://studio.test/save',r=>{
    const p=new URLSearchParams(r.request().postData()),action=p.get('action');
    actions.push({action,revision:p.get('revision')});
-   if(action==='dtrms_pub_calendar')return r.fulfill({json:{success:true,data:{limited:false,items:[...records,...(occupied?[conflict]:[]),...(publishingRecord?[publishingRecord]:[])]}}});
+   if(action==='dtrms_pub_calendar')return r.fulfill({json:{success:true,data:{limited,items:[...records,...(occupied?[conflict]:[]),...(publishingRecord?[publishingRecord]:[])]}}});
+   if(action==='dtrms_pub_preview'){
+    assert.equal(p.get('key'),'receipt-b');
+    if(previewMissing)return r.fulfill({status:404,json:{success:false,data:{message:'No saved submission preview.'}}});
+    return r.fulfill({json:{success:true,data:{text:'Caption as originally submitted to Buffer.'}}});
+   }
    if(action==='dtrms_pub_refresh'){
     const key=p.get('key');refreshes.push(key);
     if(key===refreshFailure)return r.fulfill({status:503,json:{success:false,data:{message:'Buffer not available'}}});
@@ -48,6 +54,19 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await openWeekly();
   const hint=page.locator('[data-dex-week]'),dialog=page.locator('#ms-modal'),plan=hint.getByRole('button',{name:'Plan this promotion',exact:true});
   await plan.waitFor();
+  const evidence=hint.locator('.ms-dex-week-evidence'),example=hint.getByRole('button',{name:'View submitted post',exact:true});
+  assert.match(await evidence.innerText(),/20 post clicks from 200 impressions/);
+  assert.match(await evidence.innerText(),/2 comparable posts on the same account in this format/);
+  await hint.getByRole('region',{name:'What to promote next'}).getByText('A post in this format led a comparable group for this campaign last week (20 clicks from 200 impressions). Try a different opening.',{exact:true}).waitFor();
+  await example.click();
+  await dialog.getByText('Caption as originally submitted to Buffer.',{exact:true}).waitFor();
+  assert.equal(await dialog.locator('form').count(),0);
+  assert.equal(await dialog.getByRole('button',{name:/publish|approve|reuse/i}).count(),0);
+  await dialog.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+  previewMissing=true;
+  await example.click();
+  await dialog.getByText('The saved submission is unavailable. The weekly figures are unchanged.',{exact:true}).waitFor();
+  await dialog.getByRole('button',{name:'Back to weekly review',exact:true}).click();
   assert.match(await hint.innerText(),/Winter Release.*20\/12\/2026.*Instagram post/);
   await plan.click();
   await dialog.getByRole('heading',{name:'Dex · Review the recommended post'}).waitFor();
@@ -119,7 +138,12 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await status.filter({hasText:'No posts to refresh now.'}).waitFor();
   assert.deepEqual(refreshes,['receipt-a','receipt-b','third','fourth','fifth','sixth','sixth']);
   assert.equal(saves.length,2);
-  assert.ok(actions.every(r=>['dtrms_save','dtrms_pub_calendar','dtrms_pub_refresh'].includes(r.action)),JSON.stringify(actions));
+  limited=true;
+  await openWeekly(persisted);
+  await hint.getByText('Check the publishing calendar before comparing results.',{exact:true}).waitFor();
+  assert.equal(await example.count(),0);
+  assert.equal(await plan.count(),0);
+  assert.ok(actions.every(r=>['dtrms_save','dtrms_pub_calendar','dtrms_pub_refresh','dtrms_pub_preview'].includes(r.action)),JSON.stringify(actions));
   assert.ok(actions.filter(r=>r.revision==='7').length>=4);
   assert.deepEqual(errors,[]);
   console.log('Dex weekly plan: exact campaign, day and format; occupied slots fail closed; saved draft resumes across reload; booked posts stay read-only; weekly figures refresh is limited and never publishes');

@@ -1,6 +1,6 @@
 # DTR Marketing Studio — release acceptance checklist
 
-Candidate: 0.275.27. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. On a physical phone, open Dex from a scrolled Today screen, close it, and confirm you return to the same position. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
+Candidate: 0.275.28. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. On a physical phone, open Dex from a scrolled Today screen, close it, and confirm you return to the same position. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 Record site, installed version, CI run, tester/date, WordPress/PHP versions, phone/OS/browser, backup and rollback reference. Record each outcome as pass, fail, blocked or not applicable (reason required). Keep the record private and omit credentials.
 
@@ -101,3 +101,5 @@ For each failed or blocked check, record the specific checklist item, device/bro
 - [ ] Edit selected platform captions in the Dex group before saving. Check Facebook link insertion does not duplicate or replace a link, a failed calendar check preserves edits, and the saved TikTok wording is the public caption only.
 
 - [ ] On a WooCommerce staging site with a newly added public simple product, open **Review my week → Suggest a shop product** as a Studio manager. Check that both captions start unchecked. Sell out the product or change its link before saving and confirm no draft was created. Reopen with an eligible product and confirm one unapproved draft campaign with the selected captions and no external sending.
+
+- [ ] As a Studio manager, open **Weekly review** with comparable saved Buffer figures. Check that Dex explains the leading post and next action separately, and that **View submitted post** shows the original submission without edit or publish controls. Repeat with missing figures; Dex must not display a winner or report missing as zero.
