@@ -1254,17 +1254,19 @@ final class DTRMS_Newsletter {
             if($replacement)$draftFields.='<p class="dm-notice"><label><input type="checkbox" name="confirm_replace" value="yes" required> Replace the saved draft “'.esc_html($draft['subject']).'” when I save.</label> <a href="'.esc_url(self::mail_screen('preview')).'">View saved draft instead</a></p>';
             $out.='<nav class="dm-steps" aria-label="Compose steps"><span aria-current="step">1 · Write</span>'.(!empty($draft['subject'])?'<a href="'.esc_url(self::mail_screen('preview')).'">2 · Saved preview &amp; test</a>':'<span>2 · Preview &amp; test</span>').'</nav>';
             if($copy)$draft=$copy+['topic'=>$draft['topic']];
-            if(!$copy&&($sources||$monthly||self::shop_available())){
-                $out.='<section class="dm-start"><span class="dm-kicker">START YOUR EMAIL</span><h2>What’s the news?</h2><p>Write below, or let Dex prepare a first draft from something you’ve already made.</p>';
-                if(self::shop_available())$out.=self::picker($nonce,$task==='search');
+            $starter='';
+            $shop=self::shop_available();
+            if(!$copy&&($sources||$monthly||$shop)){
+                $starter='<details class="dm-start" data-dm-starter'.($task==='search'?' open':'').'><summary>Start with Dex <small>Optional</small></summary><p>Pick a starting point below. You can edit the draft before saving.</p>';
+                if($shop)$starter.=self::picker($nonce,$task==='search');
                 if($sources){
-                    $out.='<details><summary>Reuse an approved social post</summary><form method="post">'.$nonce.'<label>Choose a saved post<select name="source">';
-                    foreach($sources as $id=>$item)$out.='<option value="'.esc_attr($id).'">'.esc_html($item['subject'].' · '.$item['kind'].' · '.wp_html_excerpt($item['body'],45)).'</option>';
-                    $out.='</select></label><button name="task" value="reuse">Use this post</button></form></details>';
+                    $starter.='<details><summary>Reuse an approved social post</summary><form method="post">'.$nonce.'<label>Choose a saved post<select name="source">';
+                    foreach($sources as $id=>$item)$starter.='<option value="'.esc_attr($id).'">'.esc_html($item['subject'].' · '.$item['kind'].' · '.wp_html_excerpt($item['body'],45)).'</option>';
+                    $starter.='</select></label><button name="task" value="reuse">Use this post</button></form></details>';
                 }
-                if($monthly)$out.='<p><a href="'.esc_url(add_query_arg('monthly',hash('sha256',wp_json_encode($monthly)),self::mail_screen('compose'))).'">Review Dex’s monthly newsletter idea &rarr;</a></p>';
-                if(!$post&&self::shop_available())$out.=self::ideas($nonce);
-                $out.='</section>';
+                if($monthly)$starter.='<p><a href="'.esc_url(add_query_arg('monthly',hash('sha256',wp_json_encode($monthly)),self::mail_screen('compose'))).'">Review Dex’s monthly newsletter idea &rarr;</a></p>';
+                if(!$post&&$shop)$starter.=self::ideas($nonce);
+                $starter.='</details>';
             }
             $options='';
             foreach(self::TOPICS as $topic=>$label){
@@ -1275,16 +1277,16 @@ final class DTRMS_Newsletter {
             $multi=!empty($draft['sections']);
             if($multi){
                 $extra=self::section_fields($draft);
-                $out.='<form method="post">'.$nonce.'<button name="task" value="blank">Start a plain newsletter</button></form>';
+                $out.='<form class="dm-plain" data-dm-starter method="post">'.$nonce.'<button class="dm-secondary" name="task" value="blank">Write a plain email instead</button></form>';
             }
             if(!empty($draft['product'])){
                 $product=$draft['product'];
                 $extra='<input type="hidden" name="product_id" value="'.(int)$product['id'].'"><input type="hidden" name="snapshot" value="'.esc_attr($draft['snapshot']).'"><p>'.esc_html($product['title'].' · '.($product['price']?:'See shop for current prices')).'</p>';
                 if($product['visibility']!=='visible')$extra.='<p><label><input type="checkbox" name="direct" value="yes" required> I intend to promote this hidden or limited-visibility product by direct link.</label></p>';
                 if($product['image'])$extra.='<p><label><input type="checkbox" name="art" value="yes" '.checked(!empty($draft['art']),true,false).'> Include the shop image. I have permission to use it.</label></p>';
-                $out.='<form method="post">'.$nonce.'<button name="task" value="blank">Start a plain newsletter</button></form>';
+                $out.='<form class="dm-plain" data-dm-starter method="post">'.$nonce.'<button class="dm-secondary" name="task" value="blank">Write a plain email instead</button></form>';
             }
-            $out.='<div class="dm-composer"><section class="dm-write"><span class="dm-kicker">YOUR DRAFT</span><h2>Write the email</h2><form method="post" action="'.esc_url(self::mail_screen('compose')).'" data-dm-compose>'.$nonce.($multi?'<input type="hidden" name="topic" value="'.esc_attr($draft['topic']).'"><p><label><input type="checkbox" name="personalised" value="yes" '.checked(self::personalised($draft),true,false).'> Personalise sections by subscriber interests</label></p><small>Everyone receives the same subject and introduction. Keep both general. Turn this off to reach only subscribers who chose every topic.</small>':'<label>Who’s it for?<small>Only confirmed subscribers to the chosen topic can receive it.</small><select name="topic">'.$options.'</select></label>').'<label>Subject line<input name="subject" placeholder="e.g. New on Dark Trooper this Friday" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="8" placeholder="Lead with the news and tell people what they can do next.">'.esc_textarea($draft['body']).'</textarea></label>'.$extra.($multi?'':'<details '.($draft['url']?'open':'').'><summary>Button link · optional</summary><p>Paste the product, release or event page. Studio adds a button matched to the topic.</p><label>Destination<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label></details>').$draftFields.'<button name="task" value="save">Save and preview &rarr;</button><small>No email is sent when you save.</small></form></section>'.
+            $out.='<div class="dm-composer"><section class="dm-write"><span class="dm-kicker">YOUR DRAFT</span><h2>Write your email</h2>'.$starter.'<form method="post" action="'.esc_url(self::mail_screen('compose')).'" data-dm-compose>'.$nonce.'<label>Subject line<input name="subject" placeholder="e.g. New on Dark Trooper this Friday" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="8" placeholder="Lead with the news and tell people what they can do next.">'.esc_textarea($draft['body']).'</textarea></label>'.($multi?'<input type="hidden" name="topic" value="'.esc_attr($draft['topic']).'"><p><label><input type="checkbox" name="personalised" value="yes" '.checked(self::personalised($draft),true,false).'> Personalise sections by subscriber interests</label></p><small>Everyone receives the same subject and introduction. Keep both general. Turn this off to reach only subscribers who chose every topic.</small>':'<label>Who’s it for?<small>Only confirmed subscribers to the chosen topic can receive it.</small><select name="topic">'.$options.'</select></label>').$extra.($multi?'':'<details '.($draft['url']?'open':'').'><summary>Button link · optional</summary><p>Paste the product, release or event page. Studio adds a button matched to the topic.</p><label>Destination<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label></details>').$draftFields.'<button name="task" value="save">Save and preview &rarr;</button><small>No email is sent when you save.</small></form></section>'.
                 '<aside class="dm-live" data-dm-live hidden><span class="dm-kicker">QUICK PREVIEW</span><div class="dm-envelope"><small>DARK TROOPER RECORDINGS</small><p data-dm-topic></p><h3 data-dm-subject></h3><p data-dm-body></p><span class="dm-button" data-dm-link hidden>Open link</span></div><p>Save to see the full email, including product images or roundup sections.</p></aside></div>';
             self::page('Email marketing',$out);
         }

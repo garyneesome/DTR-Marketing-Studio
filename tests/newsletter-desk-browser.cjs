@@ -16,7 +16,7 @@ module.exports = async function newsletterDesk(browser) {
     assert.equal(signup.options.dtrms_mail_enabled,false);
     assert.equal(placement.options.dtrms_mail_checkout_auto,true);
     assert.deepEqual(delivery.options.dtrms_mail_limits,{hour:150,day:37});
-    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'compose', 'promotion'].map(key =>
+    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'compose', 'promotion', 'shop-search'].map(key =>
         [key, execFileSync(process.env.DTRMS_PHP || 'php', ['tests/newsletter-desk.php', key], { encoding: 'utf8' })]));
     for (const width of [320, 1024]) {
         const page = await browser.newPage({ viewport: { width, height: 800 } });
@@ -30,6 +30,11 @@ module.exports = async function newsletterDesk(browser) {
             }
             if(route.request().method()==='POST'){
                 const values=Object.fromEntries(new URLSearchParams(route.request().postData()));
+                if(values.task==='reuse'){
+                    const body=execFileSync(process.env.DTRMS_PHP || 'php',['tests/newsletter-desk.php','reuse',JSON.stringify(values)],{encoding:'utf8'});
+                    return route.fulfill({contentType:'text/html',body});
+                }
+                if(values.task==='search')return route.fulfill({contentType:'text/html',body:screens['shop-search']});
                 assert.equal(values.task,'save','Only a draft is saved, never a test or a queue submission');
                 const fixture=staleDraft?'stale':values.replacement==='yes'?'replace':'save';
                 const body=execFileSync(process.env.DTRMS_PHP || 'php',['tests/newsletter-desk.php',fixture,JSON.stringify(values)],{encoding:'utf8'});
@@ -52,8 +57,32 @@ module.exports = async function newsletterDesk(browser) {
         await page.getByRole('link', { name: 'Create a test draft' }).click();
         await page.locator('[data-dm-live]').waitFor();
         assert.equal(await page.getByRole('button', { name: /test|queue/i }).count(), 0);
-        await page.getByRole('textbox', { name: 'Subject line' }).fill('<Try our new release>');
-        await page.getByRole('textbox', { name: 'Message' }).fill('First line\nSecond line');
+        const starter=page.locator('details[data-dm-starter]');
+        const subject=page.getByRole('textbox',{name:'Subject line'});
+        const message=page.getByRole('textbox',{name:'Message'});
+        assert.equal(await starter.evaluate(el=>el.open),false);
+        assert.equal(await page.getByText('Let Dex write a product email').isVisible(),false);
+        assert.ok((await subject.boundingBox()).y < 500, 'The subject is reachable on the first mobile screen');
+        assert.ok((await message.boundingBox()).y < (await page.locator('select[name="topic"]').boundingBox()).y);
+        await starter.locator(':scope > summary').click();
+        await page.getByText('Let Dex write a product email').click();
+        await page.getByRole('textbox',{name:'Product name or SKU'}).fill('Vinyl');
+        await page.getByRole('button',{name:'Find products'}).click();
+        await page.getByText('No eligible products here.',{exact:false}).waitFor();
+        assert.equal(await starter.evaluate(el=>el.open),true,'Results keep the starter and shop search open');
+        assert.equal(await page.getByRole('textbox',{name:'Product name or SKU'}).inputValue(),'Vinyl');
+        await starter.locator(':scope > summary').click();
+        await subject.fill('<Try our new release>');
+        await message.fill('First line\nSecond line');
+        await starter.locator(':scope > summary').click();
+        await page.getByText('Reuse an approved social post').click();
+        let confirmMessage='';
+        page.once('dialog',async dialog=>{confirmMessage=dialog.message();await dialog.dismiss();});
+        await page.getByRole('button',{name:'Use this post'}).click();
+        assert.match(confirmMessage,/unsaved edits/);
+        assert.equal(await subject.inputValue(),'<Try our new release>');
+        assert.equal(await message.inputValue(),'First line\nSecond line');
+        await starter.locator(':scope > summary').click();
         assert.equal(await page.locator('[data-dm-subject]').textContent(), '<Try our new release>');
         assert.equal(await page.locator('[data-dm-body]').textContent(), 'First line\nSecond line');
         await page.locator('summary').filter({ hasText: 'Button link' }).click();
@@ -69,6 +98,12 @@ module.exports = async function newsletterDesk(browser) {
         assert.ok(await page.getByText('studio-operator@example.test',{exact:true}).isVisible());
         assert.ok(await page.getByRole('button',{name:'Email saved preview to myself'}).isVisible());
         assert.equal(await page.getByRole('button',{name:/Queue for/}).count(),0);
+        await page.goto('https://desk.test/?dtrms_mail=desk&mail_step=compose');
+        await starter.locator(':scope > summary').click();
+        await page.getByText('Reuse an approved social post').click();
+        await page.getByRole('button',{name:'Use this post'}).click();
+        assert.equal(await subject.inputValue(),'Friday radio');
+        assert.equal(await page.getByRole('checkbox',{name:/Replace the saved draft/}).isChecked(),false);
         await page.goto('https://desk.test/?dtrms_mail=desk&promotion=week-radio&batch=weekly-batch');
         const replacement=page.getByRole('checkbox',{name:/Replace the saved draft/});
         assert.ok((await replacement.getAttribute('required'))!==null);

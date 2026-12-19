@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.48
+Stable tag: 0.275.49
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.49: Start writing straight away. Open Start with Dex to reuse content without crowding the editor.
 0.275.48: Email marketing setup opens the saved step at its own address, so refreshing does not save settings again.
 0.275.47: Dex Weekly review separates confirmed, manually recorded, booked, and unfinished posts.
 0.275.46: After the last post in a Dex promotion is recorded or booked, open the next saved campaign without sending.

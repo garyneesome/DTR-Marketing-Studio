@@ -24,6 +24,25 @@
         link.hidden = !valid;
         link.textContent = theme[1];
     }
+    // Opening the starter never changes the form. Ask only before an action
+    // that would navigate away from unsaved edits.
+    const formState = () => new URLSearchParams(new FormData(editor)).toString();
+    const original = formState();
+    function preserveEdits(event) {
+        if (formState() !== original &&
+            !window.confirm('Leave these unsaved edits and start a different draft? Your saved email will stay as it is.')) {
+            event.preventDefault();
+        }
+    }
+    document.querySelectorAll('[data-dm-starter]').forEach(starter => {
+        starter.addEventListener('submit', preserveEdits);
+        starter.addEventListener('click', event => {
+            const link = event.target.closest('a[href]');
+            if (link && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                preserveEdits(event);
+            }
+        });
+    });
     editor.addEventListener('input', update);
     editor.addEventListener('change', update);
     update();

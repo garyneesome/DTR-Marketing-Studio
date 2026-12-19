@@ -44,3 +44,23 @@
 .dm-desk [hidden]{display:none}
 @media(min-width:640px){.dm-limits{grid-template-columns:1fr 1fr}}
 @media(min-width:840px){.dm-composer{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start}}
+
+/* Keep optional sources out of the way of a fresh draft. */
+.dm-desk .dm-write{
+    background:linear-gradient(155deg,#202939 0,#18251f 42%,#14201a 100%);
+    border-color:#4a6154;
+    box-shadow:0 12px 32px #0004
+}
+.dm-write h2{font-size:clamp(1.45rem,4vw,1.9rem);text-wrap:balance;margin:.22em 0 .6em}
+.dm-desk details.dm-start{padding:0 13px;margin:0 0 17px;background:#242037;border-color:#585079;border-radius:12px}
+.dm-desk .dm-start>summary{color:#dfd5ff;min-height:44px;padding:9px 0}
+.dm-desk .dm-start>summary small{font-weight:500;color:#bdb2df;margin-inline-start:.35em}
+.dm-start>p{font-size:.9rem;text-wrap:pretty}
+.dm-start details>summary{min-height:44px;padding-block:8px}
+.dm-write form[data-dm-compose]>label{display:block;font-weight:650}
+.dm-write form[data-dm-compose]>label :is(small,input,textarea,select){font-weight:400}
+.dm-write textarea[name="body"]{min-height:8rem}
+.dm-write button[value="save"]{width:100%}
+.dm-write form>small:last-child{text-align:center}
+.dm-plain{margin-top:12px}
+@media(min-width:840px){.dm-write button[value="save"]{width:auto}.dm-write form>small:last-child{text-align:start}}

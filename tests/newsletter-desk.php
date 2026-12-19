@@ -26,7 +26,10 @@ function wp_timezone(){return new DateTimeZone('UTC');}
 function wp_get_current_user(){return (object)['user_email'=>'studio-operator@example.test'];}
 function get_current_user_id(){return 7;}
 function get_current_blog_id(){return 9;}
-function current_user_can($cap){return $cap==='manage_options';}
+function current_user_can($cap){return $cap==='manage_options'||($cap==='edit_products'&&!empty($GLOBALS['test_shop']));}
+function wc_get_product($id){return null;}
+function get_posts($args){return [];}
+class DTRMS_Shop { static function search_args($args,$query){return $args;} }
 function get_user_meta($id,$key,$single){return $GLOBALS['test_meta'][$key]??[];}
 function update_user_meta($id,$key,$value){$GLOBALS['test_meta'][$key]=$value;return true;}
 function is_email($address){return filter_var($address,FILTER_VALIDATE_EMAIL);}
@@ -69,14 +72,25 @@ if(isset($argv[1])){
         invoke('desk',true);
     }
     $GLOBALS['wpdb']=new class { public $prefix='wp_'; };
-    if(in_array($argv[1],['promotion','replace','stale'],true)){
+    if(in_array($argv[1],['promotion','replace','stale','reuse'],true)){
         $GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=['subject'=>$argv[1]==='stale'?'Saved in another tab':'Earlier plain draft','body'=>'Keep this copy.','url'=>'','topic'=>'music'];
     }
-    if($argv[1]==='promotion'){
+    if(in_array($argv[1],['promotion','compose','reuse','shop-search'],true)){
         $GLOBALS['test_meta']['workspace']=['campaigns'=>[['id'=>'week-radio','name'=>'Friday radio','type'=>'Radio show','link'=>'https://example.test/listen','drafts'=>[
-            ['batchId'=>'weekly-batch','batchLabel'=>'Dex weekly drafts','kind'=>'Instagram post','text'=>"Tune in on Friday.\n\nSave the date and tag someone who should know. #IndependentMusic"]
+            ['batchId'=>'weekly-batch','batchLabel'=>'Dex weekly drafts','kind'=>'Instagram post','approved'=>true,'text'=>"Tune in on Friday.\n\nSave the date and tag someone who should know. #IndependentMusic"]
         ]]]];
-        $_GET=['promotion'=>'week-radio','batch'=>'weekly-batch'];
+        if($argv[1]==='promotion')$_GET=['promotion'=>'week-radio','batch'=>'weekly-batch'];
+        if($argv[1]==='reuse'){
+            $_GET=['mail_step'=>'compose'];
+            $_POST=json_decode($argv[2],true);
+            invoke('desk',true);
+        }
+        if(in_array($argv[1],['compose','shop-search'],true))$GLOBALS['test_shop']=true;
+        if($argv[1]==='shop-search'){
+            $_GET=['mail_step'=>'compose'];
+            $_POST=['_wpnonce'=>'fixture','task'=>'search','product_query'=>'Vinyl'];
+            invoke('desk',true);
+        }
     }
     if(in_array($argv[1],['save','replace','stale'],true)){
         $_POST=json_decode($argv[2],true);
