@@ -6,7 +6,7 @@ module.exports=async browser=>{
   page.setDefaultTimeout(8000);
   const errors=[],actions=[];let records=[],image;
   page.on('pageerror',err=>errors.push(err.message));
-  await page.route('https://saved.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main>'}));
+  await page.route('https://saved.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="cold-load-spacer" aria-hidden="true" style="height:900px"></div><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main>'}));
   await page.route('https://saved.test/save',r=>{
    const action=new URLSearchParams(r.request().postData()).get('action');
    actions.push(action);
@@ -24,9 +24,18 @@ module.exports=async browser=>{
    ]},{id:'empty',name:'No artwork yet',type:'Other',drafts:[]}]}};});
   for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});
   const recent=page.locator('.ms-mobile-deck [data-action="open:release"]');
-  await recent.scrollIntoViewIfNeeded();
+  // This cover is inside the former 100px look-ahead, but still off-screen.
+  await recent.evaluate(async el=>{
+   window.scrollTo({top:window.scrollY+el.getBoundingClientRect().top-window.innerHeight-30,behavior:'instant'});
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  });
+  const below=await recent.evaluate(el=>el.getBoundingClientRect().top-innerHeight);
+  assert.ok(below>=20&&below<=70,'The card is within look-ahead distance without entering the screen');
+  assert.equal(actions.filter(a=>a==='dtrms_media_read').length,0,'An off-screen cover does not compete for bandwidth on the initial phone screen');
+  await recent.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
   const recentImage=recent.locator('.ms-deck-cover img:not([hidden])');
   await recentImage.waitFor();
+  await page.locator('#cold-load-spacer').evaluate(el=>el.remove());
   assert.ok(await recentImage.evaluate(img=>{
    const card=img.closest('button'),rect=img.getBoundingClientRect();
    return rect.width>=card.offsetWidth-42&&rect.top>=card.querySelector('strong').getBoundingClientRect().bottom&&rect.bottom<=card.querySelector('small').getBoundingClientRect().top;

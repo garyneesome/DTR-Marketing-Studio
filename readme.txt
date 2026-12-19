@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.87
+Stable tag: 0.275.88
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.88: Prioritise visible artwork on phones; cards off-screen wait until you reach them. Saving, downloading and publishing still use the original image.
 
 0.275.87: Reuse recent private artwork reads between mobile previews and the media library in a small, short-lived tab cache. No artwork is stored on the device for offline use.
 

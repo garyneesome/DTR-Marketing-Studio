@@ -756,8 +756,23 @@ async function phoneCalendarPreview(id,gallery=null){
  show(r.kind,`${galleryMarkup(gallery)}<div class="ms-phone-full-preview"><p class="ms-eyebrow">${e(r.campaignName)} · ${e(pubLabels[r.status])}</p><p>${r.channel?e(r.channel)+' · ':''}${r.due?e(calendarDate(r.due))+(r.status==='manualPlanned'?' · manual reminder':''):r.manualPublishedOn?'Recorded on '+e(date(r.manualPublishedOn)):r.suggested?'Suggested '+e(date(r.suggested))+' — not scheduled':'No publishing time selected'}</p><div class="ms-phone-preview-image" data-post-swipe><img id="ms-agenda-image" alt="Post artwork" hidden><p id="ms-agenda-status" role="status">Opening preview…</p></div>${!r.receipt&&isMusicKind(d?.kind)?savedVideoMarkup(d):''}<p class="ms-phone-caption" data-post-swipe id="ms-agenda-caption"></p>${link?'<p>Destination: <a href="'+e(link)+'" target="_blank" rel="noopener noreferrer">'+e(link)+'</a></p>':''}<p>${e(pubAdvice[r.status])}</p></div><div class="ms-phone-preview-actions">${front?'':phoneCalendarAction(r)}${crossPlatformButton(state.campaigns.find(x=>x.id===r.campaign),d)}<details><summary>Other options</summary>${r.receipt?'<a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer">Open Buffer to change date or cancel ↗</a>':''}${r.exists&&!['manualDone','published','marked'].includes(r.status)?btn('Open saved draft','phone-cal-draft:'+r.campaign+'|'+r.draft):''}${r.status==='manual'?btn('Record manual publication','phone-cal-manual:'+r.campaign+'|'+r.draft):''}</details></div>`,front?phoneCalendarAction(r):'',{lesson:false,simpleGuide:true,phonePreview:true,previewGallery:gallery,previewMedia:!r.receipt&&isMusicKind(d?.kind)&&d.videoId?{id:d.videoId,kind:'Finished video',name:d.kind}:null});
  const ref=modal;try{const v=await calendarPreviewData({dataset:{campaign:r.campaign,draft:r.draft,receipt:r.receipt?r.key:'',snapshot:r.receipt?.hasPreview?'yes':'no'}});if(modal!==ref)return;const img=root.querySelector('#ms-agenda-image');if(v.image){img.src=v.image;img.hidden=false;}root.querySelector('#ms-agenda-caption').textContent=v.text;root.querySelector('#ms-agenda-status').textContent=v.label;}catch(ex){if(modal===ref)root.querySelector('#ms-agenda-status').textContent='Preview unavailable. Reopen to retry or check Buffer.';}
 }
+// On narrow Studio screens, reserve the background queue for artwork the
+// reader can actually see. Wide screens retain a little scroll look-ahead.
+function observeCardArtwork(nodes,load){
+ if(typeof IntersectionObserver==='undefined'){nodes.slice(0,12).forEach(load);return null;}
+ const narrow=front&&window.matchMedia('(max-width: 740px)').matches;
+ const targets=new Map(nodes.map(el=>[narrow?el.closest('.ms-mobile-campaign-tile,.ms-campaign-mobile-card')||el:el,el]));
+ const observer=new IntersectionObserver(entries=>{
+  for(const entry of entries){
+   if(!entry.isIntersecting||entry.intersectionRatio===0||!entry.target.isConnected)continue;
+   observer.unobserve(entry.target);load(targets.get(entry.target));
+  }
+ },{rootMargin:narrow?'0px':'100px',threshold:0.001});
+ targets.forEach((el,target)=>observer.observe(target));
+ return observer;
+}
 let agendaObserver=null,desktopCalendarObserver=null;
-function hydrateAgendaThumbs(){agendaObserver?.disconnect();agendaObserver=null;const nodes=[...root.querySelectorAll('[data-agenda-thumb]')];const load=async el=>{try{const key=el.dataset.receipt?'agenda-r:'+el.dataset.receipt:'agenda-d:'+el.dataset.campaign+'|'+el.dataset.draft;const v=await backgroundPreview(el,()=>el.dataset.receipt&&el.dataset.snapshot==='yes'?rememberCalendarPreview(key,()=>calendarPreviewData(el)):calendarPreviewData(el));if(!el.isConnected||sessionMismatch||!v?.image)return;const img=el.querySelector('img');img.decoding='async';img.src=v.image;img.hidden=false;el.querySelector('span').hidden=true;el.title=v.label||'Saved artwork';}catch(ex){if(el.isConnected)el.title='Open post to retry preview.';}};if(typeof IntersectionObserver!=='undefined'){agendaObserver=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){agendaObserver?.unobserve(entry.target);load(entry.target);}}, {rootMargin:'100px'});nodes.forEach(el=>agendaObserver.observe(el));}else nodes.slice(0,12).forEach(load);}
+function hydrateAgendaThumbs(){agendaObserver?.disconnect();agendaObserver=null;const nodes=[...root.querySelectorAll('[data-agenda-thumb]')];const load=async el=>{try{const key=el.dataset.receipt?'agenda-r:'+el.dataset.receipt:'agenda-d:'+el.dataset.campaign+'|'+el.dataset.draft;const v=await backgroundPreview(el,()=>el.dataset.receipt&&el.dataset.snapshot==='yes'?rememberCalendarPreview(key,()=>calendarPreviewData(el)):calendarPreviewData(el));if(!el.isConnected||sessionMismatch||!v?.image)return;const img=el.querySelector('img');img.decoding='async';img.src=v.image;img.hidden=false;el.querySelector('span').hidden=true;el.title=v.label||'Saved artwork';}catch(ex){if(el.isConnected)el.title='Open post to retry preview.';}};agendaObserver=observeCardArtwork(nodes,load);}
 const calendarPreviewCache=new Map(),draftPreviewCache=new Map();
 function clearPrivatePreviewImages(){privatePreviewImages.clear();draftPreviewCache.clear();calendarPreviewCache.clear();}
 window.addEventListener('pagehide',clearPrivatePreviewImages);
@@ -2934,7 +2949,7 @@ async function phoneThumb(el){
 }
 function hydratePhoneThumbs(){
  studioThumbObserver?.disconnect();studioThumbObserver=null;const nodes=[...root.querySelectorAll('[data-phone-thumb]')],count=root.querySelector('#ms-phone-count');if(count)count.textContent=nodes.length+(nodes.length===1?' post shown':' posts shown');
- if(typeof IntersectionObserver!=='undefined'){studioThumbObserver=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){studioThumbObserver?.unobserve(entry.target);phoneThumb(entry.target);}}, {rootMargin:'100px'});nodes.forEach(el=>studioThumbObserver.observe(el));}else nodes.slice(0,12).forEach(phoneThumb);
+ studioThumbObserver=observeCardArtwork(nodes,phoneThumb);
 }
 // Only browse posts in the visible list; never submit a publishing or editing action.
 function previewGallery(kind,id,source){
@@ -3674,7 +3689,7 @@ function hydrateLibraryThumbs(){
   const id=el.dataset.libraryThumb,v=await backgroundPreview(el,()=>cachedDraftPreview('asset:'+id,async()=>{const r=await loadPreviewImage(id),cv=document.createElement('canvas'),scale=Math.min(1,320/Math.max(r.image.naturalWidth,r.image.naturalHeight));cv.width=Math.max(1,Math.round(r.image.naturalWidth*scale));cv.height=Math.max(1,Math.round(r.image.naturalHeight*scale));cv.getContext('2d').drawImage(r.image,0,0,cv.width,cv.height);return {image:previewThumbnail(cv,true)};}));
   if(!el.isConnected||sessionMismatch||!v?.image)return;const img=el.querySelector('img');img.src=v.image;img.decoding='async';img.hidden=false;el.querySelector('.ms-media-type-icon').hidden=true;
  }catch(ex){if(el.isConnected)el.title='Preview unavailable — open asset to retry.';}};
- if(typeof IntersectionObserver!=='undefined'){libraryThumbObserver=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){libraryThumbObserver?.unobserve(entry.target);load(entry.target);}}, {rootMargin:'100px'});nodes.forEach(el=>libraryThumbObserver.observe(el));}else nodes.slice(0,12).forEach(load);
+ libraryThumbObserver=observeCardArtwork(nodes,load);
 }
 function mobileMediaResults(){
  const rows=mediaLibraryRows(),terms=libraryQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
