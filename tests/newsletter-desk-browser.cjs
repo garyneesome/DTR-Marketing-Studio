@@ -215,6 +215,7 @@ module.exports = async function newsletterDesk(browser) {
         assert.deepEqual(errors,[]);
         // Use a real HTTP redirect here: Playwright interception does not follow
         // a mocked 303 through its route handler.
+        let savedForLater;
         const server=createServer(async (request,response)=>{
             try {
                 const url=new URL(request.url,origin);
@@ -234,7 +235,7 @@ module.exports = async function newsletterDesk(browser) {
                     if(queue){
                         queuePosts++;
                         fixture=['queue-post',JSON.stringify(values),...(before?[JSON.stringify(before.options)]:[])];
-                    }else if(values.task==='save'){
+                    }else if(['save','save_later'].includes(values.task)){
                         savePosts++;
                         fixture=['save',JSON.stringify(values)];
                     }else{
@@ -244,7 +245,7 @@ module.exports = async function newsletterDesk(browser) {
                     }
                     const result=JSON.parse(php(...fixture));
                     const next=new URL(result.url);
-                    const step=queue?'manage':'preview';
+                    const step=queue?'manage':values.task==='save_later'?'home':'preview';
                     assert.equal(result.status,303,'The result must load with a fresh GET');
                     assert.equal(next.searchParams.get('mail_step'),step);
                     const ticket=next.searchParams.get('mail_result');
@@ -257,13 +258,17 @@ module.exports = async function newsletterDesk(browser) {
                     // Preserve the result URL as returned by PHP. Uniquely seed the
                     // fixture PHP process so separate requests get different UUIDs.
                     results.set(ticket,{...result,ticket,step});
+                    if(step==='home')savedForLater=result;
                     response.writeHead(result.status,{location:origin+next.pathname+next.search});
                     response.end();
                     return;
                 }
                 const ticket=url.searchParams.get('mail_result');
                 const result=results.get(ticket);
-                const body=result?php('desk-result',JSON.stringify(result)):screens[url.searchParams.get('preview_fixture')||url.searchParams.get('mail_step')];
+                const step=url.searchParams.get('mail_step')||'home';
+                const body=result?php('desk-result',JSON.stringify(result)):
+                    savedForLater&&['compose','home'].includes(step)?php('desk-result',JSON.stringify({...savedForLater,ticket:'',step})):
+                    screens[url.searchParams.get('preview_fixture')||step];
                 assert.ok(body);
                 response.writeHead(200,{'Content-Type':'text/html; charset=UTF-8','Cache-Control':'no-store'});
                 response.end(body.replaceAll('https://desk.test',origin));
@@ -407,6 +412,32 @@ module.exports = async function newsletterDesk(browser) {
             }
             assert.equal(queuePosts,4,'Refresh never repeats a queue action');
             assert.equal(mockMail,2,'No subscriber messages were created by these browser actions');
+            await page.goto(origin+'/?dtrms_mail=desk&mail_step=compose');
+            await subject.fill('A draft for later');
+            await message.fill('Pick up this exact message.');
+            let leaveWarning='';
+            page.once('dialog',async dialog=>{leaveWarning=dialog.message();await dialog.dismiss();});
+            await page.getByRole('link',{name:'Email home'}).click();
+            assert.match(leaveWarning,/unsaved edits/);
+            assert.equal(await message.inputValue(),'Pick up this exact message.');
+            const saveLater=page.getByRole('button',{name:'Save for later'});
+            assert.ok((await saveLater.boundingBox()).height>=44);
+            const beforeLater=savePosts;
+            await saveLater.click();
+            await page.getByRole('status').getByText('Draft saved. Nothing was sent.').waitFor();
+            const draftTile=page.locator('.dm-resume');
+            await draftTile.getByRole('heading',{name:'A draft for later'}).waitFor();
+            assert.ok((await draftTile.getByRole('link',{name:'Continue your draft'}).boundingBox()).height>=44);
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+            assert.equal(await page.getByRole('button',{name:'Email saved preview to myself'}).count(),0);
+            await page.reload();
+            assert.equal(savePosts,beforeLater+1,'Reloading the hub must not repeat the save');
+            await page.goto(origin+'/?dtrms_mail=desk');
+            await draftTile.getByRole('link',{name:'Continue your draft'}).click();
+            assert.equal(await subject.inputValue(),'A draft for later');
+            assert.equal(await message.inputValue(),'Pick up this exact message.');
+            assert.equal(mockMail,2);
+
         }finally{
             await page.close();
             server.closeAllConnections();

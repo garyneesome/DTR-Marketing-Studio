@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.83
+Stable tag: 0.275.84
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.84: Save a newsletter for later without opening the test screen, then resume the named draft from Email marketing. Studio warns before leaving unsaved edits through its navigation.
 
 0.275.83: On returning from a private newsletter test, the saved email folds away so the inbox check is easy to find. Studio explains what to check and offers a direct repair link when the saved image is unavailable.
 

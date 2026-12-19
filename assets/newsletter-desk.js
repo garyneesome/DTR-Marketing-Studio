@@ -53,18 +53,18 @@
     const original = formState();
     function preserveEdits(event) {
         if (formState() !== original &&
-            !window.confirm('Leave these unsaved edits and start a different draft? Your saved email will stay as it is.')) {
+            !window.confirm('Leave these unsaved edits? Your saved email will stay as it is. To keep your changes, choose Cancel, then Save for later.')) {
             event.preventDefault();
         }
     }
     document.querySelectorAll('[data-dm-starter]').forEach(starter => {
         starter.addEventListener('submit', preserveEdits);
-        starter.addEventListener('click', event => {
-            const link = event.target.closest('a[href]');
-            if (link && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-                preserveEdits(event);
-            }
-        });
+    });
+    document.addEventListener('click', event => {
+        if (event.target.closest('.dm-nav a, .dm-steps a, [data-dm-leave], [data-dm-starter] a[href]') &&
+            event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+            preserveEdits(event);
+        }
     });
     editor.addEventListener('input', update);
     editor.addEventListener('change', update);

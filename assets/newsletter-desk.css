@@ -22,6 +22,7 @@
 .dm-button,.dm-desk button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;background:#a5f682;color:#112214;font-weight:800;padding:10px 18px;text-decoration:none}
 .dm-desk button:hover,.dm-button:hover{background:#c0ffa8}
 .dm-desk .dm-secondary{background:#382e50;color:#f1eaff}
+.dm-desk .dm-secondary:hover{background:#4a3b65;color:#fff}
 .dm-desk .dm-notice{padding:12px 16px;border-left:4px solid #a5f682;border-radius:0 10px 10px 0;background:#22352a}
 .dm-check{display:flex;align-items:center;gap:10px;min-height:44px}
 .dm-check input{width:19px;height:19px;flex:0 0 auto}
@@ -67,10 +68,15 @@
 .dm-write form[data-dm-compose]>label{display:block;font-weight:650}
 .dm-write form[data-dm-compose]>label :is(small,input,textarea,select){font-weight:400}
 .dm-write textarea[name="body"]{min-height:8rem}
-.dm-write button[value="save"]{width:100%}
+.dm-save-actions{display:flex;flex-wrap:wrap;gap:8px}
+.dm-save-actions>button{flex:1 1 160px;min-height:44px;margin:0}
+.dm-resume{margin-top:12px;border:1px solid #45674e;border-radius:14px;padding:14px;background:#13241a}
+.dm-resume h3{overflow-wrap:anywhere;margin:6px 0}
+.dm-resume a{min-height:44px;margin:4px 5px 0 0}
+@media(max-width:479px){.dm-save-actions>button{flex-basis:100%}.dm-resume a{display:flex;justify-content:center;margin-right:0}}
 .dm-write form>small:last-child{text-align:center}
 .dm-plain{margin-top:12px}
-@media(min-width:840px){.dm-write button[value="save"]{width:auto}.dm-write form>small:last-child{text-align:start}}
+@media(min-width:840px){.dm-save-actions>button{flex:0 1 auto}.dm-write form>small:last-child{text-align:start}}
 
 /* Keep a private inbox check distinct from a real subscriber send. */
 .dm-review{display:grid;gap:12px;margin:16px 0}

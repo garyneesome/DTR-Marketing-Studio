@@ -1500,7 +1500,7 @@ final class DTRMS_Newsletter {
                 $copy=$sources[self::field('source')]??null;
                 $notice=$copy?'Review the wording, image and audience. Your saved draft changes only when you save.':'This post changed. Choose another post.';
             }
-            if($task==='save'){
+            if(in_array($task,['save','save_later'],true)){
                 $replacement=self::field('replacement')==='yes';
                 if(!hash_equals(self::draft_stamp($draft,$replacement),self::field('draft_stamp')))wp_die('Your saved draft changed. Use Back to copy any edits you want to keep, then reopen Email marketing.', '', ['response'=>409]);
                 if($replacement&&self::field('confirm_replace')!=='yes')wp_die('Confirm that you want to replace the saved draft, or go back to keep it.', '', ['response'=>409]);
@@ -1533,8 +1533,10 @@ final class DTRMS_Newsletter {
                 update_user_meta($uid,$key,wp_slash($draft),$stored);
                 $latest=get_user_meta($uid,$key,true);
                 if($latest===$draft){
-                    $notice='Saved your draft.';
-                    self::result_redirect($uid,'preview',self::preview_signature($draft,wp_get_current_user()->user_email),$notice);
+                    $step=$task==='save_later'?'home':'preview';
+                    $notice=$task==='save_later'?'Draft saved. Nothing was sent.':'Saved your draft.';
+                    $context=$step==='home'?self::draft_stamp($draft,false):self::preview_signature($draft,wp_get_current_user()->user_email);
+                    self::result_redirect($uid,$step,$context,$notice);
                 }else{
                     // Preserve submitted edits for retry without exposing test or scheduling controls for an unsaved draft.
                     $copy=$draft;
@@ -1555,6 +1557,7 @@ final class DTRMS_Newsletter {
         if(!$post&&$admin&&is_string($_GET['mail_saved']??null))$notice=self::setup_saved_notice($step,$_GET['mail_saved'],$on,$limits);
         if(!$post&&isset($_GET['mail_result'])){
             if($step==='preview')$notice=self::desk_result($uid,$step,self::preview_signature($draft,wp_get_current_user()->user_email),$_GET['mail_result']);
+            elseif($step==='home')$notice=self::desk_result($uid,$step,self::draft_stamp($draft,false),$_GET['mail_result']);
             elseif($step==='manage'&&$admin)$notice=self::desk_result($uid,$step,self::queue_result_context(get_option(self::JOB,[])),$_GET['mail_result']);
         }
         if($copy||in_array($task,['search','generate','reuse','blank','announce'],true))$step='compose';
@@ -1562,7 +1565,7 @@ final class DTRMS_Newsletter {
         if(in_array($task,['find','block','remove'],true))$step='manage';
         $out='<nav class="dm-nav" aria-label="Email marketing"><a href="'.esc_url(DTR_Marketing_Studio::studio_url()).'">&larr; Studio</a><a href="'.esc_url(self::url()).'">Email home</a></nav>';
         if($notice!=='')$out.='<p class="dm-notice" role="status">'.esc_html($notice).'</p>';
-        if($step==='home')self::page('Email marketing',$out.self::hub($admin,$on,$limits,!empty($draft['subject'])));
+        if($step==='home')self::page('Email marketing',$out.self::hub($admin,$on,$limits,$draft['subject']));
         if(in_array($step,['setup','placement','delivery'],true)){
             if(!$admin)wp_die('Administrator access required.',403);
             self::page('Email marketing',$out.self::setup_screen($step,$nonce,$on,$limits,$draft));
@@ -1571,7 +1574,7 @@ final class DTRMS_Newsletter {
         if($step==='compose'){
             $replacement=$copy&&!empty($draft['subject']);
             $draftFields='<input type="hidden" name="draft_stamp" value="'.esc_attr(self::draft_stamp($draft,(bool)$replacement)).'"><input type="hidden" name="replacement" value="'.($replacement?'yes':'no').'">';
-            if($replacement)$draftFields.='<p class="dm-notice"><label><input type="checkbox" name="confirm_replace" value="yes" required> Replace the saved draft “'.esc_html($draft['subject']).'” when I save.</label> <a href="'.esc_url(self::mail_screen('preview')).'">View saved draft instead</a></p>';
+            if($replacement)$draftFields.='<p class="dm-notice"><label><input type="checkbox" name="confirm_replace" value="yes" required> Replace the saved draft “'.esc_html($draft['subject']).'” when I save.</label> <a data-dm-leave href="'.esc_url(self::mail_screen('preview')).'">View saved draft instead</a></p>';
             $out.='<nav class="dm-steps" aria-label="Compose steps"><span aria-current="step">1 · Write</span>'.(!empty($draft['subject'])?'<a href="'.esc_url(self::mail_screen('preview')).'">2 · Saved preview &amp; test</a>':'<span>2 · Preview &amp; test</span>').'</nav>';
             if($copy)$draft=$copy+['topic'=>$draft['topic']];
             elseif(!$post&&!is_array($stored)){
@@ -1612,7 +1615,7 @@ final class DTRMS_Newsletter {
                 if($product['image'])$extra.='<p><label><input type="checkbox" name="art" value="yes" '.checked(!empty($draft['art']),true,false).'> Include the shop image. I have permission to use it.</label></p>';
                 $out.='<form class="dm-plain" data-dm-starter method="post">'.$nonce.'<button class="dm-secondary" name="task" value="blank">Write a plain email instead</button></form>';
             }
-            $out.='<div class="dm-composer"><section class="dm-write"><span class="dm-kicker">YOUR DRAFT</span><h2>Write your email</h2>'.$starter.'<form method="post" enctype="multipart/form-data" action="'.esc_url(self::mail_screen('compose')).'" data-dm-compose>'.$nonce.'<label>Subject line<input name="subject" placeholder="e.g. New on Dark Trooper this Friday" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="8" placeholder="Lead with the news and tell people what they can do next.">'.esc_textarea($draft['body']).'</textarea></label>'.(!$multi&&empty($draft['product'])?self::image_fields($draft,$uid):'').($multi?'<input type="hidden" name="topic" value="'.esc_attr($draft['topic']).'"><p><label><input type="checkbox" name="personalised" value="yes" '.checked(self::personalised($draft),true,false).'> Personalise sections by subscriber interests</label></p><small>Everyone receives the same subject and introduction. Keep both general. Turn this off to reach only subscribers who chose every topic.</small>':'<label>Who’s it for?<small>Only confirmed subscribers to the chosen topic can receive it.</small><select name="topic">'.$options.'</select></label>').$extra.($multi?'':'<details '.($draft['url']?'open':'').'><summary>Button link · optional</summary><p>Paste the product, release or event page. Studio adds a button matched to the topic.</p><label>Destination<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label></details>').$draftFields.'<button name="task" value="save">Save and preview &rarr;</button><small>No email is sent when you save.</small></form></section>'.
+            $out.='<div class="dm-composer"><section class="dm-write"><span class="dm-kicker">YOUR DRAFT</span><h2>Write your email</h2>'.$starter.'<form method="post" enctype="multipart/form-data" action="'.esc_url(self::mail_screen('compose')).'" data-dm-compose>'.$nonce.'<label>Subject line<input name="subject" placeholder="e.g. New on Dark Trooper this Friday" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="8" placeholder="Lead with the news and tell people what they can do next.">'.esc_textarea($draft['body']).'</textarea></label>'.(!$multi&&empty($draft['product'])?self::image_fields($draft,$uid):'').($multi?'<input type="hidden" name="topic" value="'.esc_attr($draft['topic']).'"><p><label><input type="checkbox" name="personalised" value="yes" '.checked(self::personalised($draft),true,false).'> Personalise sections by subscriber interests</label></p><small>Everyone receives the same subject and introduction. Keep both general. Turn this off to reach only subscribers who chose every topic.</small>':'<label>Who’s it for?<small>Only confirmed subscribers to the chosen topic can receive it.</small><select name="topic">'.$options.'</select></label>').$extra.($multi?'':'<details '.($draft['url']?'open':'').'><summary>Button link · optional</summary><p>Paste the product, release or event page. Studio adds a button matched to the topic.</p><label>Destination<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label></details>').$draftFields.'<div class="dm-save-actions"><button name="task" value="save">Save and preview &rarr;</button><button class="dm-secondary" name="task" value="save_later">Save for later</button></div><small>Both save your draft. Neither sends an email.</small></form></section>'.
                 '<aside class="dm-live" data-dm-live hidden><span class="dm-kicker">QUICK PREVIEW</span><div class="dm-envelope"><small>DARK TROOPER RECORDINGS</small><p data-dm-topic></p><h3 data-dm-subject></h3><img class="dm-preview-image" alt="" data-dm-preview-image hidden><p data-dm-body></p><span class="dm-button" data-dm-link hidden>Open link</span></div><p>Save to see the full email, including any shop images or roundup sections.</p></aside></div>';
             self::page('Email marketing',$out);
         }

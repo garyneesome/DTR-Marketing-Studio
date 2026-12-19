@@ -103,10 +103,15 @@ trait DTRMS_Newsletter_Setup {
             self::setup_check('sales','Link newsletter visits to paid WooCommerce orders (needs visit counting)',get_option('dtrms_mail_sales')).
             '<button name="task" value="tracking_settings">Save reporting choices</button></form></details>';
     }
-    private static function hub($admin,$on,$limits,$saved){
-        $out='<section class="dm-hero"><span class="dm-kicker">NEWSLETTER STUDIO</span><h2>Give your news an inbox.</h2><p>Write an email, preview it, then send a test to yourself. Nothing goes to subscribers without review and approval.</p><a class="dm-button" href="'.esc_url(self::mail_screen('compose')).'">'.($saved?'Continue your draft':'Create an email').'</a></section>';
+    private static function hub($admin,$on,$limits,$subject){
+        $out='<section class="dm-hero"><span class="dm-kicker">NEWSLETTER STUDIO</span><h2>Give your news an inbox.</h2>';
+        if($subject){
+            $out.='<div class="dm-resume"><span class="dm-kicker">SAVED EMAIL DRAFT</span><h3>'.esc_html($subject).'</h3><p>Pick up where you left off.</p><a class="dm-button" href="'.esc_url(self::mail_screen('compose')).'">Continue your draft</a> <a class="dm-button dm-secondary" href="'.esc_url(self::mail_screen('preview')).'">Open saved preview &amp; test</a></div>';
+        }else{
+            $out.='<p>Write an email, preview it, then send a test to yourself. Nothing goes to subscribers without review and approval.</p><a class="dm-button" href="'.esc_url(self::mail_screen('compose')).'">Create an email</a>';
+        }
+        $out.='</section>';
         if($admin)$out.='<section class="dm-op"><span class="dm-kicker">SETUP</span><h2>'.($on?'Your mailing list is open':'Set up your mailing list').'</h2><p>'.($on?($limits?'Signup and scheduling are enabled.':'People can join. Subscriber sending is still off.'):'Choose where people can join and test your mail connection before enabling sending.').'</p><a href="'.esc_url(self::mail_screen('setup')).'">'.($on?'Review setup':'Start guided setup').' &rarr;</a></section>';
-        if($saved)$out.='<p><a href="'.esc_url(self::mail_screen('preview')).'">Open saved preview &amp; test</a></p>';
         if($on||$admin)$out.='<p><a href="'.esc_url(self::mail_screen('manage')).'">Subscribers, reporting &amp; queue</a></p>';
         return $out;
     }
