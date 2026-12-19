@@ -2015,3 +2015,16 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-front #dtrms-app .ms-phone-post:has(.ms-resume-post) .ms-phone-post-open{height:auto;flex:1}
 .dtrms-front #dtrms-app .ms-phone-post .ms-resume-post{min-height:48px;margin:0 10px 10px;border-color:var(--studio-tint-strong,var(--line));background:var(--studio-tint,#edf7f1);white-space:normal;text-align:center}
 .dtrms-front #dtrms-app .ms-mobile-groups h3{scroll-margin-top:16px}
+
+/* Give confirmed artwork room without stretching empty cards. */
+.dtrms-front #dtrms-app .ms-campaign-card-cover{display:none}
+@media(max-width:740px){
+ .dtrms-front #dtrms-app .ms-campaign-mobile-card{position:relative}
+ .dtrms-front #dtrms-app .ms-campaign-card-cover:not(:has(img:not([hidden]))){display:block;position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}
+ .dtrms-front #dtrms-app #ms-phone-posts .ms-post-has-saved-art:has(.ms-phone-thumb img:not([hidden])) .ms-phone-post-open{flex-direction:column;align-items:stretch;gap:10px}
+ .dtrms-front #dtrms-app #ms-phone-posts .ms-post-has-saved-art:has(.ms-phone-thumb img:not([hidden])) .ms-phone-thumb{width:100%;height:auto;aspect-ratio:4/3;max-height:300px}
+ .dtrms-front #dtrms-app #ms-phone-posts .ms-post-has-saved-art:has(.ms-phone-thumb img:not([hidden])) .ms-post-open-arrow{position:absolute;bottom:10px;right:12px}
+ .dtrms-front #dtrms-app #ms-phone-posts .ms-post-has-saved-art:has(.ms-phone-thumb img:not([hidden])) .ms-phone-post-copy{padding-right:18px}
+ .dtrms-front #dtrms-app .ms-campaign-card-cover:has(img:not([hidden])){display:block;aspect-ratio:4/3;max-height:300px;border-radius:10px;overflow:hidden;background:var(--studio-tint,#edf7f1)}
+ .dtrms-front #dtrms-app :is(.ms-campaign-card-cover,#ms-phone-posts .ms-post-has-saved-art .ms-phone-thumb) img:not([hidden]){display:block;width:100%;height:100%;object-fit:contain}
+}

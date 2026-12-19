@@ -80,3 +80,9 @@
 .dm-desk .dm-retest button:hover{background:#564571}
 @media(min-width:760px){.dm-review{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}.dm-review .dm-test-check button{width:auto}}
 .dm-next-setup{display:inline-flex;align-items:center;min-height:44px;font-weight:650}
+
+/* Show the image at reading width, separate from the subject and message. */
+.dm-image-editor summary small{font-weight:500;margin-inline-start:.45em}
+.dm-image-editor [data-dm-image-source] img,.dm-envelope .dm-preview-image{display:block;width:100%;max-width:480px;height:auto;max-height:420px;object-fit:contain;margin:14px auto;border-radius:10px}
+.dm-envelope .dm-preview-image[hidden]{display:none}
+.dm-image-editor input[type=file]{width:100%;min-width:0;min-height:44px;font:inherit}

@@ -1,6 +1,8 @@
 <?php
 define('ABSPATH',__DIR__);
 define('DB_NAME','fixture');
+define('ARRAY_A','ARRAY_A');
+const FIXTURE_PNG='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX9sAAAAASUVORK5CYII=';
 define('DAY_IN_SECONDS',86400);
 function wp_cache_delete($key,$group){}
 function wp_next_scheduled($hook,$args){return false;}
@@ -75,6 +77,7 @@ function has_block($block,$post){return strpos($post->post_content,'<!-- wp:'.$b
 function get_post_meta($id,$key,$one){return $GLOBALS['layout']??'';}
 function woocommerce_register_additional_checkout_field($args){$GLOBALS['registered']=$args;}
 function elementor_theme_do_location($name){}
+require dirname(__DIR__).'/includes/media.php';
 require dirname(__DIR__).'/includes/newsletter.php';
 function must($ok,$message){if(!$ok){fwrite(STDERR,$message."\n");exit(1);}}
 function invoke($name,...$args){$method=new ReflectionMethod(DTRMS_Newsletter::class,$name);$method->setAccessible(true);return $method->invoke(null,...$args);}
@@ -95,7 +98,15 @@ if(isset($argv[1])){
         $_POST=json_decode($argv[2],true);
         invoke('desk',true);
     }
-    $GLOBALS['wpdb']=new class { public $prefix='wp_'; };
+    $GLOBALS['opts']['dtrms_media_schema']='1';
+    $GLOBALS['wpdb']=new class {
+        public $prefix='wp_';
+        function prepare($query,...$args){return [$query,$args];}
+        function get_row($query,$mode){
+            if($query[1]===[7,hash('sha256',base64_decode(FIXTURE_PNG))])return ['mime'=>'image/png','payload'=>FIXTURE_PNG,'bytes'=>68];
+            return null;
+        }
+    };
     if(in_array($argv[1],['preview-waiting','preview-received','preview-hostname','delivery-with-draft','preview-rejected','preview-receipt','preview-test','preview-result','queue-post','desk-result'],true)){
         $draft=['subject'=>'June release','body'=>'A Friday release from the practice shop.','url'=>'','topic'=>'music'];
         $GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=$draft;
@@ -126,6 +137,7 @@ if(isset($argv[1])){
         if(in_array($argv[1],['preview-result','desk-result'],true)){
             $result=json_decode($argv[2],true);
             $GLOBALS['opts']=$result['options'];
+            if(!empty($result['meta']['_dtrms_newsletter_draft_9']['image']))$GLOBALS['wpdb']=new class {public $prefix='wp_';function prepare($query,...$args){return [$query,$args];}function get_row($query,$mode){return $query[1]===[7,hash('sha256',base64_decode(FIXTURE_PNG))]?['mime'=>'image/png','payload'=>FIXTURE_PNG,'bytes'=>68]:null;}};
             $GLOBALS['test_meta']=$result['meta'];
             $GLOBALS['test_transients']=$result['transients'];
             $GLOBALS['test_operator']=$result['operator']??7;
@@ -142,7 +154,7 @@ if(isset($argv[1])){
     }
     if(in_array($argv[1],['promotion','compose','reuse','shop-search'],true)){
         $GLOBALS['test_meta']['workspace']=['campaigns'=>[['id'=>'week-radio','name'=>'Friday radio','type'=>'Radio show','link'=>'https://example.test/listen','drafts'=>[
-            ['batchId'=>'weekly-batch','batchLabel'=>'Dex weekly drafts','kind'=>'Instagram post','approved'=>true,'text'=>"Tune in on Friday.\n\nSave the date and tag someone who should know. #IndependentMusic"]
+            ['batchId'=>'weekly-batch','batchLabel'=>'Dex weekly drafts','kind'=>'Instagram post','approved'=>true,'imageId'=>hash('sha256',base64_decode(FIXTURE_PNG)),'post'=>['postAlt'=>'Green Friday radio artwork'],'text'=>"Tune in on Friday.\n\nSave the date and tag someone who should know. #IndependentMusic"]
         ]]]];
         if($argv[1]==='promotion')$_GET=['promotion'=>'week-radio','batch'=>'weekly-batch'];
         if($argv[1]==='reuse'){

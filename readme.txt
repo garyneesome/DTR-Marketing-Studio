@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.78
+Stable tag: 0.275.79
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.79: Reuse social post artwork in newsletters, add or remove an email image, and choose its placement. Mobile saved posts and campaigns show larger artwork with text on its own line.
 
 0.275.78: Makes saved posts easier to find on phones: search first, resume a saved step directly, and keep optional platform and layout controls one tap away.
 

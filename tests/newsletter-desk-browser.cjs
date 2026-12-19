@@ -48,7 +48,7 @@ module.exports = async function newsletterDesk(browser) {
                 return route.fulfill({ contentType: 'application/javascript', body: readFileSync('assets/newsletter-desk.js') });
             }
             if(route.request().method()==='POST'){
-                const values=Object.fromEntries(new URLSearchParams(route.request().postData()));
+                const values=Object.fromEntries(await new Response(route.request().postDataBuffer(), {headers:{'Content-Type':route.request().headers()['content-type']}}).formData());
                 if(values.task==='reuse'){
                     const body=execFileSync(process.env.DTRMS_PHP || 'php',['tests/newsletter-desk.php','reuse',JSON.stringify(values)],{encoding:'utf8'});
                     return route.fulfill({contentType:'text/html',body});
@@ -72,7 +72,7 @@ module.exports = async function newsletterDesk(browser) {
             const url=new URL(route.request().url());
             if(url.pathname.endsWith('.js'))return route.fulfill({body:''});
             if(route.request().method()==='POST'){
-                const values=Object.fromEntries(new URLSearchParams(route.request().postData()));
+                const values=Object.fromEntries(await new Response(route.request().postDataBuffer(), {headers:{'Content-Type':route.request().headers()['content-type']}}).formData());
                 assert.equal(values.task,'welcome_preview');
                 return route.fulfill({contentType:'text/html',body:runWelcome('welcome-preview',values)});
             }
@@ -172,6 +172,25 @@ module.exports = async function newsletterDesk(browser) {
         await page.getByRole('button',{name:'Use this post'}).click();
         assert.equal(await subject.inputValue(),'Friday radio');
         assert.equal(await page.getByRole('checkbox',{name:/Replace the saved draft/}).isChecked(),false);
+        const artwork=page.locator('[data-dm-preview-image]');
+        assert.match(await artwork.getAttribute('src'),/^data:image\/png;base64,/);
+        assert.equal(await artwork.getAttribute('alt'),'Green Friday radio artwork');
+        assert.equal(await artwork.evaluate(x=>x.nextElementSibling.matches('[data-dm-body]')),true);
+        await page.getByRole('checkbox',{name:'Include this image'}).uncheck();
+        assert.equal(await artwork.getAttribute('hidden'),'');
+        await page.getByRole('checkbox',{name:'Include this image'}).check();
+        await page.locator('[name=email_image_position]').selectOption('below');
+        assert.equal(await artwork.evaluate(x=>x.previousElementSibling.matches('[data-dm-body]')),true);
+        await page.locator('[name=email_image_upload]').setInputFiles({name:'new.png',mimeType:'image/png',buffer:Buffer.from((await artwork.getAttribute('src')).split(',')[1],'base64')});
+        assert.match(await artwork.getAttribute('src'),/^blob:/);
+        await page.locator('[name=email_image_upload]').setInputFiles([]);
+        await page.getByRole('checkbox',{name:/Replace the saved draft/}).check();
+        await page.getByRole('button',{name:/Save and preview/}).click();
+        const savedArt=page.locator('.dm-saved img[alt="Green Friday radio artwork"]');
+        await savedArt.waitFor();
+        assert.match(await savedArt.getAttribute('src'),/^data:image\/png;base64,/);
+        assert.match(await savedArt.evaluate(x=>x.previousElementSibling.textContent),/Tune in on Friday/);
+        assert.equal(await page.getByRole('button',{name:/Queue for/}).count(),0);
         await page.goto('https://desk.test/?dtrms_mail=desk&promotion=week-radio&batch=weekly-batch');
         const replacement=page.getByRole('checkbox',{name:/Replace the saved draft/});
         assert.ok((await replacement.getAttribute('required'))!==null);
@@ -208,7 +227,7 @@ module.exports = async function newsletterDesk(browser) {
                 if(request.method==='POST'){
                     let body='';
                     for await(const chunk of request) body+=chunk;
-                    const values=Object.fromEntries(new URLSearchParams(body));
+                    const values=Object.fromEntries(await new Response(body,{headers:{'Content-Type':request.headers['content-type']}}).formData());
                     const before=results.get(url.searchParams.get('mail_result'));
                     const queue=['queue','pause','resume','cancel'].includes(values.task);
                     let fixture;

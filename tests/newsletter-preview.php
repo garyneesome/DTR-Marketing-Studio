@@ -20,7 +20,21 @@ function add_action($event,$handler){$GLOBALS['hooks'][$event][]=$handler;}
 function remove_action($event,$handler){
     foreach($GLOBALS['hooks'][$event] as $key=>$value)if($value===$handler)unset($GLOBALS['hooks'][$event][$key]);
 }
+final class ArtworkMailerFixture {
+    public $Subject,$Body,$to;
+    public function __construct($subject,$body,$to){$this->Subject=$subject;$this->Body=$body;$this->to=$to;}
+    public function getToAddresses(){return [[$this->to,'']];}
+    public function addStringEmbeddedImage($bytes,$cid,$filename,$encoding,$mime){
+        $GLOBALS['embedded'][]=[$bytes,$cid,$filename,$encoding,$mime];return true;
+    }
+}
 function wp_mail($to,$subject,$html,$headers){
+    if($GLOBALS['mode']!=='bypass')foreach($GLOBALS['hooks']['phpmailer_init']??[] as $handler){
+        $handler(new ArtworkMailerFixture('Other subject',$html,$to));
+        $handler(new ArtworkMailerFixture($subject,$html,'elsewhere@example.test'));
+        $handler(new ArtworkMailerFixture($subject,$html,$to));
+    }
+    if($GLOBALS['mode']==='bypass')return true;
     $GLOBALS['mail'][]=[$to,$subject,$html,$headers];
     if($GLOBALS['mode']==='throw')throw new RuntimeException('Mock transport exception');
     foreach($GLOBALS['hooks']['wp_mail_failed']??[] as $handler){
@@ -159,7 +173,7 @@ verify($label==='Queued'&&strpos($advice,'Sending limits can delay')!==false,'Qu
 echo "Newsletter status fixtures passed\n";
 
 // Exercise the rendered queue panel as well as its status calculation.
-function get_option($key,$fallback=false){return $key===DTRMS_Newsletter::JOB?$GLOBALS['queue']:$fallback;}
+function get_option($key,$fallback=false){return $key==='dtrms_media_schema'?'1':($key===DTRMS_Newsletter::JOB?$GLOBALS['queue']:$fallback);}
 function wp_date($format,$stamp){return gmdate($format,$stamp);}
 $GLOBALS['queue']=array_replace($job,[
     'draft'=>['subject'=>'<script>bad</script>'],
@@ -222,3 +236,42 @@ $savedTest->invoke(null,17,$draft,$to);
 verify(!$getReceipt($panelHtml(true,1))&&strpos($receipt->invoke(null,17,$draft,$nextReceipt),'test changed')!==false,'Failed send can be treated as received');
 echo "Newsletter readiness and exact test receipt passed
 ";
+
+$mime=new ReflectionMethod(DTRMS_Newsletter::class,'mail_result');$mime->setAccessible(true);
+$htmlPreview=new ReflectionMethod(DTRMS_Newsletter::class,'preview');$htmlPreview->setAccessible(true);
+$png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX9sAAAAASUVORK5CYII=';
+$art=['mime'=>'image/png','payload'=>$png,'cid'=>'fixture-art@studio.local'];
+$withImage=$draft+['image'=>['id'=>str_repeat('a',64),'position'=>'below','alt'=>'<green artwork>']];
+$html=$htmlPreview->invoke(null,$withImage,'',$art,true);
+verify(strpos($html,'cid:fixture-art@studio.local')>strpos($html,'Test content')&&strpos($html,'&lt;green artwork&gt;')!==false,'Artwork positions and escaped descriptions must match the draft');
+verify(strpos($html,'data:image')===false,'Sent HTML must not use an inline data URL');
+$GLOBALS['mode']='accept';
+$GLOBALS['embedded']=[];
+verify($mime->invoke(null,$to,'Artwork test',$html,$art)[0],'Mailer should accept a message with valid inline art');
+verify($GLOBALS['embedded']===[[base64_decode($png),'fixture-art@studio.local','newsletter-artwork.png','base64','image/png']],'The attachment should be embedded once for the matching recipient and message');
+verify(empty($GLOBALS['hooks']['phpmailer_init']),'No embed hook should leak after sending');
+$GLOBALS['mode']='bypass';
+$uncertain=false;
+try{$mime->invoke(null,$to,'Artwork test',$html,$art);}catch(RuntimeException $e){$uncertain=true;}
+verify($uncertain&&empty($GLOBALS['hooks']['phpmailer_init']),'An alternate mailer bypass must be uncertain, never a confirmed artwork send');
+echo "Private newsletter artwork placement and mail embedding passed\n";
+
+require __DIR__.'/../includes/media.php';
+define('ARRAY_A','ARRAY_A');
+$GLOBALS['wpdb']=new class{
+    public $prefix='wp_';
+    function prepare($sql,...$args){return $args;}
+    function get_row($query,$format){return $query===[17,str_repeat('a',64)]?['mime'=>'image/png','payload'=>'fixture']:null;}
+};
+$warning=new ReflectionMethod(DTRMS_Newsletter::class,'image_queue_warning');$warning->setAccessible(true);
+$GLOBALS['preview_email']=$to;
+verify(strpos($warning->invoke(null,$withImage,18),'unavailable')!==false,'Another user must not resolve private artwork');
+verify(strpos($warning->invoke(null,$withImage,17),'Send yourself a test')!==false,'Image mail requires receipt on the exact version');
+$GLOBALS['preview_meta'][17][invoke_preview_key()]=[
+    'signature'=>invoke_preview_signature($withImage,$to),'outcome'=>'accepted','time'=>time()-60,'attempt'=>'fictional','seen'=>time()
+];
+verify($warning->invoke(null,$withImage,17)==='','After receiving the same draft with image, queue may be offered');
+$edited=$withImage;$edited['image']['position']='above';
+verify(strpos($warning->invoke(null,$edited,17),'Send yourself a test')!==false,'Changing the artwork placement invalidates the old test');
+function invoke_preview_key(){ $method=new ReflectionMethod(DTRMS_Newsletter::class,'preview_key');$method->setAccessible(true);return $method->invoke(null); }
+function invoke_preview_signature($draft,$to){ $method=new ReflectionMethod(DTRMS_Newsletter::class,'preview_signature');$method->setAccessible(true);return $method->invoke(null,$draft,$to); }

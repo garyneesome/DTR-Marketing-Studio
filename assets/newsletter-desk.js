@@ -11,6 +11,11 @@
     const topic = preview.querySelector('[data-dm-topic]');
     const subject = preview.querySelector('[data-dm-subject]');
     const body = preview.querySelector('[data-dm-body]');
+    const picture = preview.querySelector('[data-dm-preview-image]');
+    const sourcePicture = editor.querySelector('[data-dm-image-source] img');
+    const upload = editor.elements.email_image_upload;
+    let uploadedFile = null;
+    let uploadedURL = '';
     const link = preview.querySelector('[data-dm-link]');
     function update() {
         const name = editor.elements.topic.value;
@@ -23,10 +28,28 @@
         try { valid = new URL(editor.elements.url.value).protocol === 'https:'; } catch (_) {}
         link.hidden = !valid;
         link.textContent = theme[1];
+        if (picture && upload) {
+            const file = upload.files[0] || null;
+            if (file !== uploadedFile) {
+                if (uploadedURL) URL.revokeObjectURL(uploadedURL);
+                uploadedFile = file;
+                uploadedURL = file && /^(image\/jpeg|image\/png)$/.test(file.type) && file.size <= 2000000
+                    ? URL.createObjectURL(file) : '';
+            }
+            const src = uploadedURL || (!file && editor.elements.email_image_keep?.checked ? sourcePicture?.src : '');
+            if (src) picture.src = src;
+            else picture.removeAttribute('src');
+            picture.hidden = !src;
+            picture.alt = editor.elements.email_image_alt.value;
+            const above = editor.elements.email_image_position.value !== 'below';
+            if (above && picture.nextElementSibling !== body) body.before(picture);
+            if (!above && body.nextElementSibling !== picture) body.after(picture);
+        }
     }
     // Opening the starter never changes the form. Ask only before an action
     // that would navigate away from unsaved edits.
-    const formState = () => new URLSearchParams(new FormData(editor)).toString();
+    const formState = () => JSON.stringify(Array.from(new FormData(editor), ([key, value]) =>
+        [key, typeof value === 'string' ? value : [value.name, value.size, value.lastModified * !!value.name]]));
     const original = formState();
     function preserveEdits(event) {
         if (formState() !== original &&

@@ -39,14 +39,21 @@ final class DTRMS_Media {
         return $table;
     }
     public static function store() {
-        self::guard();global $wpdb;
+        self::guard();
         $data=isset($_POST['image'])&&is_string($_POST['image'])?wp_unslash($_POST['image']):'';
         $image=self::validate($data);
         if (!$image) wp_send_json_error(['message'=>'Invalid image or image too large (maximum 5.5 MB and 16 million pixels).']);
-        $table=self::table();$uid=get_current_user_id();$id=$image['id'];
+        $saved=self::store_for(get_current_user_id(),$image);
+        if (is_wp_error($saved)) wp_send_json_error(['message'=>$saved->get_error_message()]);
+        wp_send_json_success(['id'=>$saved]);
+    }
+    /** Internal storage called only after authenticating the owner and validating the image. */
+    public static function store_for($uid,$image) {
+        global $wpdb;
+        $table=self::table();$id=$image['id'];
         // A site/user-specific advisory lock prevents simultaneous uploads bypassing the quota.
         $lock='dtrms_media_'.substr(hash('sha256',$table.':'.$uid),0,40);
-        if ((string)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 3)',$lock))!=='1') wp_send_json_error(['message'=>'Artwork storage is busy. Please try saving again.']);
+        if ((string)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 3)',$lock))!=='1') return new WP_Error('media_busy','Artwork storage is busy. Please try saving again.');
         $error='';$ok=false;
         try {
             $found=$wpdb->get_var($wpdb->prepare("SELECT id FROM $table WHERE user_id=%d AND id=%s",$uid,$id));
@@ -58,17 +65,22 @@ final class DTRMS_Media {
                 else $ok=(bool)$wpdb->insert($table,['user_id'=>$uid,'id'=>$id,'mime'=>$image['mime'],'bytes'=>$image['bytes'],'payload'=>$image['payload'],'created_at'=>gmdate('Y-m-d H:i:s')],['%d','%s','%s','%d','%s','%s']);
             }
         } finally { $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock)); }
-        if (!$ok) wp_send_json_error(['message'=>$error?:'Could not save the artwork. Your previous draft is unchanged.']);
-        wp_send_json_success(['id'=>$id]);
+        return $ok?$id:new WP_Error('media_store_failed',$error?:'Could not save the artwork. Your previous draft is unchanged.');
     }
     public static function read() {
-        self::guard();global $wpdb;
+        self::guard();
         $id=isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'';
         if (!preg_match('/^[a-f0-9]{64}$/D',$id)) wp_send_json_error(['message'=>'Invalid image reference.'],400);
-        $table=self::table();
-        $row=$wpdb->get_row($wpdb->prepare("SELECT mime,payload FROM $table WHERE user_id=%d AND id=%s",get_current_user_id(),$id),ARRAY_A);
+        $row=self::read_for(get_current_user_id(),$id);
         if (!$row) wp_send_json_error(['message'=>'Saved artwork could not be found. Restore a project file or upload the image again.'],404);
         wp_send_json_success(['data'=>'data:'.$row['mime'].';base64,'.$row['payload']]);
+    }
+    /** Internal read. Callers must pass the authenticated draft or queue owner. */
+    public static function read_for($uid,$id) {
+        global $wpdb;
+        if (!$uid||!is_string($id)||!preg_match('/^[a-f0-9]{64}$/D',$id)||get_option('dtrms_media_schema')!=='1') return null;
+        $table=$wpdb->prefix.'dtrms_media';
+        return $wpdb->get_row($wpdb->prepare("SELECT mime,payload,bytes FROM $table WHERE user_id=%d AND id=%s",$uid,$id),ARRAY_A);
     }
     public static function referenced($state) {
         $ids=[];
@@ -90,6 +102,10 @@ final class DTRMS_Media {
         try {
             $state=get_user_meta($uid,DTR_Marketing_Studio::META,true);
             $refs=self::referenced(is_array($state)?$state:[]);
+            $draft=get_user_meta($uid,'_dtrms_newsletter_draft_'.get_current_blog_id(),true);
+            if(!empty($draft['image']['id']))$refs[]=$draft['image']['id'];
+            $job=get_option('dtrms_newsletter_job',[]);
+            if((int)($job['owner']??0)===(int)$uid&&in_array($job['state']??'',['queued','paused'],true)&&!empty($job['draft']['image']['id']))$refs[]=$job['draft']['image']['id'];
             // Grace period protects recently uploaded assets and partially completed saves.
             $rows=$wpdb->get_col($wpdb->prepare("SELECT id FROM $table WHERE user_id=%d AND created_at < %s",$uid,gmdate('Y-m-d H:i:s',time()-86400)));
             foreach ($rows as $id) if (!in_array($id,$refs,true)) $removed+=(int)$wpdb->delete($table,['user_id'=>$uid,'id'=>$id],['%d','%s']);

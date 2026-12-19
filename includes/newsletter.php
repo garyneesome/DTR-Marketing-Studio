@@ -14,6 +14,7 @@ final class DTRMS_Newsletter {
     // Request-local only. Never use an earlier draft's saved checkbox as consent.
     private static $block_opt_in_order=0;
     // A single non-autoloaded job. All transitions use the same database lock.
+    const UPLOAD_LIMIT=2000000;
     const JOB='dtrms_newsletter_job';
     const TICK='dtrms_newsletter_tick';
     private static function topics_for($draft){
@@ -84,6 +85,7 @@ final class DTRMS_Newsletter {
                 if(!$ids||count($ids)>500||!hash_equals(self::fingerprint($draft,$ids),$version))return 'Audience or draft changed. Review the latest preview.';
                 $owner=get_current_user_id();
                 if(!self::fresh_product($draft,$owner))return 'Product changed. Prepare a new draft.';
+                if(!empty($draft['image'])&&($warning=self::image_queue_warning($draft,$owner)))return $warning;
                 $identity=[$draft['subject'],$draft['body'],$draft['url'],$draft['topic']];
                 if(!empty($draft['sections']))$identity[]=array_map(static function($part){return [$part['subject'],$part['body'],$part['url']];},$draft['sections']);
                 $hash=hash('sha256',wp_json_encode($identity));
@@ -121,6 +123,11 @@ final class DTRMS_Newsletter {
                 $job['state']='paused';$job['note']='Check settings, owner permissions and product details.';
                 update_option(self::JOB,$job,false);return;
             }
+            $image=self::email_image($draft,$job['owner']);
+            if(!empty($draft['image'])&&!$image){
+                $job['state']='paused';$job['note']='The saved email image is unavailable. Check it before sending.';
+                update_option(self::JOB,$job,false);return;
+            }
             if(!$job['pending']){$job['state']='complete';update_option(self::JOB,$job,false);return;}
             $interval=self::delivery_interval($limits);
             if(!empty($job['attempts'])&&max($job['attempts'])>$now-$interval){self::arm(max($job['attempts'])+$interval);return;}
@@ -152,9 +159,9 @@ final class DTRMS_Newsletter {
                 if(!update_option(self::JOB,$job,false))return;
                 $url=add_query_arg(['member'=>$id,'key'=>self::signature($row)],self::url('manage'));
                 if(!empty($job['tracked'])&&get_option('dtrms_mail_visits'))$edition=self::tag_links($edition,$job['id'],!empty($job['sales'])&&get_option('dtrms_mail_sales'));
-                $html=self::preview($edition,$url).self::open_image($job,$row);
+                $html=self::preview($edition,$url,$image,true).self::open_image($job,$row);
                 try{
-                    [$ok,$hint]=self::mail_result($row->email,sanitize_text_field($draft['subject']),$html);
+                    [$ok,$hint]=self::mail_result($row->email,sanitize_text_field($draft['subject']),$html,$image);
                     $job['uncertain']--;
                     if($ok)$job['accepted']++;
                     else{$job['failed']++;$job['state']='paused';$job['note']='WordPress rejected a message. '.$hint.' If using FluentSMTP, review Email Logs before taking further action. Do not resend the whole campaign.';}
@@ -171,7 +178,7 @@ final class DTRMS_Newsletter {
     private static function signature($row){
         return hash_hmac('sha256','newsletter:'.$row->id.':'.$row->proof,wp_salt('auth'));
     }
-    private static function mail_result($to,$subject,$html){
+    private static function mail_result($to,$subject,$html,$image=null){
         $diagnosis='connection';
         $capture=static function($error)use(&$diagnosis,$to,$subject){
             if(!is_wp_error($error))return;
@@ -180,15 +187,36 @@ final class DTRMS_Newsletter {
                 $diagnosis=self::failure_code($error->get_error_message());
             }
         };
+        $embedded=false;
+        $attach=static function($mailer)use($image,$to,$subject,$html,&$embedded){
+            if($mailer->Subject!==$subject||$mailer->Body!==$html||array_column($mailer->getToAddresses(),0)!==[$to])return;
+            $name='newsletter-artwork.'.($image['mime']==='image/png'?'png':'jpg');
+            if(!$mailer->addStringEmbeddedImage(base64_decode($image['payload'],true),$image['cid'],$name,'base64',$image['mime'])){
+                throw new RuntimeException('Email artwork could not be attached.');
+            }
+            $embedded=true;
+        };
+        if($image)add_action('phpmailer_init',$attach);
         add_action('wp_mail_failed',$capture);
         try{$ok=wp_mail($to,$subject,$html,['Content-Type: text/html; charset=UTF-8']);}
-        finally{remove_action('wp_mail_failed',$capture);}
+        finally{
+            if($image)remove_action('phpmailer_init',$attach);
+            remove_action('wp_mail_failed',$capture);
+        }
+        // A replacement transport may bypass PHPMailer. Do not claim the image went out,
+        // and do not automatically retry a message the transport may already have accepted.
+        if($ok&&$image&&!$embedded)throw new RuntimeException('Mailer did not confirm the inline image.');
         return [(bool)$ok,self::mail_advice($diagnosis),$diagnosis];
     }
     private static function preview_test_notice($to,$draft,&$outcome=null,&$diagnosis=null){
         $outcome=$diagnosis=null;
         if(!is_email($to))return 'Your WordPress account needs a valid email address before you can send yourself a test.';
-        [$ok,$hint,$code]=self::mail_result($to,'[Test] '.sanitize_text_field($draft['subject']),self::preview($draft));
+        $image=!empty($draft['image'])?self::email_image($draft,get_current_user_id()):null;
+        if(!empty($draft['image'])&&!$image){
+            $outcome='rejected';
+            return 'The email image is unavailable. Edit the draft to replace or remove it. Nothing was sent.';
+        }
+        [$ok,$hint,$code]=self::mail_result($to,'[Test] '.sanitize_text_field($draft['subject']),self::preview($draft,'',$image,true),$image);
         $outcome=$ok?'accepted':'rejected';
         if(!$ok)$diagnosis=$code;
         return $ok
@@ -368,6 +396,11 @@ final class DTRMS_Newsletter {
                 return ['Status unavailable','Refresh the page before taking any action.'];
         }
     }
+    private static function image_queue_warning($draft,$owner){
+        if(!self::email_image($draft,$owner))return 'The email image is unavailable. Replace or remove it and review the draft again.';
+        $test=self::preview_entry($owner,$draft,wp_get_current_user()->user_email);
+        return empty($test['seen'])?'Send yourself a test and confirm the image appears before scheduling.':'';
+    }
     private static function queue_panel($draft,$nonce,$can_send,$ids=null){
         $job=get_option(self::JOB,[]);$limits=get_option('dtrms_mail_limits');
         $out='';
@@ -385,6 +418,8 @@ final class DTRMS_Newsletter {
         if(!$limits||!$can_send||!get_option('dtrms_mail_enabled')||empty($draft['subject']))return $out;
         $ids=$ids??self::recipients($draft);
         if(!$ids||count($ids)>500)return $out;
+        if(!empty($draft['image'])&&($warning=self::image_queue_warning($draft,get_current_user_id())))
+            return $out.'<p class="dm-notice">'.esc_html($warning).'</p>';
         $count=count($ids);
         $people=$count===1?'subscriber':'subscribers';
         return $out.'<details class="dm-schedule"><summary>Schedule saved newsletter</summary><form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr(self::fingerprint($draft,$ids)).'"><p>'.esc_html($draft['subject']).' · '.esc_html(implode(self::personalised($draft)?' or ':' + ',array_intersect_key(self::TOPICS,array_flip(self::topics_for($draft))))).'</p><label>Start time ('.esc_html(wp_timezone_string()).', blank for next queue run)<input type="datetime-local" name="start"></label><p><label><input type="checkbox" name="approve" value="yes" required> I checked the saved preview and approve sending to '.$count.' confirmed '.$people.'.</label></p><button name="task" value="queue">Queue for '.$count.' '.$people.'</button></form></details>';
@@ -868,15 +903,56 @@ final class DTRMS_Newsletter {
         }
         return $out.'</details>';
     }
+    private static function email_image($draft,$uid){
+        $ref=$draft['image']['id']??'';
+        if(!$ref)return null;
+        $image=DTRMS_Media::read_for($uid,$ref);
+        if(!$image||!in_array($image['mime'],['image/png','image/jpeg'],true))return null;
+        $image['cid']='dtr-newsletter-'.$ref.'@studio.local';
+        return $image;
+    }
+    private static function image_markup($image,$alt,$mail=false){
+        if(!$image)return '';
+        $src=$mail?'cid:'.$image['cid']:'data:'.$image['mime'].';base64,'.$image['payload'];
+        // Both forms are composed from owner-scoped validated media, never an arbitrary URL.
+        return '<img src="'.esc_attr($src).'" alt="'.esc_attr($alt).'" width="480" style="width:100%;max-width:480px;height:auto;display:block;margin:16px auto">';
+    }
+    private static function image_seal($id,$uid){
+        return hash_hmac('sha256',wp_json_encode([get_current_blog_id(),$uid,'newsletter-image',$id]),wp_salt('nonce'));
+    }
+    private static function upload_email_image($uid,$file){
+        if((int)($file['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK||!is_string($file['tmp_name']??null)||!is_uploaded_file($file['tmp_name']))return new WP_Error('image_upload','The image could not be uploaded. Choose a JPG or PNG up to 2 MB.');
+        $raw=file_get_contents($file['tmp_name'],false,null,0,self::UPLOAD_LIMIT+1);
+        if(!$raw||strlen($raw)>self::UPLOAD_LIMIT)return new WP_Error('image_upload','Choose a JPG or PNG up to 2 MB.');
+        $info=@getimagesizefromstring($raw);
+        $mime=$info['mime']??'';
+        if(!in_array($mime,['image/jpeg','image/png'],true))return new WP_Error('image_upload','Choose a JPG or PNG image.');
+        $image=DTRMS_Media::validate('data:'.$mime.';base64,'.base64_encode($raw));
+        return $image?DTRMS_Media::store_for($uid,$image):new WP_Error('image_upload','This image could not be read. Try a smaller JPG or PNG.');
+    }
+    private static function image_fields($draft,$uid){
+        $image=self::email_image($draft,$uid);
+        $ref=$draft['image']['id']??'';
+        $alt=$draft['image']['alt']??'';
+        $above=($draft['image']['position']??'above')==='above';
+        $out='<details class="dm-image-editor"'.($ref?' open':'').'><summary>Image <small>Optional</small></summary>';
+        if($image){
+            $out.='<div data-dm-image-source>'.self::image_markup($image,$alt).'</div><input type="hidden" name="email_image_id" value="'.esc_attr($ref).'"><input type="hidden" name="email_image_seal" value="'.esc_attr(self::image_seal($ref,$uid)).'"><label><input type="checkbox" name="email_image_keep" value="yes" checked> Include this image</label>';
+        }elseif($ref)$out.='<p role="status">This artwork is unavailable or not a JPG/PNG. You can add a different image or save without one.</p>';
+        return $out.'<label>'.($image?'Replace image':'Add an image').'<input type="file" name="email_image_upload" accept="image/jpeg,image/png"><small>JPG or PNG, up to 2 MB. Only use images you can email.</small></label><label>Image description <small>Optional. Describe it for people who can’t see it.</small><input name="email_image_alt" maxlength="200" value="'.esc_attr($alt).'"></label><label>Show image<select name="email_image_position"><option value="above"'.($above?' selected':'').'>Above the message</option><option value="below"'.(!$above?' selected':'').'>Below the message</option></select></label></details>';
+    }
     private static function card($draft){
         $p=$draft['product']??null;
         if(!$p)return '';
         $image=!empty($draft['art'])&&$p['image']?'<img src="'.esc_url($p['image']).'" alt="'.esc_attr($p['title']).'" style="width:100%;max-width:480px;height:auto;display:block;margin:16px auto">':'';
         return $image.'<p style="color:#a2f481">'.esc_html($p['price']?($p['sale']?'Offer price · ':'').$p['price']:'See current prices in the shop').'</p>';
     }
-    private static function preview($draft,$manage=''){
+    private static function preview($draft,$manage='',$image=null,$mail=false){
         $footer=$manage?'<p>You subscribed to Dark Trooper Recordings. <a style="color:#a2f481" href="'.esc_url($manage).'">Unsubscribe or change preferences</a></p>':'<p>Preview only · No subscribers will receive this test.</p>';
         $url=$draft['url'];
+        if(!$mail&&!empty($draft['image'])&&!$image)$image=self::email_image($draft,get_current_user_id());
+        $picture=self::image_markup($image,$draft['image']['alt']??'',$mail);
+        $above=($draft['image']['position']??'above')==='above';
         $themes=[
             'music'=>['RELEASE NEWS','Listen now','#a2f481'],
             'shop'=>['FROM THE SHOP','Explore the shop','#ffcb79'],
@@ -895,7 +971,7 @@ final class DTRMS_Newsletter {
             }
         }
         $button=$url?'<p style="margin:24px 0"><a style="display:inline-block;background:'.$colour.';color:#111;padding:14px 22px;border-radius:8px;text-decoration:none;font-weight:bold" href="'.esc_url($url).'">'.esc_html($draft['product']['action']??$action).'</a></p>':'';
-        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:auto;background:#111c16;color:#fff;font:17px/1.6 Arial,sans-serif"><tr><td style="padding:24px;border-top:5px solid '.$colour.'"><b style="color:#a2f481">DARK TROOPER RECORDINGS</b><p style="font-size:13px;letter-spacing:2px;color:'.$colour.'">'.$label.'</p><h2 style="color:white;line-height:1.2">'.esc_html($draft['subject']).'</h2><p>'.nl2br(esc_html($draft['body'])).'</p>'.self::card($draft).$button.$stories.'<div style="border-top:1px solid #43564a;font-size:14px;color:#d6e5da">'.$footer.'</div></td></tr></table>';
+        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:auto;background:#111c16;color:#fff;font:17px/1.6 Arial,sans-serif"><tr><td style="padding:24px;border-top:5px solid '.$colour.'"><b style="color:#a2f481">DARK TROOPER RECORDINGS</b><p style="font-size:13px;letter-spacing:2px;color:'.$colour.'">'.$label.'</p><h2 style="color:white;line-height:1.2">'.esc_html($draft['subject']).'</h2>'.($above?$picture:'').'<p>'.nl2br(esc_html($draft['body'])).'</p>'.($above?'':$picture).self::card($draft).$button.$stories.'<div style="border-top:1px solid #43564a;font-size:14px;color:#d6e5da">'.$footer.'</div></td></tr></table>';
     }
     // Read-only suggestions. A visit never changes the saved draft or queue.
     static function monthly($workspace,$today){
@@ -1254,14 +1330,19 @@ final class DTRMS_Newsletter {
         $sources=[];
         foreach(array_reverse((array)($state['campaigns']??[])) as $campaign){
             foreach(array_reverse((array)($campaign['drafts']??[])) as $draft){
-                if(!in_array($draft['kind']??'',['Facebook post','Instagram post'],true)||empty($draft['approved'])||!is_string($draft['text']??null)||!trim($draft['text']))continue;
+                if(!empty($draft['contactId'])||!in_array($draft['kind']??'',['Facebook post','Instagram post'],true)||empty($draft['approved'])||!is_string($draft['text']??null)||!trim($draft['text']))continue;
                 $subject=wp_html_excerpt(sanitize_text_field($campaign['name']??''),150);
                 $link=$draft['post']['postLink']??$campaign['link']??'';
                 $body=sanitize_textarea_field($draft['text']);
-                $id=hash('sha256',wp_json_encode([$subject,$body,$link,$draft['kind']]));
+                $art=$draft['imageId']??'';
+                $id=hash('sha256',wp_json_encode([$campaign['id']??'',$draft['id']??'',$subject,$body,$link,$draft['kind'],$art]));
                 $type=$campaign['type']??'';
                 $topic=preg_match('/radio|event|show/i',$type)?'radio':(preg_match('/mentor|education|course/i',$type)?'education':(preg_match('/merch|shop|product/i',$type)?'shop':'music'));
                 $sources[$id]=['subject'=>$subject,'body'=>$body,'topic'=>$topic,'url'=>is_string($link)&&strpos($link,'https://')===0?esc_url_raw($link,['https']):'','kind'=>$draft['kind']];
+                if(is_string($art)&&preg_match('/^[a-f0-9]{64}$/D',$art)){
+                    $alt=wp_html_excerpt(sanitize_text_field($draft['post']['postAlt']??''),200);
+                    $sources[$id]['image']=['id'=>$art,'alt'=>$alt,'position'=>'above'];
+                }
                 if(count($sources)>=30)return $sources;
             }
         }
@@ -1394,7 +1475,7 @@ final class DTRMS_Newsletter {
             }
             if($task==='reuse'){
                 $copy=$sources[self::field('source')]??null;
-                $notice=$copy?'Review the wording, audience and link. Your saved draft changes only when you save.':'This post changed. Choose another post.';
+                $notice=$copy?'Review the wording, image and audience. Your saved draft changes only when you save.':'This post changed. Choose another post.';
             }
             if($task==='save'){
                 $replacement=self::field('replacement')==='yes';
@@ -1414,6 +1495,17 @@ final class DTRMS_Newsletter {
                     $draft['product']=$fresh['product'];
                     $draft['snapshot']=$fresh['snapshot'];
                     $draft['art']=self::field('art')==='yes';
+                }else{
+                    $image_id='';
+                    $upload=$_FILES['email_image_upload']??[];
+                    if(isset($upload['error'])&&(int)$upload['error']!==UPLOAD_ERR_NO_FILE){
+                        $image_id=self::upload_email_image($uid,$upload);
+                        if(is_wp_error($image_id))wp_die(esc_html($image_id->get_error_message().' Your saved draft is unchanged. Use Back to keep editing.'));
+                    }elseif(self::field('email_image_keep')==='yes'){
+                        $image_id=self::field('email_image_id');
+                        if(!preg_match('/^[a-f0-9]{64}$/D',$image_id)||!hash_equals(self::image_seal($image_id,$uid),self::field('email_image_seal'))||!self::email_image(['image'=>['id'=>$image_id]],$uid))wp_die('The email image is unavailable. Reopen the draft and replace or remove it.');
+                    }
+                    if($image_id)$draft['image']=['id'=>$image_id,'alt'=>wp_html_excerpt(sanitize_text_field(self::field('email_image_alt')),200),'position'=>self::field('email_image_position')==='below'?'below':'above'];
                 }
                 update_user_meta($uid,$key,wp_slash($draft),$stored);
                 $latest=get_user_meta($uid,$key,true);
@@ -1471,7 +1563,7 @@ final class DTRMS_Newsletter {
                 if($shop)$starter.=self::picker($nonce,$task==='search');
                 if($sources){
                     $starter.='<details><summary>Reuse an approved social post</summary><form method="post">'.$nonce.'<label>Choose a saved post<select name="source">';
-                    foreach($sources as $id=>$item)$starter.='<option value="'.esc_attr($id).'">'.esc_html($item['subject'].' · '.$item['kind'].' · '.wp_html_excerpt($item['body'],45)).'</option>';
+                    foreach($sources as $id=>$item)$starter.='<option value="'.esc_attr($id).'">'.esc_html($item['subject'].' · '.$item['kind'].' · '.wp_html_excerpt($item['body'],45).(!empty($item['image'])?' · Artwork':'')).'</option>';
                     $starter.='</select></label><button name="task" value="reuse">Use this post</button></form></details>';
                 }
                 if($weekly)$starter.='<p><a href="'.esc_url(add_query_arg('weekly_digest','1',self::mail_screen('compose'))).'">Review Dex’s weekly newsletter draft &rarr;</a></p>';
@@ -1497,14 +1589,16 @@ final class DTRMS_Newsletter {
                 if($product['image'])$extra.='<p><label><input type="checkbox" name="art" value="yes" '.checked(!empty($draft['art']),true,false).'> Include the shop image. I have permission to use it.</label></p>';
                 $out.='<form class="dm-plain" data-dm-starter method="post">'.$nonce.'<button class="dm-secondary" name="task" value="blank">Write a plain email instead</button></form>';
             }
-            $out.='<div class="dm-composer"><section class="dm-write"><span class="dm-kicker">YOUR DRAFT</span><h2>Write your email</h2>'.$starter.'<form method="post" action="'.esc_url(self::mail_screen('compose')).'" data-dm-compose>'.$nonce.'<label>Subject line<input name="subject" placeholder="e.g. New on Dark Trooper this Friday" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="8" placeholder="Lead with the news and tell people what they can do next.">'.esc_textarea($draft['body']).'</textarea></label>'.($multi?'<input type="hidden" name="topic" value="'.esc_attr($draft['topic']).'"><p><label><input type="checkbox" name="personalised" value="yes" '.checked(self::personalised($draft),true,false).'> Personalise sections by subscriber interests</label></p><small>Everyone receives the same subject and introduction. Keep both general. Turn this off to reach only subscribers who chose every topic.</small>':'<label>Who’s it for?<small>Only confirmed subscribers to the chosen topic can receive it.</small><select name="topic">'.$options.'</select></label>').$extra.($multi?'':'<details '.($draft['url']?'open':'').'><summary>Button link · optional</summary><p>Paste the product, release or event page. Studio adds a button matched to the topic.</p><label>Destination<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label></details>').$draftFields.'<button name="task" value="save">Save and preview &rarr;</button><small>No email is sent when you save.</small></form></section>'.
-                '<aside class="dm-live" data-dm-live hidden><span class="dm-kicker">QUICK PREVIEW</span><div class="dm-envelope"><small>DARK TROOPER RECORDINGS</small><p data-dm-topic></p><h3 data-dm-subject></h3><p data-dm-body></p><span class="dm-button" data-dm-link hidden>Open link</span></div><p>Save to see the full email, including product images or roundup sections.</p></aside></div>';
+            $out.='<div class="dm-composer"><section class="dm-write"><span class="dm-kicker">YOUR DRAFT</span><h2>Write your email</h2>'.$starter.'<form method="post" enctype="multipart/form-data" action="'.esc_url(self::mail_screen('compose')).'" data-dm-compose>'.$nonce.'<label>Subject line<input name="subject" placeholder="e.g. New on Dark Trooper this Friday" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label><label>Message<textarea required name="body" rows="8" placeholder="Lead with the news and tell people what they can do next.">'.esc_textarea($draft['body']).'</textarea></label>'.(!$multi&&empty($draft['product'])?self::image_fields($draft,$uid):'').($multi?'<input type="hidden" name="topic" value="'.esc_attr($draft['topic']).'"><p><label><input type="checkbox" name="personalised" value="yes" '.checked(self::personalised($draft),true,false).'> Personalise sections by subscriber interests</label></p><small>Everyone receives the same subject and introduction. Keep both general. Turn this off to reach only subscribers who chose every topic.</small>':'<label>Who’s it for?<small>Only confirmed subscribers to the chosen topic can receive it.</small><select name="topic">'.$options.'</select></label>').$extra.($multi?'':'<details '.($draft['url']?'open':'').'><summary>Button link · optional</summary><p>Paste the product, release or event page. Studio adds a button matched to the topic.</p><label>Destination<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label></details>').$draftFields.'<button name="task" value="save">Save and preview &rarr;</button><small>No email is sent when you save.</small></form></section>'.
+                '<aside class="dm-live" data-dm-live hidden><span class="dm-kicker">QUICK PREVIEW</span><div class="dm-envelope"><small>DARK TROOPER RECORDINGS</small><p data-dm-topic></p><h3 data-dm-subject></h3><img class="dm-preview-image" alt="" data-dm-preview-image hidden><p data-dm-body></p><span class="dm-button" data-dm-link hidden>Open link</span></div><p>Save to see the full email, including any shop images or roundup sections.</p></aside></div>';
             self::page('Email marketing',$out);
         }
         $testTo=wp_get_current_user()->user_email;
         $showPreview=$step==='preview'&&$draft['subject'];
         $saved_ids=$showPreview&&$on?self::recipients($draft):null;
         if($showPreview){
+            if(!empty($draft['image'])&&!self::email_image($draft,$uid))$out.='<p class="dm-notice" role="status">The image can’t be opened. Replace or remove it before sending a test.</p>';
+            if(!empty($draft['image']))$out.='<p>When the test arrives, check that the image appears in the email before marking it received.</p>';
             $out.='<nav class="dm-steps" aria-label="Compose steps"><a href="'.esc_url(self::mail_screen('compose')).'">&larr; 1 · Edit draft</a><span aria-current="step">2 · Preview &amp; test</span></nav><section class="dm-saved"><span class="dm-kicker">SAVED PREVIEW</span><h2>Review your email</h2>'.self::preview($draft).'</section>';
             $out.=self::readiness_panel($uid,$draft,$nonce,$testTo,count($saved_ids??[]),$admin,$on,$limits);
         }
