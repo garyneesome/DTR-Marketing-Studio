@@ -1,6 +1,6 @@
 async function phoneVideoChecks(){
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('node:path');
-const browser=await chromium.launch({headless:true,...(process.env.DTR_CHROMIUM?{executablePath:process.env.DTR_CHROMIUM}:{})});
+const browser=await chromium.launch({headless:true,...(process.env.DTR_CHROMIUM?{executablePath:process.env.DTR_CHROMIUM,args:['--no-sandbox','--disable-dev-shm-usage']}:{})});
 try{
  for(const viewport of [{width:320,height:570},{width:390,height:844},{width:980,height:1550}]){
   const page=await browser.newPage({viewport,isMobile:true,hasTouch:true}),errors=[],requests=[];
@@ -57,11 +57,11 @@ try{
    wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(8000,24);wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(wav.length-44,40);
    for(let i=0;i<16000;i++)wav.writeInt16LE(Math.round(1500*Math.sin(i/8)),44+i*2);
    await page.evaluate(()=>{
-    window.videoTest={choice:'pass',profiles:[],supported:true};
+    window.videoTest={choice:'pass',profiles:[],styles:[],supported:true};
     const engine=window.DTRMSMusic;
     engine.supportedMime=()=>window.videoTest.supported?'video/webm':'';
-    engine.render=async ({profile,signal})=>{
-     const fixture=window.videoTest;fixture.profiles.push(profile.name);
+    engine.render=async ({profile,signal,style})=>{
+     const fixture=window.videoTest;fixture.profiles.push(profile.name);fixture.styles.push(style);
      if(fixture.choice==='fail')throw new Error('Fixture encoder stopped.');
      if(fixture.choice==='cancel')await new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(new Error('Video creation cancelled.')),{once:true}));
      return {profile,blob:new Blob(['test renderer output'],{type:'video/webm'})};
@@ -70,10 +70,29 @@ try{
    await dialog.locator('#ms-music-file').setInputFiles({name:'fixture.wav',mimeType:'audio/wav',buffer:wav});
    const create=dialog.getByRole('button',{name:'Create my video automatically',exact:true}),recovery=dialog.locator('#ms-video-recovery'),progress=page.locator('.ms-ai-operation[open]'),replaceConfirm=page.locator('.ms-confirm-dialog[open] [data-confirm-yes]'),rights=dialog.locator('#ms-music-rights'),performance=dialog.locator('#ms-video-performance'),video=dialog.locator('#ms-music-preview'),approval=dialog.locator('[name="videoApproved"]');
    await rights.check();
-   await dialog.locator('#ms-video-advanced > summary').tap();
+   const advanced=dialog.locator('#ms-video-advanced'),styleGrid=advanced.locator('.ms-video-style-grid'),sample=styleGrid.locator('[data-style-sample="Prism Tide"]');
+   assert.equal(await sample.evaluate(el=>el.hidden),true,'Do not paint the samples until requested.');
+   await advanced.locator(':scope > summary').tap();
+   await sample.waitFor({state:'visible'});
+   const stats=await sample.evaluate(el=>{
+    const ctx=el.getContext('2d'),colors=ctx.getImageData(0,0,el.width,el.height).data;
+    let count=0;for(let i=3;i<colors.length;i+=4)if(colors[i]===255)count++;
+    return {filled:count===el.width*el.height,width:el.width,height:el.height};
+   });
+   assert.deepEqual(stats,{filled:true,width:160,height:90});
+   assert.equal(await styleGrid.locator('canvas:visible').count(),5);
+   const prism=styleGrid.getByRole('button',{name:/Prism Tide/});
+   await prism.tap();
+   assert.equal(await dialog.locator('#ms-music-style').inputValue(),'Prism Tide');
+   assert.equal(await prism.getAttribute('aria-pressed'),'true');
+   assert.equal(await styleGrid.locator('[aria-pressed="true"]').count(),1);
+   assert.equal(await dialog.locator('#ms-motion-preview').isVisible(),false,'Style tiles must not start motion unexpectedly.');
+   if(process.env.DTR_VIDEO_SCREEN)await styleGrid.screenshot({path:'/tmp/dtr57-grid.png'});
    await performance.selectOption('High quality');
-   await dialog.locator('#ms-video-advanced > summary').tap();
-   await create.tap();
+   // Selecting a style keeps the first-time rights requirement in place.
+   await rights.check();
+   await advanced.getByRole('button',{name:'Create my music video',exact:true}).tap();
+   assert.deepEqual(await page.evaluate(()=>window.videoTest.styles),['Prism Tide']);
    await progress.getByRole('button',{name:'Review my changes'}).tap();
    await approval.check();
    const previous=await video.getAttribute('src');

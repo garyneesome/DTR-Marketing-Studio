@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.56
+Stable tag: 0.275.57
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.57: Adds Prism Tide, a locally rendered iridescent water style, and real renderer stills in the mobile video style picker.
 
 0.275.56: Dex identifies an earlier phone handover, a due manual reminder, or a Buffer reminder or approval, with a direct next step for the saved post.
 0.275.55: Reopen the saved test from sending setup and keep safe troubleshooting for a failed private test.

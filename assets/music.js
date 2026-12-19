@@ -19,7 +19,7 @@ async function decode(file){
 }
 function sceneMix(time,duration){const t=Math.max(0,Math.min(1,time/Math.max(.001,duration)));const alpha=t<.2?0:t<.3?(t-.2)/.1:t<.72?1:t<.86?1-(t-.72)/.14:0;return Math.max(0,Math.min(1,alpha));}
 const psychedelicStyles=['Psychedelic Rave','Acid Jungle','Neon Dream','Fractal Energy'];
-const fluidStyles=['Liquid Chrome','Prismatic Ink','Cosmic Bloom','Aurora Flow','Ocean Caustics','Liquid Marble','Solar Nebula'];
+const fluidStyles=['Liquid Chrome','Prismatic Ink','Cosmic Bloom','Aurora Flow','Ocean Caustics','Liquid Marble','Solar Nebula','Prism Tide'];
 const styles=[...fluidStyles,'Underground cinematic','High energy','Release showcase','Old-school jungle',...psychedelicStyles,'Audio spectrum','Artwork pulse'];
 const richStyles=[...fluidStyles,...psychedelicStyles];
 const intensities=['Subtle','Balanced','High'];
@@ -48,7 +48,7 @@ function audioSummary(analysis,length){
 function localDirection(genre,summary={}){
  const g=String(genre||'').toLowerCase(),busy=summary.onsetsPerSecond>=1.2||summary.variation>=.25;
  if(/ambient|liquid|chill|downtempo|acoustic/.test(g))return {styles:['Liquid Chrome','Ocean Caustics','Aurora Flow','Cosmic Bloom'],intensity:'Subtle',pacing:'Extended music'};
- if(/jungle|drum\s*(?:&|and|n)\s*bass|dnb|breakbeat|rave/.test(g))return {styles:['Prismatic Ink',busy?'Liquid Marble':'Solar Nebula','Cosmic Bloom','Aurora Flow'],intensity:busy?'High':'Balanced',pacing:'Extended music'};
+ if(/jungle|drum\s*(?:&|and|n)\s*bass|dnb|breakbeat|rave/.test(g))return {styles:['Prismatic Ink',busy?'Liquid Marble':'Prism Tide','Cosmic Bloom','Aurora Flow'],intensity:busy?'High':'Balanced',pacing:'Extended music'};
  return {styles:['Solar Nebula',busy?'Liquid Marble':'Ocean Caustics','Liquid Chrome','Aurora Flow'],intensity:'Balanced',pacing:'Extended music'};
 }
 function scenePlan(length,peaks=[],direction=null){
@@ -66,7 +66,7 @@ function releaseFootage(slots){for(const slot of slots||[]){for(const frame of s
 function stockSuggestions(genre,style){
  const all=['Abstract neon lights','Psychedelic liquid patterns','Night city motion','Vinyl record spinning','Underground club lighting','Space nebula','Ocean waves'];
  const g=String(genre||'').toLowerCase(),s=String(style||'');
- const pick=/liquid|ambient|chill/.test(g)||s==='Liquid Chrome'?[6,5,1]:/jungle|bass|breakbeat|rave|dnb/.test(g)||['Psychedelic Rave','Acid Jungle','Fractal Energy','Prismatic Ink'].includes(s)?[1,0,2,3]:[0,2,5,3];
+ const pick=/liquid|ambient|chill/.test(g)||s==='Liquid Chrome'?[6,5,1]:/jungle|bass|breakbeat|rave|dnb/.test(g)||['Psychedelic Rave','Acid Jungle','Fractal Energy','Prismatic Ink','Prism Tide'].includes(s)?[1,0,2,3]:[0,2,5,3];
  return [...new Set([...pick.map(i=>all[i]),...all])];
 }
 // Rank candidates by available metadata, not claims about unseen video content.
@@ -228,6 +228,7 @@ const fluidPalettes={
  'Ocean Caustics':[[3,20,48],[5,60,118],[8,139,189],[13,230,211],[185,255,240],[237,255,255],[65,152,211],[25,64,139]],
  'Liquid Marble':[[24,6,52],[110,17,172],[234,31,147],[255,102,59],[255,223,111],[84,235,203],[19,157,242],[70,29,172]],
  'Solar Nebula':[[18,9,49],[100,15,113],[209,38,108],[255,102,43],[255,201,65],[255,245,181],[89,179,248],[46,27,118]],
+ 'Prism Tide':[[8,11,39],[29,31,108],[24,110,170],[28,216,191],[125,244,215],[166,127,250],[233,65,176],[116,30,115]],
  'Liquid Chrome':[[4,12,36],[17,28,95],[15,104,183],[0,219,220],[122,255,229],[248,249,255],[66,138,222],[72,15,132]],
  'Prismatic Ink':[[14,6,44],[89,14,167],[243,25,152],[255,85,42],[255,215,53],[31,232,169],[19,137,244],[94,29,210]],
  'Cosmic Bloom':[[5,7,28],[40,14,95],[131,28,177],[255,67,159],[255,171,116],[100,216,255],[33,81,191],[28,11,70]],
@@ -259,7 +260,20 @@ function fluidPixels(data,width,height,time,style,drive=0,seed=0,intensity='Bala
    const b=py+.28*sin(px*5.5-phase*.8+turn)+.11*sy;
    const r=Math.sqrt(a*a+b*b),swirl=sin(r*6-phase*1.6+turn),p=a+.20*sin(b*6.2+swirl+phase),q=b+.16*cos(a*7.4-swirl-phase*.65);
    let f,shine,depth;
-   if(material==='Ocean Caustics'){
+   if(material==='Prism Tide'){
+    // Broad currents carry iridescent ripples across the surface. Slow
+    // carrier waves keep the motion flowing rather than flashing with beats.
+    const drift=q*.59+p*.76+phase*.29;
+    const current=p+.34*sin(q*2.8-phase*.65+turn)+.14*sin(drift*4.2);
+    const swell=sin(current*5.4-q*2.35-phase*.87+1.2*sin(drift));
+    const wake=sin(q*8.9+current*6.3+phase*.82+2.1*swell);
+    const sheen=cos(q*16.5-current*9.3+phase*1.08+2.4*wake);
+    const pool=.5+.5*sin(current*3.3+q*1.1+phase*.62+.7*swell);
+    const ridge=clamp(1-abs(wake*.58+sheen*.42));
+    f=.47+.18*swell+.135*wake+.10*pool+.028*sheen+.022*bass;
+    shine=ridge*ridge*ridge*ridge*ridge*(.31+.08*bass)+pool*pool*pool*.085;
+    depth=.74+.26*pool;
+   }else if(material==='Ocean Caustics'){
     // Three refracted wave families create moving cellular pools of light.
     const u1=p*8.8+q*3.4+phase*1.2+1.6*sin(q*4.2-phase),u2=q*9.3-p*4.6-phase*.94+1.35*cos(p*5.3+phase),u3=(p-q)*7.2+phase*.8;
     const a1=sin(u1),a2=sin(u2),a3=cos(u3);
@@ -317,6 +331,15 @@ function fluidPixels(data,width,height,time,style,drive=0,seed=0,intensity='Bala
  }
  return data;
 }
+// Static samples use the same material as the opening/motion scenes.
+// Bound the raster and never start playback or need a track for these swatches.
+function paintStyleSample(canvas,style){
+ if(!richStyles.includes(style))return false;
+ const ctx=canvas.getContext('2d');if(!ctx)return false;
+ const width=canvas.width=160,height=canvas.height=90,pixels=ctx.createImageData(width,height);
+ fluidPixels(pixels.data,width,height,2.7,style,.32,1,'Balanced',{bass:.27,mid:.17,treble:.08});
+ ctx.putImageData(pixels,0,0);return true;
+}
 const fluidCanvases=new WeakMap();
 function fluidBackground(ctx,time,style,drive,seed,stage,bands,intensity,profile){
  const w=ctx.canvas.width,h=ctx.canvas.height,doc=ctx.canvas.ownerDocument||globalThis.document;
@@ -332,7 +355,7 @@ function fluidBackground(ctx,time,style,drive,seed,stage,bands,intensity,profile
  if(['Cosmic Bloom','Solar Nebula'].includes(fluidAliases[style]||style)){
   ctx.save();for(let k=0;k<55;k++){const px=((k*.618033+seed*.07+time*.003)%1+1)%1*w,py=((k*.414213+seed*.11-time*.006)%1+1)%1*h;const size=.7+(k%5)*w*.0008;ctx.globalAlpha=.15+.35*(.5+.5*Math.sin(time*.65+k));ctx.fillStyle=k%3?'#c8eaff':'#ffd7a2';ctx.beginPath();ctx.arc(px,py,size,0,Math.PI*2);ctx.fill();}ctx.restore();
  }
- const accent=style==='Ocean Caustics'?'#89fff2':style==='Liquid Marble'?'#ffb46b':style==='Solar Nebula'?'#ffb85c':style==='Liquid Chrome'?'#5cf5ed':style==='Aurora Flow'?'#6fffc5':style==='Cosmic Bloom'?'#ff81c8':style==='Acid Jungle'?'#caff51':'#ff6ac9';
+ const accent=style==='Prism Tide'?'#80f3df':style==='Ocean Caustics'?'#89fff2':style==='Liquid Marble'?'#ffb46b':style==='Solar Nebula'?'#ffb85c':style==='Liquid Chrome'?'#5cf5ed':style==='Aurora Flow'?'#6fffc5':style==='Cosmic Bloom'?'#ff81c8':style==='Acid Jungle'?'#caff51':'#ff6ac9';
  return {dark:'#080b1d',accent,light:'#e8fbff'};
 }
 function cinematicBackground(ctx,time,style,drive,seed,stage,bands,intensity,measured,profile){
@@ -465,5 +488,5 @@ async function renderInternal({audio,cover,start,length,style,scene,artwork,meta
   const blob=await done;if(!blob.size||blob.size>16000000)throw Error('The recorded video is empty or exceeds 16 MB. Try Lightweight mode or a shorter excerpt.');return {blob,mime:blob.type,clip,profile:profile.name};
  }finally{clearTimeout(timeout);clearTimeout(resumeTimer);cancelAnimationFrame(frameId);signal?.removeEventListener('abort',abort);if(rec?.state==='recording')rec.stop();if(started)try{source.stop();}catch{}stream?.getTracks().forEach(t=>t.stop());if(ctx&&ctx.state!=='closed')await ctx.close().catch(()=>{});releaseFootage(settings.footage);if(cv){const release=canvas=>{const fluid=fluidCanvases.get(canvas);if(fluid){fluid.canvas.width=1;fluid.canvas.height=1;fluidCanvases.delete(canvas);}};release(cv);const layer=transitionCanvases.get(cv);if(layer){release(layer);layer.width=1;layer.height=1;}cv.width=1;cv.height=1;}}
 }
-return {renderModes,renderProfile,releaseFootage,sceneTransition,energyAccent,artRevealLayout,stockSuggestions,stockSource,rankStock,autoDirection,footageLimits,footagePlan,footageFrame,inspectFootage,prepareFootage,validateDirection,parseDirection,audioSummary,localDirection,directorPacings,directorScenes,chooseClip,clampClip,supportedMime,decode,render,sceneMix,styles,psychedelicStyles,fluidStyles,richStyles,fluidPixels,intensities,intensityValue,raveHue,soundBands,cinematicStyle,analyseClip,scenePlan,sceneAt,frame};
+return {renderModes,renderProfile,releaseFootage,sceneTransition,energyAccent,artRevealLayout,stockSuggestions,stockSource,rankStock,autoDirection,footageLimits,footagePlan,footageFrame,inspectFootage,prepareFootage,validateDirection,parseDirection,audioSummary,localDirection,directorPacings,directorScenes,chooseClip,clampClip,supportedMime,decode,render,sceneMix,styles,psychedelicStyles,fluidStyles,richStyles,fluidPixels,paintStyleSample,intensities,intensityValue,raveHue,soundBands,cinematicStyle,analyseClip,scenePlan,sceneAt,frame};
 });
