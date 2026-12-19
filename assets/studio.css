@@ -1971,3 +1971,21 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 @media(max-width:740px){
  .dtrms-front #dtrms-app :is(#ms-flow-new,#ms-flow-platforms)>button[type=submit]{min-height:48px;width:100%}
 }
+
+/* The final image-post check: preview, fix, confirm, then choose a method. */
+#dtrms-app .ms-photo-review-link{display:none}
+#dtrms-app .ms-simple-photo-wizard[data-wizard-current=review] .ms-photo-review-link{display:block;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
+#dtrms-app .ms-photo-review-link p{margin:3px 0 0;color:var(--muted)}
+.dtrms-front #dtrms-app .ms-simple-photo-wizard[data-wizard-current=review] .ms-instagram-preview{border-radius:16px;max-width:100%;box-sizing:border-box;padding:14px}
+.dtrms-front #dtrms-app .ms-simple-photo-wizard[data-wizard-current=review] #ms-instagram-canvas{display:block;width:auto;height:auto;max-width:100%;max-height:min(40dvh,320px);margin:auto;object-fit:contain;border-radius:8px;outline:1px solid #0002;outline-offset:-1px}
+.dtrms-front #dtrms-app .ms-simple-photo-wizard[data-wizard-current=review] #ms-instagram-preview-text{max-height:none;white-space:pre-wrap;overflow-wrap:anywhere}
+.dtrms-front #dtrms-app .ms-simple-photo-wizard[data-wizard-current=review] :is(#ms-instagram-count,.ms-post-exports){display:none}
+#dtrms-app .ms-photo-review-edit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px}
+#dtrms-app .ms-photo-review-edit>.ms-btn{min-height:48px;margin:0;padding:8px;white-space:normal;line-height:1.25;text-wrap:balance}
+.dtrms-front #dtrms-app .ms-simple-photo-wizard[data-wizard-current=review] .ms-wizard-actions{position:static;inset:auto;box-shadow:none;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.dtrms-front #dtrms-app .ms-simple-photo-wizard[data-wizard-current=review] .ms-wizard-actions>.ms-btn.primary{grid-row:auto;min-height:52px}
+#dtrms-app .ms-photo-review-options summary{display:list-item;align-content:center;min-height:48px;padding:8px 10px;border-radius:10px;cursor:pointer;color:var(--studio-deep,var(--ink))}
+#dtrms-app .ms-photo-review-options[open]{padding:4px 8px 8px;border:1px solid var(--line);border-radius:12px}
+#dtrms-app .ms-photo-review-options .ms-btn{width:100%;min-height:44px;margin:4px 0 0}
+#dtrms-app .ms-photo-review-options summary:focus-visible{outline:2px solid var(--studio-accent,var(--ink));outline-offset:2px}
+.dtrms-front #dtrms-app .ms-simple-photo-wizard[data-wizard-current=review] #ms-context-guide:is([data-guide-state=ready],[data-guide-target=approval]){display:none}

@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.75
+Stable tag: 0.275.76
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.76: Simplifies phone review for image posts: preview the artwork, caption and link together, edit directly, and choose how to publish only after approval.
 
 0.275.75: Makes phone post setup simpler: two basics up front, feed platforms first, and optional formats and timing one tap away.
 

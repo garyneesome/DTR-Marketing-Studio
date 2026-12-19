@@ -288,6 +288,7 @@ module.exports=async browser=>{
     await dialog.getByRole('heading',{name:'Create your '+kind,exact:true}).waitFor();
     await dialog.getByRole('button',{name:'Review my draft',exact:true}).click();
     await dialog.getByRole('checkbox',{name:'I have checked the wording, link and artwork rights'}).check();
+    if(await dialog.locator('.ms-photo-review-options').isVisible())await dialog.getByText('Save without publishing',{exact:true}).click();
     await dialog.getByRole('button',{name:'Approve & save',exact:true}).click();
    };
    await page.getByRole('button',{name:'Review Instagram post',exact:true}).click();
