@@ -945,6 +945,7 @@ await dexPage.evaluate(()=>{window.DTRMS={mailDesk:'https://dex.test/?dtrms_mail
 for(const name of ['model','artwork','av','music','training','studio'])await dexPage.addScriptTag({path:path.resolve('assets/'+name+'.js')});
 }
 await loadDexFixture();
+await dexPage.locator(".ms-today-tools>summary").tap();
 await dexPage.locator('[data-action="nav:weekly"]:visible').first().tap();
 await dexPage.locator('[data-dex-week]').waitFor();
 assert.match(await dexPage.locator('[data-dex-week]').innerText(),/What to promote next/);
