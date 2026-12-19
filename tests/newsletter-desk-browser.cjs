@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { readFileSync } = require('node:fs');
+const { createServer } = require('node:http');
 module.exports = async function newsletterDesk(browser) {
     // These calls run the real PHP form handlers, not the browser fixture's router.
     const submitSettings = fields => JSON.parse(execFileSync(process.env.DTRMS_PHP || 'php',
@@ -22,6 +23,9 @@ module.exports = async function newsletterDesk(browser) {
         const page = await browser.newPage({ viewport: { width, height: 800 } });
         const errors = [];
         let staleDraft=false;
+        let previewPosts=0, mockMail=0;
+        const results=new Map();
+        const php=(...args)=>execFileSync(process.env.DTRMS_PHP || 'php',['tests/newsletter-desk.php',...args],{encoding:'utf8'});
         page.on('pageerror', error => errors.push(error.message));
         await page.route('https://desk.test/**', async route => {
             const url = new URL(route.request().url());
@@ -30,16 +34,12 @@ module.exports = async function newsletterDesk(browser) {
             }
             if(route.request().method()==='POST'){
                 const values=Object.fromEntries(new URLSearchParams(route.request().postData()));
-                if(values.task==='receipt'){
-                    const body=execFileSync(process.env.DTRMS_PHP || 'php',['tests/newsletter-desk.php','preview-receipt',JSON.stringify(values)],{encoding:'utf8'});
-                    return route.fulfill({contentType:'text/html',body});
-                }
                 if(values.task==='reuse'){
                     const body=execFileSync(process.env.DTRMS_PHP || 'php',['tests/newsletter-desk.php','reuse',JSON.stringify(values)],{encoding:'utf8'});
                     return route.fulfill({contentType:'text/html',body});
                 }
                 if(values.task==='search')return route.fulfill({contentType:'text/html',body:screens['shop-search']});
-                assert.equal(values.task,'save','Only a draft is saved, never a test or a queue submission');
+                assert.equal(values.task,'save','No subscriber queue submission is permitted in this fixture');
                 const fixture=staleDraft?'stale':values.replacement==='yes'?'replace':'save';
                 const body=execFileSync(process.env.DTRMS_PHP || 'php',['tests/newsletter-desk.php',fixture,JSON.stringify(values)],{encoding:'utf8'});
                 return route.fulfill({contentType:'text/html',body});
@@ -131,36 +131,112 @@ module.exports = async function newsletterDesk(browser) {
         await page.getByRole('heading',{name:'Friday radio'}).waitFor();
         assert.equal(await page.getByRole('button',{name:/Queue for/}).count(),0);
         assert.deepEqual(errors,[]);
-        const reviewURL='https://desk.test/?dtrms_mail=desk&mail_step=preview&preview_fixture=';
-        await page.goto(reviewURL+'preview-waiting');
-        const check=page.getByRole('region',{name:'Test it yourself'});
-        const audience=page.getByRole('region',{name:'Check the audience'});
-        const retry=check.getByRole('button',{name:'Email saved preview to myself'});
-        await check.getByText('Check your inbox',{exact:true}).waitFor();
-        assert.equal(await retry.isVisible(),false);
-        assert.ok(await audience.getByText('1 confirmed subscriber matches the saved draft.').isVisible());
-        assert.equal(await page.getByRole('button',{name:'Queue for 1 subscriber'}).isVisible(),false);
-        await check.getByText('Send another test',{exact:true}).click();
-        assert.equal(await retry.isVisible(),true);
-        await check.getByText('Send another test',{exact:true}).click();
-        if(process.env.DTRMS_NEWSLETTER_SCREENSHOTS)await page.screenshot({path:process.env.DTRMS_NEWSLETTER_SCREENSHOTS+'/review-'+width+'.png',fullPage:true});
-        await check.getByRole('button',{name:'Mark test as received'}).click();
-        await check.getByText('Test received',{exact:true}).waitFor();
-        assert.ok(await page.getByRole('status').getByText(/No email was sent or queued/).isVisible());
-        assert.equal(await check.getByRole('button',{name:'Mark test as received'}).count(),0);
-        assert.equal(await retry.isVisible(),false);
-        await page.getByText('Schedule saved newsletter',{exact:true}).click();
-        const approved=page.getByRole('checkbox',{name:/approve sending/});
-        assert.equal(await approved.isChecked(),false);
-        assert.notEqual(await approved.getAttribute('required'),null);
-        await page.goto(reviewURL+'preview-rejected');
-        await check.getByText('Test failed',{exact:true}).waitFor();
-        assert.ok(await check.getByText(/FluentSMTP/).isVisible());
-        assert.equal(await retry.isVisible(),true);
-        assert.equal(await check.getByRole('button',{name:'Mark test as received'}).count(),0);
-        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-        assert.deepEqual(errors,[]);
-        await page.close();
+        // Use a real HTTP redirect here: Playwright interception does not follow
+        // a mocked 303 through its route handler.
+        const server=createServer(async (request,response)=>{
+            try {
+                const url=new URL(request.url,origin);
+                if(url.pathname==='/assets/newsletter-desk.js'){
+                    response.writeHead(200,{'Content-Type':'application/javascript'});
+                    response.end(readFileSync('assets/newsletter-desk.js'));
+                    return;
+                }
+                if(url.pathname==='/favicon.ico'){response.writeHead(204);response.end();return;}
+                if(request.method==='POST'){
+                    let body='';
+                    for await(const chunk of request) body+=chunk;
+                    const values=Object.fromEntries(new URLSearchParams(body));
+                    assert.ok(['test','receipt'].includes(values.task));
+                    previewPosts++;
+                    const result=JSON.parse(php(values.task==='test'?'preview-test':'preview-receipt',JSON.stringify(values),url.searchParams.get('simulate')||'accept'));
+                    const next=new URL(result.url);
+                    assert.equal(result.status,303,'The result must load with a fresh GET');
+                    assert.equal(next.searchParams.get('mail_step'),'preview');
+                    const ticket=next.searchParams.get('mail_result');
+                    assert.match(ticket,/^[a-f0-9-]{36}$/);
+                    assert.equal(next.searchParams.size,3,'Only the preview location and a result ID belong in the URL');
+                    assert.equal(result.mail.length,values.task==='test'?1:0);
+                    for(const message of result.mail) assert.deepEqual(message,{to:'studio-operator@example.test',subject:'[Test] June release'});
+                    mockMail+=result.mail.length;
+                    results.set(ticket,{...result,ticket});
+                    response.writeHead(result.status,{location:origin+next.pathname+next.search});
+                    response.end();
+                    return;
+                }
+                const ticket=url.searchParams.get('mail_result');
+                const result=results.get(ticket);
+                const body=result?php('preview-result',JSON.stringify(result)):screens[url.searchParams.get('preview_fixture')];
+                assert.ok(body);
+                response.writeHead(200,{'Content-Type':'text/html; charset=UTF-8','Cache-Control':'no-store'});
+                response.end(body.replaceAll('https://desk.test',origin));
+            }catch(error){
+                errors.push(String(error));
+                response.writeHead(500);
+                response.end('Fixture failed');
+            }
+        });
+        await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+        const origin='http://127.0.0.1:'+server.address().port;
+        try{
+            const reviewURL=origin+'/?dtrms_mail=desk&mail_step=preview&preview_fixture=';
+            await page.goto(reviewURL+'preview-waiting');
+            const check=page.getByRole('region',{name:'Test it yourself'});
+            const audience=page.getByRole('region',{name:'Check the audience'});
+            const retry=check.getByRole('button',{name:'Email saved preview to myself'});
+            await check.getByText('Check your inbox',{exact:true}).waitFor();
+            assert.equal(await retry.isVisible(),false);
+            assert.ok(await audience.getByText('1 confirmed subscriber matches the saved draft.').isVisible());
+            assert.equal(await page.getByRole('button',{name:'Queue for 1 subscriber'}).isVisible(),false);
+            await check.getByText('Send another test',{exact:true}).click();
+            assert.equal(await retry.isVisible(),true);
+            await check.getByText('Send another test',{exact:true}).click();
+            if(process.env.DTRMS_NEWSLETTER_SCREENSHOTS)await page.screenshot({path:process.env.DTRMS_NEWSLETTER_SCREENSHOTS+'/review-'+width+'.png',fullPage:true});
+            await check.getByRole('button',{name:'Mark test as received'}).click();
+            await check.getByText('Test received',{exact:true}).waitFor();
+            assert.ok(await page.getByRole('status').getByText(/No email was sent or queued/).isVisible());
+            assert.equal(previewPosts,1);
+            await page.reload();
+            await check.getByText('Test received',{exact:true}).waitFor();
+            assert.equal(previewPosts,1,'Refreshing after recording a receipt only reads the preview');
+            assert.equal(mockMail,0);
+            assert.equal(await check.getByRole('button',{name:'Mark test as received'}).count(),0);
+            assert.equal(await retry.isVisible(),false);
+            await page.getByText('Schedule saved newsletter',{exact:true}).click();
+            const approved=page.getByRole('checkbox',{name:/approve sending/});
+            assert.equal(await approved.isChecked(),false);
+            assert.notEqual(await approved.getAttribute('required'),null);
+            await page.goto(reviewURL+'preview-rejected');
+            await check.getByText('Test failed',{exact:true}).waitFor();
+            assert.ok(await check.getByText(/FluentSMTP/).isVisible());
+            assert.equal(await retry.isVisible(),true);
+            assert.equal(await check.getByRole('button',{name:'Mark test as received'}).count(),0);
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            assert.deepEqual(errors,[]);
+            await retry.click();
+            await page.getByRole('status').getByText(/Test accepted by WordPress/).waitFor();
+            assert.equal(previewPosts,2);
+            assert.equal(mockMail,1);
+            await page.reload();
+            await page.getByRole('status').getByText(/Test accepted by WordPress/).waitFor();
+            assert.equal(previewPosts,2,'Refresh must not resubmit a test');
+            assert.equal(mockMail,1,'Exactly one mock mail handoff even after refresh');
+            const savedResult=results.get(new URL(page.url()).searchParams.get('mail_result'));
+            for(const variation of [{operator:8},{edit:true},{ticket:'malformed'},{transients:{}}]){
+                const otherView=php('preview-result',JSON.stringify({...savedResult,...variation}));
+                assert.doesNotMatch(otherView,/role="status">Test accepted by WordPress/);
+            }
+            await page.goto(reviewURL+'preview-rejected&simulate=reject');
+            await retry.click();
+            await page.getByRole('status').getByText(/WordPress could not send the test/).waitFor();
+            await page.reload();
+            await page.getByRole('status').getByText(/WordPress could not send the test/).waitFor();
+            assert.equal(previewPosts,3,'Refresh must not resend on a failed test either');
+            assert.equal(mockMail,2);
+        }finally{
+            await page.close();
+            server.closeAllConnections();
+            await new Promise(resolve=>server.close(resolve));
+        }
     }
     console.log('Newsletter setup and composer browser checks passed at 320px and 1024px');
 };

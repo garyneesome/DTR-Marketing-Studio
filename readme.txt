@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.50
+Stable tag: 0.275.51
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.51: Refreshing after a private test or receipt returns to a safe read-only preview.
 0.275.50: Separate private test and audience checks; confirm a test arrived without encouraging a repeat send.
 0.275.49: Start writing straight away. Open Start with Dex to reuse content without crowding the editor.
 0.275.48: Email marketing setup opens the saved step at its own address, so refreshing does not save settings again.

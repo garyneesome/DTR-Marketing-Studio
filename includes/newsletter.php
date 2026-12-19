@@ -265,6 +265,27 @@ final class DTRMS_Newsletter {
             return 'Could not record this test. Refresh the saved preview and check the latest result.';
         return 'Test marked as received. No email was sent or queued.';
     }
+    private static function preview_notice_key($uid,$ticket){
+        return 'dtrms_preview_notice_'.$uid.'_'.$ticket;
+    }
+    private static function preview_redirect($uid,$draft,$notice){
+        // The short-lived result stays server-side, scoped to this operator and draft.
+        $ticket=wp_generate_uuid4();
+        $key=self::preview_notice_key($uid,$ticket);
+        $saved=set_transient($key,[
+            'draft'=>self::preview_signature($draft,wp_get_current_user()->user_email),'message'=>$notice
+        ],180);
+        $url=self::mail_screen('preview');
+        if($saved)$url=add_query_arg('mail_result',$ticket,$url);
+        if(wp_safe_redirect($url,303))exit;
+    }
+    private static function preview_result($uid,$draft,$ticket){
+        if(!is_string($ticket)||!preg_match('/^[a-f0-9-]{36}$/D',$ticket))return '';
+        $saved=get_transient(self::preview_notice_key($uid,$ticket));
+        $current=self::preview_signature($draft,wp_get_current_user()->user_email);
+        if(!is_array($saved)||!is_string($saved['draft']??null)||!hash_equals($current,$saved['draft']))return '';
+        return is_string($saved['message']??null)?$saved['message']:'';
+    }
     private static function readiness_panel($uid,$draft,$nonce,$to,$count,$admin,$on,$limits){
         $history=self::preview_history($uid,$draft);
         $entry=self::preview_entry($uid,$draft,$to);
@@ -1242,12 +1263,17 @@ final class DTRMS_Newsletter {
                 update_user_meta($uid,$key,wp_slash($draft),$stored);
                 $notice=get_user_meta($uid,$key,true)===$draft?'Saved your draft.':'Could not save. Please try again.';
             }
-            if($task==='test')$notice=self::submit_preview_test($uid,$draft,self::field('preview_request'));
-            if($task==='receipt')$notice=self::record_receipt($uid,$draft,self::field('receipt'));
+            if(in_array($task,['test','receipt'],true)){
+                $notice=$task==='test'
+                    ?self::submit_preview_test($uid,$draft,self::field('preview_request'))
+                    :self::record_receipt($uid,$draft,self::field('receipt'));
+                self::preview_redirect($uid,$draft,$notice);
+            }
         }
         $nonce=wp_nonce_field('dtr-mail-desk','_wpnonce',false,false);
         $on=get_option('dtrms_mail_enabled');$limits=get_option('dtrms_mail_limits');
         if(!$post&&$admin&&is_string($_GET['mail_saved']??null))$notice=self::setup_saved_notice($step,$_GET['mail_saved'],$on,$limits);
+        if(!$post&&$step==='preview'&&isset($_GET['mail_result']))$notice=self::preview_result($uid,$draft,$_GET['mail_result']);
         if($copy||in_array($task,['search','generate','reuse','blank','announce'],true))$step='compose';
         if(in_array($task,['save','test','receipt','queue'],true))$step='preview';
         if(in_array($task,['find','pause','resume','cancel','block','remove'],true))$step='manage';

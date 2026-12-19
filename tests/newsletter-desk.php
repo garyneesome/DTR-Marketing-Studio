@@ -15,7 +15,8 @@ function absint($v){return abs((int)$v);}
 function get_option($key,$default=false){return $GLOBALS['opts'][$key]??$default;}
 function update_option($key,$value,$autoload=null){$GLOBALS['opts'][$key]=$value;return true;}
 function wp_safe_redirect($url,$status){
-    echo json_encode(['url'=>$url,'status'=>$status,'options'=>$GLOBALS['opts']]);
+    echo json_encode(['url'=>$url,'status'=>$status,'options'=>$GLOBALS['opts'],'meta'=>$GLOBALS['test_meta']??[],
+        'transients'=>$GLOBALS['test_transients']??[],'mail'=>$GLOBALS['test_mail']??[]]);
     return true;
 }
 function get_the_privacy_policy_link(){return '<a href="/privacy">Privacy policy</a>';}
@@ -25,7 +26,16 @@ function wp_date($v,$stamp=null){return gmdate($v,$stamp??time());}
 function wp_timezone_string(){return "Europe/London";}
 function wp_timezone(){return new DateTimeZone('UTC');}
 function wp_get_current_user(){return (object)['user_email'=>'studio-operator@example.test'];}
-function get_current_user_id(){return 7;}
+function get_current_user_id(){return $GLOBALS['test_operator']??7;}
+function wp_generate_uuid4(){return sprintf('00000000-0000-4000-8000-%012d',++$GLOBALS['test_uuid']);}
+function set_transient($key,$value,$expiry){$GLOBALS['test_transients'][$key]=$value;return true;}
+function get_transient($key){return $GLOBALS['test_transients'][$key]??false;}
+function add_action($event,$callback){}
+function remove_action($event,$callback){}
+function wp_mail($to,$subject,$html,$headers){
+    $GLOBALS['test_mail'][]=['to'=>$to,'subject'=>$subject];
+    return ($GLOBALS['test_transport']??'accept')==='accept';
+}
 function get_current_blog_id(){return 9;}
 function current_user_can($cap){return $cap==='manage_options'||($cap==='edit_products'&&!empty($GLOBALS['test_shop']));}
 function wc_get_product($id){return null;}
@@ -63,6 +73,7 @@ require dirname(__DIR__).'/includes/newsletter.php';
 function must($ok,$message){if(!$ok){fwrite(STDERR,$message."\n");exit(1);}}
 function invoke($name,...$args){$method=new ReflectionMethod(DTRMS_Newsletter::class,$name);$method->setAccessible(true);return $method->invoke(null,...$args);}
 $GLOBALS['opts']=[];
+$GLOBALS['test_uuid']=0;
 if(isset($argv[1])){
     $GLOBALS['test_page']=(object)['post_status'=>'publish','post_content'=>'[woocommerce_checkout]'];
     $_GET=['mail_step'=>$argv[1]];
@@ -73,7 +84,7 @@ if(isset($argv[1])){
         invoke('desk',true);
     }
     $GLOBALS['wpdb']=new class { public $prefix='wp_'; };
-    if(in_array($argv[1],['preview-waiting','preview-received','preview-rejected','preview-receipt'],true)){
+    if(in_array($argv[1],['preview-waiting','preview-received','preview-rejected','preview-receipt','preview-test','preview-result'],true)){
         $draft=['subject'=>'June release','body'=>'A Friday release from the practice shop.','url'=>'','topic'=>'music'];
         $GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=$draft;
         $GLOBALS['opts']=['dtrms_mail_enabled'=>true,'dtrms_mail_limits'=>['hour'=>150,'day'=>500]];
@@ -87,9 +98,18 @@ if(isset($argv[1])){
             function get_results($query){return [(object)['id'=>1,'topics'=>'music','proof'=>'fictional']];}
         };
         $_GET=['mail_step'=>'preview'];
-        if($argv[1]==='preview-receipt'){
+        if(in_array($argv[1],['preview-test','preview-receipt'],true)){
             $_POST=json_decode($argv[2],true);
+            $GLOBALS['test_transport']=$argv[3]??'accept';
             invoke('desk',true);
+        }
+        if($argv[1]==='preview-result'){
+            $result=json_decode($argv[2],true);
+            $GLOBALS['test_meta']=$result['meta'];
+            $GLOBALS['test_transients']=$result['transients'];
+            $GLOBALS['test_operator']=$result['operator']??7;
+            if(!empty($result['edit']))$GLOBALS['test_meta']['_dtrms_newsletter_draft_9']['body']='Edited draft';
+            $_GET['mail_result']=$result['ticket'];
         }
         invoke('desk',false);
     }
