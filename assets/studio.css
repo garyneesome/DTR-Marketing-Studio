@@ -2108,3 +2108,9 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-front #dtrms-app .ms-flow-phone-posts[open] .ms-flow-disclosure-mark::after{content:"−"}
 .dtrms-front #dtrms-app .ms-flow-phone-post-content{padding:0 10px 10px}
 .dtrms-front #dtrms-app .ms-flow-back-help .ms-btn{min-height:44px;margin:0}
+@media(max-width:480px) and (max-height:680px){
+ .dtrms-front #dtrms-app .ms-flow-phone{gap:9px;padding:12px}
+ /* Keep the panel heading for assistive technology; the page title and campaign name are already visible. */
+ .dtrms-front #dtrms-app .ms-flow-phone>h3{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .dtrms-front #dtrms-app .ms-flow-next-tile{gap:8px;padding:12px}
+}
