@@ -135,7 +135,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
    calendarBroken=false;
    await groupForm.locator('[value=Story]').uncheck();
    await submitBatch.click();
-   await page.getByText('Dex background captions · 2 platform(s)',{exact:true}).waitFor();
+   await page.getByText(front?'Dex background captions · 2 posts':'Dex background captions · 2 platform(s)',{exact:true}).waitFor();
    assert.equal(saves.length,3,'A batch should save all selected drafts in one write');
    const campaign=saves[2].campaigns.find(c=>c.id==='release');
    assert.deepEqual(campaign.drafts.slice(0,2),reopened);
@@ -171,7 +171,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
    await alert.getByRole('button',{name:'Cancel',exact:true}).click();
    assert.equal(await facebookField.inputValue(),withLink);
    await submitBatch.click();
-   await page.getByText('Dex background captions · 1 platform(s)',{exact:true}).waitFor();
+   await page.getByText(front?'Dex background captions · 1 post':'Dex background captions · 1 platform(s)',{exact:true}).waitFor();
    assert.equal(saves.length,4);
    const [fb]=saves[3].campaigns.find(c=>c.id==='linked').drafts;
    assert.equal(fb.text,withLink);assert.equal(fb.approved,false);
