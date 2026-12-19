@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.81
+Stable tag: 0.275.82
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.82: Newsletters and welcome emails include a public Subscribe link and a private Unsubscribe link. Signups still need email confirmation, and visiting an unsubscribe link alone does not change a subscription.
 
 0.275.81: When you save a phone draft for later, Today offers to reopen that exact post and step after WordPress confirms the save. Existing publishing attempts still take priority.
 

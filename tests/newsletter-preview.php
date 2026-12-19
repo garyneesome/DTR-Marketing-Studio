@@ -61,7 +61,7 @@ verify(strpos($result,'Check your inbox and junk folder')!==false,'Acceptance wa
 verify(count($GLOBALS['mail'])===1,'Expected exactly one handoff');
 [$recipient,$subject,$html,$headers]=$GLOBALS['mail'][0];
 verify($recipient===$to&&$subject==='[Test] December preview','Preview address or subject changed');
-verify(strpos($html,'Preview only')!==false&&strpos($html,'Unsubscribe')===false,'Test email unexpectedly contains a subscriber link');
+verify(strpos($html,'Preview only')!==false&&strpos($html,'>Unsubscribe (preview only)</span>')!==false&&strpos($html,'view=unsubscribe')===false&&strpos($html,'https://preview.test/?dtrms_mail=subscribe')!==false,'Test email unexpectedly contains a subscriber link');
 verify($headers===['Content-Type: text/html; charset=UTF-8'],'Preview content type changed');
 verify(empty($GLOBALS['hooks']['wp_mail_failed']),'Failure handler leaked after success');
 
@@ -173,7 +173,7 @@ verify($label==='Queued'&&strpos($advice,'Sending limits can delay')!==false,'Qu
 echo "Newsletter status fixtures passed\n";
 
 // Exercise the rendered queue panel as well as its status calculation.
-function get_option($key,$fallback=false){return $key==='dtrms_media_schema'?'1':($key===DTRMS_Newsletter::JOB?$GLOBALS['queue']:$fallback);}
+function get_option($key,$fallback=false){return $key==='dtrms_mail_enabled'?true:(($key==='dtrms_media_schema')?'1':($key===DTRMS_Newsletter::JOB?$GLOBALS['queue']:$fallback));}
 function wp_date($format,$stamp){return gmdate($format,$stamp);}
 $GLOBALS['queue']=array_replace($job,[
     'draft'=>['subject'=>'<script>bad</script>'],

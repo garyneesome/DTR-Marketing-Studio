@@ -499,7 +499,16 @@ if($mode==='seed'){
  dtrms_ci_check(count($mailbox)===2,'Sent while paused');
  $invoke('transition','resume',[],$testJob['id']);
  DTRMS_Newsletter::tick();DTRMS_Newsletter::tick();
- dtrms_ci_check(count($mailbox)===3&&strpos($mailbox[2]['message'],'Unsubscribe or change preferences')!==false&&get_option($jobKey)['accepted']===1,'Queue delivery or duplicate');
+ dtrms_ci_check(count($mailbox)===3&&strpos($mailbox[2]['message'],'>Unsubscribe</a>')!==false&&strpos($mailbox[2]['message'],'view=unsubscribe')!==false&&strpos($mailbox[2]['message'],'>Email preferences</a>')!==false&&get_option($jobKey)['accepted']===1,'Queue delivery or duplicate');
+ preg_match_all('/href="([^"]+)"[^>]*>(Subscribe|Unsubscribe|Email preferences)<\/a>/', $mailbox[2]['message'],$footerLinks,PREG_SET_ORDER);
+ $links=[];
+ foreach($footerLinks as $link){
+  $query=wp_parse_url(html_entity_decode($link[1],ENT_QUOTES,'UTF-8'),PHP_URL_QUERY);
+  parse_str($query,$links[$link[2]]);
+ }
+ dtrms_ci_check(($links['Subscribe']??[])===['dtrms_mail'=>'subscribe'],'Signup link in the sent email must have no member, proof or campaign tracking');
+ dtrms_ci_check(($links['Unsubscribe']['view']??'')==='unsubscribe'&&($links['Unsubscribe']['member']??'')===(string)$member->id&&($links['Unsubscribe']['key']??'')===$invoke('signature',$member)&&empty($links['Email preferences']['view']),'Real newsletter does not separate private unsubscribe from preferences');
+ dtrms_ci_check(strpos($mailbox[1]['message'],'>Subscribe</a>')!==false&&strpos($mailbox[1]['message'],'view=unsubscribe')!==false&&strpos($mailbox[0]['message'],'view=unsubscribe')===false,'Welcome should include subscription controls, not the pending confirmation');
  $invoke('transition','queue',$draftMail,$fingerprint,time());
  dtrms_ci_check(get_option($jobKey)['state']==='complete','Repeat campaign accepted');
  $draftMail['subject']='Second fixture';

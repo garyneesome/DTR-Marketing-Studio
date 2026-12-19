@@ -643,7 +643,7 @@ final class DTRMS_Newsletter {
         if($notice)$out.='<p class="dm-notice" role="status">'.esc_html($notice).'</p>';
         if($review){
             $out.='<h3>Preview of your welcome email</h3><p>Example interests only. No address or unsubscribe link is used in this preview.</p>'.
-                self::subscriber_html($draft['subject'],$draft['body'],'music,shop','','Change interests or unsubscribe','Keep this private link for future changes.');
+                self::subscriber_html($draft['subject'],$draft['body'],'music,shop','','Change interests or unsubscribe','Keep this private link for future changes.',true);
             $out.='<form method="post" action="'.esc_url($url).'">'.$nonce.
                 '<input type="hidden" name="welcome_review" value="'.esc_attr(wp_create_nonce(self::welcome_review_key($current,$draft))).'">'.
                 '<input type="hidden" name="welcome_subject" value="'.esc_attr($draft['subject']).'"><textarea hidden name="welcome_body">'.esc_textarea($draft['body']).'</textarea>'.
@@ -656,15 +656,23 @@ final class DTRMS_Newsletter {
             '<p><a href="'.esc_url(add_query_arg('original','1',$url)).'">Use original wording</a></p></section>';
         self::page('Email marketing',$out);
     }
-    private static function subscriber_html($subject,$intro,$topics,$url,$action,$note){
+    private static function subscription_footer($manage=''){
+        // The signup link is public and independent of the recipient; forwarding never forwards the reader’s signup identity.
+        $style=' style="color:#a2f481;text-decoration:underline;display:inline-block;padding:8px 0"';
+        $subscribe=get_option('dtrms_mail_enabled')?'<a'.$style.' href="'.esc_url(self::url('subscribe')).'">Subscribe</a>':'<span>Subscribe (signup is off)</span>';
+        $unsubscribe=$manage?'<a'.$style.' href="'.esc_url(add_query_arg('view','unsubscribe',$manage)).'">Unsubscribe</a>':'<span>Unsubscribe (preview only)</span>';
+        $preferences=$manage?'<span aria-hidden="true"> · </span><a'.$style.' href="'.esc_url($manage).'">Email preferences</a>':'';
+        return '<div style="border-top:1px solid #43564a;margin-top:22px;padding-top:10px;color:#d6e5da;font-size:15px"><p style="margin:0">'.($manage?'You received this because you subscribed to Dark Trooper Recordings. Forwarded to you? Choose Subscribe to get your own copy. The other links are private to the original recipient.':'Preview only · No subscribers will receive this test.').'</p><p style="margin:5px 0">'.$subscribe.'<span aria-hidden="true"> · </span>'.$unsubscribe.$preferences.'</p></div>';
+    }
+    private static function subscriber_html($subject,$intro,$topics,$url,$action,$note,$welcome=false){
         $chosen=array_intersect_key(self::TOPICS,array_flip(explode(',',$topics)));
         $list=$chosen?'<p style="color:#d6e5da">Your interests<br><strong>'.esc_html(implode(' · ',$chosen)).'</strong></p>':'';
         $style=' style="display:inline-block;background:#a2f481;color:#101914;padding:14px 20px;border-radius:10px;font-weight:bold;text-decoration:none"';
         $button=$url?'<a'.$style.' href="'.esc_url($url).'">'.esc_html($action).'</a>':'<span'.$style.'>'.esc_html($action).'</span>';
-        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#101914;max-width:580px;margin:auto;color:white;font:17px/1.6 Arial,sans-serif"><tr><td style="border-top:5px solid #a2f481;padding:26px"><strong style="color:#a2f481">DARK TROOPER RECORDINGS</strong><h2 style="color:white;line-height:1.2">'.esc_html($subject).'</h2><p>'.nl2br(esc_html($intro),false).'</p>'.$list.'<p>'.$button.'</p><p style="font-size:14px;color:#c1d0c5">'.esc_html($note).'</p></td></tr></table>';
+        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#101914;max-width:580px;margin:auto;color:white;font:17px/1.6 Arial,sans-serif"><tr><td style="border-top:5px solid #a2f481;padding:26px"><strong style="color:#a2f481">DARK TROOPER RECORDINGS</strong><h2 style="color:white;line-height:1.2">'.esc_html($subject).'</h2><p>'.nl2br(esc_html($intro),false).'</p>'.$list.'<p>'.$button.'</p><p style="font-size:14px;color:#c1d0c5">'.esc_html($note).'</p>'.($welcome?self::subscription_footer($url):'').'</td></tr></table>';
     }
-    private static function subscriber_mail($email,$subject,$intro,$topics,$url,$action,$note){
-        $html=self::subscriber_html($subject,$intro,$topics,$url,$action,$note);
+    private static function subscriber_mail($email,$subject,$intro,$topics,$url,$action,$note,$welcome=false){
+        $html=self::subscriber_html($subject,$intro,$topics,$url,$action,$note,$welcome);
         return wp_mail($email,$subject,$html,['Content-Type: text/html; charset=UTF-8']);
     }
     static function request($address,$name,$topics,$source){
@@ -699,7 +707,7 @@ final class DTRMS_Newsletter {
         $manage=bin2hex(random_bytes(32));
         if(!$wpdb->update($table,['status'=>'active','confirmed'=>time(),'proof'=>hash('sha256',$manage)],['id'=>$row->id,'status'=>'pending','proof'=>$proof]))return false;
         $welcome=self::welcome_message();
-        self::subscriber_mail($row->email,$welcome['subject'],$welcome['body'],$row->topics,add_query_arg('key',$manage,self::url('manage')),'Change interests or unsubscribe','Keep this private link for future changes.');
+        self::subscriber_mail($row->email,$welcome['subject'],$welcome['body'],$row->topics,add_query_arg('key',$manage,self::url('manage')),'Change interests or unsubscribe','Keep this private link for future changes.',true);
         return true;
     }
     // A trusted server adapter must verify its provider event before signing this payload.
@@ -783,6 +791,10 @@ final class DTRMS_Newsletter {
             self::send_preferences();
             self::page('Newsletter preferences','If your account email has an active subscription, look for a private link in your inbox. Please allow 15 minutes before requesting another.'.$home);
         }
+        if($mode==='subscribe'&&!$post){
+            if(!get_option('dtrms_mail_enabled'))self::page('Newsletter signups are closed','<p>Please check back later.</p>'.$home);
+            self::page('Subscribe to the newsletter','<p>Choose what you want to hear about. We’ll email you a link to confirm before you’re added to the list.</p>'.self::form().$home);
+        }
         if($mode==='join'&&$post){
             $origin=self::field('origin');
             if(!in_array($origin,['footer','account','popup','signup'],true))$origin='signup';
@@ -807,6 +819,11 @@ final class DTRMS_Newsletter {
             $proof=$row->proof;
         }else $row=$wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE proof=%s AND status='active'",$proof));
         if(!$row||$mode!=='manage')self::page('Link no longer active',$home);
+        $unsubscribe=($_GET['view']??'')==='unsubscribe';
+        if($unsubscribe){
+            if(!$post)self::page('Unsubscribe from the newsletter','<p>Stop marketing emails from Dark Trooper Recordings. This won’t affect order or account emails.</p><form method="post">'.$nonce.'<button name="task" value="stop">Confirm unsubscribe</button></form>'.$home);
+            if(self::field('task')!=='stop')self::page('Reopen your email link',$home);
+        }
         if($post){
             if(self::field('task')==='stop')self::page(self::withdraw($row->id,$proof)?'You’re unsubscribed':'Reopen your link',$home);
             if(self::interests()){
@@ -816,7 +833,7 @@ final class DTRMS_Newsletter {
                 self::page($ok===false?'Please try again':'Preferences saved',$home);
             }
         }
-        self::page('Email preferences','<form method="post">'.$nonce.self::choices(explode(',',$row->topics)).(get_option('dtrms_mail_opens')?'<p><label><input type="checkbox" name="count_images" value="yes" '.checked(!empty($row->open_consent),true,false).'> Allow a small image in future newsletters so Dark Trooper can count image loads by campaign. Optional. Untick and save to stop future inclusion.</label></p>':'').'<button>Save selected topics</button><hr><button name="task" value="stop">Unsubscribe from all emails</button></form>');
+        self::page('Email preferences','<form method="post">'.$nonce.self::choices(explode(',',$row->topics)).(get_option('dtrms_mail_opens')?'<p><label><input type="checkbox" name="count_images" value="yes" '.checked(!empty($row->open_consent),true,false).'> Allow a small image in future newsletters so Dark Trooper can count image loads by campaign. Optional. Untick and save to stop future inclusion.</label></p>':'').'<button>Save selected topics</button><hr><button name="task" value="stop">Unsubscribe from marketing emails</button></form>');
     }
     private static function shop_available(){
         return function_exists('wc_get_product')&&current_user_can('edit_products');
@@ -948,7 +965,6 @@ final class DTRMS_Newsletter {
         return $image.'<p style="color:#a2f481">'.esc_html($p['price']?($p['sale']?'Offer price · ':'').$p['price']:'See current prices in the shop').'</p>';
     }
     private static function preview($draft,$manage='',$image=null,$mail=false){
-        $footer=$manage?'<p>You subscribed to Dark Trooper Recordings. <a style="color:#a2f481" href="'.esc_url($manage).'">Unsubscribe or change preferences</a></p>':'<p>Preview only · No subscribers will receive this test.</p>';
         $url=$draft['url'];
         if(!$mail&&!empty($draft['image'])&&!$image)$image=self::email_image($draft,get_current_user_id());
         $picture=self::image_markup($image,$draft['image']['alt']??'',$mail);
@@ -971,7 +987,7 @@ final class DTRMS_Newsletter {
             }
         }
         $button=$url?'<p style="margin:24px 0"><a style="display:inline-block;background:'.$colour.';color:#111;padding:14px 22px;border-radius:8px;text-decoration:none;font-weight:bold" href="'.esc_url($url).'">'.esc_html($draft['product']['action']??$action).'</a></p>':'';
-        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:auto;background:#111c16;color:#fff;font:17px/1.6 Arial,sans-serif"><tr><td style="padding:24px;border-top:5px solid '.$colour.'"><b style="color:#a2f481">DARK TROOPER RECORDINGS</b><p style="font-size:13px;letter-spacing:2px;color:'.$colour.'">'.$label.'</p><h2 style="color:white;line-height:1.2">'.esc_html($draft['subject']).'</h2>'.($above?$picture:'').'<p>'.nl2br(esc_html($draft['body'])).'</p>'.($above?'':$picture).self::card($draft).$button.$stories.'<div style="border-top:1px solid #43564a;font-size:14px;color:#d6e5da">'.$footer.'</div></td></tr></table>';
+        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:auto;background:#111c16;color:#fff;font:17px/1.6 Arial,sans-serif"><tr><td style="padding:24px;border-top:5px solid '.$colour.'"><b style="color:#a2f481">DARK TROOPER RECORDINGS</b><p style="font-size:13px;letter-spacing:2px;color:'.$colour.'">'.$label.'</p><h2 style="color:white;line-height:1.2">'.esc_html($draft['subject']).'</h2>'.($above?$picture:'').'<p>'.nl2br(esc_html($draft['body'])).'</p>'.($above?'':$picture).self::card($draft).$button.$stories.self::subscription_footer($manage).'</td></tr></table>';
     }
     // Read-only suggestions. A visit never changes the saved draft or queue.
     static function monthly($workspace,$today){
