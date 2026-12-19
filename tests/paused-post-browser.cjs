@@ -68,10 +68,10 @@ module.exports=async browser=>{
   records=[{key:'error',campaign:'campaign',draft:'other',kind:'Facebook post',receipt:{id:'saved',state:'queued',status:'error',delivery:'automatic'}}];
   await openStudio();
   await today.getByRole('button',{name:'Review publishing issues',exact:true}).waitFor();
-  await page.getByRole('button',{name:/Resume saved draft Instagram post/}).waitFor();
+  await page.getByRole('button',{name:'Resume saved draft',exact:true}).waitFor();
   await button.count().then(n=>assert.equal(n,0));
   records=[{key:'receipt',campaign:'campaign',draft:'paused',kind:'Instagram post',receipt:{id:'posted',state:'queued',status:'sent',delivery:'automatic'}}];
-  await page.getByRole('button',{name:/Resume saved draft Instagram post/}).tap();
+  await page.getByRole('button',{name:'Resume saved draft',exact:true}).tap();
   await page.getByText('This draft is no longer available for editing. Check the saved publishing records in Calendar.',{exact:true}).waitFor();
   assert.equal(await artwork.count(),0);
   assert.equal(saves,1);
