@@ -1,0 +1,154 @@
+<?php
+// Run by WP-CLI only on the disposable CI database. No gateway or mailer runs.
+if (!defined('WP_CLI') || !WP_CLI || home_url() !== 'https://studio.test' || !defined('WP_HTTP_BLOCK_EXTERNAL') || !WP_HTTP_BLOCK_EXTERNAL) {
+    throw new RuntimeException('The WooCommerce fixture requires the isolated Studio CI site.');
+}
+function dtrms_wc_check($ok, $label) { if (!$ok) throw new RuntimeException($label); }
+dtrms_wc_check(class_exists('WooCommerce') && class_exists('DTRMS_Newsletter'), 'WooCommerce and Studio must be active.');
+dtrms_wc_check(\Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled(), 'Expected WooCommerce order tables to be active.');
+add_filter('pre_wp_mail', '__return_true', PHP_INT_MAX);
+add_filter('pre_http_request', static function () { return new WP_Error('fixture_offline', 'No outbound HTTP in WooCommerce integration.'); }, PHP_INT_MAX);
+wp_set_current_user((int) get_user_by('login', 'studioadmin')->ID);
+update_option('dtrms_mail_enabled', true);
+update_option('dtrms_mail_sales', true);
+dtrms_wc_check(DTRMS_Newsletter::install_sales(), 'Newsletter sales table is missing.');
+update_option('dtrms_mail_sales_ready', true);
+$campaign = wp_generate_uuid4();
+update_option(DTRMS_Newsletter::JOB, [
+    'id' => wp_generate_uuid4(), 'state' => 'complete', 'start' => time() - 60, 'total' => 0,
+    'accepted' => 0, 'failed' => 0, 'skipped' => 0, 'uncertain' => 0, 'draft' => ['subject' => 'CI fixture', 'topic' => 'music'],
+    'archive' => [['id' => $campaign, 'sales' => true]],
+], false);
+$method = new ReflectionMethod(DTRMS_Newsletter::class, 'tag_links');
+$method->setAccessible(true);
+$tagged = $method->invoke(null, ['url' => home_url('/release/'), 'topic' => 'music'], $campaign, true);
+parse_str((string) wp_parse_url($tagged['url'], PHP_URL_QUERY), $utm);
+dtrms_wc_check(($utm['utm_campaign'] ?? '') === $campaign, 'Newsletter campaign tag is missing.');
+
+$product = new WC_Product_Simple();
+$product->set_name('Hidden CI course');
+$product->set_catalog_visibility('hidden');
+$product->set_sku('DTR-CI-OLD');
+$product->set_regular_price('50.00');
+$product->set_price('50.00');
+$product->set_virtual(true);
+$product->set_status('publish');
+$product->set_stock_status('instock');
+$product->save();
+$native = DTRMS_Shop::row(wc_get_product($product->get_id()));
+$lookup = DTRMS_Shop::search_args(['post_type' => 'product'], 'sku:DTR-CI-OLD');
+dtrms_wc_check($lookup['post__in'] === [$product->get_id()] && $native['visibility'] === 'hidden' && $native['inStock'] && $native['link'], 'Hidden product is not available to authorised SKU selection.');
+$product->set_stock_status('outofstock');
+$product->save();
+dtrms_wc_check(!DTRMS_Shop::row(wc_get_product($product->get_id()))['inStock'], 'Changed stock was not visible to Studio.');
+
+$report = new ReflectionMethod(DTRMS_Newsletter::class, 'sales_report');
+$report->setAccessible(true);
+$amount = static function ($expected, $label) use ($report, $campaign) {
+    // Exact totals in the exported aggregate, independent of the order storage engine.
+    $actual = $report->invoke(null)[$campaign][0] ?? '';
+    dtrms_wc_check($actual === $expected, $label . ': ' . $actual);
+};
+$order = wc_create_order();
+dtrms_wc_check($order instanceof WC_Order, 'Could not create the local fixture order.');
+$order->set_billing_email('buyer@example.test');
+$order->set_currency('GBP');
+$order->add_product($product, 1);
+$order->set_total('50.00');
+// Simulate attribution captured on the order by checkout, not a real checkout request.
+foreach (['source', 'medium', 'campaign'] as $key) {
+    $order->update_meta_data('_wc_order_attribution_utm_' . $key, $utm['utm_' . $key]);
+}
+$order->save();
+$amount('', 'Unpaid order counted');
+$order->payment_complete();
+$amount('1 paid · GBP 50.00', 'Attribution not recorded through WooCommerce payment hook');
+
+$refund_args = ['order_id' => $order->get_id(), 'refund_payment' => false, 'restock_items' => false];
+$partial = wc_create_refund(['amount' => 12.35] + $refund_args);
+dtrms_wc_check($partial instanceof WC_Order_Refund, 'Could not create the partial fixture refund.');
+$amount('1 paid · GBP 37.65', 'Partial refund was not subtracted');
+$refund_id = $partial->get_id();
+$partial->delete(true);
+do_action('woocommerce_refund_deleted', $refund_id, $order->get_id());
+$amount('1 paid · GBP 50.00', 'Deleting the partial refund did not restore the report total');
+// This next refund represents a separate request, as in the WooCommerce admin.
+wp_cache_flush();
+$full = wc_create_refund(['amount' => 50] + $refund_args);
+dtrms_wc_check($full instanceof WC_Order_Refund, 'Could not create the full fixture refund.');
+$amount('', 'Fully refunded order remained in the report');
+WP_CLI::success('WooCommerce HPOS: hidden SKU, payment hooks, partial/refund removal and full refund passed; no gateway or mail was used.');
+
+// Real Checkout Fields registry and HPOS order storage; emulate Store API hook
+// sequencing without a browser, cart session, gateway, or external mail.
+$_SERVER['HTTPS'] = 'on';
+$field_id = DTRMS_Newsletter::BLOCK_OPT_IN;
+$fields = \Automattic\WooCommerce\Blocks\Package::container()->get(\Automattic\WooCommerce\Blocks\Domain\Services\CheckoutFields::class);
+DTRMS_Newsletter::register_block_opt_in();
+dtrms_wc_check(!$fields->is_field($field_id), 'Checkout Block opt-in must default to disabled.');
+update_option('dtrms_mail_checkout_block', true);
+update_option('dtrms_mail_enabled', false);
+DTRMS_Newsletter::register_block_opt_in();
+dtrms_wc_check(!$fields->is_field($field_id), 'Disabled newsletter must not offer Checkout Block opt-in.');
+update_option('dtrms_mail_enabled', true);
+$_SERVER['HTTPS'] = 'off';
+DTRMS_Newsletter::register_block_opt_in();
+dtrms_wc_check(!$fields->is_field($field_id), 'Checkout Block opt-in must not be offered on HTTP.');
+$_SERVER['HTTPS'] = 'on';
+dtrms_wc_check(has_action('woocommerce_init', [DTRMS_Newsletter::class, 'register_block_opt_in']) !== false, 'The signup is not wired to WooCommerce startup.');
+DTRMS_Newsletter::register_block_opt_in();
+$field = $fields->get_fields_for_location('order')[$field_id] ?? [];
+dtrms_wc_check(($field['type'] ?? '') === 'checkbox' && ($field['required'] ?? null) === false && ($field['label'] ?? '') === DTRMS_Newsletter::CHECKOUT_CONSENT, 'Expected optional order-level checkbox with exact consent wording.');
+dtrms_wc_check(!isset($fields->get_fields_for_location('contact')[$field_id]), 'Opt-in must not be stored as an account preference.');
+dtrms_wc_check(DTRMS_Newsletter::install(), 'Signup table missing.');
+$mail = [];
+add_filter('pre_wp_mail', static function ($sent, $atts) use (&$mail) {
+    if ($atts['subject'] === 'Confirm your Dark Trooper subscription') $mail[] = $atts;
+    return true;
+}, PHP_INT_MAX, 2);
+$checkout = wc_create_order();
+$checkout->set_billing_email('block-newsletter-ci@example.test');
+$checkout->set_billing_first_name('Checkout tester');
+$checkout->save();
+global $wpdb;
+$row = static function () use ($wpdb, $checkout) {
+    $table = DTRMS_Newsletter::table();
+    return $wpdb->get_row($wpdb->prepare("SELECT status, source, wording, topics, confirmed FROM $table WHERE email=%s", $checkout->get_billing_email()));
+};
+dtrms_wc_check($fields->get_field_from_object($field_id, wc_get_order($checkout->get_id())) === false, 'WooCommerce defaults must leave the checkbox unchecked.');
+$fields->persist_field_for_order($field_id, true, $checkout, 'other', false);
+$checkout->save();
+dtrms_wc_check($fields->get_field_from_object($field_id, wc_get_order($checkout->get_id())) === true, 'Expected an earlier value to be saved on the test order.');
+$update = static function ($method, $value = null, $route = '/wc/store/v1/checkout') use ($field_id, $checkout) {
+    $request = new WP_REST_Request($method, $route);
+    if ($value !== null) $request->set_param('additional_fields', [$field_id => $value]);
+    do_action('woocommerce_store_api_checkout_update_order_from_request', $checkout, $request);
+};
+$processed = static function () use ($checkout) { do_action('woocommerce_store_api_checkout_order_processed', $checkout); };
+foreach ([['POST', null], ['POST', false], ['POST', 'true'], ['PUT', true], ['POST', true, '/wc/store/v1/checkout/1']] as $attempt) {
+    $update(...$attempt);
+    $processed();
+    dtrms_wc_check(!$mail && !$row(), 'An omitted, unchecked, draft-only or unrelated checkout update must not opt in.');
+}
+$update('POST', true);
+dtrms_wc_check(!$mail && !$row(), 'Draft order update alone must not send a confirmation.');
+do_action('woocommerce_store_api_checkout_order_processed', $order);
+$processed();
+dtrms_wc_check(!$mail && !$row(), 'A choice must not be carried over to another order.');
+$update('POST', true);
+update_option('dtrms_mail_checkout_block', false);
+$processed();
+dtrms_wc_check(!$mail && !$row(), 'A disabled option must not send a confirmation.');
+update_option('dtrms_mail_checkout_block', true);
+$update('POST', true);
+$processed();
+$pending = $row();
+dtrms_wc_check($pending && $pending->status === 'pending' && (int) $pending->confirmed === 0 && $pending->source === 'checkout-block' && $pending->wording === $field['label'] && $pending->topics === implode(',', array_keys(DTRMS_Newsletter::TOPICS)), 'Explicit consent must be stored with its source and wording, pending confirmation.');
+dtrms_wc_check(count($mail) === 1 && $mail[0]['to'] === $checkout->get_billing_email(), 'Expected one intercepted confirmation to the actual billing address.');
+$processed();
+$update('POST', true);
+$processed();
+$update('POST', false);
+$processed();
+dtrms_wc_check(count($mail) === 1 && $row()->status === 'pending', 'Retries must not duplicate confirmation or silently alter a subscription.');
+WP_CLI::success('Checkout Blocks: optional order checkbox, explicit opt-in, and one intercepted double opt-in confirmation passed.');
