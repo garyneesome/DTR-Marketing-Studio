@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.84
+Stable tag: 0.275.85
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.85: Keep the platform tiles and the draft button together on mobile. Timing, group name and audience remain optional, and the button explains that nothing will publish.
 
 0.275.84: Save a newsletter for later without opening the test screen, then resume the named draft from Email marketing. Studio warns before leaving unsaved edits through its navigation.
 

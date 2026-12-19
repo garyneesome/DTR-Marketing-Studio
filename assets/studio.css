@@ -1972,6 +1972,15 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
  .dtrms-front #dtrms-app :is(#ms-flow-new,#ms-flow-platforms)>button[type=submit]{min-height:48px;width:100%}
 }
 
+/* Keep the draft action beside the choices and optional settings below. */
+.dtrms-front #dtrms-app #ms-flow-platforms #ms-flow-status:empty{display:none}
+.dtrms-front #dtrms-app #ms-flow-platforms .ms-platform-memory{margin:0 0 14px}
+@media(max-width:740px){
+ .dtrms-front #dtrms-app #ms-flow-platforms .ms-platform-tile{min-height:104px;gap:6px;padding-block:10px}
+ .dtrms-front #dtrms-app #ms-flow-platforms .ms-platform-mark{width:34px;height:34px}
+ .dtrms-front #dtrms-app #ms-flow-platforms .ms-platform-copy small{margin-top:3px}
+}
+
 /* The final image-post check: preview, fix, confirm, then choose a method. */
 #dtrms-app .ms-photo-review-link{display:none}
 #dtrms-app .ms-simple-photo-wizard[data-wizard-current=review] .ms-photo-review-link{display:block;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}

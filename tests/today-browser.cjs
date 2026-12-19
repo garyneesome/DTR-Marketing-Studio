@@ -79,6 +79,37 @@ try{
    const fg=l(getComputedStyle(el.querySelector('strong,span')||el).color);
    return (Math.max(bg,fg)+.05)/(Math.min(bg,fg)+.05);
   }));
+  if(campaigns&&mobile&&width<=390){
+   await page.getByRole('button',{name:'Create & publish',exact:true}).tap();
+   await page.getByRole('dialog').getByRole('button',{name:/Underground Frequencies EP/}).tap();
+   const guide=page.getByRole('dialog',{name:'2 of 4 — Choose your platforms'});
+   const action=guide.getByRole('button',{name:'Prepare my drafts'});
+   await action.waitFor();
+   assert.equal(await action.isEnabled(),false);
+   const fb=guide.getByRole('checkbox',{name:'Facebook post',exact:true});
+   const ig=guide.getByRole('checkbox',{name:'Instagram post',exact:true});
+   for(const tile of [fb,ig])assert.ok(await tile.evaluate(el=>el.parentElement.getBoundingClientRect().height>=96));
+   await fb.check();
+   await guide.getByRole('status').getByText('1 platform selected',{exact:true}).waitFor();
+   assert.equal(await action.isEnabled(),true);
+   assert.match(await action.getAttribute('aria-describedby'),/ms-prepare-note/);
+   await guide.getByText('This makes drafts for you to review. Nothing is published.',{exact:true}).waitFor();
+   const timing=guide.locator('.ms-flow-timing');
+   assert.equal(await timing.evaluate(el=>el.open),false);
+   assert.equal(await action.evaluate((el)=>Boolean(el.compareDocumentPosition(document.querySelector('.ms-flow-timing')) & Node.DOCUMENT_POSITION_FOLLOWING)),true);
+   if(height>=800){const box=await action.boundingBox();assert.ok(box.height>=48&&box.y+box.height<=height-50,'Main draft action fits above the bottom controls at '+width+'px: '+JSON.stringify(box));}
+   if(process.env.DTR_TODAY_SCREEN&&width===390)await page.screenshot({path:'/tmp/dtr-platforms-85.png'});
+   const more=guide.getByText('More formats: Stories and TikTok',{exact:true});
+   await more.tap();
+   await guide.getByRole('checkbox',{name:'TikTok video',exact:true}).check();
+   await guide.getByRole('status').getByText('2 platforms selected',{exact:true}).waitFor();
+   await timing.locator('summary').tap();
+   assert.equal(await timing.getByLabel('Suggested publishing day').isVisible(),true);
+   await page.keyboard.press('Escape');
+   await page.getByRole('button',{name:'Discard changes',exact:true}).click();
+   await guide.waitFor({state:'hidden'});
+   assert.deepEqual(writes,[],'Selecting platforms and previewing optional choices never writes');
+  }
   if(campaigns){
    const counts=await contrast('.ms-today-counts .ms-phone-home-stats button');assert.ok(counts.length===3&&counts.every(x=>x>=4.5));
    assert.equal(new Set(await page.locator('.ms-today-counts button').evaluateAll(els=>els.map(el=>getComputedStyle(el).backgroundColor))).size,3);

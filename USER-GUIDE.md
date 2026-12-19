@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.84. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.85. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
 
 On a phone, choose **Save for later** in the post editor. Once saved, **Today → Resume my draft** opens that exact post and step on this device. If an earlier publishing issue needs checking, **Resume saved draft** is still available below it. Drafts are also under **Content**. Saving or resuming does not publish.
 
@@ -123,8 +123,8 @@ Find real sources and decide which are worth pursuing.
 
 Use one promotion group for the same release and audience across your chosen platforms.
 
-1. Choose Create & publish, select your campaign and platforms, then check the suggested publishing day and promotion timing. Or use Dex in the navigation (Ask Studio in WP Admin) to prepare a complete teaser, launch and follow-up plan. Group name & audience is optional.
-2. Choose Prepare my selected posts. Review the first recommended post: public wording, destination, artwork and finished video where required.
+1. Choose **Create & publish**, pick a campaign and tap the platform tiles you want. Find Stories and TikTok under **More formats**. Tap **Prepare my drafts** to make drafts without publishing. Change the suggested timing, group name or audience only if needed. Or ask Dex to prepare a teaser, launch and follow-up plan.
+2. Choose Prepare my drafts. Review the first recommended post: public wording, destination, artwork and finished video where required.
 3. Choose Approve & publish to save and proceed to publishing, or Approve & save to review other platform drafts. Studio adapts untouched companion drafts. Each platform requires review; Save for later pauses the editor.
 4. Return to Today and choose Resume my promotion, or open the group in Content. Preview & publish is offered for a ready individual post.
 
