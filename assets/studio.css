@@ -2086,3 +2086,25 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-launch.ms-splash-preview{min-height:160px;margin-block:14px;padding:16px;border-radius:16px;background:radial-gradient(ellipse at 50% 20%,var(--studio-accent,#137855),transparent 80%),var(--studio-deep,#0b4833)}
 #dtrms-app .ms-launch.ms-splash-preview h4,#dtrms-app .ms-launch.ms-splash-preview p{color:white;margin:0}
 #dtrms-app .ms-launch.ms-splash-preview img{max-height:160px;margin-bottom:12px}
+
+/* Keep the next post above status counts and secondary actions. */
+.dtrms-front #dtrms-app .ms-flow-phone{--flow-radius:16px;display:grid;gap:12px}
+.dtrms-front #dtrms-app .ms-flow-phone>h3{margin:0}
+.dtrms-front #dtrms-app .ms-flow-phone-context{display:grid;gap:3px;overflow-wrap:anywhere}
+.dtrms-front #dtrms-app .ms-flow-phone-context small,
+.dtrms-front #dtrms-app .ms-flow-phone-posts summary small{color:var(--muted);font-size:13px}
+.dtrms-front #dtrms-app .ms-flow-next-tile{display:grid;gap:10px;background:var(--studio-tint,#edf7f1);color:var(--ink);border:1px solid var(--line);padding:15px;border-radius:var(--flow-radius);min-width:0}
+.dtrms-front #dtrms-app .ms-flow-next-title{display:flex;align-items:center;gap:10px}
+.dtrms-front #dtrms-app .ms-flow-next-title h3{margin:0;min-width:0;overflow-wrap:anywhere;text-wrap:balance;font-size:clamp(18px,5vw,24px)}
+.dtrms-front #dtrms-app .ms-flow-next-tile p{margin:0;text-wrap:pretty}
+.dtrms-front #dtrms-app .ms-flow-next-tile>.ms-btn{width:100%;min-height:48px;margin:0;white-space:normal}
+.dtrms-front #dtrms-app .ms-flow-phone-posts{border:1px solid var(--line);border-radius:var(--flow-radius);padding:0;background:var(--studio-surface,#f1f5f9)}
+.dtrms-front #dtrms-app .ms-flow-phone-posts>summary{display:flex;gap:10px;justify-content:space-between;align-items:center;padding:10px 14px;min-height:62px;cursor:pointer;list-style:none}
+.dtrms-front #dtrms-app .ms-flow-phone-posts>summary::-webkit-details-marker{display:none}
+.dtrms-front #dtrms-app .ms-flow-phone-posts>summary>span:first-child{display:grid;gap:3px}
+.dtrms-front #dtrms-app .ms-flow-phone-posts>summary:focus-visible{outline:2px solid var(--studio-accent);outline-offset:2px;border-radius:var(--flow-radius)}
+.dtrms-front #dtrms-app .ms-flow-disclosure-mark{color:var(--studio-accent);font-size:22px;flex:none}
+.dtrms-front #dtrms-app .ms-flow-disclosure-mark::after{content:"+"}
+.dtrms-front #dtrms-app .ms-flow-phone-posts[open] .ms-flow-disclosure-mark::after{content:"−"}
+.dtrms-front #dtrms-app .ms-flow-phone-post-content{padding:0 10px 10px}
+.dtrms-front #dtrms-app .ms-flow-back-help .ms-btn{min-height:44px;margin:0}

@@ -301,6 +301,8 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  assert.ok(savedBatch);
  mobileReceipt={key:'mobile-receipt',campaign:'mobile-campaign',draft:savedBatch.id,kind:savedBatch.kind,channel:'Phone Instagram',receipt:{state:'queued',id:'mobile-buffer-id',status:'scheduled',delivery:'automatic',dueAt:'2027-01-05T12:00:00Z'}};
  await mobile.getByRole('button',{name:'Close guide'}).tap();
+ const batchPosts=mobile.locator('.ms-flow-phone-posts');
+ if(!await batchPosts.evaluate(el=>el.open))await batchPosts.locator('summary').tap();
  const postCard=mobile.locator('.ms-flow-post').filter({hasText:'Instagram post'});
  await postCard.getByRole('button',{name:'Check live status',exact:true}).waitFor();
  await postCard.getByRole('button',{name:'Check live status',exact:true}).tap();
