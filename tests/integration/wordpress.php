@@ -347,7 +347,7 @@ if($mode==='seed'){
    ['id'=>'fb-unapproved','kind'=>'Facebook post','approved'=>false,'text'=>'Unapproved sibling text']+$digestDraft,
    ['id'=>'fb-contact','kind'=>'Facebook post','contactId'=>'outreach','text'=>'Private outreach']+$digestDraft,
    $digestDraft,
-   ['id'=>'ig-copy','text'=>'Duplicate campaign']+$digestDraft]],
+   ['id'=>'ig-duplicate','text'=>'Duplicate campaign']+$digestDraft]],
   ['id'=>'too-late','name'=>'Too late','date'=>'2027-01-07','drafts'=>[['packageDate'=>'2027-01-07']+$digestDraft]],
   ['id'=>'past','name'=>'Past campaign','date'=>'2026-12-29','drafts'=>[$digestDraft]],
   ['id'=>'unavailable','name'=>'Missing product','nativeProductId'=>999999,'drafts'=>[$digestDraft]],
