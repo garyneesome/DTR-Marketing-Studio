@@ -430,6 +430,29 @@ module.exports=async browser=>{
    await batch.getByText('Your saved publishing records are below.',{exact:true}).waitFor();
    assert.equal(await batch.getByRole('button',{name:'Resolve previous attempt',exact:true}).count(),0);
    assert.equal(saves.length,beforePublishPreview);
+   // Advance the local day without altering any saved draft, then replan only the old suggestion.
+   const upcoming=await page.evaluate(d=>DTRMSModel.offsetDate(d,2),shopFb.packageDate);
+   await page.clock.setFixedTime(new Date(upcoming+'T12:00:00'));
+   await page.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   await resumeCard.getByText('A suggested day has passed. Check the timing and wording before publishing.',{exact:true}).waitFor();
+   await openApproved.click();
+   const missed=batch.locator('[data-dex-missed]');
+   await missed.getByText('Suggested day passed',{exact:true}).waitFor();
+   const change=missed.getByRole('button',{name:'Review a new suggested day',exact:true});
+   const originalShop=structuredClone(byId(merch.id));
+   await change.click();
+   const saveDay=dialog.getByRole('button',{name:'Save suggested day',exact:true});
+   calendarItems.push({key:'booked-before-resave',campaign:merch.id,draft:shopFb.id,receipt:{state:'queued',status:'scheduled',id:'booking-demo',dueAt:upcoming+'T20:00:00Z'}});
+   await saveDay.click();
+   await dialog.getByRole('status').filter({hasText:'Nothing was changed.'}).waitFor();
+   assert.equal(saves.length,beforePublishPreview);
+   calendarItems.pop();
+   await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+   await change.click();
+   await saveDay.click();
+   await dialog.getByRole('heading',{name:'Suggested day saved',exact:true}).waitFor();
+   assert.equal(saves.length,beforePublishPreview+1);
+   assert.deepEqual(byId(merch.id),originalShop.map(d=>d.id===shopFb.id?{...d,packageDate:upcoming}:d));
 
    assert.ok(!actions.some(a=>a.startsWith('dtrms_pub_')&&a!=='dtrms_pub_calendar'||a==='dtrms_ai'));
    assert.deepEqual(errors,[]);

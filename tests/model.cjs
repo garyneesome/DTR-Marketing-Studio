@@ -700,3 +700,25 @@ assert.equal(getRecovery([lock],true),null);
 assert.equal(getRecovery([lock,{}]),null);
 assert.equal(getRecovery([booked,receipt('feed','sending')],false,resumeGroups.filter(r=>r.x!==manual)),null);
 console.log('Dex recovers prior publishing attempts only with complete records, independently of ordinary draft work');
+{
+ const today='2026-12-22',late=sample('missed','Instagram post',{day:'2026-12-21',approved:true,date:'2026-12-21'});
+ late.drafts[0].post={postPhase:M.instagramPhases[1]};
+ const group=M.batchGroups(late)[0];
+ const guide=(records=[],loaded=true,c=late)=>M.dexMissedDay([c],records,c,M.batchGroups(c)[0],today,loaded);
+ assert.deepEqual(guide(),{draft:late.drafts[0],alternative:today,pastEvent:false});
+ assert.equal(guide([],false),null);
+ assert.equal(guide([receipt('missed','scheduled')]),null);
+ assert.equal(guide([receipt('missed','sent')]),null);
+ assert.equal(guide([],true,{...late,type:'Event'}).alternative,'');
+ assert.equal(guide([],true,{...late,type:'Radio show'}).pastEvent,true);
+ assert.equal(guide([],true,{...late,drafts:[{...late.drafts[0],manualReminderAt:'2026-12-23T12:00:00Z'}]}),null);
+ assert.equal(M.dexMissedDay([late],[],late,{...group,label:'Generic posts'},today,true),null);
+ const upcoming=sample('next-week','Facebook post',{day:'2026-12-30',approved:true});
+ const carry=M.dexWeeklySavedGroups([late,upcoming],reviewWeek);
+ assert.deepEqual(carry.map(row=>row.x.id),['next-week','missed']);
+ assert.equal(getNext([],false,carry).x.id,'missed','A next-week plan stays visible without jumping ahead of current work.');
+ const crowded=Array.from({length:9},(_,i)=>sample('older'+i,'Facebook post',{day:'2026-12-10'}));
+ assert.ok(!M.schedulingInsights([...crowded,late],[],today,true).issues.some(r=>r.campaignId===late.id));
+ assert.ok(M.suggestedDayChange([...crowded,late],[],late.id,late.drafts[0].id,'2026-12-21',today,today,true));
+ console.log('Dex missed suggestions remain local, respect existing bookings and passed events, and future review stays visible.');
+}
