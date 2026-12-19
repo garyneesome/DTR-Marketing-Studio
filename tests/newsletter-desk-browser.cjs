@@ -306,8 +306,8 @@ module.exports = async function newsletterDesk(browser) {
             const receiptButton=check.getByRole('button',{name:'Mark test as received'});
             await receiptButton.waitFor();
             const bounds=await receiptButton.boundingBox();
-            assert.ok(bounds.height>=44&&bounds.y+bounds.height<=800,'The next action should be within reach on a phone');
-            assert.ok(await check.getByText(/The test’s Unsubscribe label is for preview only/).isVisible());
+            assert.ok(bounds.height>=44&&bounds.y+bounds.height<=800,'The next action should be within reach at '+width+'px: '+JSON.stringify(bounds));
+            assert.ok(await check.getByText(/Open the test on your phone/).isVisible());
             await savedPreview.locator(':scope > summary').click();
             assert.ok(await savedPreview.getByRole('heading',{name:'June release'}).isVisible());
             await savedPreview.locator(':scope > summary').click();
@@ -315,6 +315,7 @@ module.exports = async function newsletterDesk(browser) {
             assert.equal(await page.getByRole('button',{name:'Queue for 1 subscriber'}).isVisible(),false);
             await check.getByText('Send another test',{exact:true}).click();
             assert.equal(await retry.isVisible(),true);
+            assert.ok(await check.getByText(/The test’s Unsubscribe label is for preview only/).isVisible());
             await check.getByText('Send another test',{exact:true}).click();
             if(process.env.DTRMS_NEWSLETTER_SCREENSHOTS)await page.screenshot({path:process.env.DTRMS_NEWSLETTER_SCREENSHOTS+'/review-'+width+'.png',fullPage:true});
             await check.getByRole('button',{name:'Mark test as received'}).click();

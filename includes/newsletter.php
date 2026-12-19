@@ -338,15 +338,17 @@ final class DTRMS_Newsletter {
         $out='<div class="dm-review" data-dtr-mail-readiness><section class="dm-test-check" aria-labelledby="dm-test-title"><span class="dm-kicker">PRIVATE TEST</span><h2 id="dm-test-title">Test it yourself</h2><strong class="dm-review-state"'.(!$missing_image&&!empty($entry['seen'])?' data-dm-received':'').'>'.esc_html($state).'</strong>';
         if($missing_image){
             $out.='<p>The saved image can’t be opened. Replace or remove it before testing.</p><a class="dm-next-setup" href="'.esc_url(self::mail_screen('compose')).'">Edit the email image &rarr;</a>';
-        }elseif($history)$out.='<p>'.esc_html($history).'</p>';
-        if(!$missing_image)$out.=self::preview_recipient($to);
+        }elseif(!$receipt){
+            if($history)$out.='<p>'.esc_html($history).'</p>';
+            $out.=self::preview_recipient($to);
+        }
         if($receipt){
-            $out.='<p class="dm-inbox-check">Open the test on your phone. Check the wording, tap any main button or link'.(!empty($draft['image'])?', and make sure the image appears':'').'. The test’s Unsubscribe label is for preview only.</p>';
+            $out.='<p class="dm-inbox-check">Check the inbox or junk folder for <strong>'.esc_html($to).'</strong>. Open the test on your phone and check its text, links'.(!empty($draft['image'])?' and image':'').'.</p>';
             $out.='<form method="post">'.$nonce.'<input type="hidden" name="receipt" value="'.esc_attr(self::receipt_token($uid,$entry)).'"><button name="task" value="receipt">Mark test as received</button></form>';
         }
         if($testForm){
             $out.=($receipt||!empty($entry['seen']))
-                ?'<details class="dm-retest"><summary>Send another test</summary><p>If the test is missing, check junk and your mail logs before trying again.</p>'.$testForm.'</details>'
+                ?'<details class="dm-retest"><summary>Send another test</summary>'.($receipt?'<p>'.esc_html($history).'</p><p>The test’s Unsubscribe label is for preview only.</p>':'').'<p>If the test is missing, check junk and your mail logs before trying again.</p>'.$testForm.'</details>'
                 :$testForm;
         }
         $out.='</section><section class="dm-audience-check" aria-labelledby="dm-audience-title"><span class="dm-kicker">SUBSCRIBER SEND</span><h2 id="dm-audience-title">Check the audience</h2>';
