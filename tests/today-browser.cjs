@@ -88,7 +88,7 @@ try{
    assert.equal(await action.isEnabled(),false);
    const fb=guide.getByRole('checkbox',{name:'Facebook post',exact:true});
    const ig=guide.getByRole('checkbox',{name:'Instagram post',exact:true});
-   for(const tile of [fb,ig])assert.ok(await tile.evaluate(el=>el.parentElement.getBoundingClientRect().height>=96));
+   for(const tile of [fb,ig])assert.ok(await tile.evaluate(el=>el.parentElement.getBoundingClientRect().height>=120));
    await fb.check();
    await guide.getByRole('status').getByText('1 platform selected',{exact:true}).waitFor();
    assert.equal(await action.isEnabled(),true);
