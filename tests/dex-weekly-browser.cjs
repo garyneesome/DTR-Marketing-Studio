@@ -473,7 +473,9 @@ module.exports=async browser=>{
    await recovery.getByRole('button',{name:'Open publishing check',exact:true}).click();
    await batch.getByRole('heading',{name:'Resolve the previous publishing attempt',exact:true}).waitFor();
    assert.equal(await batch.getByRole('button',{name:/Choose how to publish/}).count(),0);
-   await batch.getByRole('button',{name:'Resolve previous attempt',exact:true}).click();
+   const resolvePrevious=batch.getByRole('button',{name:'Resolve previous attempt',exact:true});
+   assert.equal(await resolvePrevious.count(),1,'The recommended recovery action must not appear twice when progress is open.');
+   await resolvePrevious.click();
    await dialog.getByText(/If the post is already there, do not send it again/).waitFor();
    await dialog.getByRole('button',{name:'Check later',exact:true}).click();
    await page.getByRole('button',{name:'Back to weekly review',exact:true}).click();
