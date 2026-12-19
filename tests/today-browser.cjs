@@ -41,6 +41,12 @@ try{
    if(process.env.DTR_TODAY_SCREEN)await page.screenshot({path:'/tmp/dtr-today-first.png'});
    await hero.getByRole('button',{name:'Create & publish',exact:true}).click();
    const first=page.getByRole('dialog',{name:'1 of 4 — Create a campaign'});
+   await first.getByLabel('What should we call it?',{exact:false}).waitFor();
+   assert.equal(await first.locator('#ms-flow-new input[name=date]').isVisible(),false);
+   assert.equal(await first.locator('#ms-flow-new input[name=link]').isVisible(),false);
+   await first.locator('#ms-flow-new summary').filter({hasText:'Link, date and topic'}).click();
+   assert.equal(await first.locator('#ms-flow-new input[name=date]').isVisible(),true);
+   assert.equal(await first.locator('#ms-flow-new input[name=link]').isVisible(),true);
    await first.getByRole('button',{name:'Back to Today'}).click();
    await first.waitFor({state:'hidden'});
   }

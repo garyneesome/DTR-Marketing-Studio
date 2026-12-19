@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.74
+Stable tag: 0.275.75
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.75: Makes phone post setup simpler: two basics up front, feed platforms first, and optional formats and timing one tap away.
 
 0.275.74: Simplifies Today on phones with one guided next action, larger social and newsletter tiles, and optional progress and tools.
 

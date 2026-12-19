@@ -1949,3 +1949,25 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
  .dtrms-front #dtrms-app .ms-guided-today .ms-today-create .ms-mobile-tile strong{font-size:16px}
  .dtrms-front #dtrms-app .ms-guided-today .ms-today-create .ms-mobile-tile{min-height:72px}
 }
+
+/* Guided post setup: keep the common choices visible and the rest one tap away. */
+.dtrms-front #dtrms-app :is(#ms-flow-new,#ms-flow-platforms)>.ms-flow-options{
+ padding:0 12px;border:1px solid var(--line);border-radius:13px;background:var(--studio-panel);margin:9px 0;
+}
+.dtrms-front #dtrms-app :is(#ms-flow-new,#ms-flow-platforms)>.ms-flow-options>summary{
+ min-height:48px;align-content:center;font-weight:700;cursor:pointer;line-height:1.4;
+}
+.dtrms-front #dtrms-app :is(#ms-flow-new,#ms-flow-platforms)>.ms-flow-options>summary small{
+ display:block;margin-left:15px;font-weight:500;color:var(--muted);font-size:12px;
+}
+.dtrms-front #dtrms-app :is(#ms-flow-new,#ms-flow-platforms)>.ms-flow-options>summary:focus-visible{
+ outline:2px solid var(--studio-accent);outline-offset:3px;
+}
+.dtrms-front #dtrms-app #ms-flow-platforms .ms-platform-tile{
+ background:var(--studio-panel);min-height:120px;
+}
+.dtrms-front #dtrms-app #ms-flow-platforms .ms-platform-tile:has(input:checked){background:var(--studio-tint)}
+.dtrms-front #dtrms-app #ms-flow-platforms .ms-flow-extra[open] .ms-platform-grid{margin-top:2px}
+@media(max-width:740px){
+ .dtrms-front #dtrms-app :is(#ms-flow-new,#ms-flow-platforms)>button[type=submit]{min-height:48px;width:100%}
+}
