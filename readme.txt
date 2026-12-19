@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.79
+Stable tag: 0.275.80
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.80: The phone calendar puts one guided next action and three large views first, with date and campaign filters under More filters. Suggested dates remain separate from actual bookings.
 
 0.275.79: Reuse social post artwork in newsletters, add or remove an email image, and choose its placement. Mobile saved posts and campaigns show larger artwork with text on its own line.
 

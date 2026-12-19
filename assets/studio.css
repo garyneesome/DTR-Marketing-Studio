@@ -2033,3 +2033,31 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
  .dtrms-front #dtrms-app .ms-campaign-card-cover:has(img:not([hidden])){display:block;aspect-ratio:4/3;max-height:300px;border-radius:10px;overflow:hidden;background:var(--studio-tint,#edf7f1)}
  .dtrms-front #dtrms-app :is(.ms-campaign-card-cover,#ms-phone-posts .ms-post-has-saved-art .ms-phone-thumb) img:not([hidden]){display:block;width:100%;height:100%;object-fit:contain}
 }
+
+/* The calendar opens with one guided action and three useful views. */
+.dtrms-front #dtrms-app .ms-agenda-next{display:grid;gap:7px;padding:13px;border:1px solid var(--mix-teal-line);border-radius:12px;background:var(--mix-teal-wash);color:var(--studio-ink)}
+.dtrms-front #dtrms-app .ms-agenda-next[data-agenda-lead=check]{background:var(--mix-amber-wash);border-color:var(--mix-amber-line)}
+.dtrms-front #dtrms-app .ms-agenda-next :is(p,h3){margin:0}
+.dtrms-front #dtrms-app .ms-agenda-next h3{font-size:1.1rem;line-height:1.25}
+.dtrms-front #dtrms-app .ms-agenda-next>.ms-btn{width:100%;min-height:52px;margin:4px 0 0;white-space:normal}
+.dtrms-front #dtrms-app #ms-phone-calendar-status{display:block;margin:10px 0;color:var(--studio-muted)}
+.dtrms-front #dtrms-app .ms-agenda-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dtrms-front #dtrms-app .ms-agenda-tile{
+ --tile-wash:var(--studio-panel);--tile-line:var(--studio-line);--tile-ink:var(--studio-ink);
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:4px 7px;min-width:0;min-height:72px;padding:11px;text-align:left;
+ color:var(--tile-ink);background:var(--tile-wash);border:1px solid var(--tile-line);border-radius:12px;font:inherit;line-height:1.25;cursor:pointer;touch-action:manipulation
+}
+.dtrms-front #dtrms-app .ms-agenda-tile[data-agenda-tone=attention]{grid-column:1/-1;--tile-ink:var(--mix-amber);--tile-wash:var(--mix-amber-wash);--tile-line:var(--mix-amber-line)}
+.dtrms-front #dtrms-app .ms-agenda-tile[data-agenda-tone=planned]{--tile-ink:var(--mix-blue);--tile-wash:var(--mix-blue-wash);--tile-line:var(--mix-blue-line)}
+.dtrms-front #dtrms-app .ms-agenda-tile[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--tile-ink)}
+.dtrms-front #dtrms-app .ms-agenda-tile:focus-visible{outline:3px solid var(--studio-accent);outline-offset:2px}
+.dtrms-front #dtrms-app .ms-agenda-tile small{grid-column:1/-1;color:inherit}
+.dtrms-front #dtrms-app .ms-agenda-total{font-weight:750;font-variant-numeric:tabular-nums}
+.dtrms-front #dtrms-app .ms-agenda-options{border-top:1px solid var(--studio-line);margin-top:14px}
+.dtrms-front #dtrms-app :is(.ms-agenda-options,.ms-agenda-connection)>summary{padding:10px 0;min-height:44px;cursor:pointer}
+.dtrms-front #dtrms-app .ms-agenda-options summary small{color:var(--studio-muted);margin-inline-start:.35em}
+.dtrms-front #dtrms-app .ms-agenda-result{font-weight:700;margin:8px 0 3px}
+.dtrms-front #dtrms-app .ms-agenda-result+.ms-muted{margin-top:0}
+.dtrms-front #dtrms-app .ms-agenda-empty{border-radius:12px;background:var(--studio-surface);padding:12px}
+.dtrms-front #dtrms-app .ms-agenda-empty p{margin:0 0 6px}
+.dtrms-front #dtrms-app .ms-agenda-result{overflow-wrap:anywhere}

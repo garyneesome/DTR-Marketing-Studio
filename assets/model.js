@@ -638,7 +638,7 @@ function nextPublishingAction(rows,day=today(),now=Date.now()){
 function publishingWorkRows(rows,filter='all',day=today(),now=Date.now()){
  const check=r=>publishingReceiptNeedsCheck(r,day)||['error','uncertain','reminder','approval','manualCheck'].includes(r.status)||r.status==='manualPlanned'&&Date.parse(r.due)<=now;
  const ready=r=>['ready','manual'].includes(r.status),review=r=>r.status==='draft';
- const tests={all:()=>true,check,attention:r=>check(r)||review(r),priority:r=>check(r)||ready(r)||review(r),ready,review,scheduled:r=>['scheduled','sending'].includes(r.status),manual:r=>['manualPlanned','manualCheck'].includes(r.status),published:r=>['published','marked','manualDone'].includes(r.status)};
+ const tests={all:()=>true,check,attention:r=>check(r)||review(r),priority:r=>check(r)||ready(r)||review(r),ready,review,scheduled:r=>['scheduled','sending'].includes(r.status),planned:r=>['scheduled','sending','manualPlanned'].includes(r.status),manual:r=>['manualPlanned','manualCheck'].includes(r.status),published:r=>['published','marked','manualDone'].includes(r.status)};
  return rows.filter(Object.prototype.hasOwnProperty.call(tests,filter)?tests[filter]:tests.all);
 }
 function publishingAgenda(rows,filter='all',day=today(),now=Date.now()){
