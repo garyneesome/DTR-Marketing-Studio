@@ -7,6 +7,7 @@ final class DTRMS_Media {
     const MAX_TOTAL=30000000;
     const MAX_COUNT=100;
     const PREVIEW_EDGE=800;
+    const MAX_SPLASH=60000;
     public static function validate($data) {
         if (!is_string($data)||strlen($data)>7400000||!preg_match('#^data:(image/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$#D',$data,$m)) return false;
         $raw=base64_decode($m[2],true);
@@ -116,9 +117,19 @@ final class DTRMS_Media {
         $table=$wpdb->prefix.'dtrms_media';
         return $wpdb->get_row($wpdb->prepare("SELECT mime,payload,bytes FROM $table WHERE user_id=%d AND id=%s",$uid,$id),ARRAY_A);
     }
+    /** Small private first-paint image, fetched only for the current authorized workspace. */
+    public static function splash_data($uid,$id) {
+        if (!is_string($id)||!preg_match('/^[a-f0-9]{64}$/D',$id)) return '';
+        $row=self::read_for($uid,$id);
+        if (!$row||$row['mime']!=='image/jpeg'||$row['bytes']<1||$row['bytes']>self::MAX_SPLASH||strlen($row['payload'])>80000||!preg_match('#^[A-Za-z0-9+/=]+$#D',$row['payload'])) return '';
+        $raw=base64_decode($row['payload'],true);$info=$raw?@getimagesizefromstring($raw):false;
+        if(!$info||$info['mime']!=='image/jpeg'||max($info[0],$info[1])>640)return '';
+        return 'data:image/jpeg;base64,'.$row['payload'];
+    }
     public static function referenced($state) {
         $ids=[];
         if(is_string($state['defaultLogoId']??null))$ids[]=$state['defaultLogoId'];
+        if(is_string($state['splashArtworkId']??null))$ids[]=$state['splashArtworkId'];
         foreach (($state['campaigns']??[]) as $c) {
             if(is_string($c['identity']['logoId']??null))$ids[]=$c['identity']['logoId'];
             foreach (($c['drafts']??[]) as $d) foreach(['imageId','sceneId'] as $k) if (is_string($d[$k]??null)) $ids[]=$d[$k];

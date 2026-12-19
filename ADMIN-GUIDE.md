@@ -1,6 +1,8 @@
 # DTR Marketing Studio — administrator guide
 
-Release candidate 0.275.92. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
+Release candidate 0.275.93. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
+
+**Settings → Splash screen → Android launch and home-screen icon** can optionally reuse the public WordPress Site Icon (a local square PNG with 192 and 512 pixel copies). This is site-wide and off by default. Private splash uploads never enter the public manifest. Android may retain the old icon until Studio is reinstalled.
 
 In **Email marketing → Start guided setup → Edit the welcome email**, preview and save custom wording for the existing post-confirmation message. The preview sends nothing. Subscriber interests and the private unsubscribe link are included as before.
 

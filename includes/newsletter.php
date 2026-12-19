@@ -761,9 +761,17 @@ final class DTRMS_Newsletter {
     }
     private static function page_document($title,$body){
         $desk=$title==='Email marketing';
-        $assets=$desk?'<style>'.file_get_contents(__DIR__.'/../assets/newsletter-desk.css').'</style><script defer src="'.esc_url(add_query_arg('ver',DTR_Marketing_Studio::VERSION,plugins_url('assets/newsletter-desk.js',dirname(__DIR__).'/dtr-marketing-studio.php'))).'"></script>':'';
+        if($desk){
+            $workspace=get_user_meta(get_current_user_id(),DTR_Marketing_Studio::META,true);
+            $prefs=is_array($workspace)?($workspace['studioTheme']??[]):[];
+            $palette=self::desk_palette(is_array($prefs)?$prefs:[]);
+            $vars='';foreach($palette as $name=>$colour)$vars.='--desk-'.$name.':'.$colour.';';
+            $entry=dirname(__DIR__).'/dtr-marketing-studio.php';
+            $script=add_query_arg('ver',DTR_Marketing_Studio::VERSION,plugins_url('assets/newsletter-desk.js',$entry));
+            return '<!doctype html><html lang="en" class="dm-page" style="'.esc_attr($vars).'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="'.esc_attr($palette['deep']).'"><title>'.esc_html($title).'</title><style>'.file_get_contents(__DIR__.'/../assets/newsletter-desk.css').'</style><script defer src="'.esc_url($script).'"></script></head><body class="dm-desk"><header class="dm-brand"><span class="dm-lettermark">DTR</span><span>Marketing Studio</span></header><main aria-labelledby="dm-title"><h1 id="dm-title">'.esc_html($title).'</h1>'.$body.'</main></body></html>';
+        }
         return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.esc_html($title).'</title>
-        <style>body{background:#0b100e;color:#eef6ee;font:17px/1.5 system-ui;margin:auto;padding:22px;max-width:660px;overflow-wrap:anywhere}section,details{background:#17221c;border:1px solid #334439;border-radius:16px;padding:18px;margin:16px 0}a,summary,strong{color:#a2f481}button,input,textarea,select{font:inherit;padding:11px;border-radius:10px;border:none;max-width:100%;box-sizing:border-box}input:not([type=checkbox]),textarea,select{width:100%;margin-bottom:12px}button{background:#9ced72;color:#0a180e;margin:8px 0;font-weight:bold}button,summary{cursor:pointer}small{color:#bccabe}fieldset{border:0;padding:0}h1{line-height:1.15}</style>'.$assets.'</head><body'.($desk?' class="dm-desk"':'').'><strong>DARK TROOPER RECORDINGS</strong><h1>'.esc_html($title).'</h1>'.$body.'</body></html>';
+        <style>body{background:#0b100e;color:#eef6ee;font:17px/1.5 system-ui;margin:auto;padding:22px;max-width:660px;overflow-wrap:anywhere}section,details{background:#17221c;border:1px solid #334439;border-radius:16px;padding:18px;margin:16px 0}a,summary,strong{color:#a2f481}button,input,textarea,select{font:inherit;padding:11px;border-radius:10px;border:none;max-width:100%;box-sizing:border-box}input:not([type=checkbox]),textarea,select{width:100%;margin-bottom:12px}button{background:#9ced72;color:#0a180e;margin:8px 0;font-weight:bold}button,summary{cursor:pointer}small{color:#bccabe}fieldset{border:0;padding:0}h1{line-height:1.15}</style></head><body><strong>DARK TROOPER RECORDINGS</strong><h1>'.esc_html($title).'</h1>'.$body.'</body></html>';
     }
     private static function page($title,$body){
         header('Content-Type: text/html; charset=UTF-8');

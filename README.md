@@ -1,8 +1,8 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent music businesses. Version 0.275.92 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
+Private, guided WordPress marketing workspace for independent music businesses. Version 0.275.93 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
 
-## Current quick start (0.275.92)
+## Current quick start (0.275.93)
 
 Current handover documents: [User guide](USER-GUIDE.md), [Administrator guide](ADMIN-GUIDE.md) and [Release acceptance checklist](RELEASE-CHECKLIST.md). The in-app Help centre remains the role-specific source of guidance.
 

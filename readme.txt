@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.92
+Stable tag: 0.275.93
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.93: Add a campaign picker with custom search, make Email Marketing match Studio colours, and allow private splash artwork and an optional Android Site Icon.
 
 0.275.92: Limit how much rendered artwork Studio keeps between screens, and reuse recent saved Calendar previews without downloading them twice.
 

@@ -94,3 +94,15 @@ if (function_exists('imagecreatetruecolor')&&function_exists('imagepng')&&functi
     $largeRow=['mime'=>'image/png','bytes'=>70000,'payload'=>str_repeat('A',95000)];
     check_media(DTRMS_Media::card_preview($largeRow)===null,'host without GD falls back without decoding');
 }
+
+check_media(DTRMS_Media::referenced(['splashArtworkId'=>$id])===[$id],'splash art is protected from cleanup');
+// Use a valid tiny JPEG without depending on the optional GD extension.
+$splash='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAADAAMDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDzmiiiuY8c/9k=';
+$tiny=DTRMS_Media::validate($splash);
+check_media(is_array($tiny),'valid splash JPEG fixture');
+$wpdb->data[17][$tiny['id']]=$tiny;
+check_media(DTRMS_Media::splash_data(17,$tiny['id'])===$splash,'owner can load splash art');
+check_media(DTRMS_Media::splash_data(21,$tiny['id'])==='','other accounts cannot load splash art');
+check_media(DTRMS_Media::splash_data(17,$id)==='','wrong type uses the default splash');
+$wpdb->data[17][$tiny['id']]['bytes']=60001;
+check_media(DTRMS_Media::splash_data(17,$tiny['id'])==='','larger image is never inlined into first-paint HTML');

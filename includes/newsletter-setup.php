@@ -2,6 +2,32 @@
 if (!defined('ABSPATH')) exit;
 
 trait DTRMS_Newsletter_Setup {
+    // Match Studio’s saved palette on the standalone private email desk.
+    private static function desk_palette($prefs){
+        $rgb=function($value,$fallback){
+            $hex=is_string($value)&&preg_match('/^#[0-9a-f]{6}$/iD',$value)?$value:$fallback;
+            return array_map('hexdec',str_split(substr($hex,1),2));
+        };
+        $hex=function($value){return sprintf('#%02x%02x%02x',...array_map(function($channel){return (int)round($channel);},$value));};
+        $lum=function($value){
+            $v=array_map(function($channel){$n=$channel/255;return $n<=.04045?$n/12.92:pow(($n+.055)/1.055,2.4);},$value);
+            return .2126*$v[0]+.7152*$v[1]+.0722*$v[2];
+        };
+        $readable=function($value,$background=1)use($lum){
+            while(($background+.05)/($lum($value)+.05)<4.5)$value=array_map(function($n){return (int)floor($n*.94);},$value);
+            return $value;
+        };
+        $wash=function($value,$strength){return array_map(function($n)use($strength){return (int)round(255*(1-$strength)+$n*$strength);},$value);};
+        $accent=$readable($rgb($prefs['accent']??null,'#137855'));
+        $base=$rgb($prefs['background']??null,'#f1f5f9');
+        $surface=$wash($base,.34);$panel=$wash($base,.08);$tint=$wash($accent,.085);$strong=$wash($accent,.15);
+        $contrast=min($lum($surface),$lum($panel),$lum($strong));
+        $ink=$readable($rgb($prefs['text']??null,'#162333'),$contrast);
+        $muted=$readable($wash($ink,.75),$contrast);
+        return ['accent'=>$hex($accent),'deep'=>$hex(array_map(function($n){return $n*.57;},$accent)),
+            'surface'=>$hex($surface),'panel'=>$hex($panel),'tint'=>$hex($tint),'tint-strong'=>$hex($strong),
+            'line'=>$hex($wash($accent,.23)),'ink'=>$hex($ink),'muted'=>$hex($muted)];
+    }
     private static function mail_screen($screen){
         return add_query_arg('mail_step',$screen,self::url());
     }
@@ -111,7 +137,7 @@ trait DTRMS_Newsletter_Setup {
             $out.='<p>Write an email, preview it, then send a test to yourself. Nothing goes to subscribers without review and approval.</p><a class="dm-button" href="'.esc_url(self::mail_screen('compose')).'">Create an email</a>';
         }
         $out.='</section>';
-        if($admin)$out.='<section class="dm-op"><span class="dm-kicker">SETUP</span><h2>'.($on?'Your mailing list is open':'Set up your mailing list').'</h2><p>'.($on?($limits?'Signup and scheduling are enabled.':'People can join. Subscriber sending is still off.'):'Choose where people can join and test your mail connection before enabling sending.').'</p><a href="'.esc_url(self::mail_screen('setup')).'">'.($on?'Review setup':'Start guided setup').' &rarr;</a></section>';
+        if($admin)$out.='<section class="dm-op"><span class="dm-kicker">SETUP</span><h2>'.($on?'Your mailing list is open':'Set up your mailing list').'</h2><p>'.($on?($limits?'Signup and scheduling are enabled.':'People can join. Subscriber sending is still off.'):'Choose where people can join and test your mail connection before enabling sending.').'</p><a class="dm-button dm-secondary" href="'.esc_url(self::mail_screen('setup')).'">'.($on?'Review setup':'Start guided setup').' &rarr;</a></section>';
         if($on||$admin)$out.='<p><a href="'.esc_url(self::mail_screen('manage')).'">Subscribers, reporting &amp; queue</a></p>';
         return $out;
     }

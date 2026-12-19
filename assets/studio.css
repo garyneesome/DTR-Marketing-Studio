@@ -2067,3 +2067,22 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-front #dtrms-app .ms-agenda-empty{border-radius:12px;background:var(--studio-surface);padding:12px}
 .dtrms-front #dtrms-app .ms-agenda-empty p{margin:0 0 6px}
 .dtrms-front #dtrms-app .ms-agenda-result{overflow-wrap:anywhere}
+
+/* The campaign picker opens without summoning the keyboard until requested. */
+.dtrms-front #dtrms-app :is(#ms-campaign-picker,#ms-campaign-search){width:100%;min-height:48px}
+.dtrms-front #dtrms-app #ms-campaign-custom{margin-block-start:10px}
+.dtrms-front #dtrms-app #ms-campaign-custom[hidden]{display:none}
+/* A unified brand palette affects navigation and decoration, not status colours. */
+.dtrms-front #dtrms-app[data-studio-palette=brand] .ms-front-shell{--route-ink:var(--studio-accent);--route-wash:var(--studio-tint)}
+.dtrms-front #dtrms-app[data-studio-palette=brand] .ms-front-tabs [aria-current=page]{color:var(--studio-accent);background:var(--studio-tint-strong)}
+.dtrms-front #dtrms-app[data-studio-palette=brand] .ms-dex-tab-mark{background:linear-gradient(140deg,var(--studio-accent),var(--studio-deep))}
+.dtrms-front #dtrms-app[data-studio-palette=brand] [data-campaign-tone]{--campaign-ink:var(--studio-accent);--campaign-wash:var(--studio-tint);--campaign-line:var(--studio-line)}
+.dtrms-front #dtrms-app[data-studio-palette=brand] .ms-mobile-tile-grid .ms-mobile-tile.soft[data-tile-kind]{--tile-mark:var(--studio-accent);--tile-wash:var(--studio-tint);--tile-edge:var(--studio-line);color:var(--studio-ink)}
+.dtrms-front #dtrms-app[data-studio-palette=brand] :is(.ms-mobile-content-guide,.ms-phone-calendar-guide){border-color:var(--studio-line);background:linear-gradient(156deg,var(--studio-tint),var(--studio-panel) 56%)}
+.dtrms-front #dtrms-app[data-studio-palette=brand] .ms-mobile-tile.accent[data-tile-kind=create]{background:var(--studio-accent);border-color:var(--studio-accent)}
+
+/* The private Studio splash follows the workspace appearance. */
+.ms-launch img.ms-launch-art{width:min(100%,480px);height:auto;max-height:310px;max-height:min(42dvh,310px);object-fit:contain;border-radius:20px}
+#dtrms-app .ms-launch.ms-splash-preview{min-height:160px;margin-block:14px;padding:16px;border-radius:16px;background:radial-gradient(ellipse at 50% 20%,var(--studio-accent,#137855),transparent 80%),var(--studio-deep,#0b4833)}
+#dtrms-app .ms-launch.ms-splash-preview h4,#dtrms-app .ms-launch.ms-splash-preview p{color:white;margin:0}
+#dtrms-app .ms-launch.ms-splash-preview img{max-height:160px;margin-bottom:12px}

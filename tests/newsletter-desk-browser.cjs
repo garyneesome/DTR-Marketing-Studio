@@ -32,7 +32,7 @@ module.exports = async function newsletterDesk(browser) {
     assert.deepEqual(welcomeResult.scheduled,[]);
     assert.match(runWelcome('welcome-stale',welcomeSave),/saved wording or this preview changed/);
     assert.match(runWelcome('welcome-save',{...welcomeSave,welcome_body:'Edited after preview'}),/saved wording or this preview changed/);
-    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'delivery-with-draft', 'compose', 'compose-weekly', 'weekly', 'weekly-empty', 'promotion', 'shop-search', 'preview-waiting', 'preview-received', 'preview-rejected', 'preview-hostname', 'preview-missing-image', 'preview-uncertain'].map(key =>
+    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'delivery-with-draft', 'compose', 'theme', 'compose-weekly', 'weekly', 'weekly-empty', 'promotion', 'shop-search', 'preview-waiting', 'preview-received', 'preview-rejected', 'preview-hostname', 'preview-missing-image', 'preview-uncertain'].map(key =>
         [key, execFileSync(process.env.DTRMS_PHP || 'php', ['tests/newsletter-desk.php', key], { encoding: 'utf8' })]));
     for (const width of [320, 1024]) {
         const page = await browser.newPage({ viewport: { width, height: 800 } });
@@ -88,6 +88,17 @@ module.exports = async function newsletterDesk(browser) {
         assert.ok(await welcomePage.getByRole('button',{name:'Save welcome wording'}).isVisible());
         assert.ok(await welcomePage.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
         await welcomePage.close();
+        await page.goto('https://desk.test/?dtrms_mail=desk');
+        await page.goto('https://desk.test/?dtrms_mail=desk&preview_fixture=theme');
+        assert.ok(await page.getByText('Marketing Studio',{exact:true}).isVisible());
+        const palette=await page.locator('body').evaluate(body=>({
+            background:getComputedStyle(body).backgroundColor,
+            text:getComputedStyle(body).color,
+            action:getComputedStyle(body.querySelector('button[name="task"][value="save"]')).backgroundColor,
+            scheme:getComputedStyle(body).colorScheme
+        }));
+        assert.deepEqual(palette,{background:'rgb(255, 239, 232)',text:'rgb(40, 29, 87)',action:'rgb(77, 58, 176)',scheme:'light'});
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         await page.goto('https://desk.test/?dtrms_mail=desk');
         assert.equal(await page.getByRole('checkbox').count(), 0);
         await page.getByRole('link', { name: 'Start guided setup' }).click();

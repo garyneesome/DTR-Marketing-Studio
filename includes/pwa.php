@@ -13,13 +13,38 @@ final class DTRMS_PWA {
     }
     public static function endpoint($type,$colour=null) {
         $url=add_query_arg('dtrms_pwa',$type,home_url('/'));
-        if($type!=='worker'){$url=add_query_arg('dtrms_colour',substr(self::colour($colour),1),$url);$url=add_query_arg('art','2',$url);}
+        if($type!=='worker'){$url=add_query_arg('dtrms_colour',substr(self::colour($colour),1),$url);$url=add_query_arg('art',$type==='manifest'?'3':'2',$url);}
         return $url;
+    }
+    const SITE_ICON_OPTION='dtrms_pwa_use_site_icon';
+    public static function use_site_icon() {return get_option(self::SITE_ICON_OPTION)==='1';}
+    // A launcher icon is public. Only reuse an existing public WordPress Site Icon, never a private Studio upload.
+    public static function site_icons() {
+        $id=(int)get_option('site_icon');
+        if(!$id||get_post_mime_type($id)!=='image/png')return [];
+        $site=wp_parse_url(home_url('/'));$upload=wp_get_upload_dir();
+        $base=wp_parse_url($upload['baseurl']??'');$dir=$upload['basedir']??'';
+        $folder=is_string($dir)&&$dir!==''?realpath($dir):false;
+        if(!$folder||empty($base['path']))return [];
+        $base_path=rtrim($base['path'],'/').'/';$icons=[];
+        foreach([192,512] as $size){
+            $url=get_site_icon_url($size);$parts=wp_parse_url($url);$path=$parts['path']??'';
+            if(($parts['scheme']??'')!=='https'||empty($parts['host'])||strtolower($parts['host'])!==strtolower($site['host']??'')||($parts['port']??443)!==($site['port']??443)||isset($parts['user'])||isset($parts['pass'])||isset($parts['query'])||isset($parts['fragment'])||strpos($path,$base_path)!==0||!preg_match('/\.png$/i',$path))return [];
+            $relative=rawurldecode(substr($path,strlen($base_path)));
+            if(strpos($relative,chr(0))!==false||strpos($relative,chr(92))!==false||in_array('..',explode('/',$relative),true))return [];
+            $file=realpath($folder.DIRECTORY_SEPARATOR.$relative);
+            if(!$file||strpos($file,$folder.DIRECTORY_SEPARATOR)!==0||!is_file($file))return [];
+            $info=@getimagesize($file);
+            if(!$info||$info[0]!==$size||$info[1]!==$size||$info['mime']!=='image/png')return [];
+            $icons[]=['src'=>$url,'sizes'=>$size.'x'.$size,'type'=>'image/png','purpose'=>'any'];
+        }
+        return $icons;
     }
     public static function manifest($start,$scope,$colour=null) {
         $theme=self::theme($colour);
         $icons=[];
         foreach ([192,512] as $size) $icons[]=['src'=>self::endpoint('icon-'.$size,$colour),'sizes'=>$size.'x'.$size,'type'=>'image/png','purpose'=>'any'];
+        if(self::use_site_icon())$icons=self::site_icons()?:$icons;
         return ['id'=>add_query_arg('dtrms_app','marketing-studio',home_url('/')),'name'=>'DTR Marketing Studio','short_name'=>'DTR Studio','description'=>'Private marketing workspace','start_url'=>$start,'scope'=>$scope,'display'=>'standalone','background_color'=>$theme['deep'],'theme_color'=>$theme['deep'],'icons'=>$icons];
     }
     private static function chunk($type,$data) {return pack('N',strlen($data)).$type.$data.pack('N',crc32($type.$data));}

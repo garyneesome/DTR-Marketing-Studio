@@ -151,6 +151,10 @@ if(isset($argv[1])){
         }
         invoke('desk',false);
     }
+    if($argv[1]==='theme'){
+        $GLOBALS['test_meta']['workspace']=['studioTheme'=>['accent'=>'#4d3ab0','background'=>'#ffd0ba','text'=>'#281d57']];
+        $_GET=['mail_step'=>'compose'];
+    }
     if(in_array($argv[1],['promotion','replace','stale','reuse','save-failed'],true)){
         $GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=['subject'=>$argv[1]==='stale'?'Saved in another tab':'Earlier plain draft','body'=>'Keep this copy.','url'=>'','topic'=>'music'];
     }
@@ -228,4 +232,8 @@ must(substr_count($html,'dtrms-footer-signup')===1&&strpos($html,'name="agree"')
 must(invoke('setup_saved_notice','placement','signups',true,false)==='Local signup is on. Choose where people can find it.','Successful GET explains current signup status');
 must(invoke('setup_saved_notice','setup','delivery',true,['hour'=>150,'day'=>37])==='','A save notice does not appear on a different setup step');
 must(strpos(invoke('setup_saved_notice','delivery','delivery',true,['hour'=>150,'day'=>37]),'150 per hour and 37 per day')!==false,'Success GET shows the saved limits');
+$palette=invoke('desk_palette',['accent'=>'#4d3ab0','background'=>'#ffd0ba','text'=>'#281d57']);
+must($palette['accent']==='#4d3ab0'&&$palette['surface']==='#ffefe8'&&$palette['ink']==='#281d57','Desk uses the saved workspace palette');
+$palette=invoke('desk_palette',['accent'=>'</style>','background'=>['invalid'],'text'=>'#ffffff']);
+must($palette['accent']==='#137855'&&$palette['ink']!=='#ffffff','Invalid CSS is discarded and very light text is adjusted');
 echo "Newsletter desk setup, checkout selection, footer and rate fixtures passed.\n";
