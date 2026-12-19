@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.94. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.95. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
 
 In Campaigns, choose a saved campaign or **Enter my own search…**. Under **More → Settings → Brand**, choose section colours or apply your brand colour throughout. Email Marketing uses the same Studio colours; the email your customers receive is unchanged. **Settings → Splash screen** accepts a private PNG, JPEG or WebP for the screen Studio shows while opening.
 
@@ -457,3 +457,5 @@ Dex shows one next step. When you save multiple promotions, **Review first promo
 When you reopen **Review my week**, choose **Continue saved promotion** if it appears. Dex uses your saved campaign and publishing records to choose a promotion with an unchecked post. If a promotion is ready instead, **Open approved promotion** shows where you can review the suggested day and choose how to publish. Dex checks the saved records and won’t suggest a post that has already been handed off, booked or sent. If publishing records can’t be checked, you can still open **Saved promotions** manually.
 
 On the phone, follow the main Review or Publish button in a promotion. Open **Your posts and progress** to preview a different platform or check what is already scheduled. Approving a draft doesn’t publish it.
+
+On the phone, **Save for later** keeps your place. **Today** offers the last draft you paused on that device; open **Other saved drafts** to resume an earlier one. Find the saved posts themselves under **Content**.

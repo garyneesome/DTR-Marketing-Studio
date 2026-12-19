@@ -13,17 +13,26 @@ let resumePointer=readResume();current=resumePointer.campaignId||null;
 function rememberWorkspace(){if(!current||view==='training')return;const previous=resumePointer.campaignId===current?resumePointer.batchId:'',next=M.resumeWorkspace(state.campaigns,{campaignId:current,batchId:view==='batch'?activeBatch:previous});if(!next.campaignId)return;resumePointer=next;try{if(resumeKey)localStorage.setItem(resumeKey,JSON.stringify(next));}catch{}}
 function resumeGroup(){const pointer=M.resumeWorkspace(state.campaigns,resumePointer),x=state.campaigns.find(c=>c.id===pointer.campaignId),g=x&&M.batchGroups(x).find(g=>g.id===pointer.batchId);if(!g)return null;const journey=M.batchJourney(x,g,calendarRecords,calendarLoaded,calendarLimited);return journey.action==='done'?null:{x,g,journey};}
 const pausedPostKey=front&&resumeKey?resumeKey+':paused-post':'';
-let pausedPost=null;
-try{if(pausedPostKey)pausedPost=JSON.parse(localStorage.getItem(pausedPostKey)||'null');}catch{}
+// Keep a short history on this device. Existing single-draft shortcuts still work.
+const MAX_PAUSED_POSTS=5;
+let pausedPosts=[];
+try{
+ const saved=pausedPostKey?JSON.parse(localStorage.getItem(pausedPostKey)||'null'):null;
+ pausedPosts=(Array.isArray(saved)?saved.slice(0,MAX_PAUSED_POSTS):saved?[saved]:[]).filter(row=>typeof row?.campaignId==='string'&&typeof row?.draftId==='string');
+}catch{}
 function rememberPausedPost(campaignId,draftId){
- pausedPost={campaignId,draftId};
- try{if(pausedPostKey)localStorage.setItem(pausedPostKey,JSON.stringify(pausedPost));}catch{}
+ pausedPosts=[{campaignId,draftId},...pausedPosts.filter(row=>row.campaignId!==campaignId||row.draftId!==draftId)].slice(0,MAX_PAUSED_POSTS);
+ try{if(pausedPostKey)localStorage.setItem(pausedPostKey,JSON.stringify(pausedPosts));}catch{}
 }
-function pausedPhoneDraft(){
- if(!pausedPost||!calendarLoaded||calendarLimited||calendarBusy||busy||dirty||err||sessionMismatch)return null;
- const campaign=state.campaigns.find(x=>x.id===pausedPost.campaignId),d=campaign?.drafts.find(d=>d.id===pausedPost.draftId),step=M.savedDraftStep(d);
- if(!step||!phoneStatus(campaign,d).review)return null;
- return {campaignId:campaign.id,draftId:d.id,campaignName:campaign.name,kind:d.kind,step};
+function pausedPhoneDrafts(){
+ if(!pausedPosts.length||!calendarLoaded||calendarLimited||calendarBusy||busy||dirty||err||sessionMismatch)return [];
+ const seen=new Set();
+ return pausedPosts.flatMap(row=>{
+  const campaign=state.campaigns.find(x=>x.id===row.campaignId),d=campaign?.drafts.find(d=>d.id===row.draftId),step=M.savedDraftStep(d);
+  if(!step||!phoneStatus(campaign,d).review)return [];
+  const key=JSON.stringify([campaign.id,d.id]);if(seen.has(key))return [];seen.add(key);
+  return [{campaignId:campaign.id,draftId:d.id,campaignName:campaign.name,kind:d.kind,step}];
+ });
 }
 let sessionIssue='',sessionChecking=false,connectionNote='',sessionMismatch=false;
 const providerLabels={gemini:'Gemini AI',groq:'Groq AI',cloudflare:'Cloudflare AI',tavily:'Tavily web search',cloudflare_image:'Cloudflare artwork',pollinations_image:'Pollinations artwork'};
@@ -2535,7 +2544,7 @@ function phoneCampaignDeck(items){
  return '<section class="ms-mobile-deck" aria-label="Recent campaigns"><div class="ms-mobile-deck-head"><h2>Recent campaigns</h2>'+(items.length>1?'<div class="ms-deck-arrows">'+btn('‹','mobile-deck:-1','quiet','aria-label="Previous campaign"')+btn('›','mobile-deck:1','quiet','aria-label="Next campaign"')+'</div>':'')+'</div>'+'<div class="ms-mobile-deck-track" tabindex="0" aria-label="Campaign cards">'+items.map(x=>'<button class="ms-mobile-campaign-tile" data-campaign-tone="'+campaignTone(x.type)+'" type="button" data-action="open:'+e(x.id)+'">'+campaignCover(x)+'<span class="ms-eyebrow">'+e(x.type)+'</span><strong>'+e(x.name)+'</strong><small>'+e(date(x.date))+' · '+e(M.next(x)?.title||'Completed')+'</small><span class="ms-progress" role="progressbar" aria-label="Campaign progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+M.progress(x)+'"><i style="width:'+M.progress(x)+'%"></i></span><span class="ms-campaign-tile-footer">Open campaign <span aria-hidden="true">›</span></span></button>').join('')+'</div></section>';
 }
 function phoneHome(){
- const paused=pausedPhoneDraft(),remembered=resumeGroup(),resume=!paused&&(remembered||M.resumablePromotion(state.campaigns,calendarRecords,calendarLoaded,calendarLimited,current)),rows=M.publishingRows(state.campaigns,calendarRecords),known=calendarLoaded&&!calendarLimited,review=known?rows.filter(r=>r.status==='draft').length:'—',ready=known?rows.filter(r=>['ready','manual'].includes(r.status)).length:'—',queued=known?rows.filter(r=>['scheduled','sending'].includes(r.status)).length:'—',q=dailyItems(),r=M.homeRecommendation(state.campaigns,calendarRecords,M.today(),known,state.weeklyReviews||[]);
+ const [paused,...otherSaved]=pausedPhoneDrafts(),remembered=resumeGroup(),resume=!paused&&(remembered||M.resumablePromotion(state.campaigns,calendarRecords,calendarLoaded,calendarLimited,current)),rows=M.publishingRows(state.campaigns,calendarRecords),known=calendarLoaded&&!calendarLimited,review=known?rows.filter(r=>r.status==='draft').length:'—',ready=known?rows.filter(r=>['ready','manual'].includes(r.status)).length:'—',queued=known?rows.filter(r=>['scheduled','sending'].includes(r.status)).length:'—',q=dailyItems(),r=M.homeRecommendation(state.campaigns,calendarRecords,M.today(),known,state.weeklyReviews||[]);
  const urgent=known&&r.kind==='publishing',due=known?q.overdue.length+q.due.length:'—',unfinished=paused||(!resume&&!urgent?M.resumableStandalone(state.campaigns,calendarRecords,calendarLoaded,calendarLimited,current):null);
  const reminder=known&&!urgent?rows.find(row=>row.status==='manualPlanned'&&Date.parse(row.due)<=Date.now()):null;
  // A suggested date is not a scheduled booking. Recommend approved content,
@@ -2560,8 +2569,9 @@ function phoneHome(){
  const create=(paused&&priority?phoneTile('Resume saved draft',paused.kind+' · '+paused.step,'resume-saved-draft:'+paused.campaignId+'|'+paused.draftId,'create','soft'):'')+(otherAction?phoneTile('Create & publish','Make a social post step by step','flow-start','create','accent'):'')+
   (mail?phoneTile('Email marketing','Set up or write a newsletter','','mail','soft',mail):'')+
   (state.campaigns.length?phoneTile('Quick Create','Use a saved campaign','quick-create','quick'):phoneTile('Try a practice campaign','Follow an example without posting','training-start','help'));
+ const moreDrafts=otherSaved.length?`<details class="ms-today-saved-drafts" data-tool-group="today-saved-drafts"><summary><span><strong>Other saved drafts</strong><small>Pick up another post where you left off</small></span><span class="ms-today-more-mark" aria-hidden="true"></span></summary><div class="ms-mobile-tile-grid">${otherSaved.map(d=>phoneTile('Resume '+d.kind+' for '+d.campaignName,'Saved at '+d.step,'resume-saved-draft:'+d.campaignId+'|'+d.draftId,'create')).join('')}</div></details>`:'';
  const shortcuts=phoneTile('My daily tasks'+(known&&due?' ('+due+')':''),'What needs doing','nav:daily','tasks')+phoneTile('Weekly review','What worked and what’s next','nav:weekly','review')+phoneTile('Media library','Your images & music','nav:library','library');
- return '<div class="ms-today-layout ms-guided-today"><div class="ms-today-main">'+hero+'</div><section class="ms-today-create" aria-labelledby="ms-today-create-title"><h2 id="ms-today-create-title">What else would you like to do?</h2><div class="ms-mobile-tile-grid">'+create+'</div></section><div class="ms-today-campaigns">'+phoneCampaignDeck(state.campaigns.slice().reverse().slice(0,5))+'</div><details class="ms-today-tools ms-mobile-launcher" data-tool-group="today-tools"><summary><span><strong>Progress and tools</strong><small>Publishing status, tasks and saved media</small></span><span aria-hidden="true" class="ms-today-more-mark"></span></summary><div class="ms-today-tool-body">'+counts+nextCampaignCard()+dexWeekQueuePanel()+focus+homeSuggestions(r,known,true)+'<div class="ms-mobile-tile-grid">'+shortcuts+'</div></div></details></div>';
+ return '<div class="ms-today-layout ms-guided-today"><div class="ms-today-main">'+hero+'</div><section class="ms-today-create" aria-labelledby="ms-today-create-title"><h2 id="ms-today-create-title">What else would you like to do?</h2><div class="ms-mobile-tile-grid">'+create+'</div>'+moreDrafts+'</section><div class="ms-today-campaigns">'+phoneCampaignDeck(state.campaigns.slice().reverse().slice(0,5))+'</div><details class="ms-today-tools ms-mobile-launcher" data-tool-group="today-tools"><summary><span><strong>Progress and tools</strong><small>Publishing status, tasks and saved media</small></span><span aria-hidden="true" class="ms-today-more-mark"></span></summary><div class="ms-today-tool-body">'+counts+nextCampaignCard()+dexWeekQueuePanel()+focus+homeSuggestions(r,known,true)+'<div class="ms-mobile-tile-grid">'+shortcuts+'</div></div></details></div>';
 }
 function headerCampaign(x){return `<div class="ms-campaign-head"><div><span class="ms-eyebrow">${e(x.type)} · ${e(date(x.date))}</span><h2>${e(x.name)}</h2><p>${e(x.goal)} · £${e(x.budget)} budget${x.identity?' · '+e(brand(x)):''}</p></div><div class="ms-campaign-header-actions">${btn('Ask about this campaign','marketing-assistant:'+x.id,'quiet')} ${!front&&cfg.nativeShop&&M.nativeProductId(x.nativeProductId)?btn('Review shop product','shop-review:'+x.id,'quiet'):''}${!front?shopIssueButton(x):''}${btn('Edit details','edit')}</div></div>${front?'<details class="ms-phone-campaign-steps"><summary>Campaign stages · '+M.steps.filter(s=>x.done[s.id]).length+' of '+M.steps.length+' complete</summary>':''}<nav class="ms-steps" aria-label="Campaign steps">${M.steps.map((s,i)=>`<button type="button" data-action="step:${s.id}" class="${x.done[s.id]?'done':''} ${view===s.id?'active':''}" ${view===s.id?'aria-current="step"':''}><span>${x.done[s.id]?'✓':i+1}</span>${e(s.title)}</button>`).join('')}</nav>${front?'</details>':''}`;}
 function assistantCard(action){return panel(M.titles[action]||'Ask the marketing guide',`<p>Get a tailored plan or free guidance.</p>${btn('Guide me','assist:'+action,'primary')}`,'ms-guide');}

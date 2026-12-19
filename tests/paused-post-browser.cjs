@@ -75,6 +75,38 @@ module.exports=async browser=>{
   await page.getByText('This draft is no longer available for editing. Check the saved publishing records in Calendar.',{exact:true}).waitFor();
   assert.equal(await artwork.count(),0);
   assert.equal(saves,1);
+  // An older release stored a single pointer; the next successful pause keeps both.
+  records=[];
+  await page.evaluate(k=>localStorage.setItem(k,JSON.stringify({campaignId:'campaign',draftId:'paused'})),key);
+  await openStudio();
+  await heading.waitFor();
+  assert.equal(await page.locator('.ms-today-saved-drafts').count(),0);
+  await tabs.getByRole('button',{name:'Content',exact:true}).tap();
+  await page.locator('#ms-studio-campaign').selectOption('older');
+  await page.getByRole('button',{name:'Resume Facebook post at final review',exact:true}).tap();
+  await dialog.getByText('Save without publishing',{exact:true}).tap();
+  await dialog.getByRole('button',{name:'Save for later',exact:true}).tap();
+  await dialog.getByRole('heading',{name:'Draft saved for later',exact:true}).waitFor();
+  await dialog.getByRole('button',{name:'Back to Today',exact:true}).tap();
+  await heading.waitFor();
+  assert.match(await today.innerText(),/Other campaign[\s\S]*Facebook post · Final review/);
+  await openStudio();
+  await heading.waitFor();
+  const more=page.locator('.ms-today-saved-drafts'),tile=more.getByRole('button',{name:'Resume Instagram post for Mobile release',exact:true});
+  assert.equal(await more.evaluate(el=>el.open),false);
+  assert.equal(await tile.count(),0);
+  await more.getByText('Other saved drafts',{exact:true}).tap();
+  assert.ok((await tile.boundingBox()).height>=44);
+  await tile.tap();
+  await artwork.waitFor();
+  assert.equal(await caption.inputValue(),'Listen to the release on Saturday.');
+  await dialog.getByRole('button',{name:'Close guide',exact:true}).tap();
+  assert.equal(saves,2,'Browsing older pauses does not edit, duplicate or publish drafts');
+  // A completed older draft is not offered after the publishing check.
+  records=[{key:'receipt',campaign:'campaign',draft:'paused',kind:'Instagram post',receipt:{id:'posted',state:'queued',status:'sent',delivery:'automatic'}}];
+  await openStudio();
+  await heading.waitFor();
+  assert.equal(await more.count(),0);
   assert.ok(actions.every(a=>['dtrms_save','dtrms_pub_calendar'].includes(a)),JSON.stringify(actions));
   assert.deepEqual(errors,[]);
   await page.close();

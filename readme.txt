@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.94
+Stable tag: 0.275.95
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.95: Keep the last paused draft up front on Today, with other paused drafts a tap away.
 
 0.275.94: Show one guided next action first in phone promotions and tuck post-by-post progress underneath it.
 
