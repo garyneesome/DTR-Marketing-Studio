@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.46
+Stable tag: 0.275.47
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.47: Dex Weekly review separates confirmed, manually recorded, booked, and unfinished posts.
 0.275.46: After the last post in a Dex promotion is recorded or booked, open the next saved campaign without sending.
 0.275.45: Dex flags missed suggested days and lets you review a new date without rescheduling or publishing.
 0.275.44: Dex weekly review surfaces unfinished publishing checks without suggesting that you resend.

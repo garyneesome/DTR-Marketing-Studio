@@ -743,3 +743,27 @@ console.log('Dex recovers prior publishing attempts only with complete records, 
  assert.equal(M.dexWeeklyAfterGroup([paired],paired.id,'unknown',reviewWeek,{items:[],limited:false}),null);
  console.log('Dex offers another campaign only once all source-platform posts are booked or recorded and a different saved promotion is actionable.');
 }
+{
+ const now=Date.parse('2026-12-21T12:00:00Z');
+ const manualDone={...manual,drafts:[{...manual.drafts[0],manualPublishedOn:reviewWeek}]};
+ const nextWeek=sample('future','Facebook post',{day:'2026-12-28'});
+ const hybrid={...real,drafts:[...real.drafts,{...real.drafts[0],id:'later-other-platform',kind:'Instagram post',packageDate:'2026-12-28'}]};
+ const weekGroups=M.dexWeeklySavedGroups([manualDone,hybrid,ready,prior,nextWeek,unrelated],reviewWeek);
+ const future={...booked,receipt:{...booked.receipt,dueAt:'2026-12-22T12:00:00Z'}};
+ const progress=(items=[finished,future],limited=false,groups=weekGroups)=>M.dexWeeklyProgress(groups,reviewWeek,{items,limited},now);
+ assert.deepEqual(progress(),{total:3,published:1,recorded:1,booked:1,remaining:0});
+ assert.deepEqual(progress([finished,booked]),{total:3,published:1,recorded:1,booked:0,remaining:1},'A booking without a verified future time still needs a check');
+ assert.equal(progress([finished,{...future,receipt:{...future.receipt,dueAt:'2026-12-21T11:00:00Z'}}]).remaining,1);
+ assert.equal(progress([finished,{...future,receipt:{...future.receipt,delivery:'notification'}}]).remaining,1);
+ assert.equal(progress([finished,{...future,receipt:{...future.receipt,id:''}}]).remaining,1);
+ assert.equal(progress([finished,{...future,receipt:{...future.receipt,contentVerified:false}}]).remaining,1);
+ assert.equal(progress([finished,future,{...lock,key:'another-route'}]).remaining,1,'A clean booking must not hide an unresolved alternative attempt');
+ assert.equal(progress([finished,{...future,receipt:{...future.receipt,status:'sending'}}]).remaining,1);
+ const marked={...finished,receipt:{...finished.receipt,delivery:'notification',notificationStatus:'markedAsPublished'}};
+ assert.deepEqual(progress([marked,future]),{total:3,published:0,recorded:2,booked:1,remaining:0});
+ assert.deepEqual(progress([],false,M.dexWeeklySavedGroups([manualDone],reviewWeek)),{total:1,published:0,recorded:1,booked:0,remaining:0});
+ assert.equal(progress([],false,M.dexWeeklySavedGroups([prior,nextWeek],reviewWeek)),null);
+ assert.equal(progress([finished,future],true),null);
+ assert.equal(progress([{}]),null);
+ console.log('Dex weekly progress counts only this week’s saved suggestions; manual, confirmed, and future booked posts remain separate.');
+}

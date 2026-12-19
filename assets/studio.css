@@ -1851,6 +1851,8 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-dex-handoff>.ms-dex-mail{margin:0}
 #dtrms-app .ms-dex-resume{margin-block:0 12px}
 #dtrms-app .ms-dex-resume .ms-btn{min-height:44px;max-width:100%;white-space:normal}
+#dtrms-app .ms-dex-week-progress ul{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0;padding:0;list-style:none;font-variant-numeric:tabular-nums}
+#dtrms-app .ms-dex-week-progress li{margin:0;min-width:0;text-wrap:pretty}
 @media(max-width:740px){#dtrms-app .ms-dex-resume .ms-btn{width:100%}}
 
 @media(max-width:740px){#dtrms-app .ms-dex-handoff-next .ms-btn{width:100%}}

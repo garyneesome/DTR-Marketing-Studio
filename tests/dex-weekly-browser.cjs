@@ -454,6 +454,35 @@ module.exports=async browser=>{
    assert.equal(saves.length,beforePublishPreview+1);
    assert.deepEqual(byId(merch.id),originalShop.map(d=>d.id===shopFb.id?{...d,packageDate:upcoming}:d));
 
+   // Complete the report with simulated saved receipts, then make a booking due.
+   await dialog.getByRole('button',{name:'Done',exact:true}).click();
+   const weekEnd=await page.evaluate(week=>DTRMSModel.offsetDate(week,6),pack.week);
+   const weekly=workspace.campaigns.flatMap(c=>c.drafts.filter(d=>['Dex weekly drafts','Dex shop suggestion','Dex weekly TikTok'].includes(d.batchLabel)&&d.packageDate>=pack.week&&d.packageDate<=weekEnd).map(d=>({c,d})));
+   assert.ok(weekly.length>=3);
+   calendarItems.length=0;
+   weekly.forEach(({c,d},index)=>{
+    calendarItems.push({key:'progress-'+index,campaign:c.id,draft:d.id,receipt:{state:'saved',status:index===1?'scheduled':'sent',delivery:index===2?'notification':'automatic',id:'progress-'+index,...(index===2?{notificationStatus:'markedAsPublished'}:{}),...(index===1?{dueAt:new Date(new Date(upcoming+'T12:00:00').getTime()+8*60*60*1000).toISOString()}:{})}});
+   });
+   await page.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   const progress=dialog.getByRole('region',{name:'This week’s saved posts',exact:true});
+   await progress.getByText('No more steps for these saved posts.',{exact:false}).waitFor();
+   assert.deepEqual(await progress.getByRole('listitem').allTextContents(),[(weekly.length-2)+' confirmed published','1 recorded manually','1 booked']);
+   assert.equal(await dialog.locator('.ms-dex-saved').evaluate(el=>el.open),false);
+   assert.ok(await progress.evaluate(el=>el.scrollWidth<=el.clientWidth));
+   assert.equal(await progress.getByRole('button').count(),0);
+   calendarItems[1].receipt.dueAt='2000-01-01T12:00:00Z';
+   await dialog.getByRole('button',{name:'Close',exact:true}).click();
+   await page.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   await progress.getByText('1 to finish or check',{exact:true}).waitFor();
+   await progress.getByRole('button',{name:'Check publishing calendar',exact:true}).waitFor();
+   assert.equal(await progress.getByText('No more steps', {exact:false}).count(),0);
+   calendarLimited=true;
+   await dialog.getByRole('button',{name:'Close',exact:true}).click();
+   await page.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   await dialog.getByText('Publishing records are incomplete. Open a saved promotion to check its status.',{exact:true}).waitFor();
+   assert.equal(await progress.count(),0);
+   assert.equal(saves.length,beforePublishPreview+1);
+
    assert.ok(!actions.some(a=>a.startsWith('dtrms_pub_')&&a!=='dtrms_pub_calendar'||a==='dtrms_ai'));
    assert.deepEqual(errors,[]);
   }finally{await page.close();}
