@@ -1164,7 +1164,7 @@ final class DTRMS_Newsletter {
                     $notice='To use the 150/hour preset, enable signups, allow scheduling and confirm your SMTP allowance.';
                 }else{
                     $enabled=get_option('dtrms_mail_enabled')&&self::field('delivery')==='yes';
-                    $cap=self::delivery_limits($enabled,$confirmed,self::field('hour'),self::field('day'),$task==='delivery_150');
+                    $cap=self::delivery_limits($enabled,$confirmed,self::field('hourly_limit'),self::field('daily_limit'),$task==='delivery_150');
                     update_option('dtrms_mail_limits',$cap,false);
                     update_option('dtrms_mail_provider_300',$confirmed,false);
                     if(!$enabled)self::pause_for_settings();

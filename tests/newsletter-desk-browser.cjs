@@ -6,7 +6,7 @@ module.exports = async function newsletterDesk(browser) {
     const submitSettings = fields => JSON.parse(execFileSync(process.env.DTRMS_PHP || 'php',
         ['tests/newsletter-desk.php','settings-post',JSON.stringify({_wpnonce:'fixture',...fields})],{encoding:'utf8'}));
     const signup=submitSettings({task:'signup_settings'}), placement=submitSettings({task:'placement_settings',checkout_auto:'yes'});
-    const delivery=submitSettings({task:'delivery_150',delivery:'yes',provider300:'yes',hour:'10',day:'37'});
+    const delivery=submitSettings({task:'delivery_150',delivery:'yes',provider300:'yes',hourly_limit:'10',daily_limit:'37'});
     for(const [response,step,event] of [[signup,'placement','signups'],[placement,'delivery','placements'],[delivery,'delivery','delivery']]){
         assert.equal(response.status,303,'Refresh must not replay a settings POST');
         const url=new URL(response.url);
