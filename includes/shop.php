@@ -34,7 +34,8 @@ final class DTRMS_Shop {
             'onSale'=>$product->is_on_sale(),'inStock'=>$product->is_in_stock(),
             'priceLabel'=>html_entity_decode(wp_strip_all_tags($product->get_price_html()),ENT_QUOTES,'UTF-8'),
             'price'=>$product->get_price(),'regularPrice'=>$product->get_regular_price(),'salePrice'=>$product->get_sale_price(),
-            'image'=>wp_get_attachment_image_url($product->get_image_id(),'woocommerce_thumbnail')?:''
+            'image'=>wp_get_attachment_image_url($product->get_image_id(),'woocommerce_thumbnail')?:'',
+            'imagePreview'=>wp_get_attachment_image_url($product->get_image_id(),'large')?:''
         ];
     }
     // Fixed public catalogue only. Never forward a user-supplied host, path,

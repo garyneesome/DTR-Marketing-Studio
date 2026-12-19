@@ -3,6 +3,7 @@ const { chromium }=require('playwright'),assert=require('node:assert/strict'),fs
 const browser=await chromium.launch({headless:true});
 try{
 await require("./newsletter-desk-browser.cjs")(browser);
+await require("./website-image-browser.cjs")(browser);
 await require("./buffer-chain-browser.cjs")(browser);
 await require("./dex-weekly-browser.cjs")(browser);
 for(const width of [1440,390]){

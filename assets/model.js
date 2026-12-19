@@ -1301,8 +1301,8 @@ function homeRecommendation(campaigns,records=[],day=today(),loaded=false,weekly
  const w=weeklyReview(campaigns,records,day,loaded),q=dailyQueue(campaigns,day,loaded?publishingRows(campaigns,records):[]);
  const hasSocial=campaigns.some(c=>(c.drafts||[]).some(d=>promotionProfile(d.kind)&&d.approved));
  if(loaded&&w.issues.length)return {kind:'publishing',title:'Check a publishing issue',detail:'Review the previous attempt before scheduling anything again.'};
- const handoff=loaded?publishingRows(campaigns,records).find(r=>r.status==='manualCheck'):null;
- if(handoff)return {kind:'publishing',title:'Check your earlier phone post',detail:handoff.campaignName+' · '+handoff.kind+' — confirm the outcome before sharing again.',manual:true};
+ const handoff=loaded?publishingRows(campaigns,records).find(r=>r.status==='manualCheck'&&Number.isFinite(Date.parse(r.due))):null;
+ if(handoff)return {kind:'publishing',title:'Check your earlier phone post',detail:handoff.campaignName+' · '+handoff.kind+' — confirm the outcome before sharing again.',manual:true,campaignId:handoff.campaign,draftId:handoff.draft,handoffAt:handoff.due};
  if(!loaded&&hasSocial)return {kind:'load',title:'Check your publishing records',detail:'Load the saved records so I can distinguish posts already scheduled from work still to do. No post will be sent.'};
  const task=q.overdue[0]||q.due[0]||q.upcoming[0];
  if(task)return {kind:'task',title:task.text,detail:task.campaign+' · '+(task.date<day?'Overdue — check whether it is still relevant.':task.date===day?'Due today.':'Coming up on '+task.date+'.'),id:task.id};

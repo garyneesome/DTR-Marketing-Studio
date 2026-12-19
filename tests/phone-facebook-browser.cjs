@@ -5,14 +5,14 @@ try{
  for(const viewport of [{width:390,height:844},{width:320,height:530}]){
   const page=await browser.newPage({viewport,isMobile:true,hasTouch:true}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  let saved=null,revision=0,publishes=0,unexpectedRequests=0;
+  let saved=null,revision=0,publishes=0,unexpectedRequests=0,calendarItems=[];
   await page.route('**/*',async route=>{
    const request=route.request();
    if(request.url()==='https://phone.test/')return route.fulfill({contentType:'text/html',body:'<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'});
    if(request.url()!=='https://phone.test/save'){unexpectedRequests++;return route.abort();}
    const params=new URLSearchParams(request.postData()),action=params.get('action');
    let data={};
-   if(action==='dtrms_pub_calendar')data={limited:false,items:[]};
+   if(action==='dtrms_pub_calendar')data={limited:false,items:calendarItems};
    if(action==='dtrms_save'){saved=JSON.parse(params.get('state'));data={revision:++revision};}
    if(action==='dtrms_pub_schedule')publishes++;
    return route.fulfill({json:{success:true,data}});
@@ -95,8 +95,29 @@ try{
   await guide.getByRole('heading',{name:'Publish to Facebook',exact:true}).waitFor();
   await guide.getByRole('button',{name:'Close guide',exact:true}).tap();
   await guide.waitFor({state:'hidden'});
-  await page.locator('[data-phone-thumb="facebook-draft"]').tap();
-  await guide.getByRole('button',{name:'Check phone publication',exact:true}).tap();
+  const nav=page.getByRole('navigation',{name:'Mobile navigation'});
+  await nav.getByRole('button',{name:'Today',exact:true}).tap();
+  const shortcut=page.locator('.ms-phone-home').getByRole('button',{name:'Check phone publication',exact:true});
+  await page.locator('.ms-phone-home').getByText(/Test release · Facebook post/).waitFor();
+  const beforeReview=revision;
+  // A Buffer record created after Today renders must block the exact shortcut.
+  calendarItems=[{key:'prior',campaign:'release',draft:'facebook-draft',receipt:{state:'pending'}}];
+  await shortcut.tap();
+  await guide.getByText('A Buffer publishing record already exists. Check it before creating another post.',{exact:true}).waitFor();
+  assert.equal(await guide.getByRole('button',{name:'Record manual publication',exact:true}).count(),0);
+  assert.equal(revision,beforeReview);
+  calendarItems=[];
+  await guide.getByRole('button',{name:'Open publishing calendar',exact:true}).tap();
+  await page.getByText('Saved records loaded.',{exact:true}).waitFor();
+  await nav.getByRole('button',{name:'Today',exact:true}).tap();
+  await shortcut.tap();
+  await guide.getByRole('heading',{name:'Check your earlier phone post',exact:true}).waitFor();
+  assert.equal(await nav.locator('[aria-current=page]').innerText(),'Today');
+  assert.equal(await guide.locator('.ms-publish-context strong').textContent(),'Facebook post');
+  assert.equal(await guide.getByRole('button',{name:/Send to Buffer|Prepare for sharing/}).count(),0);
+  await guide.locator('.ms-handoff-reference summary').tap();
+  await guide.getByText('Test caption for the release',{exact:true}).waitFor();
+  assert.equal(revision,beforeReview);
   await guide.getByRole('button',{name:'Record manual publication',exact:true}).tap();
   await page.locator('.ms-confirm-dialog [data-confirm-yes]').tap();
   await guide.getByRole('heading',{name:'Manual publication recorded',exact:true}).waitFor();
