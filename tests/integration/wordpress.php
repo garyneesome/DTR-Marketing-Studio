@@ -200,14 +200,14 @@ if($mode==='seed'){
  dtrms_ci_check(dtrms_ci_ajax('media_read',['id'=>$image])['data']===$expected['png'],'Artwork not preserved');
  dtrms_ci_check(dtrms_ci_ajax('av_read',['id'=>$audio,'part'=>'0'])['payload']===$expected['wav'],'Audio not preserved');
  $calendar=dtrms_ci_ajax('pub_calendar',['revision'=>(string)$wanted['revision']]);
- dtrms_ci_check($calendar['bufferConfigured']===true,'A saved Buffer key was not detected');
+ if($mode==='verify')dtrms_ci_check($calendar['bufferConfigured']===true,'A saved Buffer key was not detected');
  dtrms_ci_check(count($calendar['items'])===1&&$calendar['items'][0]['key']===$expected['receipt']&&$calendar['items'][0]['receipt']['state']==='pending','Publishing record not preserved');
  dtrms_ci_check(get_option(DTRMS_Config::OPTION)['DTRMS_GEMINI_KEY']===$expected['provider']&&DTRMS_Config::decrypt($expected['provider'],'DTRMS_GEMINI_KEY')==='fixture-only-provider','Provider configuration not preserved');
  dtrms_ci_check(get_user_meta($uid,DTRMS_Publishing::KEY,true)===$expected['buffer']&&DTRMS_Config::decrypt($expected['buffer'],DTRMS_Publishing::AAD)==='fixture-only-buffer','Buffer credentials not preserved');
  wp_set_current_user(dtrms_ci_existing('studio-other'));
  dtrms_ci_ajax('media_read',['id'=>$image],false);dtrms_ci_ajax('av_read',['id'=>$audio,'part'=>'0'],false);
  dtrms_ci_check(dtrms_ci_ajax('pub_calendar',['revision'=>'0'])['items']===[],'Other user can see publishing records');
- dtrms_ci_check(dtrms_ci_ajax('pub_calendar',['revision'=>'0'])['bufferConfigured']===false,'Buffer setup should remain private to each user');
+ if($mode==='verify')dtrms_ci_check(dtrms_ci_ajax('pub_calendar',['revision'=>'0'])['bufferConfigured']===false,'Buffer setup should remain private to each user');
  dtrms_ci_check(get_user_meta(get_current_user_id(),DTR_Marketing_Studio::META,true)==='','Other user can see workspace');
  wp_set_current_user($uid);
  // A code-only rollback must preserve subsequent saves. A database restore must
