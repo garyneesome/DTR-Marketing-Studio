@@ -866,6 +866,49 @@ final class DTRMS_Newsletter {
         }
         return null;
     }
+    // A private draft assembled from current approved material, never a send or a saved draft.
+    static function weekly_digest($workspace,$today){
+        $zone=wp_timezone();
+        $start=DateTimeImmutable::createFromFormat('!Y-m-d',$today,$zone);
+        if(!$start||$start->format('Y-m-d')!==$today)return null;
+        $end=$start->modify('+6 days')->format('Y-m-d');
+        $rows=[];
+        $types=['Facebook post'=>0,'Instagram post'=>1];
+        foreach((array)($workspace['campaigns']??[]) as $campaign){
+            $cid=$campaign['id']??'';
+            if(!is_string($cid)||!preg_match('/^[A-Za-z0-9_-]{1,80}$/D',$cid))continue;
+            $campaignDay=$campaign['date']??'';
+            if(empty($campaign['nativeProductId'])&&is_string($campaignDay)&&preg_match('/^\d{4}-\d{2}-\d{2}$/D',$campaignDay)&&$campaignDay<$today)continue;
+            foreach((array)($campaign['drafts']??[]) as $post){
+                $kind=$post['kind']??'';$day=$post['packageDate']??'';$batch=$post['batchId']??'';$id=$post['id']??'';
+                if(($post['approved']??false)!==true||!empty($post['contactId'])||!is_string($kind)||!isset($types[$kind])||
+                    !is_string($day)||$day<$today||$day>$end||!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$day)||!checkdate((int)substr($day,5,2),(int)substr($day,8,2),(int)substr($day,0,4))||
+                    !is_string($id)||!preg_match('/^[A-Za-z0-9_-]{1,80}$/D',$id)||!is_string($batch)||!preg_match('/^[A-Za-z0-9_-]{1,80}$/D',$batch)||
+                    !in_array($post['batchLabel']??'',['Dex weekly promotion','Dex weekly drafts','Dex shop suggestion','Dex monthly promotion'],true)||
+                    !is_string($post['text']??null)||!trim($post['text']))continue;
+                $rows[]=[$day,$types[$kind],$cid,$batch,$id];
+            }
+        }
+        sort($rows);
+        $sections=[];$seen=[];$products=[];
+        foreach(array_slice($rows,0,32) as $row){
+            list(,,$cid,$batch,$id)=$row;
+            if(isset($seen[$cid]))continue;
+            $item=self::plan_copy($workspace,$cid,$batch,$id);
+            if(!$item)continue;
+            if(isset($item['product'])){
+                $pid=$item['product']['id'];
+                if($item['product']['visibility']!=='visible'||isset($products[$pid]))continue;
+                $products[$pid]=true;
+            }
+            $seen[$cid]=true;
+            $sections[]=self::roundup_section($item);
+            if(count($sections)===3)break;
+        }
+        if(!$sections)return null;
+        return ['subject'=>'Dark Trooper Recordings | Coming up this week','body'=>'Here’s what’s coming up at Dark Trooper Recordings.',
+            'url'=>'','topic'=>$sections[0]['topic'],'sections'=>$sections,'personalised'=>true];
+    }
     private static function sales_table(){
         global $wpdb;
         return $wpdb->prefix.'dtrms_newsletter_sales';
@@ -1062,11 +1105,14 @@ final class DTRMS_Newsletter {
             $seen[$pair[0]]=true;
             $item=self::plan_copy($workspace,$pair[0],$pair[1]);
             if(!$item)return null;
-            if(empty($item['product']))$item['body']=preg_replace('/^Hello,\s*|\s*Thanks for supporting Dark Trooper Recordings\.$/u','',$item['body']);
-            else $item['subject']=$item['product']['title'];
-            $sections[]=$item;
+            $sections[]=self::roundup_section($item);
         }
         return ['subject'=>'Dark Trooper Recordings | Your roundup','body'=>'Here’s what’s happening at Dark Trooper Recordings.','url'=>'','topic'=>$sections[0]['topic'],'sections'=>$sections,'personalised'=>true];
+    }
+    private static function roundup_section($item){
+        if(empty($item['product']))$item['body']=preg_replace('/^Hello,\s*|\s*Thanks for supporting Dark Trooper Recordings\.$/u','',$item['body']);
+        else $item['subject']=$item['product']['title'];
+        return $item;
     }
     private static function section_key($data){
         return hash_hmac('sha256',get_current_blog_id().':'.get_current_user_id().':'.$data,wp_salt());
@@ -1100,7 +1146,7 @@ final class DTRMS_Newsletter {
         if(!$sections)wp_die('Select at least one section.');
         return $sections;
     }
-    static function plan_copy($state,$campaign,$batch){
+    static function plan_copy($state,$campaign,$batch,$approved_id=null){
         foreach([$campaign,$batch] as $ref)if(!is_string($ref)||!preg_match('/^[A-Za-z0-9_-]{1,80}$/D',$ref))return null;
         foreach((array)($state['campaigns']??[]) as $c){
             if(($c['id']??null)!==$campaign)continue;
@@ -1108,11 +1154,12 @@ final class DTRMS_Newsletter {
             $labels=['Dex weekly promotion','Dex monthly promotion','Dex weekly drafts','Dex shop suggestion'];
             foreach((array)($c['drafts']??[]) as $d){
                 if(!empty($d['contactId'])||($d['batchId']??null)!==$batch||!in_array($d['batchLabel']??'',$labels,true))continue;
-                if(in_array($d['batchLabel'],['Dex weekly promotion','Dex monthly promotion'],true))$found=true;
+                if($approved_id!==null&&(($d['id']??null)!==$approved_id||($d['approved']??false)!==true))continue;
+                if($approved_id===null&&in_array($d['batchLabel'],['Dex weekly promotion','Dex monthly promotion'],true))$found=true;
                 if(!in_array($d['kind']??'',['Facebook post','Instagram post'],true)||!is_string($d['text']??null)||!trim($d['text']))continue;
                 $found=true;
                 $text=sanitize_textarea_field($d['text']);
-                if($d['kind']==='Facebook post')break;
+                if($approved_id!==null||$d['kind']==='Facebook post')break;
             }
             if(!$found)return null;
             if(!empty($c['nativeProductId'])){
@@ -1161,9 +1208,14 @@ final class DTRMS_Newsletter {
         $workspace=get_user_meta($uid,DTR_Marketing_Studio::META,true);
         $sources=self::sources($workspace);
         $copy=null;$task='';
-        $monthly=null;
-        if(!$post&&(($_GET['mail_step']??'')==='compose'||isset($_GET['monthly']))&&!isset($_GET['roundup'])&&!isset($_GET['promotion']))$monthly=self::monthly($workspace,wp_date('Y-m-d'));
-        if(!$post&&isset($_GET['monthly'])){
+        $monthly=null;$weekly=null;
+        $weekly_requested=!$post&&($_GET['weekly_digest']??'')==='1';
+        if(!$post&&(($_GET['mail_step']??'')==='compose'||$weekly_requested)&&!isset($_GET['roundup'])&&!isset($_GET['promotion'])&&!isset($_GET['monthly']))$weekly=self::weekly_digest($workspace,wp_date('Y-m-d'));
+        if(!$post&&(($_GET['mail_step']??'')==='compose'||isset($_GET['monthly']))&&!$weekly_requested&&!isset($_GET['roundup'])&&!isset($_GET['promotion']))$monthly=self::monthly($workspace,wp_date('Y-m-d'));
+        if($weekly_requested){
+            $copy=$weekly;
+            $notice=$copy?'Dex used approved promotions from the next seven days. Review each section and its linked product, then save to check the subscriber audience. Nothing has been queued.':'No eligible approved promotions for the next seven days. Your saved draft is unchanged.';
+        }elseif(!$post&&isset($_GET['monthly'])){
             if(!$monthly||!is_string($_GET['monthly'])||!hash_equals(hash('sha256',wp_json_encode($monthly)),$_GET['monthly']))self::page('Your plan changed','<a href="'.esc_url(self::url()).'">Refresh newsletter ideas</a>');
             $copy=$monthly;
             $notice='Check each section, especially dates and offers. Save to replace your current draft. Nothing has been queued.';
@@ -1340,7 +1392,7 @@ final class DTRMS_Newsletter {
             if($copy)$draft=$copy+['topic'=>$draft['topic']];
             $starter='';
             $shop=self::shop_available();
-            if(!$copy&&($sources||$monthly||$shop)){
+            if(!$copy&&($sources||$monthly||$weekly||$shop)){
                 $starter='<details class="dm-start" data-dm-starter'.($task==='search'?' open':'').'><summary>Start with Dex <small>Optional</small></summary><p>Pick a starting point below. You can edit the draft before saving.</p>';
                 if($shop)$starter.=self::picker($nonce,$task==='search');
                 if($sources){
@@ -1348,6 +1400,7 @@ final class DTRMS_Newsletter {
                     foreach($sources as $id=>$item)$starter.='<option value="'.esc_attr($id).'">'.esc_html($item['subject'].' · '.$item['kind'].' · '.wp_html_excerpt($item['body'],45)).'</option>';
                     $starter.='</select></label><button name="task" value="reuse">Use this post</button></form></details>';
                 }
+                if($weekly)$starter.='<p><a href="'.esc_url(add_query_arg('weekly_digest','1',self::mail_screen('compose'))).'">Review Dex’s weekly newsletter draft &rarr;</a></p>';
                 if($monthly)$starter.='<p><a href="'.esc_url(add_query_arg('monthly',hash('sha256',wp_json_encode($monthly)),self::mail_screen('compose'))).'">Review Dex’s monthly newsletter idea &rarr;</a></p>';
                 if(!$post&&$shop)$starter.=self::ideas($nonce);
                 $starter.='</details>';

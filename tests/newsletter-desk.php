@@ -150,6 +150,19 @@ if(isset($argv[1])){
             invoke('desk',true);
         }
     }
+    if(in_array($argv[1],['weekly','weekly-empty','compose-weekly'],true)){
+        $today=wp_date('Y-m-d');
+        $approved=['id'=>'weekly-approved','batchId'=>'weekly-approved-batch','batchLabel'=>'Dex weekly drafts','kind'=>'Instagram post','approved'=>true,'packageDate'=>$today,'text'=>'Approved show details.'];
+        $GLOBALS['test_meta']['workspace']['campaigns'][]=['id'=>'weekly-approved-campaign','name'=>'Approved show','type'=>'Radio show','date'=>$today,'link'=>'https://example.test/show','drafts'=>[
+            ['id'=>'not-approved','kind'=>'Facebook post','approved'=>false,'text'=>'Never use this private draft']+$approved,$approved,
+        ]];
+        if($argv[1]==='compose-weekly')$_GET=['mail_step'=>'compose'];
+        if($argv[1]!=='compose-weekly'){
+            $_GET=['mail_step'=>'compose','weekly_digest'=>'1'];
+            $GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=['subject'=>'Earlier plain draft','body'=>'Keep this copy.','url'=>'','topic'=>'music'];
+            if($argv[1]==='weekly-empty')unset($GLOBALS['test_meta']['workspace']);
+        }
+    }
     if(in_array($argv[1],['save','replace','stale','save-failed'],true)){
         $_POST=json_decode($argv[2],true);
         $GLOBALS['test_save_failure']=$argv[1]==='save-failed';

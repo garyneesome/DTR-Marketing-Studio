@@ -17,7 +17,7 @@ module.exports = async function newsletterDesk(browser) {
     assert.equal(signup.options.dtrms_mail_enabled,false);
     assert.equal(placement.options.dtrms_mail_checkout_auto,true);
     assert.deepEqual(delivery.options.dtrms_mail_limits,{hour:150,day:37});
-    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'delivery-with-draft', 'compose', 'promotion', 'shop-search', 'preview-waiting', 'preview-received', 'preview-rejected', 'preview-hostname'].map(key =>
+    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'delivery-with-draft', 'compose', 'compose-weekly', 'weekly', 'weekly-empty', 'promotion', 'shop-search', 'preview-waiting', 'preview-received', 'preview-rejected', 'preview-hostname'].map(key =>
         [key, execFileSync(process.env.DTRMS_PHP || 'php', ['tests/newsletter-desk.php', key], { encoding: 'utf8' })]));
     for (const width of [320, 1024]) {
         const page = await browser.newPage({ viewport: { width, height: 800 } });
@@ -49,7 +49,7 @@ module.exports = async function newsletterDesk(browser) {
                 }
                 return route.fulfill({contentType:'text/html',body});
             }
-            const screen=url.searchParams.get('preview_fixture')||(url.searchParams.has('promotion')?'promotion':url.searchParams.get('mail_step')||'home');
+            const screen=url.searchParams.get('preview_fixture')||(url.searchParams.has('weekly_digest')?'weekly':url.searchParams.has('promotion')?'promotion':url.searchParams.get('mail_step')||'home');
             await route.fulfill({ contentType: 'text/html', body: screens[screen] });
         });
         await page.goto('https://desk.test/?dtrms_mail=desk');
@@ -73,6 +73,19 @@ module.exports = async function newsletterDesk(browser) {
         assert.ok(await page.getByText(/open its Email Test in WordPress/).isVisible());
         assert.equal(await page.getByRole('button',{name:/Email saved preview/}).count(),0);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.goto('https://desk.test/?dtrms_mail=desk&mail_step=compose&preview_fixture=compose-weekly');
+        await page.locator('details[data-dm-starter] > summary').click();
+        await page.getByRole('link',{name:/Review Dex’s weekly newsletter draft/}).click();
+        assert.equal(await page.getByRole('textbox',{name:'Subject line'}).inputValue(),'Dark Trooper Recordings | Coming up this week');
+        assert.equal(await page.getByRole('textbox',{name:'Section 1'}).inputValue(),'Approved show details.');
+        assert.equal(await page.getByText(/Never use this private draft/).count(),0);
+        assert.equal(await page.getByRole('checkbox',{name:/replace the saved draft/i}).count(),1);
+        assert.equal(await page.getByRole('button',{name:/test|queue/i}).count(),0);
+        assert.equal(savePosts+mockMail+queuePosts,0,'Opening Dex email must not call a write or send endpoint');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.goto('https://desk.test/?dtrms_mail=desk&mail_step=compose&weekly_digest=1&preview_fixture=weekly-empty');
+        await page.getByText('No eligible approved promotions for the next seven days. Your saved draft is unchanged.').waitFor();
+        assert.equal(await page.getByRole('textbox',{name:'Subject line'}).inputValue(),'Earlier plain draft');
         await page.goto('https://desk.test/?dtrms_mail=desk&mail_step=compose');
         const starter=page.locator('details[data-dm-starter]');
         const subject=page.getByRole('textbox',{name:'Subject line'});

@@ -1325,10 +1325,12 @@ function dexWeekQueueRender(message='',checked=null){
  const tiktokOption=Object.hasOwn(p,'tiktokEnabled')?'<p>Add an optional TikTok caption and video plan. You make or import the clip separately, without holding up feed posts.</p>'+btn(p.tiktokEnabled?'Turn off TikTok suggestions':'Suggest TikTok drafts','dex-week-queue-mode:'+(p.tiktokEnabled?'tiktok-off':'tiktok-on'),'quiet'):'';
  const weeklyOptions=p.enabled&&(storyOption||tiktokOption)?'<details class="ms-dex-options"'+(/^(Story|TikTok) draft/.test(message)?' open':'')+'><summary>Weekly options'+(p.storyEnabled?' · Story drafts on':'')+(p.tiktokEnabled?' · TikTok drafts on':'')+'</summary>'+storyOption+tiktokOption+'</details>':'';
  const saved=dexWeekSavedPromotions(p.week,open,checked);
+ const weeklyEmail=cfg.mailDesk&&state.campaigns.some(c=>c.drafts.some(d=>d.approved&&!d.contactId&&['Facebook post','Instagram post'].includes(d.kind)&&d.batchId&&d.packageDate>=M.today()&&d.packageDate<=M.offsetDate(M.today(),6)&&['Dex weekly promotion','Dex weekly drafts','Dex shop suggestion','Dex monthly promotion'].includes(d.batchLabel)))?
+  '<p><a class="ms-btn quiet" target="_blank" rel="noopener noreferrer" href="'+e(new URL(cfg.mailDesk,location.href).href+'&weekly_digest=1&mail_step=compose')+'">Review weekly newsletter draft</a></p>':'';
  const empty=p.enabled&&!cards?'<p>'+(p.prepared?'No eligible new drafts from saved campaigns for this review.':'The next WordPress background check will prepare your drafts.')+'</p>':'';
  const form=p.enabled&&cards?'<form id="ms-dex-week-queue">'+cards+'<p class="ms-muted">Saving creates draft groups only. Suggested dates are not bookings.</p><p id="ms-dex-week-queue-status" role="status">'+e(message)+'</p>'+(open?submit('Save selected drafts'):'')+'</form>':'<p id="ms-dex-week-queue-status" role="status">'+e(message)+'</p>';
  const footer=(p.enabled?btn('Pause weekly preparation','dex-week-queue-mode:pause','quiet'):btn('Start weekly preparation','dex-week-queue-mode:start','primary'))+btn('Close','close','quiet');
- show('Review my week',saved+intro+weeklyOptions+empty+form+shop+dexWeekMailChoices(dexWeekMailBatches(p.week)),footer,{lesson:false,simpleGuide:true,mobileSheet:front,dexQueue:true,dexQueueRows:rows,dexQueueWeek:p.week,dexQueueCalendar:checked});
+ show('Review my week',saved+intro+weeklyOptions+empty+form+shop+weeklyEmail+dexWeekMailChoices(dexWeekMailBatches(p.week)),footer,{lesson:false,simpleGuide:true,mobileSheet:front,dexQueue:true,dexQueueRows:rows,dexQueueWeek:p.week,dexQueueCalendar:checked});
 }
 async function dexWeekQueueOpen(){
  if(dexWeekBusy||busy||dirty||err||publishingBusy||mediaSaving||sessionMismatch)return;

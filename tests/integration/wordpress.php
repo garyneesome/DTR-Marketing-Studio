@@ -340,6 +340,25 @@ if($mode==='seed'){
  dtrms_ci_check(!DTRMS_Newsletter::monthly($calendarPlan,'2027-01-04'),'Past date or duplicate in monthly digest');
  $calendarPlan['campaigns'][0]['drafts'][0]['packageDate']='2026-12-24';
  dtrms_ci_check(!DTRMS_Newsletter::monthly($calendarPlan,'2026-12-22'),'Combined different months');
+ // A weekly preview does not infer approval from a different platform in the same promotion.
+ $digestDraft=['id'=>'ig-current','batchId'=>'selected','batchLabel'=>'Dex weekly drafts','kind'=>'Instagram post','approved'=>true,'packageDate'=>'2027-01-01','text'=>'Public tune-in details'];
+ $futureDigest=['campaigns'=>[
+  ['id'=>'current','name'=>'Current radio','type'=>'Radio show','date'=>'2027-01-02','link'=>'https://example.org/listen','drafts'=>[
+   ['id'=>'fb-unapproved','kind'=>'Facebook post','approved'=>false,'text'=>'Unapproved sibling text']+$digestDraft,
+   ['id'=>'fb-contact','kind'=>'Facebook post','contactId'=>'outreach','text'=>'Private outreach']+$digestDraft,
+   $digestDraft,
+   ['id'=>'ig-copy','text'=>'Duplicate campaign']+$digestDraft]],
+  ['id'=>'too-late','name'=>'Too late','date'=>'2027-01-07','drafts'=>[['packageDate'=>'2027-01-07']+$digestDraft]],
+  ['id'=>'past','name'=>'Past campaign','date'=>'2026-12-29','drafts'=>[$digestDraft]],
+  ['id'=>'unavailable','name'=>'Missing product','nativeProductId'=>999999,'drafts'=>[$digestDraft]],
+  ['id'=>'next','name'=>'Weekend release','date'=>'2027-01-05','drafts'=>[['packageDate'=>'2027-01-05','text'=>'Next public release']+$digestDraft]],
+ ]];
+ $digestMeta=get_user_meta($uid,'_dtrms_newsletter_draft_'.get_current_blog_id(),true);
+ $digestQueue=get_option(DTRMS_Newsletter::JOB);
+ $roundWeek=DTRMS_Newsletter::weekly_digest($futureDigest,'2026-12-31');
+ dtrms_ci_check($roundWeek&&array_column($roundWeek['sections'],'subject')===['Current radio','Weekend release']&&$roundWeek['sections'][0]['body']==='Public tune-in details'&&$roundWeek['personalised'],'Wrong weekly newsletter approval, order, deduplication or dates');
+ dtrms_ci_check(!DTRMS_Newsletter::weekly_digest($futureDigest,'2027-01-08')&&!DTRMS_Newsletter::weekly_digest($futureDigest,'2027-02-30'),'Weekly newsletter should skip when there are no eligible sources');
+ dtrms_ci_check(get_user_meta($uid,'_dtrms_newsletter_draft_'.get_current_blog_id(),true)===$digestMeta&&get_option(DTRMS_Newsletter::JOB)===$digestQueue,'Reading weekly newsletter changed draft or queue');
  $mailbox=[];
  $capture=function($unused,$args)use(&$mailbox){$mailbox[]=$args;return true;};
  add_filter('pre_wp_mail',$capture,999,2);
