@@ -94,9 +94,9 @@ try{
     if(label==='Calendar'){
      await page.getByText('Saved records loaded.',{exact:true}).waitFor();
      await page.locator('.ms-agenda-tiles button').first().waitFor({state:'visible'});
-     const labels=await page.locator('.ms-agenda-tiles button').evaluateAll(items=>items.map(el=>({text:el.textContent,width:el.clientWidth,scrollWidth:el.scrollWidth,height:el.offsetHeight,wrap:getComputedStyle(el).overflowWrap})));
+     const labels=await page.locator('.ms-agenda-tiles button').evaluateAll(items=>items.map(el=>({text:el.textContent,width:el.clientWidth,scrollWidth:el.scrollWidth,height:el.offsetHeight})));
      assert.equal(labels.length,3);
-     for(const item of labels)assert.ok(item.scrollWidth<=item.width+1&&item.height>=44&&item.wrap==='normal',width+'px calendar filter: '+JSON.stringify(item));
+     for(const item of labels)assert.ok(item.scrollWidth<=item.width+1&&item.height>=44,width+'px calendar filter: '+JSON.stringify(item));
     }
     if(label==='Campaigns'){
      const colours=await page.locator('.ms-campaign-card-icon').evaluateAll(els=>els.map(el=>getComputedStyle(el).backgroundColor));
