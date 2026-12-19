@@ -4,16 +4,22 @@ module.exports=async browser=>{
  for(const width of [320,390]){
   const page=await browser.newPage({viewport:{width,height:760},isMobile:true,hasTouch:true});
   page.setDefaultTimeout(8000);
-  const errors=[],actions=[];
+  const errors=[],actions=[],snapshotReads=[];
   page.on('pageerror',err=>errors.push(err.message));
   const future=new Date(Date.now()+12*864e5).toISOString(),past=new Date(Date.now()-4*864e5).toISOString();
   let limited=true;
   const receipt=(key,draft,status,dueAt)=>({key,campaign:'first',draft,kind:'Facebook post',channel:'Fixture Facebook',receipt:{id:key,state:'queued',status,delivery:'automatic',dueAt}});
   const records=[receipt('earlier','published','sent',past),receipt('next','queued','scheduled',future),receipt('error','error','error',past)];
+  records[1].receipt.hasPreview=true;
+  const snapshot='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX9sAAAAASUVORK5CYII=';
   await page.route('https://calendar.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main>'}));
   await page.route('https://calendar.test/save',r=>{
-   const action=new URLSearchParams(r.request().postData()).get('action');
+   const params=new URLSearchParams(r.request().postData()),action=params.get('action');
    actions.push(action);
+   if(action==='dtrms_pub_preview'){
+    snapshotReads.push(params.get('key'));
+    return r.fulfill({json:{success:true,data:{image:snapshot,text:'Exact caption submitted to Buffer',video:false}}});
+   }
    return r.fulfill({json:{success:true,data:{items:records,limited}}});
   });
   await page.goto('https://calendar.test/');
@@ -57,7 +63,24 @@ module.exports=async browser=>{
   assert.equal(await tiles.locator('[data-action="phone-cal-filter:all"]').evaluate(el=>el===document.activeElement),true);
   assert.equal(await posts.filter({hasText:'Published by Buffer'}).count(),1);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-  assert.ok(actions.length>=2&&actions.every(a=>a==='dtrms_pub_calendar'));
+  const scheduled=page.locator('[data-action="phone-cal-preview:r|next"]');
+  const dialog=page.getByRole('dialog');
+  const open=async()=>{
+   await scheduled.tap();
+   await dialog.getByText('Exact caption submitted to Buffer',{exact:true}).waitFor();
+   assert.equal(await dialog.locator('#ms-agenda-image').getAttribute('src'),snapshot);
+   await dialog.getByText('Artwork and caption at submission; later Buffer edits are not reflected.',{exact:true}).waitFor();
+   await dialog.getByRole('button',{name:'Close guide',exact:true}).tap();
+   await dialog.waitFor({state:'hidden'});
+  };
+  await open();
+  assert.deepEqual(snapshotReads,['next'],'The card and its full review share the immutable submission snapshot');
+  await open();
+  assert.deepEqual(snapshotReads,['next'],'Reopening the same receipt must not download its artwork twice');
+  await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true})));
+  await open();
+  assert.deepEqual(snapshotReads,['next','next'],'Leaving the page clears saved submission previews too');
+  assert.ok(actions.length>=2&&actions.every(a=>['dtrms_pub_calendar','dtrms_pub_preview'].includes(a)));
   assert.deepEqual(errors,[]);
   await page.close();
  }

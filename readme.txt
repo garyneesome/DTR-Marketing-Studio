@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.91
+Stable tag: 0.275.92
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.92: Limit how much rendered artwork Studio keeps between screens, and reuse recent saved Calendar previews without downloading them twice.
 
 0.275.91: On phones, off-screen artwork that was waiting to load no longer delays visible cards. Scrolling back lets those earlier previews load normally.
 
