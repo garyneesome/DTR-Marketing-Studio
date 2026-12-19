@@ -16,7 +16,14 @@ module.exports=async browser=>{
   await page.goto('https://saved.test/');
   image=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=64;c.getContext('2d').fillRect(0,0,64,64);return c.toDataURL();});
   await page.addStyleTag({path:path.resolve('assets/studio.css')});
-  await page.evaluate(()=>{window.DTRMS={front:true,canConfigure:false,ajax:'https://saved.test/save',nonce:'fixture',providers:{},
+  await page.evaluate(()=>{
+   const NativeObserver=window.IntersectionObserver,observe=NativeObserver.prototype.observe;
+   window.coverObservers=[];
+   NativeObserver.prototype.observe=function(el){
+    if(el.matches('.ms-mobile-campaign-tile,.ms-deck-cover'))window.coverObservers.push(this.rootMargin);
+    return observe.call(this,el);
+   };
+   window.DTRMS={front:true,canConfigure:false,ajax:'https://saved.test/save',nonce:'fixture',providers:{},
    state:{revision:0,welcome:true,onboarding:{stage:'complete'},campaigns:[{id:'release',name:'Saved test release',type:'Music release',drafts:[
     {id:'resume',kind:'Instagram post',text:'Listen using the saved draft',approved:false,resumeStep:'artwork'},
     {id:'ready',kind:'Facebook post',text:'Ready to go',approved:true,imageId:'a'.repeat(64)},
@@ -24,13 +31,15 @@ module.exports=async browser=>{
    ]},{id:'empty',name:'No artwork yet',type:'Other',drafts:[]}]}};});
   for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});
   const recent=page.locator('.ms-mobile-deck [data-action="open:release"]');
-  // This cover is inside the former 100px look-ahead, but still off-screen.
+  // The campaign tile is just below the fold on a cold load.
   await recent.evaluate(async el=>{
    window.scrollTo({top:window.scrollY+el.getBoundingClientRect().top-window.innerHeight-30,behavior:'instant'});
    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   });
   const below=await recent.evaluate(el=>el.getBoundingClientRect().top-innerHeight);
   assert.ok(below>=20&&below<=70,'The card is within look-ahead distance without entering the screen');
+  const margins=await page.evaluate(()=>window.coverObservers);
+  assert.ok(margins.length>0&&margins.every(v=>v==='0px 0px 0px 0px'),'Artwork visibility on phones has no off-screen look-ahead');
   assert.equal(actions.filter(a=>a==='dtrms_media_read').length,0,'An off-screen cover does not compete for bandwidth on the initial phone screen');
   await recent.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
   const recentImage=recent.locator('.ms-deck-cover img:not([hidden])');
