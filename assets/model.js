@@ -1819,7 +1819,11 @@ function previewQueue(limit=2){
 function previewImageCache({limit=4,maxBytes=12*1024*1024,ttl=45000,now=Date.now}={}){
  const capacity=Math.max(1,Math.floor(limit)||1),pending=new Map(),ready=new Map();let bytes=0;
  function drop(key){const entry=ready.get(key);if(entry){bytes-=entry.size;ready.delete(key);}}
- function clear(){pending.clear();ready.clear();bytes=0;}
+ function clear(test){
+  if(!test){pending.clear();ready.clear();bytes=0;return;}
+  for(const key of pending.keys())if(test(key))pending.delete(key);
+  for(const key of ready.keys())if(test(key))drop(key);
+ }
  function get(key,load,weight){
   const time=now();
   for(const [id,item] of ready)if(item.until<=time)drop(id);
