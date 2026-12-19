@@ -49,6 +49,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
    await page.addScriptTag({path:path.resolve('assets/studio.js')});
    const initialClose=page.getByRole('button',{name:'Close guide',exact:true});
    if(await initialClose.count())await initialClose.click();
+   const toolsSummary=page.locator(".ms-today-tools:not([open])>summary");
+   if(await toolsSummary.count())await toolsSummary.click();
    await page.locator('[data-action="nav:weekly"]').filter({visible:true}).first().click();
   }
   await openWeekly();
