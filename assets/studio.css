@@ -1878,3 +1878,7 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-video-recovery-actions .ms-btn:not([hidden]){min-height:44px;margin:0;white-space:normal}
 #dtrms-app .ms-video-recovery details p{margin-top:8px}
 @media(max-width:480px){#dtrms-app .ms-video-recovery-actions{display:grid;grid-template-columns:minmax(0,1fr)}}
+
+/* Saved promotion checks: a single readable column on phones and desktop. */
+.dtrms-wrap .ms-preflight-list{display:grid;gap:8px;list-style:none;margin:12px 0;padding:0}
+.dtrms-wrap .ms-preflight-list .ms-bulk-result{display:grid;grid-template-columns:1fr;overflow-wrap:anywhere;gap:4px}

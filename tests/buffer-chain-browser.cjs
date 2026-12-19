@@ -6,7 +6,7 @@ module.exports=async function bufferChain(browser){
   const errors=[],posts=[],records=[],refreshes=[];page.on('pageerror',e=>errors.push(e.message));
   const weekly=mode.startsWith('weekly-');
   const campaign='fixture-campaign',ref={state:'queued',status:'scheduled',id:'ig-receipt',delivery:'automatic'};
-  let postSendCalendarFailed=false;
+  let postSendCalendarFailed=false,preflightLimited=false;
   const saved=(draft,key,receipt)=>({key,campaign,draft,receipt});
   await page.route('https://buffer-chain.test/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
   await page.route('https://buffer-chain.test/save',async route=>{
@@ -20,7 +20,7 @@ module.exports=async function bufferChain(browser){
      postSendCalendarFailed=true;
      return route.fulfill({status:503,json:{success:false,data:{message:'Fixture connection unavailable'}}});
     }
-    data={items:records,limited:mode==='weekly-limited'&&posts.length===2};
+    data={items:records,limited:preflightLimited||mode==='weekly-limited'&&posts.length===2};
    }
    if(action==='dtrms_pub_settings')data={connected:true};
    if(action==='dtrms_pub_orgs')data={organizations:[{id:'workspace',name:'Fixture workspace'}]};
@@ -115,6 +115,23 @@ module.exports=async function bufferChain(browser){
    await group.getByText('Fixture release',{exact:true}).waitFor();
    await group.getByRole('button',{name:'Resolve previous attempt',exact:true}).waitFor();
    assert.deepEqual(posts,[['instagram','ig']]);
+   const tools=page.locator('details').filter({has:page.getByText('More campaign tools',{exact:true})});
+   await tools.getByText('More campaign tools',{exact:true}).click();
+   await tools.getByRole('button',{name:'Check before publishing',exact:true}).click();
+   await dialog.getByRole('heading',{name:'Check before publishing',exact:true}).waitFor();
+   const checks=dialog.getByRole('list',{name:'Saved post checks'});
+   await checks.getByRole('listitem').filter({hasText:'Facebook post'}).getByText('Check previous attempt',{exact:true}).waitFor();
+   await checks.getByRole('listitem').filter({hasText:'Instagram post'}).getByText('Already planned',{exact:true}).waitFor();
+   assert.equal(await dialog.getByRole('button',{name:/Send|Schedule/}).count(),0);
+   await dialog.getByRole('button',{name:'Back to promotion',exact:true}).click();
+   preflightLimited=true;
+   const expand=tools.getByText('More campaign tools',{exact:true});
+   const check=tools.getByRole('button',{name:'Check before publishing',exact:true});
+   if(!await check.isVisible())await expand.click();
+   await check.click();
+   await dialog.getByRole('heading',{name:'Could not check the promotion',exact:true}).waitFor();
+   assert.equal(await checks.count(),0);
+   assert.deepEqual(posts,[['instagram','ig']]);assert.deepEqual(refreshes,[]);
   }else if(mode==='late-companion'||mode==='calendar-unavailable'){
    await dialog.getByText('Checking your saved promotions…',{exact:true}).waitFor({state:'hidden'});
    assert.equal(await next.count(),0);

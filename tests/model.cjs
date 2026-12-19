@@ -838,3 +838,20 @@ console.log('Dex recovers prior publishing attempts only with complete records, 
 
  console.log('Dex weekly progress counts only this week’s saved suggestions; manual, confirmed, and future booked posts remain separate.');
 }
+{
+ const c={id:'preflight',drafts:[
+  {id:'image',kind:'Instagram post',batchId:'p',text:'A saved caption',approved:true},
+  {id:'video',kind:'TikTok video',batchId:'p',text:'A saved video caption',approved:true},
+  {id:'fb',kind:'Facebook post',batchId:'p',text:'A saved Facebook caption',approved:true},
+  {id:'story',kind:'Instagram / Facebook Story',batchId:'p',text:'Our story',manualHandoffAt:'2027-01-01T12:00:00Z'},
+ ]}, g=M.batchGroups(c)[0];
+ const booked=(key,campaign=c.id,draft='fb')=>({key,campaign,draft,receipt:{state:'queued',status:'scheduled',id:key,delivery:'automatic'}});
+ const check=(items,limited=false)=>M.promotionPreflight(c,g,{items,limited});
+ assert.equal(check([booked('already')],true),null);
+ assert.equal(check([{}]),null);
+ const stages=items=>Object.fromEntries(check(items).map(row=>[row.kind,row.state]));
+ assert.deepEqual(stages([booked('already'),booked('unrelated','other','image')]),{'Instagram post':'ready','TikTok video':'review','Facebook post':'planned','Instagram / Facebook Story':'check'});
+ assert.equal(stages([booked('one'),booked('two')])['Facebook post'],'check');
+ assert.equal(stages([{...booked('mismatch'),receipt:{...booked('mismatch').receipt,contentVerified:false}}])['Facebook post'],'check');
+ console.log('No-send promotion checks distinguish reviews, saved bookings and unresolved attempts without mixing campaigns.');
+}

@@ -1,6 +1,6 @@
 # DTR Marketing Studio — release acceptance checklist
 
-Candidate: 0.275.64. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. On a physical phone, open Dex from a scrolled Today screen, close it, and confirm you return to the same position. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
+Candidate: 0.275.65. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. On a physical phone, open Dex from a scrolled Today screen, close it, and confirm you return to the same position. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 Record site, installed version, CI run, tester/date, WordPress/PHP versions, phone/OS/browser, backup and rollback reference. Record each outcome as pass, fail, blocked or not applicable (reason required). Keep the record private and omit credentials.
 
@@ -17,6 +17,7 @@ Record site, installed version, CI run, tester/date, WordPress/PHP versions, pho
 - [ ] Review caption, links and artwork; test free design, approved AI fallback if enabled, library reuse and full-size export.
 - [ ] Generate and watch a local music video; confirm sound, movement, legibility and file compatibility. Try Lightweight on a slower device.
 - [ ] As a Studio Manager, run **Dex → Review my week** on a fictional campaign. Save both social drafts, use a private image, and confirm **Approve & save** offers the next draft. Pause weekly preparation, reopen it, and confirm the saved group is still there.
+- [ ] In a saved promotion, open **More campaign tools → Check before publishing**. Confirm it distinguishes ready, unfinished and booked posts without changing them.
 - [ ] On staging, start **Choose how to publish**, cancel before sending, and confirm no publication is recorded. Open **Prepare a newsletter** if available; confirm the existing mail draft is untouched, then close without sending.
 - [ ] Reuse a saved post across platforms; check format, caption, original draft and approval independently.
 - [ ] Test phone sharing and download with a dry run; copy caption, preview file, check destination. Confirm cancelling safely; verify uncertain handovers prevent repeat sends.

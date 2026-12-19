@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.64
+Stable tag: 0.275.65
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.65: Adds a no-send check of every saved platform in a promotion, showing which drafts need review, are already planned, or have a previous attempt to check.
 
 0.275.64: Includes reported zero-click posts in comparable weekly results, while keeping missing figures and posts with a known content mismatch out of recommendations.
 

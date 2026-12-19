@@ -1,10 +1,12 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.64. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.65. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
 
 In **Dex → Review my week**, a follow-up names the exact saved campaign and platform. A phone handover asks you to check whether the post is live. A due Studio reminder means you still need to post it yourself. In the saved promotion, **Review phone reminder** opens the exact post without publishing it or changing the reminder. A Buffer reminder or approval opens instructions for that account, and you can check its status without resending.
 
 In **Email marketing → Write your email**, start with the subject and message, then choose who it is for. Open **Start with Dex** only if you want to reuse something. **Save and preview** does not send anything. On the saved preview, **Test it yourself** goes only to your account email. When it arrives, mark it as received. Review the separate audience count before opening the scheduling form.
+
+Open a saved promotion and choose **More campaign tools → Check before publishing** to see each platform’s saved status at once. The check doesn’t send anything or change the drafts, and it doesn’t verify a live account or play the media.
 
 ### Review my week
 
