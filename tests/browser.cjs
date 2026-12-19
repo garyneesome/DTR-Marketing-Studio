@@ -271,8 +271,10 @@ await mobile.getByRole('dialog').getByText('Choose a method to review the next s
 const publishPicker=mobile.getByRole('dialog');
 const otherMethods=publishPicker.locator('.ms-publish-alternatives');
 assert.equal(await publishPicker.locator('.ms-publish-main .ms-btn.primary').innerText(),'Prepare for sharing');
-const methodBox=await publishPicker.locator('.ms-publish-main .ms-btn.primary').boundingBox();
-assert.ok(methodBox.height>=48&&methodBox.width>230);
+assert.ok(await publishPicker.locator('.ms-publish-main .ms-btn.primary').evaluate(el=>{
+ const card=el.parentElement,css=getComputedStyle(card),inner=card.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
+ return el.offsetHeight>=48&&el.offsetWidth>=inner-2;
+}),'The recommended action should fill the card and have a large touch target');
 assert.equal(await otherMethods.evaluate(n=>n.open),false);
 assert.equal(await publishPicker.getByRole('button',{name:'Connect Buffer',exact:true}).isVisible(),false);
 await otherMethods.locator('summary').tap();

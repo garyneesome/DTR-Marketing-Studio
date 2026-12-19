@@ -311,8 +311,8 @@ module.exports=async browser=>{
    const publishFirst=dialog.getByRole('button',{name:'Choose how to publish Instagram post',exact:true});
    await publishFirst.click();
    const methods=dialog.locator('.ms-publish-methods');
-   if(await dialog.locator('.ms-publish-alternatives').isVisible())await dialog.locator('.ms-publish-alternatives > summary').click();
    await methods.getByText('Share on my phone',{exact:true}).waitFor();
+   if(await dialog.locator('.ms-publish-alternatives').isVisible())await dialog.locator('.ms-publish-alternatives > summary').click();
    await methods.getByText('Publish with Buffer',{exact:true}).waitFor();
    assert.equal(await dialog.locator('.ms-publish-context strong').textContent(),'Instagram post');
    assert.equal(await dialog.getByRole('button',{name:'Send to Buffer',exact:true}).count(),0);
