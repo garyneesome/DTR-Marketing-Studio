@@ -166,7 +166,10 @@ try{
   }
   if(viewport.width===390){
    await guide.getByRole('button',{name:'Choose how to publish Instagram post',exact:true}).tap();
+   assert.equal(await guide.locator('.ms-publish-main .ms-btn.primary').innerText(),'Prepare for sharing');
+   await guide.locator('.ms-publish-alternatives > summary').tap();
    await guide.getByText('Publish with Buffer',{exact:true}).waitFor();
+   await guide.locator('.ms-publish-alternatives > summary').tap();
    assert.equal(await guide.locator('.ms-publish-context strong').textContent(),'Instagram post');
    assert.equal(await guide.getByRole('button',{name:'Send to Buffer',exact:true}).count(),0);
   }else{

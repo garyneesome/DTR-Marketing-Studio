@@ -229,7 +229,7 @@ final class DTRMS_Publishing {
             }
         }
         $limited=count($rows)>250||self::restore_calendar_receipts($items,$seen);
-        wp_send_json_success(['items'=>$items,'limited'=>$limited]);
+        wp_send_json_success(['items'=>$items,'limited'=>$limited,'bufferConfigured'=>self::key()!=='']);
     }
     private static function restore_calendar_receipts(&$items,$seen){
         // An exact draft's stored claim locates its receipt even if the calendar
