@@ -74,8 +74,35 @@ dtrms_wc_check(!DTRMS_Dex_Weekly::read($operator)['shop'],'Changed WooCommerce s
 DTRMS_Dex_Weekly::run($operator);
 dtrms_wc_check(!DTRMS_Dex_Weekly::read($operator)['shop'],'Changed recommendation unexpectedly rotated this week.');
 foreach([$saleHidden,$saleNext,$saleLater] as $item)$item->delete(true);
+$variable=new WC_Product_Variable();
+$variable->set_name('CI T-shirt with options');
+$variable->set_status('publish');
+$attribute=new WC_Product_Attribute();
+$attribute->set_name('Size');$attribute->set_options(['Small','Large']);$attribute->set_visible(true);$attribute->set_variation(true);
+$variable->set_attributes([$attribute]);$parentId=$variable->save();
+$variants=[];
+foreach(['Small'=>'onbackorder','Large'=>'instock'] as $size=>$stock){
+    $variation=new WC_Product_Variation();
+    $variation->set_parent_id($parentId);
+    $variation->set_attributes(['size'=>$size]);
+    $variation->set_status('publish');
+    $variation->set_regular_price('25');
+    $variation->set_stock_status($stock);
+    $variation->save();
+    $variants[$size]=$variation;
+}
+WC_Product_Variable::sync($parentId);
+delete_option($dexQueue);
+DTRMS_Dex_Weekly::run($operator);
+$suggested=DTRMS_Dex_Weekly::read($operator)['shop'];
+dtrms_wc_check($suggested&&$suggested['productId']===$parentId&&$suggested['hasOptions']&&$suggested['reason']==='new'&&$suggested['link']===wc_get_product($parentId)->get_permalink(),'Dex did not recommend the parent listing when one purchasable option was in stock.');
+$variants['Large']->set_stock_status('outofstock');$variants['Large']->save();
+WC_Product_Variable::sync($parentId);
+dtrms_wc_check(!DTRMS_Dex_Weekly::read($operator)['shop'],'Dex kept a variable recommendation with only backordered or sold-out options.');
+foreach($variants as $variant)$variant->delete(true);
+$variable->delete(true);
 DTRMS_Dex_Weekly::delete_user($operator);
-WP_CLI::success('Dex WooCommerce: most urgent eligible sale, changed price and no automatic rotation passed.');
+WP_CLI::success('Dex WooCommerce: most urgent eligible sale, changed price, variation stock and no automatic rotation passed.');
 
 $report = new ReflectionMethod(DTRMS_Newsletter::class, 'sales_report');
 $report->setAccessible(true);

@@ -14,8 +14,22 @@ final class DTRMS_Dex_Weekly {
  private static function valid_day($c){return is_string($c)&&preg_match('/^\d{4}-\d{2}-\d{2}$/D',$c)&&checkdate((int)substr($c,5,2),(int)substr($c,8,2),(int)substr($c,0,4));}
  private static function shop_available(){return function_exists('wc_get_products')&&function_exists('wc_get_product');}
  private static function shop_enabled($uid){return self::shop_available()&&(bool)get_option(self::key($uid,'shop_on'),false);}
+ private static function in_stock($product){
+  return $product->get_stock_status()==='instock'&&(!$product->managing_stock()||$product->get_stock_quantity()>0);
+ }
+ private static function has_buyable_option($product){
+  foreach(array_slice($product->get_visible_children(),0,24) as $id){
+   $option=wc_get_product($id);
+   if($option&&$option->is_type('variation')&&(int)$option->get_parent_id()===(int)$product->get_id()&&
+    $option->get_status()==='publish'&&$option->variation_is_visible()&&$option->variation_is_active()&&
+    self::in_stock($option)&&$option->is_purchasable())return true;
+  }
+  return false;
+ }
  private static function shop_item($product,$now,$campaigns,$reason='new'){
-  if(!$product||!$product->is_type('simple')||$product->get_status()!=='publish'||!in_array($product->get_catalog_visibility(),['visible','catalog'],true)||$product->get_stock_status()!=='instock'||!$product->is_purchasable())return null;
+  if(!$product||$product->get_status()!=='publish'||!in_array($product->get_catalog_visibility(),['visible','catalog'],true)||!self::in_stock($product)||!$product->is_purchasable())return null;
+  $hasOptions=$product->is_type('variable');
+  if(!$product->is_type('simple')&&(!$hasOptions||$reason==='sale'))return null;
   $id=(int)$product->get_id();$post=get_post($id);
   if(!$id||!$post||$post->post_type!=='product'||$post->post_status!=='publish'||$post->post_password!=='')return null;
   $saleEnd=0;$salePrice='';
@@ -37,8 +51,9 @@ final class DTRMS_Dex_Weekly {
   foreach($campaigns as $c){
    if(is_array($c)&&((int)($c['nativeProductId']??0)===$id||($c['link']??'')===$link))return null;
   }
+  if($hasOptions&&!self::has_buyable_option($product))return null;
   return ['id'=>'shop-'.$id,'productId'=>$id,'name'=>$name,'link'=>$link,'date'=>$now->format('Y-m-d'),'type'=>'Shop product',
-   'reason'=>$reason,'saleEndsAt'=>$saleEnd,'saleEndsOn'=>$saleEnd?wp_date('Y-m-d',$saleEnd,$now->getTimezone()):'','salePrice'=>$salePrice,'drafts'=>[
+   'reason'=>$reason,'hasOptions'=>$hasOptions,'saleEndsAt'=>$saleEnd,'saleEndsOn'=>$saleEnd?wp_date('Y-m-d',$saleEnd,$now->getTimezone()):'','salePrice'=>$salePrice,'drafts'=>[
    ['platform'=>'Facebook','text'=>"Take a closer look at ".$name.".\n\n".$link],
    ['platform'=>'Instagram','text'=>"Get to know ".$name.".\n\nFind it in the shop."]
   ]];
@@ -67,7 +82,7 @@ final class DTRMS_Dex_Weekly {
   $campaigns=self::campaigns($uid);$item=null;
   if(count($campaigns)<100){
    $item=self::ending_sale($now,$campaigns);
-   if(!$item)foreach(wc_get_products(['status'=>'publish','type'=>'simple','limit'=>20,'orderby'=>'date','order'=>'DESC','date_created'=>'>='.$now->modify('-14 days')->getTimestamp()]) as $product){
+   if(!$item)foreach(wc_get_products(['status'=>'publish','type'=>['simple','variable'],'limit'=>20,'orderby'=>'date','order'=>'DESC','date_created'=>'>='.$now->modify('-14 days')->getTimestamp()]) as $product){
     $item=self::shop_item($product,$now,$campaigns);
     if($item)break;
    }
@@ -90,7 +105,7 @@ final class DTRMS_Dex_Weekly {
     if($fresh&&$fresh['name']===$item['name']&&$fresh['link']===$item['link']&&
      ($reason==='new'||($item['saleEndsAt']??null)===$fresh['saleEndsAt']&&($item['salePrice']??null)===$fresh['salePrice'])){
      // Public captions stay evergreen; no price or deadline is baked into them.
-     $item['date']=$fresh['date'];$item['reason']=$reason;$item['saleEndsOn']=$fresh['saleEndsOn'];
+     $item['date']=$fresh['date'];$item['reason']=$reason;$item['hasOptions']=$fresh['hasOptions'];$item['saleEndsOn']=$fresh['saleEndsOn'];
      unset($item['salePrice']);$shop=$item;
     }
    }

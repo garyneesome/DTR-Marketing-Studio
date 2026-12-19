@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.71. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.72. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
 
 In **Dex → Review my week → Suggest a shop product**, Dex prioritises an in-stock sale ending in the next seven days. If none qualify it can suggest a recent addition. A changed sale won’t be saved from an old review, and the editable captions do not promise a price or deadline.
 
@@ -407,6 +407,8 @@ Use [dtr_newsletter_signup layout="compact"] in an Elementor footer shortcode wi
 With signup enabled, open WooCommerce My Account → Dashboard → Newsletter preferences. Choose **Email my preferences link** to receive a private link at the account address if it has an active subscription. Allow 15 minutes between requests. If you subscribed with a different address, use the link in that inbox. Opening an account does not subscribe anyone.
 
 ### Dex shop suggestions
+In **Dex → Review my week**, enable **Suggest a shop product** to include a recent public listing with options, such as a shirt with sizes. At least one purchasable option must be in stock when Dex checks. It links to the main product page, without advertising a price or implying every option is available. A qualifying simple-product sale ending soon still comes first.
+
 When you open Email marketing with product editing access, Dex checks up to 12 recent published products and up to 12 published sale items. Expand **Dex shop suggestions** to prepare an announcement for a visible product published within 14 days or a current offer with a display price. Dex suggests at most one of each. Offers take precedence when a product fits both. Check the draft, audience and offer expiry before saving. No promotion is automatically sent.
 
 Confirmation and welcome emails show the selected interests. The Email report breaks down recent confirmations by signup route using the latest details on file. The compact form is counted separately from the standard form even if placed outside the footer.

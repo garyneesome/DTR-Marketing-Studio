@@ -39,10 +39,16 @@ function status_week($post=[],$ok=true,$http=200){
  }
  throw new RuntimeException('Missing weekly status result.');
 }
-$shop_products=[];$shop_scan=0;$sale_ids=[];$sale_scan=0;
+$shop_products=[];$shop_variations=[];$variation_reads=0;$shop_scan=0;$sale_ids=[];$sale_scan=0;
 final class DexShopProduct {
- public $id,$name,$visibility='visible',$status='publish',$stock='instock',$password='',$type='simple',$purchasable=true,$created,$link,$saleEnd=null,$salePrice='12.50',$onSale=false;
+ public $id,$name,$visibility='visible',$status='publish',$stock='instock',$password='',$type='simple',$purchasable=true,$created,$link,$saleEnd=null,$salePrice='12.50',$onSale=false,$children=[],$parent=0,$variationVisible=true,$quantity=null;
  function __construct($id,$name){$this->id=$id;$this->name=$name;$this->created=$GLOBALS['clock'];$this->link='https://shop.test/product/'.$id.'/';}
+ function get_visible_children(){return $this->children;}
+ function get_parent_id(){return $this->parent;}
+ function variation_is_visible(){return $this->variationVisible;}
+ function variation_is_active(){return true;}
+ function managing_stock(){return $this->quantity!==null;}
+ function get_stock_quantity(){return $this->quantity;}
  function get_id(){return $this->id;}
  function get_name(){return $this->name;}
  function get_status(){return $this->status;}
@@ -57,8 +63,11 @@ final class DexShopProduct {
  function get_sale_price(){return $this->salePrice;}
  function is_on_sale(){return $this->onSale;}
 }
-function wc_get_products($args){$GLOBALS['shop_scan']++;expect_week($args['limit']===20&&$args['status']==='publish'&&$args['type']==='simple','Shop scan is not bounded to published simple products.');return array_values($GLOBALS['shop_products']);}
-function wc_get_product($id){return $GLOBALS['shop_products'][$id]??false;}
+function wc_get_products($args){$GLOBALS['shop_scan']++;expect_week($args['limit']===20&&$args['status']==='publish'&&$args['type']===['simple','variable'],'Shop scan is not bounded to supported published products.');return array_values($GLOBALS['shop_products']);}
+function wc_get_product($id){
+ if(isset($GLOBALS['shop_variations'][$id])){$GLOBALS['variation_reads']++;return $GLOBALS['shop_variations'][$id];}
+ return $GLOBALS['shop_products'][$id]??false;
+}
 function get_posts($args){
  $GLOBALS['sale_scan']++;
  expect_week($args['post_type']==='product'&&$args['post_status']==='publish'&&$args['numberposts']===24&&($args['orderby']['sale_until']??'')==='ASC','Sale lookup must be bounded and earliest-ending first.');
@@ -177,6 +186,34 @@ $shop_products[16]->salePrice='11.50';
 expect_week(!DTRMS_Dex_Weekly::read(7)['shop'],'A price change must invalidate the saved suggestion.');
 $shop_products[16]->salePrice='12.50';$clock=$clock->modify('+2 days');
 expect_week(!DTRMS_Dex_Weekly::read(7)['shop'],'A sale that reached its end time must no longer be offered.');
+$clock=$sameWeek->modify('+14 days');
+$sale_ids=[];$shop_products=[];
+foreach([30=>'No option in stock',31=>'New with options'] as $id=>$name){
+ $shop_products[$id]=new DexShopProduct($id,$name);$shop_products[$id]->type='variable';
+}
+foreach([101=>30,102=>30,103=>30,104=>31,105=>31,106=>31,107=>31] as $id=>$parent){
+ $v=$shop_variations[$id]=new DexShopProduct($id,'Option');
+ $v->type='variation';$v->parent=$parent;$shop_products[$parent]->children[]=$id;
+}
+$shop_variations[101]->stock='onbackorder';
+$shop_variations[102]->variationVisible=false;
+$shop_variations[103]->purchasable=false;
+$shop_variations[104]->status='private';
+$shop_variations[105]->parent=30;
+$shop_variations[106]->quantity=0;
+$shop_variations[107]->quantity=1;
+// A large listing cannot make the weekly pass load hundreds of variations.
+$shop_products[30]->children=array_merge($shop_products[30]->children,array_fill(0,50,101));
+DTRMS_Dex_Weekly::run(7);$q=DTRMS_Dex_Weekly::read(7);
+expect_week($q['shop']['productId']===31&&$q['shop']['hasOptions']===true&&$q['shop']['reason']==='new','Expected one purchasable in-stock option for a newly listed variable product.');
+expect_week($variation_reads===32,'Variation lookups must be bounded and stop upon finding a verified option.');
+expect_week(strpos($q['shop']['drafts'][0]['text'],$shop_products[31]->link)!==false&&strpos($q['shop']['drafts'][0]['text'],'12.50')===false,'A variable listing must use the parent link without a price.');
+$shop_variations[107]->stock='onbackorder';
+expect_week(!DTRMS_Dex_Weekly::read(7)['shop'],'The last option selling out must disqualify the pinned recommendation despite stale parent stock.');
+$shop_variations[106]->quantity=2;
+expect_week(DTRMS_Dex_Weekly::read(7)['shop']['productId']===31,'A different purchasable option should keep the parent recommendation valid.');
+$shop_products[31]->visibility='hidden';
+expect_week(!DTRMS_Dex_Weekly::read(7)['shop'],'Hidden variable listings must not be promoted implicitly.');
 $clock=$sameWeek;
 $uid=8;$workspace[8]=['campaigns'=>[
  campaign_week('with-story','2026-12-28','Radio show',['drafts'=>[['kind'=>DTRMS_Dex_Weekly::STORY,'approved'=>true,'text'=>'Do not replace this Story']]]),

@@ -107,6 +107,16 @@ module.exports=async browser=>{
    const shop=dialog.locator('.ms-dex-queue-group').filter({has:page.getByRole('heading',{name:'New vinyl'})});
    await shop.getByRole('heading').waitFor();
    assert.match(await shop.innerText(),/Sale ending soon · Listed sale ends/);
+   const sale=pack.shop;
+   pack.shop={...sale,reason:'new',hasOptions:true,saleEndsOn:'',saleEndsAt:0};
+   await dialog.getByRole('button',{name:'Turn off shop suggestions'}).click();
+   await dialog.getByRole('button',{name:'Suggest a shop product'}).click();
+   await shop.getByText(/with at least one option in stock when checked/).waitFor();
+   assert.equal(await shop.locator('input:checked').count(),0);
+   pack.shop=sale;
+   await dialog.getByRole('button',{name:'Turn off shop suggestions'}).click();
+   await dialog.getByRole('button',{name:'Suggest a shop product'}).click();
+   await shop.getByText(/Sale ending soon/).waitFor();
    assert.equal(await shop.locator('input:checked').count(),0);
    assert.equal(await shop.getByRole('link',{name:'View product in the shop'}).getAttribute('href'),'https://studioweek.test/product/vinyl/');
    await radio.getByRole('button',{name:'Skip Instagram this week'}).click();

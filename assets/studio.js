@@ -1330,7 +1330,7 @@ function dexWeekQueueRender(message='',checked=null){
  const p=dexWeekPack,rows=dexWeekRows(),groups=new Map();
  rows.forEach((row,i)=>{if(!groups.has(row.group))groups.set(row.group,{item:row.item,product:!!row.productId,rows:[]});groups.get(row.group).rows.push({...row,i});});
  const open=rows.some(r=>!r.saved&&!r.skipped&&(r.x?.drafts.length||0)<100);
- const shopWhy=item=>item.reason==='sale'&&item.saleEndsOn?'<strong>Sale ending soon</strong> · Listed sale ends '+e(date(item.saleEndsOn))+'.':'<strong>New in the shop</strong> · Added in the last 14 days and in stock when checked.';
+ const shopWhy=item=>item.reason==='sale'&&item.saleEndsOn?'<strong>Sale ending soon</strong> · Listed sale ends '+e(date(item.saleEndsOn))+'.':'<strong>New in the shop</strong> · '+(item.hasOptions?'Added in the last 14 days, with at least one option in stock when checked.':'Added in the last 14 days and in stock when checked.');
  const cards=[...groups.values()].map(({item,product,rows})=>'<section class="ms-dex-queue-group"><h3>'+e(item.name)+'</h3>'+(product?'<p>'+shopWhy(item)+' Selecting a caption will create one draft campaign.</p><p><a href="'+e(safeUrl(item.link))+'" target="_blank" rel="noopener noreferrer">View product in the shop</a></p>':'<p>Picked because this '+e(item.type.toLowerCase())+' is coming up on '+e(date(item.date))+'.</p>')+'<div class="ms-autopilot-grid">'+rows.map(r=>{
   const story=r.platform==='Story',video=r.platform==='TikTok';
   const status=r.saved?'Already in your campaign':r.skipped?'Skipped this week':(r.x?.drafts.length||0)>=100?'Draft limit reached':story?'Wording ready · vertical artwork to check':video?'Caption ready · video to make or import':'Caption ready · artwork to check';
@@ -1433,7 +1433,7 @@ async function dexWeekQueueSave(f){
   const perCampaign=new Map();
   for(const item of chosen){
    const live=available.get(item.row.key);
-   if(dexWeekPack.week!==ref.dexQueueWeek||!live||live.text!==item.row.text||live.x!==item.row.x||live.item.link!==item.row.item.link||live.item.name!==item.row.item.name||live.item.reason!==item.row.item.reason||live.item.saleEndsAt!==item.row.item.saleEndsAt||live.x&&snapshot.items.some(r=>r.campaign===live.x.id&&r.kind===live.kind))throw Error(item.row.productId?'The product changed or is no longer available. No drafts were saved. Reopen your weekly review.':'A draft, campaign or publishing record changed. Reopen your weekly review.');
+   if(dexWeekPack.week!==ref.dexQueueWeek||!live||live.text!==item.row.text||live.x!==item.row.x||live.item.link!==item.row.item.link||live.item.name!==item.row.item.name||live.item.reason!==item.row.item.reason||!!live.item.hasOptions!==!!item.row.item.hasOptions||live.item.saleEndsAt!==item.row.item.saleEndsAt||live.x&&snapshot.items.some(r=>r.campaign===live.x.id&&r.kind===live.kind))throw Error(item.row.productId?'The product changed or is no longer available. No drafts were saved. Reopen your weekly review.':'A draft, campaign or publishing record changed. Reopen your weekly review.');
    if(!perCampaign.has(live.group))perCampaign.set(live.group,[]);
    perCampaign.get(live.group).push(item);
   }
