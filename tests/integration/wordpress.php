@@ -81,7 +81,7 @@ function dtrms_ci_user($login,$role){
  dtrms_ci_check(!is_wp_error($id),'Could not create fixture user');return $id;
 }
 function dtrms_ci_existing($login){$user=get_user_by('login',$login);dtrms_ci_check($user instanceof WP_User,'Missing fixture user');return $user->ID;}
-function dtrms_ci_roles(){
+function dtrms_ci_roles($with_launch=false){
  dtrms_ci_check((bool)get_role('dtrms_manager'),'Manager role not registered');
  wp_set_current_user(dtrms_ci_existing('studioadmin'));
  dtrms_ci_check(DTRMS_Access::allowed()&&DTRMS_Access::can_configure(),'Administrator permissions missing');
@@ -92,7 +92,7 @@ function dtrms_ci_roles(){
  wp_set_current_user(dtrms_ci_existing('studio-customer'));
  dtrms_ci_check(!DTRMS_Access::allowed(),'Customer allowed');
  dtrms_ci_ajax('pub_calendar',[],false);
- dtrms_ci_ajax('launch_status',[],false);
+ if($with_launch)dtrms_ci_ajax('launch_status',[],false);
 }
 
 // Exercise the registered release endpoint and the WordPress upgrader download
@@ -191,7 +191,7 @@ if($mode==='seed'){
  update_user_meta($uid,DTRMS_Publishing::KEY,$buffer);
  update_option('dtrms_ci_expected',['state'=>$state,'png'=>$png,'wav'=>base64_encode($wav),'receipt'=>$receipt,'provider'=>$provider,'buffer'=>$buffer],false);
 }elseif(in_array($mode,['verify','restored','rollback-code'],true)){
- dtrms_ci_roles();$expected=get_option('dtrms_ci_expected');dtrms_ci_check(is_array($expected),'Missing pre-upgrade fixture');
+ dtrms_ci_roles($mode==='verify');$expected=get_option('dtrms_ci_expected');dtrms_ci_check(is_array($expected),'Missing pre-upgrade fixture');
  $uid=dtrms_ci_existing('studio-manager');wp_set_current_user($uid);
  $state=get_user_meta($uid,DTR_Marketing_Studio::META,true);
  $wanted=$expected['state'];if($mode==='rollback-code'){$wanted['revision']=2;$wanted['campaigns'][0]['name']='Updated after upgrade';}
