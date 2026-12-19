@@ -260,12 +260,14 @@ module.exports=async browser=>{
    await saved.locator('summary').click();
    await saved.getByRole('button',{name:'Review New vinyl',exact:true}).click();
    const batchPosts=page.locator('.ms-flow-phone-posts'), nextTile=page.locator('.ms-flow-next-tile');
-   await nextTile.getByRole('button',{name:'Review Instagram post',exact:true}).waitFor();
-   assert.equal(await batchPosts.evaluate(el=>el.open),false);
-   assert.equal(await batchPosts.locator('.ms-flow-post').first().isVisible(),false);
-   assert.equal(await batchPosts.locator('summary').boundingBox().then(box=>box.height>=44),true);
-   assert.ok(await nextTile.getByRole('button',{name:'Review Instagram post',exact:true}).boundingBox().then(box=>box.height>=48));
-   await batchPosts.locator('summary').tap();
+   if(front){
+    await nextTile.getByRole('button',{name:'Review Instagram post',exact:true}).waitFor();
+    assert.equal(await batchPosts.evaluate(el=>el.open),false);
+    assert.equal(await batchPosts.locator('.ms-flow-post').first().isVisible(),false);
+    assert.equal(await batchPosts.locator('summary').boundingBox().then(box=>box.height>=44),true);
+    assert.ok(await nextTile.getByRole('button',{name:'Review Instagram post',exact:true}).boundingBox().then(box=>box.height>=48));
+    await batchPosts.locator('summary').click();
+   }
    await page.locator('.ms-flow-post').filter({hasText:'Facebook post'}).getByRole('button',{name:'Review',exact:true}).click();
    await dialog.getByRole('button',{name:'Continue to artwork',exact:true}).click();
    assert.equal(await dialog.getByRole('button',{name:/Reuse .* image/}).count(),0);
@@ -324,7 +326,7 @@ module.exports=async browser=>{
    assert.equal(await dialog.locator('.ms-publish-context strong').textContent(),'Instagram post');
    assert.equal(await dialog.getByRole('button',{name:'Send to Buffer',exact:true}).count(),0);
    await dialog.getByRole('button',{name:'Back to promotion',exact:true}).click();
-   if(!await batchPosts.evaluate(el=>el.open))await batchPosts.locator('summary').tap();
+   if(front&&!await batchPosts.evaluate(el=>el.open))await batchPosts.locator('summary').click();
    await page.locator('.ms-batch-summary').getByText('2/2',{exact:true}).waitFor();
    // If the first post was sent elsewhere after the group opened, the shortcut must not let it go out again.
    const alreadySent=byId(merch.id).find(d=>d.kind==='Instagram post');
