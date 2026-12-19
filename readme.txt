@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.90
+Stable tag: 0.275.91
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.91: On phones, off-screen artwork that was waiting to load no longer delays visible cards. Scrolling back lets those earlier previews load normally.
 
 0.275.90: Mobile artwork cards load a smaller private PNG or JPEG preview where the host supports it. Viewing the original, editing and publishing still use full quality.
 

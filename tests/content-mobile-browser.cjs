@@ -148,5 +148,68 @@ module.exports=async browser=>{
   assert.deepEqual(errors,[]);
   await page.close();
  }
+ await fastCampaignScroll(browser);
  console.log('Phone Content: search finds grouped posts, filters reset, direct resume reopens the saved step, and a new receipt blocks editing without writes.');
 };
+
+async function fastCampaignScroll(browser){
+ const page=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+ page.setDefaultTimeout(8000);
+ const reads=[],errors=[];
+ let release;
+ const held=new Promise(resolve=>{release=resolve;});
+ page.on('pageerror',e=>errors.push(e.message));
+ try{
+  await page.route('https://scroll.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div style="height:1000px"></div><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main>'}));
+  const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX9sAAAAASUVORK5CYII=';
+  await page.route('https://scroll.test/ajax',async r=>{
+   const params=new URLSearchParams(r.request().postData());
+   if(params.get('action')==='dtrms_media_read'){
+    const id=params.get('id')[0];reads.push(id);
+    if('ab'.includes(id))await held;
+    return r.fulfill({json:{success:true,data:{data:image}}});
+   }
+   return r.fulfill({json:{success:true,data:{items:[],limited:false}}});
+  });
+  await page.goto('https://scroll.test/');
+  await page.addStyleTag({path:path.resolve('assets/studio.css')});
+  await page.addStyleTag({content:'.ms-campaign-mobile-card { min-height: 900px; }'});
+  await page.evaluate(()=>{
+   const Original=window.IntersectionObserver;
+   window.scrollCardVisible={};
+   window.IntersectionObserver=class extends Original{
+    constructor(callback,opts){
+     super((entries,observer)=>{
+      for(const entry of entries)if(entry.target.matches('.ms-campaign-mobile-card')){
+       const id=entry.target.querySelector('[data-agenda-thumb]').dataset.campaign;
+       window.scrollCardVisible[id]=entry.isIntersecting&&entry.intersectionRatio>0;
+      }
+      callback(entries,observer);
+     },opts);
+    }
+   };
+   window.DTRMS={front:true,ajax:'https://scroll.test/ajax',nonce:'fixture',providers:{},state:{revision:0,welcome:true,onboarding:{stage:'complete'},
+    campaigns:[...'abcde'].map(id=>({id,name:'Scroll campaign '+id,type:'Music release',drafts:[{id:'post-'+id,kind:'Facebook post',text:'Post for '+id,approved:true,imageId:id.repeat(64)}]}))}};
+  });
+  for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});
+  await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Campaigns',exact:true}).tap();
+  const card=id=>page.locator('.ms-campaign-mobile-card').filter({hasText:'Scroll campaign '+id});
+  const scroll=async id=>{
+   await card(id).evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+   await page.waitForFunction(i=>window.scrollCardVisible[i]===true,id);
+  };
+  const requestFor=id=>page.waitForRequest(r=>new URLSearchParams(r.postData()).get('id')===id.repeat(64));
+  await Promise.all([requestFor('a'),scroll('a')]);
+  await Promise.all([requestFor('b'),scroll('b')]);
+  await scroll('c');await scroll('d');await scroll('e');
+  assert.deepEqual(reads,['a','b'],'Two held reads fill the queue');
+  release();
+  await card('e').locator('img:not([hidden])').waitFor();
+  assert.deepEqual(reads,['a','b','e'],'An off-screen backlog must not use bandwidth once a slot is free');
+  await scroll('c');
+  await card('c').locator('img:not([hidden])').waitFor();
+  assert.deepEqual(reads,['a','b','e','c'],'Scrolling back requeues the earlier visible card once');
+  assert.deepEqual(errors,[]);
+  console.log('Fast phone scrolling skips queued, off-screen artwork and loads it on return.');
+ }finally{release();await page.close();}
+}
