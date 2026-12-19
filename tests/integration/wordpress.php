@@ -332,7 +332,7 @@ if($mode==='seed'){
  $planned['campaigns'][]=['id'=>'ep','type'=>'Music release','name'=>'Test EP','link'=>'https://example.org/ep','drafts'=>[['batchId'=>'weekly','batchLabel'=>'Dex weekly promotion','kind'=>'Instagram post','text'=>'New release']]];
  $digest=DTRMS_Newsletter::roundup($planned,[['radio1','monthly'],['ep','weekly']]);
  $digestHtml=$renderMail->invoke(null,$digest,'https://example.org/manage');
- dtrms_ci_check(count($digest['sections'])===2&&strpos($digestHtml,'Breakbeat Kulture')!==false&&strpos($digestHtml,'Test EP')!==false&&substr_count($digestHtml,'https://example.org/manage')===1,'Roundup sections');
+ dtrms_ci_check(count($digest['sections'])===2&&strpos($digestHtml,'Breakbeat Kulture')!==false&&strpos($digestHtml,'Test EP')!==false&&substr_count($digestHtml,'href="https://example.org/manage"')===1&&substr_count($digestHtml,'href="https://example.org/manage?view=unsubscribe"')===1,'Roundup sections');
  dtrms_ci_check(!DTRMS_Newsletter::roundup($planned,[['radio1','monthly'],['radio1','monthly']]),'Duplicate campaign in roundup');
  $calendarPlan=$planned;
  $calendarPlan['campaigns'][0]['drafts'][0]['packageDate']='2027-01-14';
