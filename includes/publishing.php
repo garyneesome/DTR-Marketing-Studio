@@ -238,7 +238,7 @@ final class DTRMS_Publishing {
             $type=$metric['type']??null;
             $value=$metric['value']??null;
             if(!in_array($type,['impressions','reach','views','reactions','comments','shares','reposts','saves','clicks'],true))continue;
-            if(!(is_int($value)||is_float($value))||$value<=0||$value>9007199254740991||floor($value)!=(float)$value)continue;
+            if(!(is_int($value)||is_float($value))||$value<0||$value>9007199254740991||floor($value)!=(float)$value)continue;
             $counts[$type]=(int)$value;
         }
         return $counts;

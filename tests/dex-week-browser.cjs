@@ -8,7 +8,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   page.setDefaultTimeout(9000);
   await page.clock.setFixedTime(new Date('2026-12-17T12:00:00Z'));
   const entry=(id,campaign,clicks)=>({key:id,campaign,draft:id,kind:'Instagram post',channelId:'dtr-ig',channel:'DTR Instagram',receipt:{state:'queued',status:'sent',id,delivery:'automatic',sentAt:'2026-12-07T12:00:00Z',dueAt:'2026-12-07T12:00:00Z',bufferCounts:{clicks,impressions:200}}});
-  const records=[entry('receipt-a','older',5),entry('receipt-b','release',20)];
+  const records=[entry('receipt-a','older',0),entry('receipt-b','release',20)];
   records[1].receipt.hasPreview=true;
   const conflict={key:'occupied',campaign:'different',draft:'already-scheduled',kind:'Instagram post',channelId:'dtr-ig',receipt:{state:'queued',status:'scheduled',id:'occupied-post',dueAt:'2026-12-20T12:00:00Z'}};
   let occupied=false,publishingRecord=null,refreshFailure='',limited=false,previewMissing=false;
@@ -58,6 +58,10 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   assert.match(await evidence.innerText(),/20 post clicks from 200 impressions/);
   assert.match(await evidence.innerText(),/2 comparable posts on the same account in this format/);
   await hint.getByRole('region',{name:'What to promote next'}).getByText('A post in this format led a comparable group for this campaign last week (20 clicks from 200 impressions). Try a different opening.',{exact:true}).waitFor();
+  const details=hint.getByText('How Dex compares posts',{exact:true});
+  await details.click();
+  await hint.getByText(/A reported zero counts; missing figures don’t/).waitFor();
+  await details.click();
   await example.click();
   await dialog.getByText('Caption as originally submitted to Buffer.',{exact:true}).waitFor();
   assert.equal(await dialog.locator('form').count(),0);

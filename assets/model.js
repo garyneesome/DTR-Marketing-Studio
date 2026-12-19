@@ -1280,10 +1280,10 @@ function weeklyBuffer(campaigns,records,start){
  let counted=0,eligible=0;
  for(const {row,day} of posts){
   const r=row.receipt,counts=r.bufferCounts;
-  if(!counts||!Object.values(counts).some(n=>Number.isSafeInteger(n)&&n>0))continue;
+  if(!counts||!Object.values(counts).some(n=>Number.isSafeInteger(n)&&n>=0))continue;
   counted++;
   const campaign=campaigns.find(c=>c.id===row.campaign);
-  if(!campaign||!row.kind||!row.channelId||!Number.isSafeInteger(counts.impressions)||counts.impressions<100||!Number.isSafeInteger(counts.clicks)||counts.clicks<=0||counts.clicks>counts.impressions)continue;
+  if(r.contentVerified===false||!campaign||!row.kind||!row.channelId||!Number.isSafeInteger(counts.impressions)||counts.impressions<100||!Number.isSafeInteger(counts.clicks)||counts.clicks<0||counts.clicks>counts.impressions)continue;
   eligible++;
   const key=JSON.stringify([row.channelId,row.kind]);
   if(!groups.has(key))groups.set(key,[]);
@@ -1291,7 +1291,7 @@ function weeklyBuffer(campaigns,records,start){
  }
  for(const group of groups.values()){
   group.sort((a,b)=>b.rate-a.rate);
-  if(group.length<2||group[0].rate===group[1].rate)continue;
+  if(group.length<2||group[0].clicks===0||group[0].rate===group[1].rate)continue;
   wins.push({...group[0],peers:group.length});
  }
  // Surface better-supported groups first without comparing rates across formats/accounts.

@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.63
+Stable tag: 0.275.64
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.64: Includes reported zero-click posts in comparable weekly results, while keeping missing figures and posts with a known content mismatch out of recommendations.
 
 0.275.63: Shows a due manual phone reminder in the saved promotion and checks the exact post before opening its publishing choices.
 

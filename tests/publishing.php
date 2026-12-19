@@ -82,7 +82,9 @@ $metricPost=['status'=>'sent','metrics'=>[
  ['type'=>'engagementRate','value'=>4],['type'=>'views','value'=>3.5],
  ['type'=>'reach','value'=>'40']
 ]];
-pubcheck($counts->invoke(null,$metricPost)===['clicks'=>12,'impressions'=>123]);
+pubcheck($counts->invoke(null,$metricPost)===['clicks'=>12,'impressions'=>123,'shares'=>0]);
+pubcheck($counts->invoke(null,['status'=>'sent','metrics'=>[['type'=>'clicks','value'=>0.0],['type'=>'impressions','value'=>200]]])===['clicks'=>0,'impressions'=>200]);
+pubcheck($counts->invoke(null,['status'=>'sent','metrics'=>[['type'=>'impressions','value'=>200]]])===['impressions'=>200]);
 $metricPost['status']='scheduled';
 pubcheck($counts->invoke(null,$metricPost)===[]);
 pubcheck($counts->invoke(null,['status'=>'sent','metrics'=>null])===[]);

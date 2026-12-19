@@ -860,7 +860,7 @@ function weeklyBufferLines(w){
  if(!b)return [weeklyNoLead(b)];
  return [weeklyBufferRange(b)+' · '+weeklyBufferCoverage(b),...b.leaders.slice(0,5),
   b.leaders.length?'Try a different opening on a similar new post and compare the results.':weeklyNoLead(b),
-  'Totals are cumulative and come from saved Buffer figures. Post clicks aren’t necessarily website visits. Only compare the same account and format (at least 100 impressions and a positive reported click count).'];
+  'Totals are cumulative and come from saved Buffer figures. Post clicks aren’t necessarily website visits. Only compare the same account and format (at least 100 impressions and a reported click count; explicit zero counts, missing figures do not).'];
 }
 let weeklyFiguresNotice={week:'',text:''};
 function weeklyFiguresControls(w){
@@ -1126,7 +1126,7 @@ async function dexWeekExample(key){
 function dexWeekCard(w){
  const d=dexNext(w),b=weeklyBufferData(w),saved=dexSavedWeekDraft(w);
  const followup=saved?'<div class="ms-note" data-dex-week-draft><strong>'+ (saved.locked?'Saved weekly post':'Weekly draft ready to finish')+'</strong><p>'+e(saved.x.name+' · '+saved.d.kind+(saved.d.packageDate?' · '+date(saved.d.packageDate):''))+'</p>'+btn(saved.locked?'View saved weekly post':'Continue weekly draft','dex-week-draft:'+saved.x.id+'|'+saved.d.id,saved.locked?'quiet':'primary')+dexMailLink(saved.x,saved.d)+'</div>':'';
- const details=b?'<details class="ms-dex-week-details"><summary>How Dex compares posts</summary><p>Post clicks aren’t necessarily website visits. Dex compares saved cumulative totals for posts on the same account in the same format, with at least 100 impressions and a reported positive click count. Missing figures aren’t zero.</p></details>':'';
+ const details=b?'<details class="ms-dex-week-details"><summary>How Dex compares posts</summary><p>Post clicks aren’t necessarily website visits. Dex compares saved cumulative totals for posts on the same account in the same format, with at least 100 impressions and a reported click count. A reported zero counts; missing figures don’t. A post whose submitted content didn’t match cannot lead or be used in the comparison.</p></details>':'';
  return '<section class="ms-context-guide ms-dex-week-brief" data-dex-week><h3>Dex · Your week in brief</h3><section aria-label="What worked last week"><h4>What worked last week</h4>'+(b?'<p class="ms-muted">'+e(weeklyBufferRange(b)+' · '+weeklyBufferCoverage(b))+'</p>':'')+dexWeekWinCard(b)+weeklyFiguresControls(w)+details+'</section><section aria-label="What to promote next"><h4>What to promote next</h4><p>'+e(d.text)+'</p>'+(d.why?'<p class="ms-muted">'+e(d.why)+'</p>':'')+followup+(d.id?btn('Plan this promotion','dex-week-pick:'+d.token,saved&&!saved.locked?'quiet':'primary'):'')+'</section></section>';
 }
 function dexMailLink(x,d,label='Prepare a newsletter'){

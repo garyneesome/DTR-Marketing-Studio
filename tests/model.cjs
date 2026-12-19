@@ -628,6 +628,17 @@ console.log('Quick edit safety and exact caption link checks passed');
  assert.equal(incomplete.counted,2);
  assert.equal(incomplete.eligible,1);
  assert.deepEqual(incomplete.wins,[]);
+ const zero=entry('zero','a',0),secondZero=entry('other-zero','b',0);
+ const explicit=last([list[1],zero]);
+ assert.equal(explicit.eligible,2);
+ assert.equal(explicit.wins[0].id,'b');
+ assert.equal(explicit.wins[0].peers,2);
+ assert.deepEqual(last([zero,secondZero]).wins,[]);
+ const mismatch=entry('mismatch','a',70);mismatch.receipt.contentVerified=false;
+ assert.equal(last([list[1],zero,mismatch]).wins[0].id,'b','A known content mismatch cannot win');
+ assert.equal(last([list[1],mismatch]).eligible,1,'A mismatch cannot create a comparison group');
+ assert.equal(last([list[1],mismatch]).wins.length,0);
+
  const pool=campaigns.map(c=>({campaignId:c.id,platforms:['Facebook post'],release:'2026-11-01'}));
  assert.equal(M.weeklyPick(pool,summary.wins,'2026-12-14').campaignId,'b');
  assert.equal(M.weeklyPick(pool,summary.wins,'2026-12-14').evidence.key,'key-2');
