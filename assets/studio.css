@@ -1865,3 +1865,11 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 
 #dtrms-app .ms-dex-recovery{border-inline-start:4px solid #b8833a}
 #dtrms-app .ms-dex-recovery small{overflow-wrap:anywhere}
+
+/* The video recovery choices are only shown after an interrupted render. */
+#dtrms-app .ms-video-recovery:not([hidden]){display:grid;gap:10px;margin:14px 0;padding:clamp(12px,4vw,20px);border:1px solid var(--studio-line,#bbd0e9);border-inline-start:4px solid #ad741e;border-radius:14px;background:var(--studio-panel,#fff);color:var(--ink,#172033)}
+#dtrms-app .ms-video-recovery :is(h4,p){margin:0;overflow-wrap:anywhere}
+#dtrms-app .ms-video-recovery-actions{display:flex;flex-wrap:wrap;gap:8px}
+#dtrms-app .ms-video-recovery-actions .ms-btn:not([hidden]){min-height:44px;margin:0;white-space:normal}
+#dtrms-app .ms-video-recovery details p{margin-top:8px}
+@media(max-width:480px){#dtrms-app .ms-video-recovery-actions{display:grid;grid-template-columns:minmax(0,1fr)}}

@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.53. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.54. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
 
 In **Email marketing → Write your email**, start with the subject and message, then choose who it is for. Open **Start with Dex** only if you want to reuse something. **Save and preview** does not send anything. On the saved preview, **Test it yourself** goes only to your account email. When it arrives, mark it as received. Review the separate audience count before opening the scheduling form.
 
@@ -56,6 +56,8 @@ Open a saved post and choose Reuse this post. Send as is makes a separate copy a
 ## Make a TikTok or short video
 
 Check the vertical cover, then tap **Continue to video**. Open **Change the cover** only if you want to upload artwork, use your library, change colours or generate a new image. Add a music track to create a video, or choose **Already have a finished video?** to upload one. Styles, clips and previews are in **Fine-tune styles, clips and previews**. Watch the finished video and confirm the checks before approving; **Save for later** keeps an unfinished draft without publishing.
+
+If a render stops, return to the editor. Choose **Retry in Lightweight mode** when offered, or **Choose a finished video** to go straight to the upload field. A failed or cancelled replacement leaves the previous clip in place. A successful replacement needs a fresh review.
 
 ## Find a saved post on your phone
 

@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.53
+Stable tag: 0.275.54
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.54: Recover from video creation failure without losing the previous video or changing settings before a replacement succeeds.
 0.275.53: Go straight to a saved phone handover from Today, and enlarge product photos before importing.
 0.275.52: Check an overdue Buffer post from Dex; refresh saved newsletter previews and queue results without repeating actions.
 0.275.51: Refreshing after a private test or receipt returns to a safe read-only preview.
