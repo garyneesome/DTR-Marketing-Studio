@@ -2907,24 +2907,24 @@ function manualCompletion(x,d){
  const context='<div class="ms-publication-complete"><span class="ms-publication-complete-icon" aria-hidden="true">✓</span><div><strong>'+e(d.kind)+'</strong><small>'+e(x.name)+'</small><small>Confirmation saved · '+e(date(d.manualPublishedOn))+'</small></div></div>';
  const progress=journey?.known?'<div class="ms-publication-progress"><p><strong>'+e(group.label)+'</strong></p><div class="ms-publication-counts"><div><strong>'+journey.completed+'</strong><small>Recorded or sent</small></div><div><strong>'+journey.planned+'</strong><small>Planned</small></div><div><strong>'+journey.ready.length+'</strong><small>Ready</small></div><div><strong>'+journey.pending.length+'</strong><small>To review</small></div></div>'+(journey.check?'<p class="ms-muted">A publishing record also needs checking. Open your promotion to review it.</p>':'')+'</div>':'';
  if(group&&isWeeklyDexGroup(group.label)){
-  const display=(companion,following,checking=false)=>{
+  const display=(companion,following,checking=false,historyIssue=false)=>{
    const back=btn('Back to promotion','flow-open:'+x.id+'|'+group.id,companion||following?'quiet':'primary');
    const nextLabel=companion?.action==='publish'?'Choose how to publish '+companion.kind:companion?'Review '+companion.kind+' next':'';
    const nextAction=companion?btn(nextLabel,'phone-next-platform:'+x.id+'|'+d.id+'|'+companion.draftId,'primary'):dexFollowingButton(following);
    show('Manual publication recorded',context+'<p>Studio saved your confirmation. It did not verify the post with the social platform.</p>'+
-    (companion?'<p>Continue with the saved '+e(companion.kind)+'. Nothing will be sent automatically.</p>':checking?'<p role="status">Checking your saved promotions…</p>':dexFollowingSummary(following)),nextAction+back+btn('Close','close','text-link'),{lesson:false,simpleGuide:true,mobileSheet:front});
+    (companion?'<p>Continue with the saved '+e(companion.kind)+'. Nothing will be sent automatically.</p>':checking?'<p role="status">Checking your saved promotions…</p>':historyIssue?'<p class="ms-context-guide">Studio could not check all saved publishing records. Your confirmation is saved. Go back to the promotion to check what is still left to post.</p>':dexFollowingSummary(following)),nextAction+back+btn('Close','close','text-link'),{lesson:false,simpleGuide:true,mobileSheet:front});
   };
-  const check=!next&&!calendarBusy&&Object.hasOwn(cfg,'dexWeekly');
-  display(next,null,check);
-  if(check){
-   const ref=modal;
-   request('dtrms_pub_calendar',{revision:String(state.revision||0)}).then(data=>{
-    if(modal!==ref||sessionMismatch)return;
-    applyCalendarSnapshot(data);
-    const companion=M.nextPlatformDraft(x,d,calendarRecords,calendarLoaded,calendarLimited);
-    display(companion,companion?null:dexFollowing(x,d));
-   }).catch(()=>{if(modal===ref)display(null,null);});
-  }
+  calendarLoaded=false;
+  display(null,null,true);
+  const ref=modal;
+  request('dtrms_pub_calendar',{revision:String(state.revision||0)}).then(data=>{
+   if(modal!==ref||sessionMismatch)return;
+   applyCalendarSnapshot(data);
+   if(!calendarLoaded||calendarLimited){display(null,null,false,true);return;}
+   const companion=M.nextPlatformDraft(x,d,calendarRecords,true,false);
+   display(companion,companion||!Object.hasOwn(cfg,'dexWeekly')?null:dexFollowing(x,d));
+  }).catch(()=>{if(modal===ref)display(null,null,false,true);});
+
   return;
  }
  show('Manual publication recorded',context+'<p>Your confirmation is saved in the publishing calendar. This is your record, not verification by the social platform.</p>'+progress+(next?'<div class="ms-context-guide"><strong>Next platform</strong><p>'+e(next.kind)+' is already in this promotion. Continue with the saved draft without creating another version.</p>'+btn(label,'phone-next-platform:'+x.id+'|'+d.id+'|'+next.draftId,'primary')+'</div>':reuse?'<div class="ms-context-guide"><strong>Want to reach another platform?</strong><p>Reuse this post to prepare another version. You will review it before publishing.</p>'+crossPlatformButton(x,d,'primary')+'</div>':''),continuation+(group?btn('Open publishing calendar','nav:publishing','quiet'):'')+btn('Close','close','text-link'),{lesson:false,simpleGuide:true});

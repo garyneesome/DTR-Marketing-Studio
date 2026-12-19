@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.59
+Stable tag: 0.275.60
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.60: Rechecks fresh publishing records after recording a manual Dex post. Keeps the confirmation and gives a way back to the promotion if the check fails.
 
 0.275.59: Confirm current publishing records before offering the next saved platform after a Buffer send, with a direct route back when records are unavailable.
 

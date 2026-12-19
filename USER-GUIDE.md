@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.59. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.60. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
 
 In **Dex → Review my week**, a follow-up names the exact saved campaign and platform. A phone handover asks you to check whether the post is live. A due Studio reminder means you still need to post it yourself. A Buffer reminder or approval opens instructions for that account, and you can check its status without resending.
 
@@ -14,7 +14,7 @@ After the last post in the promotion is recorded or booked, Dex can offer **Open
 
 **This week’s saved posts** counts Dex posts by their suggested day. Automatic confirmations, manually recorded posts, and future bookings are separate. A booking that has passed without a confirmation still needs checking. **Check overdue post** looks up the named post in Buffer without publishing it again. If Studio cannot identify one matching saved booking, use the publishing calendar. Dex hides the totals when the saved records are incomplete.
 
-On your phone, **Today → Check phone publication** opens the exact pending handover shown on the card. Compare your saved content with the social post before you confirm. Opening the check does not publish or download anything.
+On your phone, **Today → Check phone publication** opens the exact pending handover shown on the card. Compare your saved content with the social post before you confirm. Opening the check does not publish or download anything. After you record a post in a Dex promotion, Studio checks what is left to post. If that check cannot finish, your confirmation is still saved; choose **Back to promotion** to check again.
 
 If Dex shows **Check a previous post**, open the publishing check and confirm what happened in the social app or Buffer before trying that group again. Opening the check never resends the post. You can still continue an unrelated promotion from the weekly review.
 

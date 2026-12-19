@@ -2,17 +2,25 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('node:path');
 const browser=await chromium.launch({headless:true,...(process.env.DTR_CHROMIUM?{executablePath:process.env.DTR_CHROMIUM}:{})});
 try{
- for(const viewport of [{width:390,height:844},{width:320,height:530}]){
+ for(const {viewport,completion} of [{viewport:{width:390,height:844}},{viewport:{width:320,height:530}},{viewport:{width:390,height:844},completion:'already-booked'},{viewport:{width:390,height:844},completion:'unavailable'}]){
   const page=await browser.newPage({viewport,isMobile:true,hasTouch:true}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  let saved=null,revision=0,publishes=0,unexpectedRequests=0,calendarItems=[];
+  let saved=null,revision=0,publishes=0,unexpectedRequests=0,calendarItems=[],testCompletion=false,holdCheck=null,checkIntercepted=false,signalCheck;
+  const checkArrived=new Promise(resolve=>{signalCheck=resolve;});
   await page.route('**/*',async route=>{
    const request=route.request();
    if(request.url()==='https://phone.test/')return route.fulfill({contentType:'text/html',body:'<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'});
    if(request.url()!=='https://phone.test/save'){unexpectedRequests++;return route.abort();}
    const params=new URLSearchParams(request.postData()),action=params.get('action');
    let data={};
-   if(action==='dtrms_pub_calendar')data={limited:false,items:calendarItems};
+   if(action==='dtrms_pub_calendar'){
+    if(testCompletion&&saved?.campaigns.find(c=>c.id==='release').drafts[0].manualPublishedOn&&!checkIntercepted){
+     checkIntercepted=true;
+     await new Promise(resolve=>{holdCheck=resolve;signalCheck();});
+     if(completion==='unavailable')return route.fulfill({status:503,json:{success:false,data:{message:'Fixture records unavailable'}}});
+    }
+    data={limited:false,items:calendarItems};
+   }
    if(action==='dtrms_save'){saved=JSON.parse(params.get('state'));data={revision:++revision};}
    if(action==='dtrms_pub_schedule')publishes++;
    return route.fulfill({json:{success:true,data}});
@@ -119,6 +127,7 @@ try{
   await guide.getByText('Test caption for the release',{exact:true}).waitFor();
   assert.equal(revision,beforeReview);
   await guide.getByRole('button',{name:'Record manual publication',exact:true}).tap();
+  testCompletion=!!completion;
   await page.locator('.ms-confirm-dialog [data-confirm-yes]').tap();
   await guide.getByRole('heading',{name:'Manual publication recorded',exact:true}).waitFor();
   assert.equal(saved.campaigns.find(c=>c.id==='release').drafts[0].manualHandoffAt,undefined);
@@ -126,6 +135,27 @@ try{
   assert.equal(saved.campaigns.find(c=>c.id==='release').drafts[1].manualPublishedOn,undefined);
   assert.equal(saved.campaigns.find(c=>c.id==='release').drafts[1].manualHandoffAt,undefined);
   const recordedRevision=revision;
+  if(completion){
+   await guide.getByText('Checking your saved promotions…',{exact:true}).waitFor({timeout:3500});
+   assert.equal(await guide.getByRole('button',{name:'Choose how to publish Instagram post',exact:true}).count(),0);
+   let checkDeadline;
+   try{await Promise.race([checkArrived,new Promise((_,reject)=>{checkDeadline=setTimeout(()=>reject(Error('No refresh after the saved manual confirmation')),3500);})]);}finally{clearTimeout(checkDeadline);}
+   if(completion==='already-booked')calendarItems=[{key:'booked-in-another-tab',campaign:'release',draft:'instagram-draft',receipt:{id:'instagram-booking',delivery:'automatic',state:'queued',status:'scheduled'}}];
+   holdCheck();
+   if(completion==='already-booked')await guide.getByText('Next saved promotion: Next test release',{exact:true}).waitFor();
+   else{
+    await guide.getByText(/Your confirmation is saved/).waitFor();
+    assert.equal(await guide.getByRole('button',{name:'Open next saved promotion',exact:true}).count(),0);
+    await guide.getByRole('button',{name:'Back to promotion',exact:true}).tap();
+    await page.locator('.ms-flow-guide').getByRole('button',{name:/Choose how to publish Instagram/}).waitFor();
+   }
+   assert.equal(await guide.getByRole('button',{name:'Choose how to publish Instagram post',exact:true}).count(),0);
+   assert.equal(revision,recordedRevision);
+   assert.equal(publishes,0);
+   assert.deepEqual(errors,[]);
+   await page.close();
+   continue;
+  }
   if(viewport.width===390){
    await guide.getByRole('button',{name:'Choose how to publish Instagram post',exact:true}).tap();
    await guide.getByText('Publish with Buffer',{exact:true}).waitFor();
