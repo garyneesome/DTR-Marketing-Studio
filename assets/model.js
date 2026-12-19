@@ -985,13 +985,13 @@ function dexWeeklyDueBooking(groups,week,calendar,now=Date.now()){
  return due.sort((a,b)=>a.when-b.when||a.key.localeCompare(b.key))[0]||null;
 }
 // Crossing to another campaign is navigation only, and requires a settled source promotion.
-function dexWeeklyAfterGroup(campaigns,cid,did,week,calendar){
+function dexWeeklyAfterGroup(campaigns,cid,did,week,calendar,now=Date.now()){
  const snapshot=calendarSnapshot(calendar);
  if(!snapshot||snapshot.limited||!offsetDate(week,0))return null;
  const x=campaigns.find(c=>c.id===cid),source=x?.drafts?.find(d=>d.id===did);
  const g=source?.batchId&&batchGroups(x).find(g=>g.id===source.batchId);
  if(!g||!['Dex weekly drafts','Dex shop suggestion','Dex weekly TikTok'].includes(g.label))return null;
- const rows=snapshot.items.filter(r=>r.campaign===cid),journey=batchJourney(x,g,rows,true);
+ const rows=snapshot.items.filter(r=>r.campaign===cid),journey=batchJourney(x,g,rows,true,false,now);
  if(journey.action!=='done'||!journey.items.every(({r})=>r?.status==='manualDone'||!!r?.receipt?.id&&r.receipt.contentVerified!==false&&(
   ['published','marked'].includes(r.status)||r.status==='scheduled'&&r.receipt.delivery==='automatic'
  )))return null;
@@ -1186,15 +1186,23 @@ function resumeWorkspace(campaigns,pointer){
  const batch=batchGroups(c).find(g=>g.id===pointer?.batchId);
  return {campaignId:c.id,batchId:batch?.id||''};
 }
-function batchJourney(c,g,records=[],loaded=false,limited=false){
- const rows=publishingRows([c],records),items=g.items.map(d=>({d,r:rows.find(r=>r.draft===d.id)}));
+function batchJourney(c,g,records=[],loaded=false,limited=false,now=Date.now()){
+ const scoped=records.filter(r=>r.campaign===c.id),rows=publishingRows([c],scoped),weekly=['Dex weekly drafts','Dex shop suggestion','Dex weekly TikTok'].includes(g.label);
+ const items=g.items.map(d=>({d,r:rows.find(r=>r.draft===d.id)}));
  // No edits or publishing recommendations until the saved receipt list is complete.
  const known=loaded&&!limited,protectedPost=({d,r})=>!!(r?.receipt||d.manualPublishedOn||d.manualHandoffAt||manualReminder(d));
  const pending=items.filter(i=>!protectedPost(i)&&!postReady(i.d)),next=pending.find(i=>i.d.batchMaster)||pending[0];
- const check=items.find(({r})=>['manualCheck','error','uncertain','approval','reminder'].includes(r?.status));
+ const issue=items.find(({r})=>['manualCheck','error','uncertain','approval','reminder'].includes(r?.status));
+ // A past appointment with Buffer is not a completed post. Only offer a status check for an exact, unambiguous reference.
+ const overdue=known&&weekly?items.find(({d,r})=>{
+  const due=Date.parse(r?.due||'');
+  return ['scheduled','sending'].includes(r?.status)&&r.receipt?.delivery==='automatic'&&!!r.receipt.id&&r.receipt.contentVerified!==false&&
+   !d.manualPublishedOn&&!d.manualHandoffAt&&!manualReminder(d)&&Number.isFinite(due)&&due<=now&&scoped.filter(row=>row.draft===d.id).length===1;
+ }):null;
+ const check=issue||overdue;
  const ready=items.filter(({r})=>['ready','manual'].includes(r?.status)),planned=items.filter(({r})=>['scheduled','sending','manualPlanned'].includes(r?.status)).length,completed=items.filter(({r})=>['published','marked','manualDone'].includes(r?.status)).length;
  const quick=g.items.some(d=>d.crossBatch===true),action=!known?'check-records':check?'check-post':quick&&ready.length?'publish':next?'review':ready.length?'publish':'done';
- return {items,pending,next,check,ready,planned,completed,approved:g.items.filter(postReady).length,known,action};
+ return {items,pending,next,check,overdue,ready,planned,completed,approved:g.items.filter(postReady).length,known,action};
 }
 // Recover an unfinished promotion from saved campaigns, even without device navigation history.
 function resumablePromotion(campaigns,records=[],loaded=false,limited=false,preferred='',day=today()){

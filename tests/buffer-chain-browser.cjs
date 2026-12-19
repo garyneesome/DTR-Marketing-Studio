@@ -1,9 +1,9 @@
 const assert=require('node:assert/strict'),path=require('node:path');
 module.exports=async function bufferChain(browser){
- for(const mode of ['continue','already-sent','unverified','weekly-final','weekly-limited','weekly-blocked','late-companion','calendar-unavailable','three-platforms']){
+ for(const mode of ['continue','already-sent','unverified','weekly-final','weekly-limited','weekly-blocked','weekly-overdue','late-companion','calendar-unavailable','three-platforms']){
   const page=await browser.newPage({viewport:{width:mode==='continue'?1120:390,height:850}});
   page.setDefaultTimeout(8000);
-  const errors=[],posts=[],records=[];page.on('pageerror',e=>errors.push(e.message));
+  const errors=[],posts=[],records=[],refreshes=[];page.on('pageerror',e=>errors.push(e.message));
   const weekly=mode.startsWith('weekly-');
   const campaign='fixture-campaign',ref={state:'queued',status:'scheduled',id:'ig-receipt',delivery:'automatic'};
   let postSendCalendarFailed=false;
@@ -26,10 +26,17 @@ module.exports=async function bufferChain(browser){
    if(action==='dtrms_pub_orgs')data={organizations:[{id:'workspace',name:'Fixture workspace'}]};
    if(action==='dtrms_pub_channels')data={channels:[{id:'ig',name:'Fixture Instagram',service:'instagram',type:'business'},{id:'fb',name:'Fixture Facebook',service:'facebook',type:'page'}]};
    if(action==='dtrms_pub_receipt')data={receipt:records.find(r=>r.draft===p.get('draft'))?.receipt||null};
+   if(action==='dtrms_pub_refresh'){
+    const key=p.get('key');refreshes.push(key);
+    const record=records.find(r=>r.key===key);
+    record.receipt={...record.receipt,status:'sent',sentAt:new Date().toISOString(),checkedAt:new Date().toISOString()};
+    data={receipt:record.receipt};
+   }
    if(action==='dtrms_pub_schedule'){
     const draft=p.get('draft');posts.push([draft,p.get('channel')]);
     const receipt=draft==='instagram'?{...ref,...(mode==='unverified'?{contentVerified:false}:{})}:{...ref,id:'fb-receipt'};
     records.push(saved(draft,draft+'-key',receipt));data={receipt};
+    if(mode==='weekly-overdue'&&draft==='instagram')records.push(saved('facebook','fb-overdue',{...ref,id:'fb-overdue-id',dueAt:'2020-01-01T12:00:00Z'}));
     if(mode==='weekly-blocked'&&draft==='instagram')records.push(saved('facebook','fb-pending',{state:'pending'}));
     if(mode==='late-companion'&&draft==='instagram')records.push(saved('facebook','other-window',{...ref,id:'other-fb'}));
    }
@@ -63,6 +70,20 @@ module.exports=async function bufferChain(browser){
   if(mode==='unverified'){
    assert.equal(await next.count(),0);
    assert.ok(await dialog.getByText(/returned caption or artwork did not match/).isVisible());
+  }else if(mode==='weekly-overdue'){
+   await dialog.getByText('Facebook post still needs a check',{exact:true}).waitFor();
+   assert.equal(await dialog.getByRole('button',{name:'Open next saved promotion',exact:true}).count(),0);
+   await dialog.getByRole('button',{name:'Review Facebook post status',exact:true}).click();
+   const group=page.locator('.ms-flow-guide');
+   await group.getByRole('heading',{name:'Check Facebook post in Buffer',exact:true}).waitFor();
+   assert.deepEqual(refreshes,[],'Opening the promotion does not contact Buffer');
+   await group.getByRole('button',{name:'Check live status',exact:true}).click();
+   await dialog.getByRole('heading',{name:'Buffer status updated',exact:true}).waitFor();
+   assert.deepEqual(refreshes,['fb-overdue']);
+   await dialog.getByRole('button',{name:'Done',exact:true}).click();
+   await group.getByText('Your saved publishing records are below.',{exact:true}).waitFor();
+   assert.equal(await group.getByRole('button',{name:'Check live status',exact:true}).count(),0);
+   assert.deepEqual(posts,[['instagram','ig']]);
   }else if(mode==='weekly-blocked'){
    await dialog.getByText('Facebook post still needs a check',{exact:true}).waitFor();
    assert.equal(await next.count(),0);

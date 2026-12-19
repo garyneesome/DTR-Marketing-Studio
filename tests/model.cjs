@@ -766,6 +766,17 @@ console.log('Dex recovers prior publishing attempts only with complete records, 
  assert.equal(getAfter([bookedSource],false,{...paired,drafts:[paired.drafts[0],{...paired.drafts[1],manualPublishedOn:undefined,manualReminderAt:'2026-12-21T13:00:00Z'}]}),null);
  const manualBoth={...paired,drafts:paired.drafts.map(d=>({...d,manualPublishedOn:confirmedDate}))};
  assert.equal(getAfter([],false,manualBoth).x.id,after.id);
+ const now=Date.parse('2026-12-21T12:00:00Z'),g=M.batchGroups(paired)[0];
+ const at=(time,status='scheduled')=>({...bookedSource,receipt:{...bookedSource.receipt,dueAt:new Date(time).toISOString(),status}});
+ const journey=(items,loaded=true,limited=false)=>M.batchJourney(paired,g,items,loaded,limited,now);
+ assert.equal(journey([at(now+1000)]).action,'done');
+ assert.equal(journey([at(now)]).check.d.id,paired.drafts[0].id);
+ assert.equal(journey([at(now-1000,'sending')]).overdue.r.key,bookedSource.key);
+ assert.equal(journey([at(now)],true,true).overdue,null);
+ assert.equal(journey([{...at(now),campaign:'wrong-campaign'}]).overdue,undefined);
+ assert.equal(journey([at(now),{...at(now),key:'another-booking'}]).overdue,undefined);
+ assert.equal(M.dexWeeklyAfterGroup([paired,after],paired.id,paired.drafts[0].id,reviewWeek,{items:[at(now)],limited:false},now),null);
+ assert.equal(M.dexWeeklyAfterGroup([paired,after],paired.id,paired.drafts[0].id,reviewWeek,{items:[at(now+1000)],limited:false},now).x.id,after.id);
  const pendingSibling={key:'unresolved',campaign:paired.id,draft:'source-facebook',receipt:{state:'pending'}};
  assert.equal(getAfter([bookedSource,pendingSibling]),null);
  assert.equal(getAfter([bookedSource,receipt('next-dex','sent'),receipt('next-dex-ready','scheduled')]),null);
