@@ -519,10 +519,12 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  mobileRefreshFails=false;mobileStale=false;
  await mobile.goto('https://mobile.test/studio/');await mobile.addStyleTag({path:path.resolve('assets/studio.css')});await mobile.evaluate(({saved,revision})=>{const state=JSON.parse(saved);state.revision=revision;window.DTRMS={front:true,canConfigure:false,sessionUser:7,name:'Studio manager',ajax:'https://mobile.test/save',nonce:'renewed',providers:{},state};},{saved:mobileStored,revision:mobileRevision});for(const name of ['model','artwork','av','music','training','studio'])await mobile.addScriptTag({path:path.resolve('assets/'+name+'.js')});
  await mobile.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Calendar',exact:true}).tap();
- const bulk=mobile.locator('[data-action="calendar-bulk-check"]');await bulk.waitFor();
+ const connection=mobile.locator('.ms-agenda-connection');
+ assert.equal(await connection.evaluate(el=>el.open),false);await connection.locator('summary').tap();
+ const bulk=connection.locator('[data-action="calendar-bulk-check"]');await bulk.waitFor();
  const checkedBefore=mobileRefreshes;mobileRefreshFails=true;await bulk.tap();await mobile.getByRole('heading',{name:'Buffer checks paused',exact:true}).waitFor();assert.equal(mobileRefreshes,checkedBefore+1);await mobile.getByRole('dialog').getByRole('button',{name:'Done',exact:true}).tap();
  mobileRefreshFails=false;await bulk.tap();await mobile.getByRole('heading',{name:'Buffer checks finished',exact:true}).waitFor();await mobile.getByRole('dialog').getByText('1 of 1 references checked.',{exact:true}).waitFor();assert.equal(mobileRefreshes,checkedBefore+2);await mobile.getByRole('dialog').getByRole('button',{name:'Done',exact:true}).tap();assert.equal(await bulk.count(),0);
- mobileCalendarMalformed=true;await mobile.getByText('Connection and calendar settings',{exact:true}).tap();await mobile.getByRole('button',{name:'Reload saved records',exact:true}).tap();await mobile.getByText('Publishing history response was incomplete.',{exact:false}).waitFor();assert.equal(await bulk.count(),0);assert.equal(mobilePublishes,0);
+ mobileCalendarMalformed=true;if(!await connection.evaluate(el=>el.open))await connection.locator('summary').tap();await mobile.getByRole('button',{name:'Reload saved records',exact:true}).tap();await mobile.getByText('Publishing history response was incomplete.',{exact:false}).waitFor();assert.equal(await bulk.count(),0);assert.equal(mobilePublishes,0);
  assert.deepEqual(frontErrors,[]);await mobile.close();
 // Multiple campaigns: the global Quick Create shortcut must ask which campaign,
 // retain the quick route after selection, and never save or publish on browsing.
