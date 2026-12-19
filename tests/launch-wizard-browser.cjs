@@ -52,6 +52,8 @@ module.exports=async function launchWizard(browser){
    assert.deepEqual(errors,[]);await page.close();continue;
   }
   await dialog.getByRole('heading',{name:'Your brand and website'}).waitFor();
+  const initialCTA=await dialog.getByRole('button',{name:'Save & continue'}).boundingBox();
+  assert.ok(initialCTA&&initialCTA.y+initialCTA.height<=840,'Brand primary action is within the initial viewport');
   await dialog.getByLabel('Brand name').fill('The Green Label');
   await dialog.getByLabel('Main website or shop link').fill('https://public-example.test/shop');
   if(mode==='social-and-email'){
@@ -88,6 +90,8 @@ module.exports=async function launchWizard(browser){
    await dialog.getByRole('button',{name:'Check this workspace'}).click();
    await dialog.getByText('Fixture Facebook Page',{exact:false}).waitFor();
    assert.equal(await dialog.getByText('Unsupported channel').count(),0);
+   const finish=await dialog.getByRole('button',{name:'Finish later'}).boundingBox();
+   assert.ok(finish&&finish.width>95&&finish.height<64,'Footer controls must not wrap letter-by-letter at mobile width');
    await dialog.getByRole('button',{name:'Use these Buffer accounts'}).click();
   }
   await dialog.getByRole('heading',{name:'Set up email marketing'}).waitFor();

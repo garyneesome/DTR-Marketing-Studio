@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.70
+Stable tag: 0.275.71
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.71: Keeps the wizard’s main action visible on narrow screens and moves optional social choices out of the way.
 
 0.275.70: Guided first-time Studio setup for a brand, reusable logo and links, then optional Buffer/phone publishing and newsletter setup. Existing workspaces can open it from Help & settings. Nothing is posted or emailed during setup.
 
