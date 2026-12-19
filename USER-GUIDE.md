@@ -1,6 +1,8 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.80. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.81. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+
+On a phone, choose **Save for later** in the post editor. Once saved, **Today → Resume my draft** opens that exact post and step on this device. If an earlier publishing issue needs checking, **Resume saved draft** is still available below it. Drafts are also under **Content**. Saving or resuming does not publish.
 
 On a phone, open **Calendar** to see your next recommended action. Use **Needs action**, **Scheduled**, or **All posts** to browse. **Scheduled** includes the Buffer queue and saved phone reminders; a phone reminder is not an automatic post. Use **More filters** for a campaign, a week, or a specific status, then **Reset calendar filters** to return to all posts.
 

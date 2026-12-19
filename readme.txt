@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.80
+Stable tag: 0.275.81
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.81: When you save a phone draft for later, Today offers to reopen that exact post and step after WordPress confirms the save. Existing publishing attempts still take priority.
 
 0.275.80: The phone calendar puts one guided next action and three large views first, with date and campaign filters under More filters. Suggested dates remain separate from actual bookings.
 
