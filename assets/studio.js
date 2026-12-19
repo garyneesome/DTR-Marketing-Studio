@@ -292,32 +292,34 @@ async function resolveBufferAttempt(key,absent){
 function publishingReceipt(r){
  const session=publishingSession,sourceCampaign=state.campaigns.find(x=>x.id===session?.campaign),source=sourceCampaign?.drafts.find(d=>d.id===session?.draft);
  const accepted=r.state==='queued'&&!!r.id&&r.contentVerified!==false;
- const currentStatus=accepted?M.nextPlatformDraft(sourceCampaign,source,calendarRecords,calendarLoaded,calendarLimited):null;
  const weekly=!!(source?.batchId&&isWeeklyDexGroup(source.batchLabel)&&Object.hasOwn(cfg,'dexWeekly'));
- const check=accepted&&!calendarBusy&&(weekly||!calendarLoaded&&M.nextPlatformDraft(sourceCampaign,source,calendarRecords,true,false));
+ const check=accepted&&!!source&&!source.contactId;
  const body='<p>'+(r.state==='queued'?'Buffer has accepted the post. This is a scheduling receipt, not confirmation that it is live.':'An earlier attempt has not been confirmed. Do not create another post until you check Buffer.')+'</p>'+
   (r.contentVerified===false?'<p><strong>Check the post in Buffer:</strong> the returned caption or artwork did not match the submitted content. Do not send it again.</p>':'')+
   (r.id?'<p>Reference: '+e(r.id)+'</p>':'')+(r.dueAt?'<p>Scheduled time: '+e(new Date(r.dueAt).toLocaleString())+'</p>':'')+
   (r.delivery==='notification'?'<p>You will need to finish publishing through your Buffer mobile reminder.</p>':'')+
   '<p><a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer">Open Buffer to check, reschedule or cancel ↗</a></p>';
- const display=(next,checking=false,following=null)=>{
+ const display=(next,checking=false,following=null,historyIssue=false)=>{
   const nextAction=next?btn((next.action==='review'?'Review ':'Continue to ')+next.kind,'phone-next-platform:'+sourceCampaign.id+'|'+source.id+'|'+next.draftId,'primary'):dexFollowingButton(following);
-  const footer=r.state==='pending'&&session?btn('Resolve previous attempt','pub-check-attempt','primary'):nextAction+btn(!next&&source?.crossBatch?'Continue promotion':'Finish','close',next||following?'quiet':'primary');
+  const back=historyIssue&&source?.batchId?btn('Open saved promotion','flow-open:'+sourceCampaign.id+'|'+source.batchId,'primary'):'';
+  const footer=r.state==='pending'&&session?btn('Resolve previous attempt','pub-check-attempt','primary'):nextAction+back+btn('Finish','close',next||following||back?'quiet':'primary');
   show(r.state==='queued'?'Sent to Buffer':'Check your Buffer queue',body+
-   (next?'<p class="ms-context-guide"><strong>Next up: '+e(next.kind)+'</strong><br>Continue with the saved post. You will review it before sending.</p>':checking?'<p role="status">Checking your saved promotions…</p>':dexFollowingSummary(following)),footer+
-   (accepted&&!next&&!checking?crossPlatformButton(sourceCampaign,source):'')+btn('Open publishing calendar','nav:publishing','quiet'),{lesson:false,publishing:true,simpleGuide:true});
+   (next?'<p class="ms-context-guide"><strong>Next up: '+e(next.kind)+'</strong><br>Continue with the saved post. You will review it before sending.</p>':checking?'<p role="status">Checking your saved promotions…</p>':historyIssue?'<p class="ms-context-guide">Studio could not check all saved publishing records. Your Buffer receipt is still saved. Open the promotion or calendar to check before continuing.</p>':dexFollowingSummary(following)),footer+
+   (accepted&&!source?.batchId&&!next&&!checking&&!historyIssue?crossPlatformButton(sourceCampaign,source):'')+btn('Open publishing calendar','nav:publishing','quiet'),{lesson:false,publishing:true,simpleGuide:true});
  };
  calendarLoaded=false;
- display(weekly&&check?null:currentStatus,!!check);
+ display(null,check);
  if(check){
   const ref=modal;
   request('dtrms_pub_calendar',{revision:String(state.revision||0)}).then(data=>{
    if(modal!==ref||sessionMismatch)return;
    applyCalendarSnapshot(data);
-   const next=M.nextPlatformDraft(sourceCampaign,source,calendarRecords,calendarLoaded,calendarLimited);
+   if(!calendarLoaded||calendarLimited){display(null,false,null,true);return;}
+   const next=M.nextPlatformDraft(sourceCampaign,source,calendarRecords,true,false);
    display(next,false,weekly&&!next?dexFollowing(sourceCampaign,source):null);
-  }).catch(()=>{if(modal===ref)display(null);});
+  }).catch(()=>{if(modal===ref)display(null,false,null,true);});
  }
+
 }
 async function publishingDisconnect(){if(publishingBusy||!await studioConfirm('Remove the saved Buffer key? Scheduled posts remain in Buffer.'))return;try{await request('dtrms_pub_settings',{disconnect:'yes'});publishingSetup();}catch(ex){studioAlert(ex.message);}}
 

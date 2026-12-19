@@ -1,11 +1,12 @@
 const assert=require('node:assert/strict'),path=require('node:path');
 module.exports=async function bufferChain(browser){
- for(const mode of ['continue','already-sent','unverified','weekly-final','weekly-limited']){
+ for(const mode of ['continue','already-sent','unverified','weekly-final','weekly-limited','late-companion','calendar-unavailable','three-platforms']){
   const page=await browser.newPage({viewport:{width:mode==='continue'?1120:390,height:850}});
   page.setDefaultTimeout(8000);
   const errors=[],posts=[],records=[];page.on('pageerror',e=>errors.push(e.message));
   const weekly=mode.startsWith('weekly-');
   const campaign='fixture-campaign',ref={state:'queued',status:'scheduled',id:'ig-receipt',delivery:'automatic'};
+  let postSendCalendarFailed=false;
   const saved=(draft,key,receipt)=>({key,campaign,draft,receipt});
   await page.route('https://buffer-chain.test/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
   await page.route('https://buffer-chain.test/save',async route=>{
@@ -14,7 +15,13 @@ module.exports=async function bufferChain(browser){
     for(const m of raw.matchAll(/name="([^"]+)"\r\n\r\n([^\r\n]*)/g))p.set(m[1],m[2]);
    const action=p.get('action');
    let data={};
-   if(action==='dtrms_pub_calendar')data={items:records,limited:mode==='weekly-limited'&&posts.length===2};
+   if(action==='dtrms_pub_calendar'){
+    if(mode==='calendar-unavailable'&&posts.length===1&&!postSendCalendarFailed){
+     postSendCalendarFailed=true;
+     return route.fulfill({status:503,json:{success:false,data:{message:'Fixture connection unavailable'}}});
+    }
+    data={items:records,limited:mode==='weekly-limited'&&posts.length===2};
+   }
    if(action==='dtrms_pub_settings')data={connected:true};
    if(action==='dtrms_pub_orgs')data={organizations:[{id:'workspace',name:'Fixture workspace'}]};
    if(action==='dtrms_pub_channels')data={channels:[{id:'ig',name:'Fixture Instagram',service:'instagram',type:'business'},{id:'fb',name:'Fixture Facebook',service:'facebook',type:'page'}]};
@@ -23,21 +30,23 @@ module.exports=async function bufferChain(browser){
     const draft=p.get('draft');posts.push([draft,p.get('channel')]);
     const receipt=draft==='instagram'?{...ref,...(mode==='unverified'?{contentVerified:false}:{})}:{...ref,id:'fb-receipt'};
     records.push(saved(draft,draft+'-key',receipt));data={receipt};
+    if(mode==='late-companion'&&draft==='instagram')records.push(saved('facebook','other-window',{...ref,id:'other-fb'}));
    }
    if(action==='dtrms_save')data={revision:1};
    return route.fulfill({json:{success:true,data}});
   });
   await page.goto('https://buffer-chain.test/');
   await page.addStyleTag({path:path.resolve('assets/studio.css')});
-  await page.evaluate(({grouped,weekly})=>{
+  await page.evaluate(({grouped,weekly,third})=>{
    const posts=[{id:'instagram',kind:'Instagram post',text:'Instagram fixture caption',approved:true,packageDate:'2027-01-05'},{id:'facebook',kind:'Facebook post',text:'Facebook fixture caption',approved:true,packageDate:'2027-01-05'}];
+   if(third)posts.push({id:'video',kind:'TikTok video',text:'TikTok fixture caption',approved:false,packageDate:'2027-01-05'});
    if(grouped)for(const post of posts){post.batchId='batch-one';post.batchLabel=weekly?'Dex weekly drafts':'Release promotion';}
    window.DTRMS={front:true,canConfigure:false,sessionUser:7,ajax:'https://buffer-chain.test/save',nonce:'fixture',state:{revision:0,brand:'DTR',publishingPrefs:{instagram:'Schedule through Buffer',facebook:'Schedule through Buffer'},welcome:true,onboarding:{stage:'complete'},campaigns:[{id:'fixture-campaign',name:'Fixture release',type:'Music release',date:'2027-01-05',drafts:posts}]}};
    if(weekly){
     DTRMS.dexWeekly={week:'2027-01-04',enabled:false,items:[]};
     DTRMS.state.campaigns.unshift({id:'fixture-next',name:'Next fixture release',type:'Music release',date:'2027-01-06',drafts:[{id:'next-draft',kind:'Instagram post',text:'Next fixture caption',approved:true,packageDate:'2027-01-06',batchId:'batch-next',batchLabel:'Dex weekly drafts'}]});
    }
-  },{grouped:mode!=='already-sent',weekly});
+  },{grouped:mode!=='already-sent',weekly,third:mode==='three-platforms'});
   for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});
   await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).click();
   const dialog=page.getByRole('dialog');
@@ -53,6 +62,16 @@ module.exports=async function bufferChain(browser){
   if(mode==='unverified'){
    assert.equal(await next.count(),0);
    assert.ok(await dialog.getByText(/returned caption or artwork did not match/).isVisible());
+  }else if(mode==='late-companion'||mode==='calendar-unavailable'){
+   await dialog.getByText('Checking your saved promotions…',{exact:true}).waitFor({state:'hidden'});
+   assert.equal(await next.count(),0);
+   assert.equal(await dialog.getByRole('button',{name:/Use on another platform/}).count(),0);
+   if(mode==='calendar-unavailable'){
+    await dialog.getByText(/Your Buffer receipt is still saved/).waitFor();
+    await dialog.getByRole('button',{name:'Open saved promotion',exact:true}).click();
+    await page.locator('.ms-flow-guide').getByText('Fixture release',{exact:true}).waitFor();
+   }
+   assert.deepEqual(posts,[['instagram','ig']]);
   }else{
    await next.waitFor();
    if(mode==='already-sent')records.push(saved('facebook','from-another-tab',{...ref,id:'other-fb'}));
@@ -66,7 +85,7 @@ module.exports=async function bufferChain(browser){
     assert.notEqual(await page.locator('.ms-shell').getAttribute('inert'),null,'Publishing stays in the guide window');
     assert.deepEqual(posts,[['instagram','ig']],'Continuing only opens the existing draft');
     await dialog.locator('[data-action^="preferred-publish:"]').click();
-  await dialog.getByRole('radio',{name:'Publish now',exact:true}).check();
+    await dialog.getByRole('radio',{name:'Publish now',exact:true}).check();
     await dialog.getByRole('button',{name:'Send to Buffer',exact:true}).click();
     await dialog.getByRole('heading',{name:'Sent to Buffer',exact:true}).waitFor();
     await dialog.getByRole('button',{name:'Finish',exact:true}).waitFor();
@@ -84,6 +103,10 @@ module.exports=async function bufferChain(browser){
      await group.getByText('Your saved publishing records are below.',{exact:true}).waitFor();
      assert.equal(await group.getByRole('button',{name:/Choose how to publish/}).count(),0);
      assert.deepEqual(posts,[['instagram','ig'],['facebook','fb']]);
+    }else if(mode==='three-platforms'){
+     await dialog.getByRole('button',{name:'Review TikTok video',exact:true}).click();
+     assert.equal(await dialog.locator('textarea[name=text]').inputValue(),'TikTok fixture caption');
+     assert.deepEqual(posts,[['instagram','ig'],['facebook','fb']],'Opening the next editor never sends the TikTok draft');
     }else{
      if(mode==='weekly-limited')await dialog.getByText('Checking your saved promotions…',{exact:true}).waitFor({state:'hidden'});
      assert.equal(await following.count(),0);

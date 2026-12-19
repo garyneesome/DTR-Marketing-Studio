@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.58
+Stable tag: 0.275.59
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.59: Confirm current publishing records before offering the next saved platform after a Buffer send, with a direct route back when records are unavailable.
 
 0.275.58: Keeps one video preview open at a time, stops hidden playback, and restores the recovery options when a render retry is cancelled.
 
