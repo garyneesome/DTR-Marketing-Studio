@@ -123,7 +123,7 @@ Find real sources and decide which are worth pursuing.
 
 Use one promotion group for the same release and audience across your chosen platforms.
 
-1. Choose **Create & publish**, pick a campaign and tap the platform tiles you want. Find Stories and TikTok under **More formats**. Tap **Prepare my drafts** to make drafts without publishing. Change the suggested timing, group name or audience only if needed. Or ask Dex to prepare a teaser, launch and follow-up plan.
+1. Choose Create & publish, pick a campaign and tap the platform tiles you want. On the Studio front end, find Stories and TikTok under More formats. Choose Prepare my drafts to make drafts without publishing. Change the suggested timing, group name or audience only if needed. Or ask Dex to prepare a teaser, launch and follow-up plan.
 2. Choose Prepare my drafts. Review the first recommended post: public wording, destination, artwork and finished video where required.
 3. Choose Approve & publish to save and proceed to publishing, or Approve & save to review other platform drafts. Studio adapts untouched companion drafts. Each platform requires review; Save for later pauses the editor.
 4. Return to Today and choose Resume my promotion, or open the group in Content. Preview & publish is offered for a ready individual post.
