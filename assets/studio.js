@@ -772,7 +772,7 @@ function observeCardArtwork(nodes,load){
  return observer;
 }
 let agendaObserver=null,desktopCalendarObserver=null;
-function hydrateAgendaThumbs(){agendaObserver?.disconnect();agendaObserver=null;const nodes=[...root.querySelectorAll('[data-agenda-thumb]')];const load=async el=>{try{const key=el.dataset.receipt?'agenda-r:'+el.dataset.receipt:'agenda-d:'+el.dataset.campaign+'|'+el.dataset.draft;const v=await backgroundPreview(el,()=>el.dataset.receipt&&el.dataset.snapshot==='yes'?rememberCalendarPreview(key,()=>calendarPreviewData(el)):calendarPreviewData(el));if(!el.isConnected||sessionMismatch||!v?.image)return;const img=el.querySelector('img');img.decoding='async';img.src=v.image;img.hidden=false;el.querySelector('span').hidden=true;el.title=v.label||'Saved artwork';}catch(ex){if(el.isConnected)el.title='Open post to retry preview.';}};agendaObserver=observeCardArtwork(nodes,load);}
+function hydrateAgendaThumbs(){agendaObserver?.disconnect();agendaObserver=null;const nodes=[...root.querySelectorAll('[data-agenda-thumb]')];const load=async el=>{try{const key=el.dataset.receipt?'agenda-r:'+el.dataset.receipt:'agenda-d:'+el.dataset.campaign+'|'+el.dataset.draft;const v=await backgroundPreview(el,()=>el.dataset.receipt&&el.dataset.snapshot==='yes'?rememberCalendarPreview(key,()=>calendarPreviewData(el)):calendarPreviewData(el));if(!el.isConnected||sessionMismatch||!v?.image)return;const img=el.querySelector('img');img.decoding='async';img.src=v.image;img.hidden=false;el.querySelector('span').hidden=true;el.title=v.label||'Saved artwork';}catch(ex){thumbnailUnavailable(el,'Open the post to retry the preview.');}};agendaObserver=observeCardArtwork(nodes,load);}
 const calendarPreviewCache=new Map(),draftPreviewCache=new Map();
 function clearPrivatePreviewImages(){privatePreviewImages.clear();draftPreviewCache.clear();calendarPreviewCache.clear();}
 window.addEventListener('pagehide',clearPrivatePreviewImages);
@@ -2474,9 +2474,18 @@ function phoneTile(label,detail,action,icon,tone='soft',href=''){
  const open=href?'<a href="'+e(href)+'"':'<button type="button" data-action="'+e(action)+'"';
  return open+' class="ms-mobile-tile '+e(tone)+'" data-tile-kind="'+e(icon)+'" aria-label="'+e(label)+'"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(phoneTileIcons[icon]||phoneTileIcons.content)+'</svg><span><strong>'+e(label)+'</strong><small>'+e(detail)+'</small></span><span aria-hidden="true" class="ms-tile-chevron">›</span>'+(href?'</a>':'</button>');
 }
+function savedArtworkPlaceholder(glyph){
+ return '<span class="ms-artwork-placeholder" aria-hidden="true"><span>'+glyph+'</span><small>Artwork preview</small></span>';
+}
+function thumbnailUnavailable(el,label){
+ if(!el.isConnected)return;
+ el.title=label;
+ const note=el.querySelector('.ms-artwork-placeholder small');
+ if(note)note.textContent='Preview unavailable';
+}
 function campaignCover(x,cssClass='ms-deck-cover'){
  const draft=x.drafts.slice().reverse().find(d=>d.imageId&&M.promotionProfile(d.kind));
- return draft?`<span class="${cssClass}" data-agenda-thumb data-campaign="${e(x.id)}" data-draft="${e(draft.id)}"><span aria-hidden="true">♫</span><img alt="" hidden></span>`:'';
+ return draft?`<span class="${cssClass}" data-agenda-thumb data-campaign="${e(x.id)}" data-draft="${e(draft.id)}">${savedArtworkPlaceholder('♫')}<img alt="" hidden></span>`:'';
 }
 function phoneCampaignDeck(items){
  if(!items.length)return '';
@@ -2933,7 +2942,7 @@ function phoneStudio(x){
 }
 function phoneStudioCards(x){
  const filtered=M.phoneLibrary(x,calendarRecords,calendarLoaded,calendarLimited,studioFilter,studioPlatform,studioQuery),statuses=M.phonePostStatuses(x,calendarRecords,calendarLoaded,calendarLimited);
- return M.draftGroups({...x,drafts:filtered}).map(g=>`<section class="ms-draft-group ms-mobile-post-group"><h4>${e(g.label)} <small>${g.items.length}</small></h4><div class="ms-mobile-post-grid">${g.items.map(d=>{const step=statuses.get(d.id).review?M.savedDraftStep(d):'',resume=step&&!d.batchId?btn('Resume '+step.toLowerCase(),'resume-saved-draft:'+x.id+'|'+d.id,'quiet ms-resume-post','aria-label="Resume '+e(d.kind)+' at '+e(step.toLowerCase())+'"'):'';return `<article class="ms-phone-post${d.imageId?' ms-post-has-saved-art':''}"><button type="button" class="ms-phone-post-open" data-action="phone-preview:${e(d.id)}" aria-label="Preview ${e(d.kind)}"><span class="ms-phone-thumb" data-phone-thumb="${e(d.id)}"><span aria-hidden="true">${isMusicKind(d.kind)?'▶':'▧'}</span><img alt="" hidden></span><span class="ms-phone-post-copy"><strong>${platformMark(d.kind)}${e(d.kind)}</strong><small>${d.packageDate?e(date(d.packageDate)):'No suggested date'}</small><span class="ms-phone-post-excerpt">${e(String(M.publicCaption(d)||'').slice(0,100))}</span>${statuses.get(d.id).review&&M.savedDraftStep(d)?'<span class="ms-resume-step">Resume · '+e(M.savedDraftStep(d))+'</span>':''}<span class="ms-publish-state ms-publish-${e(statuses.get(d.id).status)}">${e(phoneStatusLabel(statuses.get(d.id)))}</span></span><span aria-hidden="true" class="ms-post-open-arrow">›</span></button>${resume}</article>`;}).join('')}</div></section>`).join('')||((studioFilter!=='all'||studioPlatform!=='all'||studioQuery.trim())?'<p>No posts match. Try a shorter search or reset the filters.</p>'+btn('Reset post filters','studio-reset-filters','quiet'):M.batchGroups(x).length?'<p>Your grouped posts are under Promotion groups. Search above to find a specific post.</p>'+btn('See promotion groups','studio-show-groups','quiet'):'<p>No saved posts in this campaign yet.</p>');
+ return M.draftGroups({...x,drafts:filtered}).map(g=>`<section class="ms-draft-group ms-mobile-post-group"><h4>${e(g.label)} <small>${g.items.length}</small></h4><div class="ms-mobile-post-grid">${g.items.map(d=>{const step=statuses.get(d.id).review?M.savedDraftStep(d):'',resume=step&&!d.batchId?btn('Resume '+step.toLowerCase(),'resume-saved-draft:'+x.id+'|'+d.id,'quiet ms-resume-post','aria-label="Resume '+e(d.kind)+' at '+e(step.toLowerCase())+'"'):'';return `<article class="ms-phone-post${d.imageId?' ms-post-has-saved-art':''}"><button type="button" class="ms-phone-post-open" data-action="phone-preview:${e(d.id)}" aria-label="Preview ${e(d.kind)}"><span class="ms-phone-thumb" data-phone-thumb="${e(d.id)}">${d.imageId?savedArtworkPlaceholder(isMusicKind(d.kind)?'▶':'▧'):`<span aria-hidden="true">${isMusicKind(d.kind)?'▶':'▧'}</span>`}<img alt="" hidden></span><span class="ms-phone-post-copy"><strong>${platformMark(d.kind)}${e(d.kind)}</strong><small>${d.packageDate?e(date(d.packageDate)):'No suggested date'}</small><span class="ms-phone-post-excerpt">${e(String(M.publicCaption(d)||'').slice(0,100))}</span>${statuses.get(d.id).review&&M.savedDraftStep(d)?'<span class="ms-resume-step">Resume · '+e(M.savedDraftStep(d))+'</span>':''}<span class="ms-publish-state ms-publish-${e(statuses.get(d.id).status)}">${e(phoneStatusLabel(statuses.get(d.id)))}</span></span><span aria-hidden="true" class="ms-post-open-arrow">›</span></button>${resume}</article>`;}).join('')}</div></section>`).join('')||((studioFilter!=='all'||studioPlatform!=='all'||studioQuery.trim())?'<p>No posts match. Try a shorter search or reset the filters.</p>'+btn('Reset post filters','studio-reset-filters','quiet'):M.batchGroups(x).length?'<p>Your grouped posts are under Promotion groups. Search above to find a specific post.</p>'+btn('See promotion groups','studio-show-groups','quiet'):'<p>No saved posts in this campaign yet.</p>');
 }
 // Remember only generated markup, not the live DOM after lazy previews hydrate.
 const resultMarkup=new WeakMap();
@@ -2945,7 +2954,7 @@ function updatePhoneStudio(){
 }
 async function phoneThumb(el){
  if(el.dataset.loading)return;el.dataset.loading='yes';const x=c(),d=x?.drafts.find(z=>z.id===el.dataset.phoneThumb);if(!d)return;
- try{const v=await backgroundPreview(el,()=>calendarPreviewData({dataset:{campaign:x.id,draft:d.id}}));if(!el.isConnected||sessionMismatch||!v)return;const img=el.querySelector('img');if(v.image){img.decoding='async';img.src=v.image;img.hidden=false;el.querySelector('span').hidden=true;}}catch(ex){if(el.isConnected)el.title='Preview unavailable — open the post to check artwork.';}
+ try{const v=await backgroundPreview(el,()=>calendarPreviewData({dataset:{campaign:x.id,draft:d.id}}));if(!el.isConnected||sessionMismatch||!v)return;const img=el.querySelector('img');if(v.image){img.decoding='async';img.src=v.image;img.hidden=false;el.querySelector('span').hidden=true;}}catch(ex){thumbnailUnavailable(el,'Preview unavailable. Open the post to check artwork.');}
 }
 function hydratePhoneThumbs(){
  studioThumbObserver?.disconnect();studioThumbObserver=null;const nodes=[...root.querySelectorAll('[data-phone-thumb]')],count=root.querySelector('#ms-phone-count');if(count)count.textContent=nodes.length+(nodes.length===1?' post shown':' posts shown');

@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.88
+Stable tag: 0.275.89
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.89: Keep mobile campaign and saved-post cards the same size while known artwork loads. Cards without saved artwork keep their compact layout.
 
 0.275.88: Prioritise visible artwork on phones; cards off-screen wait until you reach them. Saving, downloading and publishing still use the original image.
 

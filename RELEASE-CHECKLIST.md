@@ -1,6 +1,6 @@
 # DTR Marketing Studio — release acceptance checklist
 
-Candidate: 0.275.88. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. On a physical phone, open Dex from a scrolled Today screen, close it, and confirm you return to the same position. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
+Candidate: 0.275.89. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. On a physical phone, open Dex from a scrolled Today screen, close it, and confirm you return to the same position. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 Record site, installed version, CI run, tester/date, WordPress/PHP versions, phone/OS/browser, backup and rollback reference. Record each outcome as pass, fail, blocked or not applicable (reason required). Keep the record private and omit credentials.
 
@@ -15,7 +15,7 @@ Record site, installed version, CI run, tester/date, WordPress/PHP versions, pho
 ## Operator gate (repeat on intended physical iPhone and Android)
 - [ ] Sign in and install Studio if desired; open Today, create a harmless campaign, choose multiple platforms and resume after saving.
 - [ ] Review caption, links and artwork; test free design, approved AI fallback if enabled, library reuse and full-size export.
-- [ ] Open Today on a phone with a cold tab. Scroll to a saved campaign and check its artwork appears without delaying the first screen.
+- [ ] Open Today on a phone with a cold tab. Scroll to a saved campaign and check its artwork appears without pushing the card text down.
 - [ ] Generate and watch a local music video; confirm sound, movement, legibility and file compatibility. Try Lightweight on a slower device.
 - [ ] As a Studio Manager, run **Dex → Review my week** on a fictional campaign. Save both social drafts, use a private image, and confirm **Approve & save** offers the next draft. Pause weekly preparation, reopen it, and confirm the saved group is still there.
 - [ ] In a saved promotion, open **More campaign tools → Check before publishing**. Confirm it distinguishes ready, unfinished and booked posts without changing them.

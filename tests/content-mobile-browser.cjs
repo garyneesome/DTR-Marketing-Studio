@@ -4,13 +4,14 @@ module.exports=async browser=>{
  for(const width of [320,390]){
   const page=await browser.newPage({viewport:{width,height:760},isMobile:true,hasTouch:true});
   page.setDefaultTimeout(8000);
-  const errors=[],actions=[];let records=[],image;
+  const errors=[],actions=[];let records=[],image,allowFirstArtwork,artworkMissing=false;
+  const firstArtwork=new Promise(resolve=>{allowFirstArtwork=resolve;});
   page.on('pageerror',err=>errors.push(err.message));
   await page.route('https://saved.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="cold-load-spacer" aria-hidden="true" style="height:900px"></div><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main>'}));
-  await page.route('https://saved.test/save',r=>{
+  await page.route('https://saved.test/save',async r=>{
    const action=new URLSearchParams(r.request().postData()).get('action');
    actions.push(action);
-   if(action==='dtrms_media_read')return r.fulfill({json:{success:true,data:{data:image}}});
+   if(action==='dtrms_media_read'){await firstArtwork;return artworkMissing?r.fulfill({status:404,json:{success:false,data:{message:'Saved artwork could not be found.'}}}):r.fulfill({json:{success:true,data:{data:image}}});}
    return r.fulfill({json:{success:true,data:{items:records,limited:false}}});
   });
   await page.goto('https://saved.test/');
@@ -41,13 +42,28 @@ module.exports=async browser=>{
   const margins=await page.evaluate(()=>window.coverObservers);
   assert.ok(margins.length>0&&margins.every(v=>v==='0px 0px 0px 0px'),'Artwork visibility on phones has no off-screen look-ahead');
   assert.equal(actions.filter(a=>a==='dtrms_media_read').length,0,'An off-screen cover does not compete for bandwidth on the initial phone screen');
-  await recent.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  await Promise.all([
+   page.waitForRequest(r=>r.url()==='https://saved.test/save'&&new URLSearchParams(r.postData()).get('action')==='dtrms_media_read'),
+   recent.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+  ]);
+  const coverGeometry=el=>{
+   const card=el.getBoundingClientRect(),art=el.querySelector('.ms-deck-cover').getBoundingClientRect();
+   return {height:card.height,width:card.width,artHeight:art.height,artWidth:art.width,details:el.querySelector(':scope > small').getBoundingClientRect().top-card.top};
+  };
+  const before=await recent.evaluate(coverGeometry);
+  assert.ok(before.artHeight>=140&&before.artWidth>=before.width-42,'A known cover gets a full-width preview slot before the download finishes: '+JSON.stringify(before));
+  assert.equal(await recent.locator('.ms-artwork-placeholder:visible small').innerText(),'Artwork preview');
+  if(process.env.DTR_ARTWORK_SCREEN&&width===390)await recent.screenshot({path:'/tmp/dtr89-before.png'});
   const recentImage=recent.locator('.ms-deck-cover img:not([hidden])');
+  allowFirstArtwork();
   await recentImage.waitFor();
+  const after=await recent.evaluate(coverGeometry);
+  if(process.env.DTR_ARTWORK_SCREEN&&width===390)await recent.screenshot({path:'/tmp/dtr89-after.png'});
+  for(const key of Object.keys(before))assert.ok(Math.abs(before[key]-after[key])<1,'The cover must not shift its card or details: '+key);
   await page.locator('#cold-load-spacer').evaluate(el=>el.remove());
   assert.ok(await recentImage.evaluate(img=>{
    const card=img.closest('button'),rect=img.getBoundingClientRect();
-   return rect.width>=card.offsetWidth-42&&rect.top>=card.querySelector('strong').getBoundingClientRect().bottom&&rect.bottom<=card.querySelector('small').getBoundingClientRect().top;
+   return rect.width>=card.offsetWidth-42&&rect.top>=card.querySelector('strong').getBoundingClientRect().bottom&&rect.bottom<=card.querySelector(':scope > small').getBoundingClientRect().top;
   }),'Today stacks a full-width campaign cover between the name and its details');
   await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).tap();
   await page.locator('#ms-studio-campaign').selectOption('release');
@@ -116,6 +132,17 @@ module.exports=async browser=>{
   await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Campaigns',exact:true}).tap();
   await artworkCampaign.getByRole('button',{name:'Open',exact:true}).tap();
   await page.getByRole('heading',{name:'Saved test release'}).waitFor();
+  if(width===320){
+   artworkMissing=true;
+   await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true})));
+   await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Campaigns',exact:true}).tap();
+   await artworkCampaign.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+   await artworkCampaign.getByText('Preview unavailable',{exact:true}).waitFor();
+   assert.equal(await cover.count(),0);
+   assert.ok(await artworkCampaign.locator('.ms-campaign-card-cover').evaluate(el=>el.offsetHeight>140),'Missing artwork keeps its card steady and displays a clear fallback');
+   await artworkCampaign.getByRole('button',{name:'Open',exact:true}).tap();
+   await page.getByRole('heading',{name:'Saved test release'}).waitFor();
+  }
   assert.ok(actions.length>0&&actions.every(a=>['dtrms_pub_calendar','dtrms_media_read'].includes(a)));
   assert.deepEqual(errors,[]);
   await page.close();
