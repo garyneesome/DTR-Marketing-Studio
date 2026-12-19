@@ -293,27 +293,29 @@ function publishingReceipt(r){
  const session=publishingSession,sourceCampaign=state.campaigns.find(x=>x.id===session?.campaign),source=sourceCampaign?.drafts.find(d=>d.id===session?.draft);
  const accepted=r.state==='queued'&&!!r.id&&r.contentVerified!==false;
  const currentStatus=accepted?M.nextPlatformDraft(sourceCampaign,source,calendarRecords,calendarLoaded,calendarLimited):null;
- const check=accepted&&!calendarLoaded&&!calendarBusy&&M.nextPlatformDraft(sourceCampaign,source,calendarRecords,true,false);
+ const weekly=!!(source?.batchId&&isWeeklyDexGroup(source.batchLabel)&&Object.hasOwn(cfg,'dexWeekly'));
+ const check=accepted&&!calendarBusy&&(weekly||!calendarLoaded&&M.nextPlatformDraft(sourceCampaign,source,calendarRecords,true,false));
  const body='<p>'+(r.state==='queued'?'Buffer has accepted the post. This is a scheduling receipt, not confirmation that it is live.':'An earlier attempt has not been confirmed. Do not create another post until you check Buffer.')+'</p>'+
   (r.contentVerified===false?'<p><strong>Check the post in Buffer:</strong> the returned caption or artwork did not match the submitted content. Do not send it again.</p>':'')+
   (r.id?'<p>Reference: '+e(r.id)+'</p>':'')+(r.dueAt?'<p>Scheduled time: '+e(new Date(r.dueAt).toLocaleString())+'</p>':'')+
   (r.delivery==='notification'?'<p>You will need to finish publishing through your Buffer mobile reminder.</p>':'')+
   '<p><a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer">Open Buffer to check, reschedule or cancel ↗</a></p>';
- const display=(next,checking=false)=>{
-  const nextAction=next?btn((next.action==='review'?'Review ':'Continue to ')+next.kind,'phone-next-platform:'+sourceCampaign.id+'|'+source.id+'|'+next.draftId,'primary'):'';
-  const footer=r.state==='pending'&&session?btn('Resolve previous attempt','pub-check-attempt','primary'):nextAction+btn(!next&&source?.crossBatch?'Continue promotion':'Finish','close',next?'quiet':'primary');
+ const display=(next,checking=false,following=null)=>{
+  const nextAction=next?btn((next.action==='review'?'Review ':'Continue to ')+next.kind,'phone-next-platform:'+sourceCampaign.id+'|'+source.id+'|'+next.draftId,'primary'):dexFollowingButton(following);
+  const footer=r.state==='pending'&&session?btn('Resolve previous attempt','pub-check-attempt','primary'):nextAction+btn(!next&&source?.crossBatch?'Continue promotion':'Finish','close',next||following?'quiet':'primary');
   show(r.state==='queued'?'Sent to Buffer':'Check your Buffer queue',body+
-   (next?'<p class="ms-context-guide"><strong>Next up: '+e(next.kind)+'</strong><br>Continue with the saved post. You will review it before sending.</p>':checking?'<p role="status">Checking for another post in this campaign…</p>':''),footer+
+   (next?'<p class="ms-context-guide"><strong>Next up: '+e(next.kind)+'</strong><br>Continue with the saved post. You will review it before sending.</p>':checking?'<p role="status">Checking your saved promotions…</p>':dexFollowingSummary(following)),footer+
    (accepted&&!next&&!checking?crossPlatformButton(sourceCampaign,source):'')+btn('Open publishing calendar','nav:publishing','quiet'),{lesson:false,publishing:true,simpleGuide:true});
  };
  calendarLoaded=false;
- display(currentStatus,!!check);
+ display(weekly&&check?null:currentStatus,!!check);
  if(check){
   const ref=modal;
   request('dtrms_pub_calendar',{revision:String(state.revision||0)}).then(data=>{
    if(modal!==ref||sessionMismatch)return;
    applyCalendarSnapshot(data);
-   display(M.nextPlatformDraft(sourceCampaign,source,calendarRecords,calendarLoaded,calendarLimited));
+   const next=M.nextPlatformDraft(sourceCampaign,source,calendarRecords,calendarLoaded,calendarLimited);
+   display(next,false,weekly&&!next?dexFollowing(sourceCampaign,source):null);
   }).catch(()=>{if(modal===ref)display(null);});
  }
 }
@@ -2731,6 +2733,16 @@ function publishingPreferencesForm(){
  const names=[['instagram','Instagram'],['facebook','Facebook'],['tiktok','TikTok / short video'],['story','Stories']];
  return `<form id="ms-publishing-preferences"><p>Choose the method to recommend for each platform. You always confirm the actual publishing action.</p>${names.map(([key,label])=>select(label,key,M.publishingPreferenceOptions,M.publishingPreference(Object.keys(M.publishingPlatformKeys).find(k=>M.publishingPlatformKeys[k]===key),state.publishingPrefs))).join('')}${submit('Save publishing preferences')}</form>`;
 }
+function dexFollowing(x,d){
+ if(!calendarLoaded||calendarLimited||calendarBusy||busy||dirty||err||sessionMismatch)return null;
+ return M.dexWeeklyAfterGroup(state.campaigns,x.id,d.id,dexWeekPack.week,{items:calendarRecords,limited:false});
+}
+function dexFollowingSummary(next){
+ return next?'<p class="ms-context-guide"><strong>Next saved promotion: '+e(next.x.name)+'</strong><br>'+(next.action==='review'?'Continue reviewing the saved drafts.':'See the publishing choices for approved posts.')+' Nothing is sent by opening it.</p>':'';
+}
+function dexFollowingButton(next){
+ return next?btn('Open next saved promotion','flow-open:'+next.x.id+'|'+next.g.id,'primary'):'';
+}
 function manualCompletion(x,d){
  const next=M.nextPlatformDraft(x,d,calendarRecords,calendarLoaded,calendarLimited),label=next?(next.action==='publish'?'Preview & publish '+next.kind:'Review '+next.kind):'';
  const group=d.batchId?M.batchGroups(x).find(g=>g.id===d.batchId):null,journey=group?M.batchJourney(x,group,calendarRecords,calendarLoaded,calendarLimited):null;
@@ -2738,11 +2750,24 @@ function manualCompletion(x,d){
  const context='<div class="ms-publication-complete"><span class="ms-publication-complete-icon" aria-hidden="true">✓</span><div><strong>'+e(d.kind)+'</strong><small>'+e(x.name)+'</small><small>Confirmation saved · '+e(date(d.manualPublishedOn))+'</small></div></div>';
  const progress=journey?.known?'<div class="ms-publication-progress"><p><strong>'+e(group.label)+'</strong></p><div class="ms-publication-counts"><div><strong>'+journey.completed+'</strong><small>Recorded or sent</small></div><div><strong>'+journey.planned+'</strong><small>Planned</small></div><div><strong>'+journey.ready.length+'</strong><small>Ready</small></div><div><strong>'+journey.pending.length+'</strong><small>To review</small></div></div>'+(journey.check?'<p class="ms-muted">A publishing record also needs checking. Open your promotion to review it.</p>':'')+'</div>':'';
  if(group&&isWeeklyDexGroup(group.label)){
-  const back=btn('Back to promotion','flow-open:'+x.id+'|'+group.id,next?'quiet':'primary');
-  const nextLabel=next?.action==='publish'?'Choose how to publish '+next.kind:next?'Review '+next.kind+' next':'';
-  const nextAction=next?btn(nextLabel,'phone-next-platform:'+x.id+'|'+d.id+'|'+next.draftId,'primary'):'';
-  show('Manual publication recorded',context+'<p>Studio saved your confirmation. It did not verify the post with the social platform.</p>'+
-   (next?'<p>Continue with the saved '+e(next.kind)+'. Nothing will be sent automatically.</p>':''),nextAction+back+btn('Close','close','text-link'),{lesson:false,simpleGuide:true,mobileSheet:front});
+  const display=(companion,following,checking=false)=>{
+   const back=btn('Back to promotion','flow-open:'+x.id+'|'+group.id,companion||following?'quiet':'primary');
+   const nextLabel=companion?.action==='publish'?'Choose how to publish '+companion.kind:companion?'Review '+companion.kind+' next':'';
+   const nextAction=companion?btn(nextLabel,'phone-next-platform:'+x.id+'|'+d.id+'|'+companion.draftId,'primary'):dexFollowingButton(following);
+   show('Manual publication recorded',context+'<p>Studio saved your confirmation. It did not verify the post with the social platform.</p>'+
+    (companion?'<p>Continue with the saved '+e(companion.kind)+'. Nothing will be sent automatically.</p>':checking?'<p role="status">Checking your saved promotions…</p>':dexFollowingSummary(following)),nextAction+back+btn('Close','close','text-link'),{lesson:false,simpleGuide:true,mobileSheet:front});
+  };
+  const check=!next&&!calendarBusy&&Object.hasOwn(cfg,'dexWeekly');
+  display(next,null,check);
+  if(check){
+   const ref=modal;
+   request('dtrms_pub_calendar',{revision:String(state.revision||0)}).then(data=>{
+    if(modal!==ref||sessionMismatch)return;
+    applyCalendarSnapshot(data);
+    const companion=M.nextPlatformDraft(x,d,calendarRecords,calendarLoaded,calendarLimited);
+    display(companion,companion?null:dexFollowing(x,d));
+   }).catch(()=>{if(modal===ref)display(null,null);});
+  }
   return;
  }
  show('Manual publication recorded',context+'<p>Your confirmation is saved in the publishing calendar. This is your record, not verification by the social platform.</p>'+progress+(next?'<div class="ms-context-guide"><strong>Next platform</strong><p>'+e(next.kind)+' is already in this promotion. Continue with the saved draft without creating another version.</p>'+btn(label,'phone-next-platform:'+x.id+'|'+d.id+'|'+next.draftId,'primary')+'</div>':reuse?'<div class="ms-context-guide"><strong>Want to reach another platform?</strong><p>Reuse this post to prepare another version. You will review it before publishing.</p>'+crossPlatformButton(x,d,'primary')+'</div>':''),continuation+(group?btn('Open publishing calendar','nav:publishing','quiet'):'')+btn('Close','close','text-link'),{lesson:false,simpleGuide:true});

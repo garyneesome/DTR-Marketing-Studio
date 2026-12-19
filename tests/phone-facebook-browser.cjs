@@ -25,6 +25,10 @@ try{
     drafts:[{id:'facebook-draft',kind:'Facebook post',text:'Test caption for the release',approved:true,packageDate:'2027-01-09',post:{postPhase:'Launch day / available now'},batchId:'dex-group',batchLabel:'Dex weekly drafts'},
     {id:'instagram-draft',kind:'Instagram post',text:'Instagram test caption',approved:ready,packageDate:'2027-01-09',batchId:'dex-group',batchLabel:'Dex weekly drafts'}]}],
     brand:'DTR',welcome:true,onboarding:{stage:'complete'},studioTheme:{accent:'#22824a',background:'#f7faf8',textColour:'#173b28'}}};
+   if(ready){
+    DTRMS.dexWeekly={week:'2027-01-04',enabled:false,items:[]};
+    DTRMS.state.campaigns.unshift({id:'next-release',name:'Next test release',type:'Music release',date:'2027-01-09',drafts:[{id:'next-fb',kind:'Facebook post',text:'The next release still needs review.',approved:false,packageDate:'2027-01-09',batchId:'next-group',batchLabel:'Dex weekly drafts'}]});
+   }
    window.shareInvocations=0;window.shareAvailabilityProbes=0;
    Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>{window.shareAvailabilityProbes++;return true;}});
    Object.defineProperty(navigator,'share',{configurable:true,value:()=>{window.shareInvocations++;return new Promise(()=>{});}});
@@ -50,7 +54,7 @@ try{
   await page.locator('[data-phone-thumb="facebook-draft"]').tap();
   await page.getByRole('dialog').getByRole('button',{name:'Share on my phone',exact:true}).tap();
   await page.getByRole('heading',{name:'Publish to Facebook',exact:true}).waitFor();
-  assert.ok(saved.campaigns[0].drafts[0].manualHandoffAt,'Prepare must save a recoverable handover.');
+  assert.ok(saved.campaigns.find(c=>c.id==='release').drafts[0].manualHandoffAt,'Prepare must save a recoverable handover.');
   const guide=page.getByRole('dialog'),main=guide.locator('[data-share-primary]'),options=guide.locator('.ms-share-options');
   assert.equal(await guide.getByRole('button',{name:'Open phone share sheet',exact:true}).count(),0);
   assert.equal(await main.getByRole('button').count(),1);
@@ -83,8 +87,8 @@ try{
   assert.ok((await guide.boundingBox()).height<viewport.height*.72,'Recovery should not have a full-height blank page.');
   await guide.getByRole('button',{name:'Close guide',exact:true}).tap();
   await guide.waitFor({state:'hidden'});
-  assert.equal(saved.campaigns[0].drafts[0].manualHandoffAt,undefined);
-  assert.equal(saved.campaigns[0].drafts[0].manualPublishedOn,undefined);
+  assert.equal(saved.campaigns.find(c=>c.id==='release').drafts[0].manualHandoffAt,undefined);
+  assert.equal(saved.campaigns.find(c=>c.id==='release').drafts[0].manualPublishedOn,undefined);
   // Reopen a manual handover after leaving the guide, record Facebook and continue to the exact Instagram draft.
   await page.locator('[data-phone-thumb="facebook-draft"]').tap();
   await guide.getByRole('button',{name:'Share on my phone',exact:true}).tap();
@@ -96,10 +100,10 @@ try{
   await guide.getByRole('button',{name:'Record manual publication',exact:true}).tap();
   await page.locator('.ms-confirm-dialog [data-confirm-yes]').tap();
   await guide.getByRole('heading',{name:'Manual publication recorded',exact:true}).waitFor();
-  assert.equal(saved.campaigns[0].drafts[0].manualHandoffAt,undefined);
-  assert.match(saved.campaigns[0].drafts[0].manualPublishedOn,/^\d{4}-\d{2}-\d{2}$/);
-  assert.equal(saved.campaigns[0].drafts[1].manualPublishedOn,undefined);
-  assert.equal(saved.campaigns[0].drafts[1].manualHandoffAt,undefined);
+  assert.equal(saved.campaigns.find(c=>c.id==='release').drafts[0].manualHandoffAt,undefined);
+  assert.match(saved.campaigns.find(c=>c.id==='release').drafts[0].manualPublishedOn,/^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(saved.campaigns.find(c=>c.id==='release').drafts[1].manualPublishedOn,undefined);
+  assert.equal(saved.campaigns.find(c=>c.id==='release').drafts[1].manualHandoffAt,undefined);
   const recordedRevision=revision;
   if(viewport.width===390){
    await guide.getByRole('button',{name:'Choose how to publish Instagram post',exact:true}).tap();
@@ -115,9 +119,31 @@ try{
   assert.equal(publishes,0);
   assert.equal(unexpectedRequests,0);
   assert.deepEqual(await page.evaluate(()=>[window.shareInvocations,window.shareAvailabilityProbes]),[0,0]);
+  if(viewport.width===390){
+   await guide.getByRole('button',{name:'Prepare for sharing',exact:true}).tap();
+   await guide.getByRole('heading',{name:'Publish to Instagram',exact:true}).waitFor();
+   await guide.getByRole('button',{name:'Close guide',exact:true}).tap();
+   await guide.waitFor({state:'hidden'});
+   await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).tap();
+   await page.locator('#ms-studio-search').fill('Instagram test caption');
+   await page.locator('[data-phone-thumb="instagram-draft"]').tap();
+   await guide.getByRole('button',{name:'Check phone publication',exact:true}).tap();
+   await guide.getByRole('button',{name:'Record manual publication',exact:true}).tap();
+   await page.locator('.ms-confirm-dialog [data-confirm-yes]').tap();
+   await guide.getByText('Next saved promotion: Next test release',{exact:true}).waitFor();
+   const afterBoth=revision;
+   await guide.getByRole('button',{name:'Open next saved promotion',exact:true}).tap();
+   const nextGroup=page.locator('.ms-flow-guide');
+   await nextGroup.getByText('Next test release',{exact:true}).waitFor();
+   await nextGroup.getByRole('button',{name:'Review Facebook post',exact:true}).waitFor();
+   assert.equal(revision,afterBoth);
+   assert.equal(publishes,0);
+   assert.equal(unexpectedRequests,0);
+   assert.equal(await page.evaluate(()=>window.shareInvocations),0);
+  }
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('Facebook on Android-sized touch screens: readable tiles, compact steps, local download only, unlocked Studio, and guarded continuation after recording a Dex post.');
+ console.log('Facebook on Android-sized touch screens: readable tiles, compact steps, local download only, unlocked Studio, and guarded same-platform-group and next-campaign handoffs after recording a Dex post.');
 }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

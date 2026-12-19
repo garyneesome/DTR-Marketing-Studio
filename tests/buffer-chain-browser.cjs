@@ -1,9 +1,10 @@
 const assert=require('node:assert/strict'),path=require('node:path');
 module.exports=async function bufferChain(browser){
- for(const mode of ['continue','already-sent','unverified']){
+ for(const mode of ['continue','already-sent','unverified','weekly-final','weekly-limited']){
   const page=await browser.newPage({viewport:{width:mode==='continue'?1120:390,height:850}});
   page.setDefaultTimeout(8000);
   const errors=[],posts=[],records=[];page.on('pageerror',e=>errors.push(e.message));
+  const weekly=mode.startsWith('weekly-');
   const campaign='fixture-campaign',ref={state:'queued',status:'scheduled',id:'ig-receipt',delivery:'automatic'};
   const saved=(draft,key,receipt)=>({key,campaign,draft,receipt});
   await page.route('https://buffer-chain.test/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
@@ -13,7 +14,7 @@ module.exports=async function bufferChain(browser){
     for(const m of raw.matchAll(/name="([^"]+)"\r\n\r\n([^\r\n]*)/g))p.set(m[1],m[2]);
    const action=p.get('action');
    let data={};
-   if(action==='dtrms_pub_calendar')data={items:records,limited:false};
+   if(action==='dtrms_pub_calendar')data={items:records,limited:mode==='weekly-limited'&&posts.length===2};
    if(action==='dtrms_pub_settings')data={connected:true};
    if(action==='dtrms_pub_orgs')data={organizations:[{id:'workspace',name:'Fixture workspace'}]};
    if(action==='dtrms_pub_channels')data={channels:[{id:'ig',name:'Fixture Instagram',service:'instagram',type:'business'},{id:'fb',name:'Fixture Facebook',service:'facebook',type:'page'}]};
@@ -28,11 +29,15 @@ module.exports=async function bufferChain(browser){
   });
   await page.goto('https://buffer-chain.test/');
   await page.addStyleTag({path:path.resolve('assets/studio.css')});
-  await page.evaluate((grouped)=>{
+  await page.evaluate(({grouped,weekly})=>{
    const posts=[{id:'instagram',kind:'Instagram post',text:'Instagram fixture caption',approved:true,packageDate:'2027-01-05'},{id:'facebook',kind:'Facebook post',text:'Facebook fixture caption',approved:true,packageDate:'2027-01-05'}];
-   if(grouped)for(const post of posts){post.batchId='batch-one';post.batchLabel='Release promotion';}
+   if(grouped)for(const post of posts){post.batchId='batch-one';post.batchLabel=weekly?'Dex weekly drafts':'Release promotion';}
    window.DTRMS={front:true,canConfigure:false,sessionUser:7,ajax:'https://buffer-chain.test/save',nonce:'fixture',state:{revision:0,brand:'DTR',publishingPrefs:{instagram:'Schedule through Buffer',facebook:'Schedule through Buffer'},welcome:true,onboarding:{stage:'complete'},campaigns:[{id:'fixture-campaign',name:'Fixture release',type:'Music release',date:'2027-01-05',drafts:posts}]}};
-  },mode!=='already-sent');
+   if(weekly){
+    DTRMS.dexWeekly={week:'2027-01-04',enabled:false,items:[]};
+    DTRMS.state.campaigns.unshift({id:'fixture-next',name:'Next fixture release',type:'Music release',date:'2027-01-06',drafts:[{id:'next-draft',kind:'Instagram post',text:'Next fixture caption',approved:true,packageDate:'2027-01-06',batchId:'batch-next',batchLabel:'Dex weekly drafts'}]});
+   }
+  },{grouped:mode!=='already-sent',weekly});
   for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});
   await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).click();
   const dialog=page.getByRole('dialog');
@@ -67,11 +72,27 @@ module.exports=async function bufferChain(browser){
     await dialog.getByRole('button',{name:'Finish',exact:true}).waitFor();
     assert.deepEqual(posts,[['instagram','ig'],['facebook','fb']]);
     assert.equal(await dialog.getByRole('button',{name:/Continue to/}).count(),0);
+    const following=dialog.getByRole('button',{name:'Open next saved promotion',exact:true});
+    if(mode==='weekly-final'){
+     await following.waitFor();
+     await dialog.getByText('Next saved promotion: Next fixture release',{exact:true}).waitFor();
+     // A post booked after the handoff rendered must not be offered again when the promotion opens.
+     records.push({key:'late-booking',campaign:'fixture-next',draft:'next-draft',receipt:{...ref,id:'from-another-tab'}});
+     await following.click();
+     const group=page.locator('.ms-flow-guide');
+     await group.getByText('Next fixture release',{exact:true}).waitFor();
+     await group.getByText('Your saved publishing records are below.',{exact:true}).waitFor();
+     assert.equal(await group.getByRole('button',{name:/Choose how to publish/}).count(),0);
+     assert.deepEqual(posts,[['instagram','ig'],['facebook','fb']]);
+    }else{
+     if(mode==='weekly-limited')await dialog.getByText('Checking your saved promotions…',{exact:true}).waitFor({state:'hidden'});
+     assert.equal(await following.count(),0);
+    }
    }
    if(mode==='already-sent')assert.deepEqual(posts,[['instagram','ig']]);
   }
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('Buffer receipt continues to the next saved platform; stale or unverified results do not submit a post.');
+ console.log('Buffer checks the next saved platform, then the next weekly promotion. Incomplete, stale or unverified records never cause a duplicate send.');
 };

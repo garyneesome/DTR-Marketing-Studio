@@ -722,3 +722,24 @@ console.log('Dex recovers prior publishing attempts only with complete records, 
  assert.ok(M.suggestedDayChange([...crowded,late],[],late.id,late.drafts[0].id,'2026-12-21',today,today,true));
  console.log('Dex missed suggestions remain local, respect existing bookings and passed events, and future review stays visible.');
 }
+{
+ const confirmedDate='2026-12-21', source=sample('source-dex','Instagram post',{approved:true}), after=sample('next-dex','Facebook post'), other=sample('next-dex-ready','Instagram post',{approved:true});
+ const paired={...source,drafts:[...source.drafts,{...source.drafts[0],id:'source-facebook',kind:'Facebook post',manualPublishedOn:confirmedDate}]};
+ const bookedSource=receipt('source-dex','scheduled');
+ const getAfter=(items=[],limited=false,c=paired,rest=[after,other])=>M.dexWeeklyAfterGroup([c,...rest],c.id,c.drafts[0].id,reviewWeek,{items,limited});
+ assert.equal(getAfter([bookedSource]).x.id,after.id);
+ assert.equal(getAfter([bookedSource],false,paired,[other]).action,'publish');
+ assert.equal(getAfter([bookedSource],true),null);
+ assert.equal(getAfter([]),null);
+ assert.equal(getAfter([receipt('source-dex','sending')]),null);
+ assert.equal(getAfter([{...bookedSource,receipt:{...bookedSource.receipt,delivery:'notification'}}]),null);
+ assert.equal(getAfter([{...bookedSource,receipt:{...bookedSource.receipt,contentVerified:false}}]),null);
+ assert.equal(getAfter([bookedSource],false,{...paired,drafts:[paired.drafts[0],{...paired.drafts[1],manualPublishedOn:undefined,manualReminderAt:'2026-12-21T13:00:00Z'}]}),null);
+ const manualBoth={...paired,drafts:paired.drafts.map(d=>({...d,manualPublishedOn:confirmedDate}))};
+ assert.equal(getAfter([],false,manualBoth).x.id,after.id);
+ const pendingSibling={key:'unresolved',campaign:paired.id,draft:'source-facebook',receipt:{state:'pending'}};
+ assert.equal(getAfter([bookedSource,pendingSibling]),null);
+ assert.equal(getAfter([bookedSource,receipt('next-dex','sent'),receipt('next-dex-ready','scheduled')]),null);
+ assert.equal(M.dexWeeklyAfterGroup([paired],paired.id,'unknown',reviewWeek,{items:[],limited:false}),null);
+ console.log('Dex offers another campaign only once all source-platform posts are booked or recorded and a different saved promotion is actionable.');
+}
