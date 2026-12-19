@@ -52,7 +52,7 @@ function dtrms_ci_weekly_handoff($owner,$other,$week,$fixture){
   dtrms_ci_check(dtrms_ci_ajax('media_read',['id'=>$id])['data']===$png,'Manager could not reopen the exact private image');
   $mail=DTRMS_Newsletter::plan_copy($next,'weekly-event','weekly-exact');
   dtrms_ci_check($mail&&$mail['url']==='https://studio.test/listen/'&&$mail['topic']==='radio'&&strpos($mail['body'],'Weekly fixture show')!==false,'Saved weekly draft could not seed the correct newsletter');
-  dtrms_ci_check(dtrms_ci_ajax('pub_calendar',['revision'=>'1'])===['items'=>[],'limited'=>false],'Saving a Dex draft created a publishing receipt');
+  dtrms_ci_check(dtrms_ci_ajax('pub_calendar',['revision'=>'1'])===['items'=>[],'limited'=>false,'bufferConfigured'=>false],'Saving a Dex draft created a publishing receipt');
   $approved=$next;$approved['campaigns'][0]['drafts'][1]['approved']=true;
   dtrms_ci_check(dtrms_ci_ajax('save',['state'=>wp_json_encode($approved)])['revision']===2,'Explicit approval failed');
   $next['campaigns'][0]['drafts'][1]['text']='Stale edit';
@@ -69,7 +69,7 @@ function dtrms_ci_weekly_handoff($owner,$other,$week,$fixture){
   $paused=dtrms_ci_ajax('dex_weekly_update',['mode'=>'pause'])['weekly'];
   dtrms_ci_check(!$paused['enabled']&&$paused['items']===[]&&!wp_next_scheduled(DTRMS_Dex_Weekly::HOOK,[$owner]),'Weekly pause did not clear the schedule');
   dtrms_ci_check(get_user_meta($owner,DTR_Marketing_Studio::META,true)===$confirmed,'Pause changed the saved promotion or phone confirmation');
-  dtrms_ci_check(dtrms_ci_ajax('pub_calendar',['revision'=>'4'])===['items'=>[],'limited'=>false]&&$providerCalls===0&&$sentMail===0,'Dex contacted a provider or created a remote publishing record');
+  dtrms_ci_check(dtrms_ci_ajax('pub_calendar',['revision'=>'4'])===['items'=>[],'limited'=>false,'bufferConfigured'=>false]&&$providerCalls===0&&$sentMail===0,'Dex contacted a provider or created a remote publishing record');
  }finally{
   remove_filter('pre_http_request',$blockHttp,PHP_INT_MAX);
   remove_filter('pre_wp_mail',$blockMail,PHP_INT_MAX);
