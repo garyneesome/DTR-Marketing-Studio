@@ -689,8 +689,18 @@ if($mode==='seed'){
  try{
      $changed=dtrms_ci_ajax('pub_schedule',array_merge($fields,['text'=>$fields['text'].' changed']),false);
      dtrms_ci_check(($changed['reason']??'')==='caption_mismatch'&&$calls===[],'Changed caption passed approval check or reached Buffer');
-     $receipt=dtrms_ci_ajax('pub_schedule',$fields)['receipt'];
+     $submitted=dtrms_ci_ajax('pub_schedule',$fields);
+     $receipt=$submitted['receipt'];
      dtrms_ci_check($receipt['id']==='fixture-post'&&$receipt['contentVerified']===true&&count($calls)===3,'Multiline caption did not complete verified Buffer publishing');
+     $exactKey='dtrms_pub_'.hash('sha256',$other.'|buffer-ci|multiline|fixture-channel');
+     dtrms_ci_check($submitted['record']['key']===$exactKey&&$submitted['record']['draft']==='multiline'&&$submitted['record']['channelId']==='fixture-channel'&&$submitted['record']['receipt']===$receipt,'Submission response did not identify its exact durable receipt');
+     $indexKey='dtrms_calendar_'.$other.'_'.substr($exactKey,10);
+     delete_option($indexKey);
+     wp_set_current_user($uid);
+     dtrms_ci_check(!in_array($exactKey,array_column(dtrms_ci_ajax('pub_calendar')['items'],'key'),true),'Another workspace recovered a private Buffer receipt');
+     wp_set_current_user($other);
+     $recovered=dtrms_ci_ajax('pub_calendar',['revision'=>'1']);
+     dtrms_ci_check($recovered['items']===[$submitted['record']]&&!$recovered['limited']&&is_array(get_option($indexKey))&&count($calls)===3,'Calendar did not restore the saved Facebook receipt without contacting Buffer');
      dtrms_ci_ajax('pub_schedule',$fields,false);
      dtrms_ci_check(count($calls)===4,'Duplicate attempt reached upload or mutation');
      $storyFields=array_merge($fields,['draft'=>'story']);

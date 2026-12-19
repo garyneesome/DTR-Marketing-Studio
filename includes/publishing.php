@@ -187,9 +187,16 @@ final class DTRMS_Publishing {
     private static function index($campaign,$draft,$channel,$kind='',$name=''){
         $key=self::receipt_key($campaign,$draft,$channel);
         $index=self::index_prefix().substr($key,10);
-        $row=['key'=>$key,'campaign'=>$campaign,'draft'=>$draft,'channelId'=>$channel,'kind'=>$kind,'channel'=>$name];
+        $row=self::record($campaign,$draft,$channel,$kind,$name);
         $old=get_option($index,null);if(is_array($old))return true;
         return add_option($index,$row,'',false)||is_array(get_option($index,null));
+    }
+    private static function record($campaign,$draft,$channel,$kind,$name){
+        return ['key'=>self::receipt_key($campaign,$draft,$channel),'campaign'=>$campaign,'draft'=>$draft,'channelId'=>$channel,'kind'=>$kind,'channel'=>$name];
+    }
+    private static function receipt_response($r,$campaign,$draft,$channel,$kind){
+        $summary=is_array($r)?self::summary($r):null;
+        return ['receipt'=>$summary,'record'=>$summary?self::record($campaign,$draft,$channel,$kind,$r['channel']??'')+['receipt'=>$summary]:null];
     }
     private static function summary($r){unset($r['preview']);return $r;}
     public static function preview(){
@@ -207,11 +214,38 @@ final class DTRMS_Publishing {
         $prefix=self::index_prefix();
         $rows=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id DESC LIMIT 251",$wpdb->esc_like($prefix).'%'));
         if(!is_array($rows)||!empty($wpdb->last_error))wp_send_json_error(['message'=>'Publishing history is unavailable. Check again before publishing.'],503);
-        $items=[];foreach(array_slice($rows,0,250) as $name){
+        $items=[];$seen=[];foreach(array_slice($rows,0,250) as $name){
             $entry=get_option($name,null);if(!is_array($entry)||empty($entry['key']))continue;
-            $r=get_option($entry['key'],null);if(is_array($r))$items[]=array_merge($entry,['receipt'=>self::summary($r)]);
+            $r=get_option($entry['key'],null);if(is_array($r)){
+                $items[]=array_merge($entry,['receipt'=>self::summary($r)]);
+                $seen[$entry['campaign']??''][$entry['draft']??'']=true;
+            }
         }
-        wp_send_json_success(['items'=>$items,'limited'=>count($rows)>250]);
+        $limited=count($rows)>250||self::restore_calendar_receipts($items,$seen);
+        wp_send_json_success(['items'=>$items,'limited'=>$limited]);
+    }
+    private static function restore_calendar_receipts(&$items,$seen){
+        // An exact draft's stored claim locates its receipt even if the calendar
+        // index is missing. Never infer a successful publication from a claim alone.
+        $state=get_user_meta(get_current_user_id(),DTR_Marketing_Studio::META,true);
+        $claims=[];
+        foreach(($state['campaigns']??[]) as $c)foreach(($c['drafts']??[]) as $d){
+            $cid=$c['id']??'';$did=$d['id']??'';
+            if($cid!==''&&$did!==''&&!empty($d['approved'])&&empty($seen[$cid][$did]))$claims[self::draft_attempt_key($cid,$did)]=[$cid,$did,$d['kind']??''];
+        }
+        foreach(array_chunk($claims,250,true) as $batch){
+            if(function_exists('wp_prime_option_caches'))wp_prime_option_caches(array_keys($batch));
+            foreach($batch as $claim_key=>[$cid,$did,$kind]){
+                $claim=get_option($claim_key,null);$channel=$claim['channel']??'';
+                if(!is_string($channel)||$channel==='')continue;
+                $r=get_option(self::receipt_key($cid,$did,$channel),null);
+                if(!is_array($r)||empty($r['state']))continue;
+                if(count($items)>=250)return true;
+                self::index($cid,$did,$channel,$kind,$r['channel']??'');
+                $items[]=self::receipt_response($r,$cid,$did,$channel,$kind)['record'];
+            }
+        }
+        return false;
     }
     public static function status_label($r){
         if(($r['state']??'')==='pending')return 'uncertain';
@@ -308,9 +342,11 @@ final class DTRMS_Publishing {
     }
 
     public static function receipt() {
-        self::guard();$r=get_option(self::receipt_key(self::input('campaign'),self::input('draft'),self::input('channel')),null);
-        if(is_array($r)){ $d=self::draft(self::input('campaign'),self::input('draft'));self::index(self::input('campaign'),self::input('draft'),self::input('channel'),$d['kind']??'',$r['channel']??''); }
-        wp_send_json_success(['receipt'=>is_array($r)?self::summary($r):null]);
+        self::guard();$campaign=self::input('campaign');$draft=self::input('draft');$channel=self::input('channel');
+        $r=get_option(self::receipt_key($campaign,$draft,$channel),null);
+        $kind='';
+        if(is_array($r)){ $d=self::draft($campaign,$draft);$kind=$d['kind']??'';self::index($campaign,$draft,$channel,$kind,$r['channel']??''); }
+        wp_send_json_success(self::receipt_response($r,$campaign,$draft,$channel,$kind));
     }
     public static function schedule() {
         self::guard();$workspace_lock=DTRMS_Recovery::workspace_lock();
@@ -388,6 +424,6 @@ final class DTRMS_Publishing {
         $returned_ids=array_column(is_array($returned['assets']??null)?$returned['assets']:[],'id');
         $receipt['contentVerified']=($returned['channelId']??'')===$channel&&is_string($returned['text']??null)&&hash_equals($pending['captionHash'],self::caption_hash($returned['text']))&&in_array($asset['id'],$returned_ids,true);
         $preview=self::input('preview');$small=strlen($preview)<=140000?DTRMS_Media::validate($preview):false;if($small){$receipt['hasPreview']=true;$receipt['preview']=['image'=>$preview,'text'=>$text,'video'=>$video];}
-        if(!update_option($lock,$receipt,false))wp_send_json_error(['message'=>'Buffer returned a post ID but Studio could not save it. Check Buffer before trying again.']);wp_send_json_success(['receipt'=>self::summary($receipt)]);
+        if(!update_option($lock,$receipt,false))wp_send_json_error(['message'=>'Buffer returned a post ID but Studio could not save it. Check Buffer before trying again.']);wp_send_json_success(self::receipt_response($receipt,$campaign,$draft,$channel,$d['kind']??''));
     }
 }

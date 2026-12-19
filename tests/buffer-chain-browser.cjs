@@ -1,10 +1,10 @@
 const assert=require('node:assert/strict'),path=require('node:path');
-module.exports=async function bufferChain(browser){
- for(const mode of ['continue','already-sent','unverified','weekly-final','weekly-limited','weekly-blocked','weekly-overdue','weekly-phone-due','weekly-phone-changed','late-companion','calendar-unavailable','three-platforms']){
+module.exports=async function bufferChain(browser,only){
+ for(const mode of (only?[only]:['continue','already-sent','unverified','weekly-final','weekly-limited','weekly-blocked','weekly-overdue','weekly-phone-due','weekly-phone-changed','late-companion','calendar-unavailable','three-platforms','facebook-receipt-missing'])){
   const page=await browser.newPage({viewport:{width:mode==='continue'?1120:390,height:850}});
   page.setDefaultTimeout(8000);
   const errors=[],posts=[],records=[],refreshes=[];page.on('pageerror',e=>errors.push(e.message));
-  const weekly=mode.startsWith('weekly-');
+  const weekly=mode.startsWith('weekly-'),missing=mode==='facebook-receipt-missing';
   const campaign='fixture-campaign',ref={state:'queued',status:'scheduled',id:'ig-receipt',delivery:'automatic'};
   let postSendCalendarFailed=false,preflightLimited=false;
   const saved=(draft,key,receipt)=>({key,campaign,draft,receipt});
@@ -20,7 +20,7 @@ module.exports=async function bufferChain(browser){
      postSendCalendarFailed=true;
      return route.fulfill({status:503,json:{success:false,data:{message:'Fixture connection unavailable'}}});
     }
-    data={items:records,limited:preflightLimited||mode==='weekly-limited'&&posts.length===2};
+    data={items:missing?records.filter(r=>r.draft!=='facebook'):records,limited:preflightLimited||mode==='weekly-limited'&&posts.length===2};
    }
    if(action==='dtrms_pub_settings')data={connected:true};
    if(action==='dtrms_pub_orgs')data={organizations:[{id:'workspace',name:'Fixture workspace'}]};
@@ -34,8 +34,8 @@ module.exports=async function bufferChain(browser){
    }
    if(action==='dtrms_pub_schedule'){
     const draft=p.get('draft');posts.push([draft,p.get('channel')]);
-    const receipt=draft==='instagram'?{...ref,...(mode==='unverified'?{contentVerified:false}:{})}:{...ref,id:'fb-receipt'};
-    records.push(saved(draft,draft+'-key',receipt));data={receipt};
+    const receipt=draft==='instagram'?{...ref,...(mode==='unverified'?{contentVerified:false}:{})}:{...ref,id:'fb-receipt',...(missing?{dueAt:'2099-01-06T15:00:00Z'}:{})};
+    const record={...saved(draft,draft+'-key',receipt),channelId:p.get('channel')};records.push(record);data={receipt,record};
     if(mode==='weekly-overdue'&&draft==='instagram')records.push(saved('facebook','fb-overdue',{...ref,id:'fb-overdue-id',dueAt:'2020-01-01T12:00:00Z'}));
     if(mode==='weekly-blocked'&&draft==='instagram')records.push(saved('facebook','fb-pending',{state:'pending'}));
     if(mode==='late-companion'&&draft==='instagram')records.push(saved('facebook','other-window',{...ref,id:'other-fb'}));
@@ -45,17 +45,18 @@ module.exports=async function bufferChain(browser){
   });
   await page.goto('https://buffer-chain.test/');
   await page.addStyleTag({path:path.resolve('assets/studio.css')});
-  await page.evaluate(({grouped,weekly,third,phone})=>{
+  await page.evaluate(({grouped,weekly,third,phone,missing})=>{
    const posts=[{id:'instagram',kind:'Instagram post',text:'Instagram fixture caption',approved:true,packageDate:'2027-01-05'},{id:'facebook',kind:'Facebook post',text:'Facebook fixture caption',approved:true,packageDate:'2027-01-05'}];
    if(phone)posts[1].manualReminderAt='2020-01-01T12:30:00Z';
+   if(missing)posts.push({id:'separate-facebook',kind:'Facebook post',text:'Separate Facebook fixture caption',approved:true,packageDate:'2027-01-06'});
    if(third)posts.push({id:'video',kind:'TikTok video',text:'TikTok fixture caption',approved:false,packageDate:'2027-01-05'});
-   if(grouped)for(const post of posts){post.batchId='batch-one';post.batchLabel=weekly?'Dex weekly drafts':'Release promotion';}
+   if(grouped)for(const post of posts.filter(p=>p.id!=='separate-facebook')){post.batchId='batch-one';post.batchLabel=weekly?'Dex weekly drafts':'Release promotion';}
    window.DTRMS={front:true,canConfigure:false,sessionUser:7,ajax:'https://buffer-chain.test/save',nonce:'fixture',state:{revision:0,brand:'DTR',publishingPrefs:{instagram:'Schedule through Buffer',facebook:'Schedule through Buffer'},welcome:true,onboarding:{stage:'complete'},campaigns:[{id:'fixture-campaign',name:'Fixture release',type:'Music release',date:'2027-01-05',drafts:posts}]}};
    if(weekly){
     DTRMS.dexWeekly={week:'2027-01-04',enabled:false,items:[]};
     DTRMS.state.campaigns.unshift({id:'fixture-next',name:'Next fixture release',type:'Music release',date:'2027-01-06',drafts:[{id:'next-draft',kind:'Instagram post',text:'Next fixture caption',approved:true,packageDate:'2027-01-06',batchId:'batch-next',batchLabel:'Dex weekly drafts'}]});
    }
-  },{grouped:mode!=='already-sent',weekly,third:mode==='three-platforms',phone:mode.startsWith('weekly-phone-')});
+  },{grouped:mode!=='already-sent',weekly,third:mode==='three-platforms',phone:mode.startsWith('weekly-phone-'),missing});
   for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});
   await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).click();
   const dialog=page.getByRole('dialog');
@@ -155,14 +156,24 @@ module.exports=async function bufferChain(browser){
     assert.notEqual(await page.locator('.ms-shell').getAttribute('inert'),null,'Publishing stays in the guide window');
     assert.deepEqual(posts,[['instagram','ig']],'Continuing only opens the existing draft');
     await dialog.locator('[data-action^="preferred-publish:"]').click();
-    await dialog.getByRole('radio',{name:'Publish now',exact:true}).check();
+    if(!missing)await dialog.getByRole('radio',{name:'Publish now',exact:true}).check();
     await dialog.getByRole('button',{name:'Send to Buffer',exact:true}).click();
     await dialog.getByRole('heading',{name:'Sent to Buffer',exact:true}).waitFor();
     await dialog.getByRole('button',{name:'Finish',exact:true}).waitFor();
     assert.deepEqual(posts,[['instagram','ig'],['facebook','fb']]);
     assert.equal(await dialog.getByRole('button',{name:/Continue to/}).count(),0);
     const following=dialog.getByRole('button',{name:'Open next saved promotion',exact:true});
-    if(mode==='weekly-final'){
+    if(missing){
+     await dialog.getByRole('button',{name:'Open publishing calendar',exact:true}).click();
+     await page.getByText('Saved records loaded.',{exact:true}).waitFor();
+     const agenda=page.locator('.ms-phone-agenda');
+     assert.equal(await agenda.locator('[data-action="phone-cal-preview:d|fixture-campaign|facebook"]').count(),0,'Calendar must not offer the same accepted Facebook draft again when a snapshot omits the receipt');
+     assert.equal(await agenda.locator('[data-action="phone-cal-preview:r|facebook-key"]').count(),1,'Calendar retains the exact Facebook receipt');
+     await agenda.locator('[data-action="phone-cal-preview:d|fixture-campaign|separate-facebook"]').click();
+     await dialog.getByText('Separate Facebook fixture caption',{exact:true}).waitFor();
+     assert.equal(await dialog.getByRole('button',{name:'Publish with Buffer',exact:true}).count(),1,'A distinct Facebook post remains publishable');
+     assert.deepEqual(posts,[['instagram','ig'],['facebook','fb']]);
+    }else if(mode==='weekly-final'){
      await following.waitFor();
      await dialog.getByText('Next saved promotion: Next fixture release',{exact:true}).waitFor();
      // A post booked after the handoff rendered must not be offered again when the promotion opens.

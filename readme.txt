@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.68
+Stable tag: 0.275.69
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.69: Keeps the exact saved Buffer receipt through calendar refreshes and recovers it if its calendar entry is missing. Separate drafts remain available.
 
 0.275.68: Opt-in weekly WooCommerce suggestions prioritise a public, in-stock sale ending within seven days, with recent additions as a fallback. Rechecks the sale, price and product before saving a draft.
 
