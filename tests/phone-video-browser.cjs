@@ -82,7 +82,10 @@ try{
    await progress.getByRole('heading',{name:'Couldn’t create your video'}).waitFor();
    await progress.getByRole('button',{name:'Return to editor'}).tap();
    const retry=recovery.getByRole('button',{name:'Retry in Lightweight mode'}),upload=recovery.getByRole('button',{name:'Choose a finished video'});
-   await retry.waitFor();await retry.evaluate(el=>{if(document.activeElement!==el)throw Error('Retry should receive focus');});
+   // Native dialog removal/focus happens in its queued close event.
+   await page.locator('.ms-ai-operation').waitFor({state:'detached'});
+   await page.waitForFunction(()=>document.activeElement?.dataset.action==='music-retry-light');
+   await retry.waitFor();
    assert.equal(await recovery.locator('details').evaluate(el=>el.open),false);
    assert.equal(await video.getAttribute('src'),previous);
    assert.equal(await approval.isChecked(),true,'A failed replacement must not revoke approval for the unchanged video.');
