@@ -5,6 +5,7 @@ try{
 await require("./newsletter-desk-browser.cjs")(browser);
 await require("./website-image-browser.cjs")(browser);
 await require("./buffer-chain-browser.cjs")(browser);
+await require("./launch-wizard-browser.cjs")(browser);
 await require("./dex-weekly-browser.cjs")(browser);
 for(const width of [1440,390]){
 const page=await browser.newPage({viewport:{width,height:900}});const errors=[];let trainingActive=false,externalDuringTraining=0;const writingAttempts=[];let imageStatusFixture={ready:true,configured:true,used:0,limit:3,reason:'ready',period:'day'},shortGroq=false,failAll=false,emptySearch=false,batchFixtureSearch=false,searchRequests=0;let fixtureImage='';const mediaFixtures=new Map();let mediaFail=false,workspaceFail=false,chunkInterrupted=false,chunkRetryCount=0;let mediaStores=0,pubCount=0;const pubReceipts=new Map(),avFixtures=new Map();page.on('pageerror',e=>errors.push(e.message));let nativeDialogs=0;page.on('dialog',d=>{nativeDialogs++;d.dismiss();});

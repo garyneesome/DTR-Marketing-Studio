@@ -92,6 +92,7 @@ function dtrms_ci_roles(){
  wp_set_current_user(dtrms_ci_existing('studio-customer'));
  dtrms_ci_check(!DTRMS_Access::allowed(),'Customer allowed');
  dtrms_ci_ajax('pub_calendar',[],false);
+ dtrms_ci_ajax('launch_status',[],false);
 }
 
 // Exercise the registered release endpoint and the WordPress upgrader download
@@ -687,6 +688,29 @@ if($mode==='seed'){
  add_filter('pre_http_request',$mock,PHP_INT_MAX,3);
  $fields=['campaign'=>'buffer-ci','draft'=>'multiline','org'=>'fixture-org','channel'=>'fixture-channel','delivery'=>'automatic','revision'=>'1','approved'=>'yes','sendNow'=>'yes','text'=>str_replace("\n","\r\n",$caption),'image'=>$expected['png']];
  try{
+     $mailStatus=dtrms_ci_ajax('launch_status');
+     dtrms_ci_check(array_keys($mailStatus)===['signups','sending']&&is_bool($mailStatus['signups'])&&is_bool($mailStatus['sending']),'Setup status returned private or invalid mail data');
+     $oldKey=get_user_meta($other,DTRMS_Publishing::KEY,true);
+     $candidateCalls=0;
+     $checkCandidate=function($pre,$args,$url)use(&$candidateCalls){
+         $body=json_decode($args['body'],true);
+         dtrms_ci_check($url==='https://api.buffer.com'&&strpos($body['query'],'query { account')===0,'Setup attempted a non-read operation');
+         ++$candidateCalls;
+         $valid=$args['headers']['Authorization']==='Bearer fixture-valid-key';
+         return ['headers'=>[],'body'=>wp_json_encode($valid?['data'=>['account'=>['organizations'=>[['id'=>'fixture-org','name'=>'Fixture']]]]]:['errors'=>[['message'=>'Invalid fixture key']]]),'response'=>['code'=>$valid?200:401,'message'=>'Fixture'],'cookies'=>[],'filename'=>null];
+     };
+     remove_filter('pre_http_request',$mock,PHP_INT_MAX);
+     add_filter('pre_http_request',$checkCandidate,PHP_INT_MAX,3);
+     try{
+         dtrms_ci_ajax('pub_settings',['key'=>'fixture-invalid-key','free'=>'yes','verify'=>'yes'],false);
+         dtrms_ci_check(get_user_meta($other,DTRMS_Publishing::KEY,true)===$oldKey,'Bad setup key replaced the saved key');
+         $verified=dtrms_ci_ajax('pub_settings',['key'=>'fixture-valid-key','free'=>'yes','verify'=>'yes']);
+         dtrms_ci_check($candidateCalls===2&&$verified===['connected'=>true,'organizations'=>[['id'=>'fixture-org','name'=>'Fixture']]],'Setup did not return only verified workspace data');
+     }finally{
+         remove_filter('pre_http_request',$checkCandidate,PHP_INT_MAX);
+         update_user_meta($other,DTRMS_Publishing::KEY,$oldKey);
+         add_filter('pre_http_request',$mock,PHP_INT_MAX,3);
+     }
      $changed=dtrms_ci_ajax('pub_schedule',array_merge($fields,['text'=>$fields['text'].' changed']),false);
      dtrms_ci_check(($changed['reason']??'')==='caption_mismatch'&&$calls===[],'Changed caption passed approval check or reached Buffer');
      $submitted=dtrms_ci_ajax('pub_schedule',$fields);

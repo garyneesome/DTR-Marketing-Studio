@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.69
+Stable tag: 0.275.70
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.70: Guided first-time Studio setup for a brand, reusable logo and links, then optional Buffer/phone publishing and newsletter setup. Existing workspaces can open it from Help & settings. Nothing is posted or emailed during setup.
 
 0.275.69: Keeps the exact saved Buffer receipt through calendar refreshes and recovers it if its calendar entry is missing. Separate drafts remain available.
 

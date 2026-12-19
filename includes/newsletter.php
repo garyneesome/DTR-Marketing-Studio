@@ -1459,6 +1459,11 @@ final class DTRMS_Newsletter {
             if($replacement)$draftFields.='<p class="dm-notice"><label><input type="checkbox" name="confirm_replace" value="yes" required> Replace the saved draft “'.esc_html($draft['subject']).'” when I save.</label> <a href="'.esc_url(self::mail_screen('preview')).'">View saved draft instead</a></p>';
             $out.='<nav class="dm-steps" aria-label="Compose steps"><span aria-current="step">1 · Write</span>'.(!empty($draft['subject'])?'<a href="'.esc_url(self::mail_screen('preview')).'">2 · Saved preview &amp; test</a>':'<span>2 · Preview &amp; test</span>').'</nav>';
             if($copy)$draft=$copy+['topic'=>$draft['topic']];
+            elseif(!$post&&!is_array($stored)){
+                $default=$workspace['defaultPromotionUrl']??'';
+                if(is_string($default)&&strlen($default)<=300&&preg_match('~^https?://~i',$default)&&!wp_parse_url($default,PHP_URL_USER)&&!wp_parse_url($default,PHP_URL_PASS))
+                    $draft['url']=esc_url_raw($default,['http','https']);
+            }
             $starter='';
             $shop=self::shop_available();
             if(!$copy&&($sources||$monthly||$weekly||$shop)){

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.275.69
+ * Version: 0.275.70
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -29,7 +29,7 @@ require_once __DIR__.'/includes/publishing.php';
 require_once __DIR__.'/includes/dex.php';
 require_once __DIR__.'/includes/dex-weekly.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.275.69';
+    const VERSION = '0.275.70';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('init',['DTRMS_Newsletter','init']);
@@ -56,6 +56,7 @@ final class DTR_Marketing_Studio {
             'public_shop_products'=>['DTRMS_Shop','public_products'],
             'shop_product_review'=>['DTRMS_Shop','review'],
             'session'=>[__CLASS__,'session'],
+            'launch_status'=>[__CLASS__,'launch_status'],
             'release_status'=>['DTRMS_Updates','status'],
             'diagnostics'=>[__CLASS__,'diagnostics'],
             'config_read'=>['DTRMS_Config','read'],
@@ -106,7 +107,7 @@ final class DTR_Marketing_Studio {
     }
     private static function configuration($front=false) {
         $state=get_user_meta(get_current_user_id(),self::META,true);
-        return ['dexWeekly'=>DTRMS_Dex_Weekly::read(get_current_user_id()),'background'=>DTRMS_Dex::read(get_current_user_id()),'mailDesk'=>DTRMS_Newsletter::url(),'ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('dtrms_save'),'state'=>is_array($state)?$state:null,'name'=>wp_get_current_user()->display_name,'publicShopOrigin'=>DTRMS_Shop::PUBLIC_SHOP,'publicShopImage'=>add_query_arg(['action'=>'dtrms_public_shop_image','_wpnonce'=>wp_create_nonce('dtrms_public_shop_image')],admin_url('admin-post.php')),'nativeShop'=>function_exists('wc_get_products')&&current_user_can('edit_products'),'stockReady'=>(bool)DTRMS_Stock::ready(),'aiReady'=>DTRMS_Assistant::ready(),'providers'=>DTRMS_Providers::status(),'version'=>self::VERSION,'releaseCheck'=>true,'front'=>$front,'canConfigure'=>DTRMS_Access::can_configure(),'siteUrl'=>home_url('/'),'studioUrl'=>self::studio_url(),'sessionUser'=>get_current_user_id(),'loginUrl'=>DTRMS_Login::url(),'pwaWorker'=>$front?self::pwa_worker_url():'','pwaIcon'=>DTRMS_PWA::endpoint('icon-192'),'logoutUrl'=>wp_specialchars_decode(wp_logout_url(self::studio_url()),ENT_QUOTES)];
+        return ['launchWizard'=>true,'dexWeekly'=>DTRMS_Dex_Weekly::read(get_current_user_id()),'background'=>DTRMS_Dex::read(get_current_user_id()),'mailDesk'=>DTRMS_Newsletter::url(),'ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('dtrms_save'),'state'=>is_array($state)?$state:null,'name'=>wp_get_current_user()->display_name,'publicShopOrigin'=>DTRMS_Shop::PUBLIC_SHOP,'publicShopImage'=>add_query_arg(['action'=>'dtrms_public_shop_image','_wpnonce'=>wp_create_nonce('dtrms_public_shop_image')],admin_url('admin-post.php')),'nativeShop'=>function_exists('wc_get_products')&&current_user_can('edit_products'),'stockReady'=>(bool)DTRMS_Stock::ready(),'aiReady'=>DTRMS_Assistant::ready(),'providers'=>DTRMS_Providers::status(),'version'=>self::VERSION,'releaseCheck'=>true,'front'=>$front,'canConfigure'=>DTRMS_Access::can_configure(),'siteUrl'=>home_url('/'),'studioUrl'=>self::studio_url(),'sessionUser'=>get_current_user_id(),'loginUrl'=>DTRMS_Login::url(),'pwaWorker'=>$front?self::pwa_worker_url():'','pwaIcon'=>DTRMS_PWA::endpoint('icon-192'),'logoutUrl'=>wp_specialchars_decode(wp_logout_url(self::studio_url()),ENT_QUOTES)];
     }
     public static function front_request($wp) {
         self::pwa_request($wp);
@@ -199,6 +200,13 @@ final class DTR_Marketing_Studio {
         nocache_headers();
         if(isset($_POST['job'])){$key=DTRMS_Artwork::progress_key($_POST['job']);wp_send_json_success(['imageProgress'=>$key?get_transient($key):false]);}
         wp_send_json_success(['providers'=>DTRMS_Providers::status()]);
+    }
+    public static function launch_status(){
+        DTRMS_Access::guard_ajax(false);
+        nocache_headers();
+        $signups=(bool)get_option('dtrms_mail_enabled');
+        $limits=get_option('dtrms_mail_limits');
+        wp_send_json_success(['signups'=>$signups,'sending'=>$signups&&is_array($limits)&&!empty($limits['hour'])&&!empty($limits['day'])]);
     }
     public static function session() {
         nocache_headers();header('Cache-Control: private, no-store, max-age=0',true);

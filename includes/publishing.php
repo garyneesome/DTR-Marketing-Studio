@@ -29,18 +29,25 @@ final class DTRMS_Publishing {
     private static function key() {return DTRMS_Config::decrypt(get_user_meta(get_current_user_id(),self::KEY,true),self::AAD);}
     public static function settings() {
         self::guard();
-        $key=self::input('key');
+        $key=self::input('key');$checked=null;
         if (self::input('disconnect')==='yes') delete_user_meta(get_current_user_id(),self::KEY);
         elseif ($key!=='') {
             if (strlen($key)>512||preg_match('/[\s\x00-\x1f]/',$key)||self::input('free')!=='yes') wp_send_json_error(['message'=>'Enter the API key and confirm that you are using the free plan.']);
+            if(self::input('verify')==='yes'){
+                $result=self::graph(self::ORGANIZATIONS,[],null,$key);
+                if(is_wp_error($result))wp_send_json_error(['message'=>$result->get_error_message().' Your previous key was not changed.']);
+                $checked=$result['account']['organizations']??null;
+                if(!is_array($checked))wp_send_json_error(['message'=>'Buffer did not return workspaces. Your previous key was not changed.']);
+            }
             $encrypted=DTRMS_Config::encrypt($key,self::AAD);
             if (!$encrypted) wp_send_json_error(['message'=>'Secure key storage is unavailable. Check OpenSSL.']);
             update_user_meta(get_current_user_id(),self::KEY,$encrypted);
         }
-        wp_send_json_success(['connected'=>self::key()!=='']);
+        wp_send_json_success(['connected'=>self::key()!=='']+($checked!==null?['organizations'=>$checked]:[]));
     }
-    private static function graph($query,$variables=[],$status_query=null) {
-        $key=self::key();
+    private const ORGANIZATIONS='query { account { organizations { id name } } }';
+    private static function graph($query,$variables=[],$status_query=null,$candidate=null) {
+        $key=$candidate??self::key();
         if (!$key) return new WP_Error('rejected','Connect your Buffer account first.');
         $r=wp_remote_post('https://api.buffer.com',['timeout'=>20,'redirection'=>0,'headers'=>['Authorization'=>'Bearer '.$key,'Content-Type'=>'application/json'],'body'=>wp_json_encode(['query'=>$query,'variables'=>(object)$variables]),'limit_response_size'=>524288]);
         if (is_wp_error($r)) return new WP_Error('unknown','Buffer did not return a response. Check Buffer before attempting the same action again.');
@@ -63,7 +70,7 @@ final class DTRMS_Publishing {
         return $data['data'];
     }
     public static function organizations() {
-        self::guard();$r=self::graph('query { account { organizations { id name } } }');
+        self::guard();$r=self::graph(self::ORGANIZATIONS);
         if(is_wp_error($r)) wp_send_json_error(['message'=>$r->get_error_message()]);
         wp_send_json_success(['organizations'=>$r['account']['organizations']??[]]);
     }

@@ -1882,3 +1882,23 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 /* Saved promotion checks: a single readable column on phones and desktop. */
 .dtrms-wrap .ms-preflight-list{display:grid;gap:8px;list-style:none;margin:12px 0;padding:0}
 .dtrms-wrap .ms-preflight-list .ms-bulk-result{display:grid;grid-template-columns:1fr;overflow-wrap:anywhere;gap:4px}
+
+/* First-run setup: one task per screen, with room for phone-sized controls. */
+.dtrms-wrap .ms-launch-progress{margin:0 0 18px}
+.dtrms-wrap .ms-launch-progress ol{display:flex;flex-wrap:wrap;gap:6px;padding:0;margin:9px 0 0;list-style:none}
+.dtrms-wrap .ms-launch-progress li{display:flex;gap:5px;margin:0;padding:5px 9px;border-radius:999px;background:var(--ms-surface,#f2f7f4);border:1px solid var(--ms-border,#d6e3dc);font-size:.84em;color:inherit}
+.dtrms-wrap .ms-launch-progress li[aria-current]{background:#183c2d;color:#fff;border-color:#183c2d;font-weight:700}
+.dtrms-wrap .ms-launch-progress li[data-complete="true"]{font-weight:600}
+.dtrms-wrap .ms-launch-card,.dtrms-wrap .ms-launch-picks label{padding:12px 14px;margin:10px 0;border:1px solid var(--ms-border,#d6e3dc);border-radius:14px}
+.dtrms-wrap .ms-launch-card ul{margin:0;padding-inline-start:20px}
+.dtrms-wrap .ms-launch-card li+li{margin-top:5px}
+.dtrms-wrap .ms-launch-picks label{display:flex;align-items:flex-start;gap:10px;min-height:48px;cursor:pointer}
+.dtrms-wrap .ms-launch-picks label:has(input:checked){border-color:var(--ms-accent,#256946);box-shadow:0 0 0 1px var(--ms-accent,#256946)}
+.dtrms-wrap .ms-launch-picks input{margin-top:4px}
+.dtrms-wrap .ms-launch-picks small,.dtrms-wrap .ms-launch-steps small{display:block}
+.dtrms-wrap .ms-launch-steps{padding-inline-start:20px}
+.dtrms-wrap .ms-launch-steps li{margin:8px 0}
+.dtrms-wrap .ms-launch-steps strong{display:block}
+.dtrms-wrap .ms-launch-logo{display:block;max-width:min(100%,96px);max-height:58px;object-fit:contain;margin-block-end:6px;border-radius:6px}
+.dtrms-wrap .ms-launch-status:empty{display:none}
+.dtrms-wrap :is(#ms-launch-brand,#ms-launch-channels,#ms-launch-buffer) .ms-btn{margin-top:10px;min-height:44px}
