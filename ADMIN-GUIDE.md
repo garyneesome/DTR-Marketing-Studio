@@ -1,6 +1,6 @@
 # DTR Marketing Studio — administrator guide
 
-Release candidate 0.275.54. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
+Release candidate 0.275.55. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
 
 ## Install, update and grant Studio access
 
@@ -89,7 +89,7 @@ For rejected newsletter attempts check FluentSMTP → Email Logs and the sending
 
 ### Test newsletter delivery with FluentSMTP
 
-Leave real subscriber sending off. On staging, open Email marketing, save a preview with a recognisable subject and choose **Email saved preview to myself**. Check the WordPress account inbox and junk folder. A WordPress acceptance message only means the mailer accepted the send. The last result stays with the saved preview until the content, audience or account address changes. If it fails, match the test subject and time in **FluentSMTP → Email Logs** and check the selected connection. Do not resend a campaign from this log. A later provider bounce is a separate event; neither a failed preview nor a successful handoff blocks any subscriber.
+Leave real subscriber sending off. On staging, open Email marketing, save a preview with a recognisable subject and choose **Email saved preview to myself**. Check the WordPress account inbox and junk folder. A WordPress acceptance message only means the mailer accepted the send. The Sending setup step opens your saved preview directly. The last result stays with the saved preview until the content, audience or account address changes. Studio keeps a short explanation for recognised failures, not the raw provider error. If the SMTP name and certificate do not match, check the outgoing server name supplied by your mail provider rather than turning certificate verification off. If it fails, match the test subject and time in **FluentSMTP → Email Logs** and check the selected connection. Do not resend a campaign from this log. A later provider bounce is a separate event; neither a failed preview nor a successful handoff blocks any subscriber.
 
 If a campaign mailer rejects a message or stops with an unknown outcome, review Email Logs before resuming. Only recipients still waiting can continue; failed or uncertain attempts are never retried by Resume.
 

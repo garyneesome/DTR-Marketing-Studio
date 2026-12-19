@@ -89,12 +89,13 @@ if(isset($argv[1])){
         invoke('desk',true);
     }
     $GLOBALS['wpdb']=new class { public $prefix='wp_'; };
-    if(in_array($argv[1],['preview-waiting','preview-received','preview-rejected','preview-receipt','preview-test','preview-result','queue-post','desk-result'],true)){
+    if(in_array($argv[1],['preview-waiting','preview-received','preview-hostname','delivery-with-draft','preview-rejected','preview-receipt','preview-test','preview-result','queue-post','desk-result'],true)){
         $draft=['subject'=>'June release','body'=>'A Friday release from the practice shop.','url'=>'','topic'=>'music'];
         $GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=$draft;
         $GLOBALS['opts']=['dtrms_mail_enabled'=>true,'dtrms_mail_limits'=>['hour'=>150,'day'=>500]];
         $entry=['signature'=>invoke('preview_signature',$draft,wp_get_current_user()->user_email),
-            'time'=>1700000000,'attempt'=>'fixture-attempt','outcome'=>$argv[1]==='preview-rejected'?'rejected':'accepted'];
+            'time'=>1700000000,'attempt'=>'fixture-attempt','outcome'=>in_array($argv[1],['preview-rejected','preview-hostname'],true)?'rejected':'accepted'];
+        if($argv[1]==='preview-hostname')$entry['diagnosis']='hostname';
         if($argv[1]==='preview-received')$entry['seen']=1700000010;
         $GLOBALS['test_meta'][invoke('preview_key')]=$entry;
         $GLOBALS['wpdb']=new class {
@@ -104,7 +105,7 @@ if(isset($argv[1])){
             function get_var($query){return 1;}
             function get_row($query){return null;}
         };
-        $_GET=['mail_step'=>'preview'];
+        $_GET=['mail_step'=>$argv[1]==='delivery-with-draft'?'delivery':'preview'];
         if(in_array($argv[1],['preview-test','preview-receipt'],true)){
             $_POST=json_decode($argv[2],true);
             $GLOBALS['test_transport']=$argv[3]??'accept';

@@ -17,7 +17,7 @@ module.exports = async function newsletterDesk(browser) {
     assert.equal(signup.options.dtrms_mail_enabled,false);
     assert.equal(placement.options.dtrms_mail_checkout_auto,true);
     assert.deepEqual(delivery.options.dtrms_mail_limits,{hour:150,day:37});
-    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'compose', 'promotion', 'shop-search', 'preview-waiting', 'preview-received', 'preview-rejected'].map(key =>
+    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'delivery-with-draft', 'compose', 'promotion', 'shop-search', 'preview-waiting', 'preview-received', 'preview-rejected', 'preview-hostname'].map(key =>
         [key, execFileSync(process.env.DTRMS_PHP || 'php', ['tests/newsletter-desk.php', key], { encoding: 'utf8' })]));
     for (const width of [320, 1024]) {
         const page = await browser.newPage({ viewport: { width, height: 800 } });
@@ -66,6 +66,14 @@ module.exports = async function newsletterDesk(browser) {
         await page.getByRole('link', { name: 'Create a test draft' }).click();
         await page.locator('[data-dm-live]').waitFor();
         assert.equal(await page.getByRole('button', { name: /test|queue/i }).count(), 0);
+        await page.goto('https://desk.test/?dtrms_mail=desk&mail_step=delivery&preview_fixture=delivery-with-draft');
+        assert.equal(await page.getByRole('link',{name:'Create a test draft'}).count(),0);
+        assert.match(await page.getByRole('link',{name:'Open saved preview and test'}).getAttribute('href'),/mail_step=preview$/);
+        await page.getByText('Help with the mail connection',{exact:true}).click();
+        assert.ok(await page.getByText(/open its Email Test in WordPress/).isVisible());
+        assert.equal(await page.getByRole('button',{name:/Email saved preview/}).count(),0);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.goto('https://desk.test/?dtrms_mail=desk&mail_step=compose');
         const starter=page.locator('details[data-dm-starter]');
         const subject=page.getByRole('textbox',{name:'Subject line'});
         const message=page.getByRole('textbox',{name:'Message'});
@@ -244,6 +252,13 @@ module.exports = async function newsletterDesk(browser) {
             const approved=page.getByRole('checkbox',{name:/approve sending/});
             assert.equal(await approved.isChecked(),false);
             assert.notEqual(await approved.getAttribute('required'),null);
+            await page.goto(reviewURL+'preview-hostname');
+            await check.getByText(/SMTP server name does not match its certificate/).waitFor();
+            assert.equal(await check.getByRole('button',{name:'Mark test as received'}).count(),0);
+            assert.equal(mockMail,0);
+            await page.reload();
+            await check.getByText(/keep certificate verification enabled/).waitFor();
+            assert.equal(mockMail,0);
             await page.goto(reviewURL+'preview-rejected');
             await check.getByText('Test failed',{exact:true}).waitFor();
             assert.ok(await check.getByText(/FluentSMTP/).isVisible());

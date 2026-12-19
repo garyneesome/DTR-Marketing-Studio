@@ -25,6 +25,9 @@ function wp_mail($to,$subject,$html,$headers){
     if($GLOBALS['mode']==='throw')throw new RuntimeException('Mock transport exception');
     foreach($GLOBALS['hooks']['wp_mail_failed']??[] as $handler){
         $handler(new WP_Error('535 unrelated', ['to'=>[$to],'subject'=>'Unrelated message']));
+        if($GLOBALS['mode']==='hostname'){
+            $handler(new WP_Error("stream_socket_client(): Peer certificate CN=`private-smtp.example.test' did not match expected CN=`private-site.example.test'",['to'=>[$to],'subject'=>$subject]));
+        }
         if($GLOBALS['mode']==='reject'){
             $handler(new WP_Error('5.1.1 private provider detail',['to'=>[$to],'subject'=>$subject]));
         }
@@ -97,7 +100,15 @@ $GLOBALS['preview_email']=$to;
 verify(strpos($history->invoke(null,17,['topic'=>'shop']+$draft),'No test recorded')!==false,'Old test shown for changed audience');
 $GLOBALS['mode']='reject';
 $savedTest->invoke(null,17,$draft,$to);
-verify(strpos($history->invoke(null,17,$draft),'last test failed')!==false,'Latest failure did not replace acceptance');
+verify(strpos($history->invoke(null,17,$draft),'Possible invalid mailbox')!==false,'Latest failure diagnostic did not replace acceptance');
+$GLOBALS['mode']='hostname';
+$savedTest->invoke(null,17,$draft,$to);
+$diagnosis=$history->invoke(null,17,$draft);
+verify(strpos($diagnosis,'SMTP server name does not match its certificate')!==false&&strpos($diagnosis,'keep certificate verification enabled')!==false,'Certificate hostname failure did not survive refresh with safe advice');
+verify(strpos($diagnosis,'private-')===false&&strpos(json_encode($GLOBALS['preview_meta']),'private-')===false,'Raw certificate details were displayed or stored');
+verify(strpos($history->invoke(null,17,['subject'=>'New version']+$draft),'No test recorded')!==false,'TLS diagnosis transferred to another draft');
+verify(strpos(DTRMS_Newsletter::failure_hint('certificate verify failed'),'could not verify the SMTP certificate')!==false,'General TLS error was not classified separately');
+verify(strpos(DTRMS_Newsletter::failure_hint('535 5.7.8'), 'authentication')!==false,'Authentication diagnosis regressed');
 $GLOBALS['mode']='throw';
 $savedTest->invoke(null,17,$draft,$to);
 verify(strpos($history->invoke(null,17,$draft),'outcome is unknown')!==false&&empty($GLOBALS['hooks']['wp_mail_failed']),'Uncertain test was misreported or hook leaked');

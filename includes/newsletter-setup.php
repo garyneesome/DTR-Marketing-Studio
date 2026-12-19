@@ -64,7 +64,7 @@ trait DTRMS_Newsletter_Setup {
     private static function setup_check($name,$label,$enabled){
         return '<label class="dm-check"><input type="checkbox" name="'.esc_attr($name).'" value="yes" '.checked($enabled,true,false).'> <span>'.esc_html($label).'</span></label>';
     }
-    private static function setup_screen($step,$nonce,$on,$limits){
+    private static function setup_screen($step,$nonce,$on,$limits,$draft=[]){
         $out='<nav class="dm-steps" aria-label="Setup steps">';
         foreach(['setup'=>'1 · Signups','placement'=>'2 · Where to show it','delivery'=>'3 · Sending'] as $id=>$label)
             $out.='<a '.($step===$id?'aria-current="step" ':'').'href="'.esc_url(self::mail_screen($id)).'">'.esc_html($label).'</a>';
@@ -85,8 +85,12 @@ trait DTRMS_Newsletter_Setup {
                 '<details><summary>Optional: homepage invitation</summary>'.self::setup_check('popup','Show a homepage invitation to guests once per tab',get_option('dtrms_mail_popup')).'</details><button name="task" value="placement_settings">Save and review sending</button></form></section>';
         }
         $confirmed=get_option('dtrms_mail_provider_300');
-        $out.='<section><span class="dm-kicker">STEP 3 OF 3</span><h2>Test first, then set sending limits</h2><p>Save a draft and send yourself a test. Confirm it arrived before enabling newsletters. Studio uses the mail connection already configured in WordPress.</p>'.
-            '<p><a href="'.esc_url(self::mail_screen('compose')).'">Create a test draft</a></p><form method="post">'.$nonce.
+        $saved=!empty($draft['subject'])&&!empty($draft['body']);
+        $out.='<section><span class="dm-kicker">STEP 3 OF 3</span><h2>Test first, then set sending limits</h2>'.
+            '<div class="dm-option"><h3>1. Check email delivery</h3><p>Studio uses the same mail connection as WordPress. A private test only goes to your WordPress account email. Check it arrived before enabling subscriber sending.</p>'.
+            '<p><a href="'.esc_url(self::mail_screen($saved?'preview':'compose')).'">'.($saved?'Open saved preview and test':'Create a test draft').'</a></p>'.
+            '<details><summary>Help with the mail connection</summary><p>If you use FluentSMTP, open its Email Test in WordPress to check the connection separately. If WordPress accepts a test but it does not arrive, check junk and your mail log before retrying. Studio does not change the connection or verify delivery for you.</p></details></div>'.
+            '<form method="post">'.$nonce.'<h3>2. Set your sending pace</h3>'.
             self::setup_check('delivery','Allow an administrator to schedule a reviewed newsletter',(bool)$limits).
             '<div class="dm-option"><h3>Choose a pace</h3><p>Keep the limits low until you verify your actual sending service. Other mail, such as WooCommerce receipts, uses the same allowance.</p>'.
             '<div class="dm-limits"><label>Emails per hour<input type="number" min="1" max="150" name="hourly_limit" value="'.(int)($limits['hour']??10).'" required></label><label>Emails per day<input type="number" min="1" max="500" name="daily_limit" value="'.(int)($limits['day']??50).'" required></label></div>'.

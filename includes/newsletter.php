@@ -171,24 +171,25 @@ final class DTRMS_Newsletter {
         return hash_hmac('sha256','newsletter:'.$row->id.':'.$row->proof,wp_salt('auth'));
     }
     private static function mail_result($to,$subject,$html){
-        $hint=self::failure_hint('');
-        $capture=static function($error)use(&$hint,$to,$subject){
+        $diagnosis='connection';
+        $capture=static function($error)use(&$diagnosis,$to,$subject){
             if(!is_wp_error($error))return;
             $data=$error->get_error_data();
             if(is_array($data)&&array_values((array)($data['to']??[]))===[$to]&&($data['subject']??null)===$subject){
-                $hint=self::failure_hint($error->get_error_message());
+                $diagnosis=self::failure_code($error->get_error_message());
             }
         };
         add_action('wp_mail_failed',$capture);
         try{$ok=wp_mail($to,$subject,$html,['Content-Type: text/html; charset=UTF-8']);}
         finally{remove_action('wp_mail_failed',$capture);}
-        return [(bool)$ok,$hint];
+        return [(bool)$ok,self::mail_advice($diagnosis),$diagnosis];
     }
-    private static function preview_test_notice($to,$draft,&$outcome=null){
-        $outcome=null;
+    private static function preview_test_notice($to,$draft,&$outcome=null,&$diagnosis=null){
+        $outcome=$diagnosis=null;
         if(!is_email($to))return 'Your WordPress account needs a valid email address before you can send yourself a test.';
-        [$ok,$hint]=self::mail_result($to,'[Test] '.sanitize_text_field($draft['subject']),self::preview($draft));
+        [$ok,$hint,$code]=self::mail_result($to,'[Test] '.sanitize_text_field($draft['subject']),self::preview($draft));
         $outcome=$ok?'accepted':'rejected';
+        if(!$ok)$diagnosis=$code;
         return $ok
             ? 'Test accepted by WordPress. Check your inbox and junk folder. No subscribers were contacted.'
             : 'WordPress could not send the test. '.$hint.' If using FluentSMTP, review Email Logs. No subscribers were contacted.';
@@ -222,15 +223,18 @@ final class DTRMS_Newsletter {
         return self::test_saved_preview($uid,$draft,$to);
     }
     private static function test_saved_preview($uid,$draft,$to){
-        $outcome=null;
-        try{$notice=self::preview_test_notice($to,$draft,$outcome);}
+        $outcome=$diagnosis=null;
+        try{$notice=self::preview_test_notice($to,$draft,$outcome,$diagnosis);}
         catch(Throwable $e){
             $outcome='uncertain';
             $notice='WordPress could not confirm the test. Check your inbox, junk folder and FluentSMTP Email Logs before trying again. No subscribers were contacted.';
         }
-        update_user_meta($uid,self::preview_key(),[
+        $entry=[
             'signature'=>self::preview_signature($draft,$to),'outcome'=>$outcome,'time'=>time(),'attempt'=>wp_generate_uuid4()
-        ]);
+        ];
+        // Store only an allow-listed category, never the mailer's error, host or account details.
+        if($outcome==='rejected'&&$diagnosis!==null)$entry['diagnosis']=$diagnosis;
+        update_user_meta($uid,self::preview_key(),$entry);
         return $notice;
     }
     private static function preview_entry($uid,$draft,$to){
@@ -246,7 +250,7 @@ final class DTRMS_Newsletter {
         if(!$entry)return 'No test recorded for this saved version. Send yourself a preview after changes.';
         $messages=[
             'accepted'=>'WordPress accepted the last test. Check your inbox or junk folder to confirm it arrived.',
-            'rejected'=>'WordPress reported that the last test failed. Check FluentSMTP → Email Logs.',
+            'rejected'=>'WordPress reported that the last test failed. '.self::mail_advice($entry['diagnosis']??'connection').' If using FluentSMTP, check Email Logs.',
             'uncertain'=>'The last test outcome is unknown. Check your inbox and mail logs before trying again.'
         ];
         $message=!empty($entry['seen'])?'You marked this test as received. This does not verify delivery to subscribers.':($messages[$entry['outcome']??'']??'Test result unavailable.');
@@ -325,10 +329,25 @@ final class DTRMS_Newsletter {
         return $out.'</section></div>';
     }
     public static function failure_hint($message){
-        if(preg_match('/\b(?:535|5\.7\.8)\b/i',$message))return 'Check mail account authentication.';
-        if(preg_match('/\b(?:421|450|451|452|4\.\d\.\d)\b/',$message))return 'Possible temporary rejection. Check sending limits and availability.';
-        if(preg_match('/\b5\.1\.1\b/',$message))return 'Possible invalid mailbox. Confirm the recipient in the provider log before blocking.';
-        return 'Check the mail connection and provider response.';
+        return self::mail_advice(self::failure_code($message));
+    }
+    private static function failure_code($message){
+        if(preg_match('/peer certificate.{0,300}did not match expected|certificate.{0,100}(?:hostname|host name).{0,40}mismatch|hostname mismatch/i',$message))return 'hostname';
+        if(preg_match('/certificate (?:verify failed|verification failed|has expired|is not yet valid)|self[- ]signed certificate/i',$message))return 'certificate';
+        if(preg_match('/\b(?:535|5\.7\.8)\b/i',$message))return 'authentication';
+        if(preg_match('/\b(?:421|450|451|452|4\.\d\.\d)\b/',$message))return 'temporary';
+        if(preg_match('/\b5\.1\.1\b/',$message))return 'mailbox';
+        return 'connection';
+    }
+    private static function mail_advice($code){
+        $advice=[
+            'hostname'=>'The SMTP server name does not match its certificate. Use the outgoing server name listed by your mail provider and keep certificate verification enabled.',
+            'certificate'=>'WordPress could not verify the SMTP certificate. Ask your mail provider to check the certificate for the configured outgoing server.',
+            'authentication'=>'Check mail account authentication.',
+            'temporary'=>'Possible temporary rejection. Check sending limits and availability.',
+            'mailbox'=>'Possible invalid mailbox. Confirm the recipient in the provider log before blocking.'
+        ];
+        return (is_string($code)?($advice[$code]??null):null)??'Check the mail connection and provider response.';
     }
     private static function queue_status($job){
         $waiting=count($job['pending']);
@@ -1310,7 +1329,7 @@ final class DTRMS_Newsletter {
         if($step==='home')self::page('Email marketing',$out.self::hub($admin,$on,$limits,!empty($draft['subject'])));
         if(in_array($step,['setup','placement','delivery'],true)){
             if(!$admin)wp_die('Administrator access required.',403);
-            self::page('Email marketing',$out.self::setup_screen($step,$nonce,$on,$limits));
+            self::page('Email marketing',$out.self::setup_screen($step,$nonce,$on,$limits,$draft));
         }
         if($step==='preview'&&empty($draft['subject']))$step='compose';
         if($step==='compose'){
