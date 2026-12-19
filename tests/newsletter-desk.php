@@ -13,6 +13,11 @@ function checked($a,$b,$echo=false){return $a==$b?'checked':'';}
 function selected($a,$b,$echo=false){return $a===$b?'selected':'';}
 function absint($v){return abs((int)$v);}
 function get_option($key,$default=false){return $GLOBALS['opts'][$key]??$default;}
+function update_option($key,$value,$autoload=null){$GLOBALS['opts'][$key]=$value;return true;}
+function wp_safe_redirect($url,$status){
+    echo json_encode(['url'=>$url,'status'=>$status,'options'=>$GLOBALS['opts']]);
+    return true;
+}
 function get_the_privacy_policy_link(){return '<a href="/privacy">Privacy policy</a>';}
 function wp_create_nonce($v){return $v.'-stub';}
 function wp_nonce_field($action,$name,$referer,$display){return '<input type="hidden" name="_wpnonce" value="fixture">';}
@@ -57,6 +62,12 @@ $GLOBALS['opts']=[];
 if(isset($argv[1])){
     $GLOBALS['test_page']=(object)['post_status'=>'publish','post_content'=>'[woocommerce_checkout]'];
     $_GET=['mail_step'=>$argv[1]];
+    if($argv[1]==='settings-post'){
+        $GLOBALS['opts']=['dtrms_mail_enabled'=>true];
+        $GLOBALS['wpdb']=new class { public $prefix='wp_'; };
+        $_POST=json_decode($argv[2],true);
+        invoke('desk',true);
+    }
     $GLOBALS['wpdb']=new class { public $prefix='wp_'; };
     if(in_array($argv[1],['promotion','replace','stale'],true)){
         $GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=['subject'=>$argv[1]==='stale'?'Saved in another tab':'Earlier plain draft','body'=>'Keep this copy.','url'=>'','topic'=>'music'];
@@ -107,4 +118,7 @@ must($html==='','Nothing added unless Elementor rendered a footer here');
 $footer->printed=true;
 ob_start();DTRMS_Newsletter::elementor_footer($footer);DTRMS_Newsletter::elementor_footer($footer);$html=ob_get_clean();
 must(substr_count($html,'dtrms-footer-signup')===1&&strpos($html,'name="agree"')!==false,'One compact footer form with explicit consent');
+must(invoke('setup_saved_notice','placement','signups',true,false)==='Local signup is on. Choose where people can find it.','Successful GET explains current signup status');
+must(invoke('setup_saved_notice','setup','delivery',true,['hour'=>150,'day'=>37])==='','A save notice does not appear on a different setup step');
+must(strpos(invoke('setup_saved_notice','delivery','delivery',true,['hour'=>150,'day'=>37]),'150 per hour and 37 per day')!==false,'Success GET shows the saved limits');
 echo "Newsletter desk setup, checkout selection, footer and rate fixtures passed.\n";

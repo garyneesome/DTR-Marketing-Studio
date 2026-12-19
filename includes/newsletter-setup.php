@@ -5,6 +5,19 @@ trait DTRMS_Newsletter_Setup {
     private static function mail_screen($screen){
         return add_query_arg('mail_step',$screen,self::url());
     }
+    // Configuration forms return to a GET for the current step; refresh never saves again.
+    private static function setup_redirect($step,$saved){
+        if(wp_safe_redirect(add_query_arg('mail_saved',$saved,self::mail_screen($step)),303))exit;
+    }
+    private static function setup_saved_notice($step,$saved,$on,$limits){
+        if($step==='placement'&&$saved==='signups')
+            return $on?'Local signup is on. Choose where people can find it.':'Local signup is off. You can still prepare and test emails.';
+        if($step!=='delivery')return '';
+        if($saved==='placements')return 'Signup placements saved. Next, review delivery.';
+        if($saved==='delivery')return $limits?'Saved limits: up to '.(int)$limits['hour'].' per hour and '.(int)$limits['day'].' per day. No newsletter was queued by saving settings.':'Subscriber sending is off. Drafts and tests are still available.';
+        if($saved==='reporting')return 'Reporting settings saved.';
+        return '';
+    }
     private static function checkout_type(){
         if(!function_exists('wc_get_page_id'))return 'none';
         $id=wc_get_page_id('checkout');

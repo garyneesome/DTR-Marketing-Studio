@@ -1146,14 +1146,16 @@ final class DTRMS_Newsletter {
                 update_option('dtrms_mail_enabled',$enable);
                 if(!$enable)self::pause_for_settings();
                 $step='placement';
-                $notice=$enable?'Local signup is on. Choose where people can find it.':'Local signup is off. You can still prepare and test emails.';
+                $notice=self::setup_saved_notice($step,'signups',$enable,false);
+                self::setup_redirect($step,'signups');
             }
             if($admin&&$task==='placement_settings'){
                 update_option('dtrms_mail_checkout_auto',in_array(self::checkout_type(),['classic','block'],true)&&self::field('checkout_auto')==='yes');
                 update_option('dtrms_mail_footer',self::elementor_footer_available()&&self::field('footer')==='yes');
                 update_option('dtrms_mail_popup',self::field('popup')==='yes');
                 $step='delivery';
-                $notice='Signup placements saved. Next, review delivery.';
+                $notice=self::setup_saved_notice($step,'placements',false,false);
+                self::setup_redirect($step,'placements');
             }
             if($admin&&in_array($task,['delivery_settings','delivery_150'],true)){
                 $confirmed=self::field('provider300')==='yes';
@@ -1166,7 +1168,8 @@ final class DTRMS_Newsletter {
                     update_option('dtrms_mail_limits',$cap,false);
                     update_option('dtrms_mail_provider_300',$confirmed,false);
                     if(!$enabled)self::pause_for_settings();
-                    $notice=$cap?'Saved: up to '.$cap['hour'].' per hour and '.$cap['day'].' per day. No newsletter was queued.':'Subscriber sending is off. Drafts and tests are still available.';
+                    $notice=self::setup_saved_notice($step,'delivery',$enabled,$cap);
+                    self::setup_redirect($step,'delivery');
                 }
             }
             if($admin&&$task==='tracking_settings'){
@@ -1179,7 +1182,8 @@ final class DTRMS_Newsletter {
                 update_option('dtrms_mail_opens',$visits&&self::field('opens')==='yes');
                 update_option('dtrms_mail_visits',$visits);
                 $step='delivery';
-                $notice='Reporting settings saved.';
+                $notice=self::setup_saved_notice($step,'reporting',false,false);
+                self::setup_redirect($step,'reporting');
             }
             if($admin&&$task==='csv')self::download();
             if($admin&&$task==='block'){
@@ -1232,6 +1236,7 @@ final class DTRMS_Newsletter {
         }
         $nonce=wp_nonce_field('dtr-mail-desk','_wpnonce',false,false);
         $on=get_option('dtrms_mail_enabled');$limits=get_option('dtrms_mail_limits');
+        if(!$post&&$admin&&is_string($_GET['mail_saved']??null))$notice=self::setup_saved_notice($step,$_GET['mail_saved'],$on,$limits);
         if($copy||in_array($task,['search','generate','reuse','blank','announce'],true))$step='compose';
         if(in_array($task,['save','test','receipt','queue'],true))$step='preview';
         if(in_array($task,['find','pause','resume','cancel','block','remove'],true))$step='manage';
