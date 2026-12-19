@@ -6,6 +6,7 @@ final class DTRMS_Media {
     const MAX_IMAGE=5500000;
     const MAX_TOTAL=30000000;
     const MAX_COUNT=100;
+    const PREVIEW_EDGE=800;
     public static function validate($data) {
         if (!is_string($data)||strlen($data)>7400000||!preg_match('#^data:(image/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$#D',$data,$m)) return false;
         $raw=base64_decode($m[2],true);
@@ -73,7 +74,40 @@ final class DTRMS_Media {
         if (!preg_match('/^[a-f0-9]{64}$/D',$id)) wp_send_json_error(['message'=>'Invalid image reference.'],400);
         $row=self::read_for(get_current_user_id(),$id);
         if (!$row) wp_send_json_error(['message'=>'Saved artwork could not be found. Restore a project file or upload the image again.'],404);
-        wp_send_json_success(['data'=>'data:'.$row['mime'].';base64,'.$row['payload']]);
+        $preview=($_POST['variant']??'')==='card'?self::card_preview($row):null;
+        wp_send_json_success(['data'=>$preview??('data:'.$row['mime'].';base64,'.$row['payload'])]);
+    }
+    /** Return a smaller, transient copy, never a separate file or a replacement for the original. */
+    public static function card_preview($row) {
+        $mime=$row['mime'];
+        if (!in_array($mime,['image/png','image/jpeg'],true)||$row['bytes']<65536||$row['bytes']>self::MAX_IMAGE||!function_exists('imagecreatefromstring')||!function_exists('imagecreatetruecolor')||!function_exists('imagecopyresampled')) return null;
+        if (($mime==='image/png'&&!function_exists('imagepng'))||($mime==='image/jpeg'&&!function_exists('imagejpeg'))) return null;
+        $raw=base64_decode($row['payload'],true);
+        if (!$raw||strlen($raw)!==(int)$row['bytes']) return null;
+        // Don't strip orientation, colour profiles or animation: use the original for these.
+        foreach ($mime==='image/png'?['eXIf','iCCP','acTL']:["\xFF\xE1","\xFF\xE2"] as $marker) if (strpos($raw,$marker)!==false) return null;
+        $size=@getimagesizefromstring($raw);
+        if (!$size||$size['mime']!==$mime||max($size[0],$size[1])<=self::PREVIEW_EDGE||$size[0]*$size[1]>8500000) return null;
+        $limit=function_exists('wp_convert_hr_to_bytes')?wp_convert_hr_to_bytes(ini_get('memory_limit')):0;
+        if ($limit>0&&memory_get_usage(true)+$size[0]*$size[1]*8+12000000>$limit) return null;
+        $scale=self::PREVIEW_EDGE/max($size[0],$size[1]);
+        $width=max(1,(int)round($size[0]*$scale));$height=max(1,(int)round($size[1]*$scale));
+        $source=@imagecreatefromstring($raw);
+        if (!$source) return null;
+        $card=@imagecreatetruecolor($width,$height);
+        if (!$card) return null;
+        if ($mime==='image/png') {
+            imagealphablending($card,false);
+            imagesavealpha($card,true);
+        }
+        if (!@imagecopyresampled($card,$source,0,0,0,0,$width,$height,$size[0],$size[1])) return null;
+        ob_start();
+        try {
+            $ok=$mime==='image/png'?@imagepng($card,null,3):@imagejpeg($card,null,82);
+        } finally {
+            $encoded=ob_get_clean();
+        }
+        return $ok&&$encoded!==''&&strlen($encoded)<strlen($raw)?'data:'.$mime.';base64,'.base64_encode($encoded):null;
     }
     /** Internal read. Callers must pass the authenticated draft or queue owner. */
     public static function read_for($uid,$id) {

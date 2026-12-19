@@ -4,14 +4,14 @@ module.exports=async browser=>{
  for(const width of [320,390]){
   const page=await browser.newPage({viewport:{width,height:760},isMobile:true,hasTouch:true});
   page.setDefaultTimeout(8000);
-  const errors=[],actions=[];let records=[],image,allowFirstArtwork,artworkMissing=false;
+  const errors=[],actions=[],variants=[];let records=[],image,allowFirstArtwork,artworkMissing=false;
   const firstArtwork=new Promise(resolve=>{allowFirstArtwork=resolve;});
   page.on('pageerror',err=>errors.push(err.message));
   await page.route('https://saved.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="cold-load-spacer" aria-hidden="true" style="height:900px"></div><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main>'}));
   await page.route('https://saved.test/save',async r=>{
-   const action=new URLSearchParams(r.request().postData()).get('action');
+   const params=new URLSearchParams(r.request().postData()),action=params.get('action');
    actions.push(action);
-   if(action==='dtrms_media_read'){await firstArtwork;return artworkMissing?r.fulfill({status:404,json:{success:false,data:{message:'Saved artwork could not be found.'}}}):r.fulfill({json:{success:true,data:{data:image}}});}
+   if(action==='dtrms_media_read'){variants.push(params.get('variant'));await firstArtwork;return artworkMissing?r.fulfill({status:404,json:{success:false,data:{message:'Saved artwork could not be found.'}}}):r.fulfill({json:{success:true,data:{data:image}}});}
    return r.fulfill({json:{success:true,data:{items:records,limited:false}}});
   });
   await page.goto('https://saved.test/');
@@ -86,7 +86,7 @@ module.exports=async browser=>{
   await alternate.scrollIntoViewIfNeeded();
   await alternate.locator('img:not([hidden])').waitFor();
   assert.notEqual(await alternate.locator('img').getAttribute('src'),firstRendered,'Different designs must still render separately');
-  assert.equal(actions.filter(a=>a==='dtrms_media_read').length,1,'A differently styled draft reuses the same original artwork read');
+  assert.equal(actions.filter(a=>a==='dtrms_media_read').length,1,'A differently styled draft reuses the same private card artwork read');
   assert.equal(await count.innerText(),'1 post shown');
   assert.equal(await results.getByRole('button',{name:/^Resume/}).count(),0);
   await search.fill('no matches here');
@@ -128,7 +128,7 @@ module.exports=async browser=>{
   const again=page.locator('#ms-phone-posts [data-phone-thumb="ready"]');
   await again.evaluate(el=>el.scrollIntoView({block:"center"}));
   await again.locator('img:not([hidden])').waitFor();
-  assert.equal(actions.filter(a=>a==='dtrms_media_read').length,2,'Leaving the page clears both original artwork and rendered previews');
+  assert.equal(actions.filter(a=>a==='dtrms_media_read').length,2,'Leaving the page clears both source artwork previews and rendered cards');
   await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Campaigns',exact:true}).tap();
   await artworkCampaign.getByRole('button',{name:'Open',exact:true}).tap();
   await page.getByRole('heading',{name:'Saved test release'}).waitFor();
@@ -144,6 +144,7 @@ module.exports=async browser=>{
    await page.getByRole('heading',{name:'Saved test release'}).waitFor();
   }
   assert.ok(actions.length>0&&actions.every(a=>['dtrms_pub_calendar','dtrms_media_read'].includes(a)));
+  assert.ok(variants.length>0&&variants.every(v=>v==='card'),'Phone artwork cards request the lightweight variant');
   assert.deepEqual(errors,[]);
   await page.close();
  }

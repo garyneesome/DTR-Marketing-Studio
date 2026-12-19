@@ -200,12 +200,13 @@ function status(){connectionStatus();appUpdateStatus();updateRecoveryControls();
 
 function mediaFormData(action,data){const f=new FormData();for(const [k,v] of Object.entries({action,nonce:cfg.nonce,...data}))f.append(k,v);return f;}
 async function storeMedia(data){if(!data)return '';const r=await request('dtrms_media_store',{image:data});if(!/^[a-f0-9]{64}$/.test(r.id||''))throw Error('The server did not return a valid artwork reference.');return r.id;}
-async function loadMedia(id){if(!id)return {data:'',image:null};const r=await request('dtrms_media_read',{id});const image=await window.DTRMSArt.imageFromData(r.data);return {data:r.data,image};}
-// Originals used for editing, downloading or publishing still go to WordPress.
+async function readMedia(id,options){if(!id)return {data:'',image:null};const r=await request('dtrms_media_read',{id,...options});const image=await window.DTRMSArt.imageFromData(r.data);return {data:r.data,image};}
+function loadMedia(id){return readMedia(id);}
+// Editing, full-size viewing, downloads and publishing still request the original.
 const privatePreviewImages=M.previewImageCache();
 function loadPreviewImage(id){
  if(!front||!id||sessionMismatch||sessionIssue||document.hidden||navigator.onLine===false||view==='training')return loadMedia(id);
- return privatePreviewImages.get(id,()=>loadMedia(id),r=>r.data.length*2+r.image.naturalWidth*r.image.naturalHeight*4);
+ return privatePreviewImages.get(id,()=>readMedia(id,{variant:'card'}),r=>r.data.length*2+r.image.naturalWidth*r.image.naturalHeight*4);
 }
 
 function lockMediaForm(f,locked){for(const el of f.querySelectorAll('button,input,select,textarea')){if(locked){if(!('mediaDisabled' in el.dataset))el.dataset.mediaDisabled=el.disabled?'1':'0';el.disabled=true;}else if('mediaDisabled' in el.dataset){el.disabled=el.dataset.mediaDisabled==='1';delete el.dataset.mediaDisabled;}}if(f.isConnected&&f.id==='ms-draft-form'){if(!locked)updateVideoReview();else updateWizardGuide();}}
@@ -2987,7 +2988,7 @@ async function loadPreviewMedia(ref=modal){
  ref.previewLoading=true;if(button)button.disabled=true;status.textContent='Opening saved private media…';
  try{
   if(['Artwork','Logo','Scene image'].includes(media.kind)){
-   const result=await loadPreviewImage(media.id);if(modal!==ref||!host.isConnected||sessionMismatch)return;
+   const result=await loadMedia(media.id);if(modal!==ref||!host.isConnected||sessionMismatch)return;
    const img=document.createElement('img');img.alt=media.name||'Saved artwork';img.src=result.data;img.decoding='async';player.replaceChildren(img);
   }else{
    const blob=await window.DTRMSAV.load(request,media.id,v=>{if(modal===ref&&host.isConnected)status.textContent='Opening saved media… '+Math.round(v*100)+'%';});
