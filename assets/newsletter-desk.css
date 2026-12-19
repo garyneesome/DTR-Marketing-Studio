@@ -126,3 +126,8 @@ html.dm-page{background:var(--desk-surface,#f9fbfc)}
 .dm-desk table[role=presentation] :is(p,a){color:inherit}
 .dm-desk .dm-envelope [data-dm-link]{color:#112214}
 @media(max-width:479px){.dm-hero>.dm-button,.dm-op>.dm-button{display:flex;width:100%}}
+
+.dm-desk .dm-image-fields{display:grid;gap:14px;margin-block-start:10px;min-width:0}
+.dm-desk .dm-image-fields>label{display:grid;gap:4px;min-width:0;font-weight:650}
+.dm-desk .dm-image-fields small{font-weight:400;color:var(--desk-muted);text-wrap:pretty}
+.dm-desk .dm-image-fields :is(input:not([type=hidden]),select){width:100%;max-width:100%;min-width:0;margin:2px 0 0;font-weight:400}

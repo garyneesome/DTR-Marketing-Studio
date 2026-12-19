@@ -2024,7 +2024,7 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .ms-artwork-placeholder small,.dtrms-front #dtrms-app .ms-campaign-card-cover{display:none}
 @media(max-width:740px){
  .dtrms-front #dtrms-app .ms-mobile-campaign-tile:has(.ms-deck-cover){grid-template-columns:minmax(0,1fr)}
- .dtrms-front #dtrms-app .ms-deck-cover{grid-column:1;grid-row:3;--ms-cover-limit:260px}
+ .dtrms-front #dtrms-app .ms-deck-cover{grid-column:1;grid-row:4;--ms-cover-limit:260px}
  .dtrms-front #dtrms-app #ms-phone-posts .ms-post-has-saved-art .ms-phone-post-open{flex-direction:column;align-items:stretch;gap:10px}
  .dtrms-front #dtrms-app #ms-phone-posts .ms-post-has-saved-art .ms-post-open-arrow{position:absolute;bottom:10px;right:12px}
  .dtrms-front #dtrms-app #ms-phone-posts .ms-post-has-saved-art .ms-phone-post-copy{padding-right:18px}
@@ -2125,3 +2125,20 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-today-saved-drafts[open] .ms-today-more-mark::after{content:"−"}
 #dtrms-app .ms-today-saved-drafts>.ms-mobile-tile-grid{padding:0 10px 10px}
 #dtrms-app .ms-today-saved-drafts .ms-mobile-tile strong{overflow-wrap:anywhere}
+
+/* Keep brand marks contained, including transparent and wide logos. */
+#dtrms-app .ms-header-brand{display:grid;place-items:center;flex:none;min-width:40px;height:39px}
+#dtrms-app .ms-header-brand img:not([hidden]){display:block;width:58px;height:36px;object-fit:contain;background:#fff;border-radius:7px;padding:3px;box-sizing:border-box;border:1px solid var(--line)}
+#dtrms-app .ms-header-brand [hidden],#dtrms-app [data-brand-logo-preview] [hidden],#dtrms-app [data-splash-preview] img[hidden]{display:none!important}
+#dtrms-app .ms-admin-shell .ms-logo{display:flex;align-items:center;gap:10px}
+#dtrms-app .ms-brand-logo-preview{display:grid;align-items:center;justify-content:start;min-height:52px;margin-block:6px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--studio-panel,#fff);color:var(--studio-muted,#425466)}
+#dtrms-app .ms-brand-logo-preview img{display:block;width:auto;height:auto;max-width:min(100%,156px);max-height:68px;object-fit:contain}
+#dtrms-app .ms-theme-custom{margin-block:12px}
+#dtrms-app .ms-theme-custom>summary{display:list-item;min-height:44px;align-content:center;color:var(--studio-ink,#162333);font-weight:650;cursor:pointer}
+#dtrms-app .ms-appearance-actions{display:flex;flex-wrap:wrap;gap:8px}
+#dtrms-app .ms-appearance-actions .ms-btn{margin:0}
+.ms-launch img.ms-launch-brand,#dtrms-app .ms-splash-preview.ms-splash-uses-logo img{width:min(64%,210px);height:105px;max-height:30dvh;object-fit:contain;border-radius:12px;background:#fff;padding:10px;box-sizing:border-box}
+@media(max-width:740px){
+ .dtrms-front #dtrms-app .ms-mobile-campaign-tile>strong{text-wrap:balance}
+ .dtrms-front #dtrms-app .ms-mobile-campaign-tile>small{overflow-wrap:anywhere;text-wrap:pretty}
+}

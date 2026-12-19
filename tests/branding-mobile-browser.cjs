@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),path=require('node:path');
 module.exports=async browser=>{
  const page=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
  page.setDefaultTimeout(8000);
- const errors=[],writes=[],id='a'.repeat(64);let artwork='';
+ const errors=[],writes=[],id='a'.repeat(64),logoId='b'.repeat(64),media={};
  page.on('pageerror',e=>errors.push(e.message));
  try{
   await page.route('https://branding.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main>'}));
@@ -11,13 +11,15 @@ module.exports=async browser=>{
    const raw=r.request().postData();
    const p=new URLSearchParams(raw);
    if(raw.includes('name="action"')&&raw.includes('dtrms_media_store')){
-    artwork=raw.match(/data:image\/jpeg;base64,[A-Za-z0-9+/=]+/)?.[0]||'';
-    assert.ok(artwork.length>30&&artwork.length<=80000);
-    return r.fulfill({json:{success:true,data:{id}}});
+    const image=raw.match(/data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+/)?.[0]||'';
+    assert.ok(image.length>30&&image.length<=80000);
+    const key=image.startsWith('data:image/png')?logoId:id;
+    media[key]=image;
+    return r.fulfill({json:{success:true,data:{id:key}}});
    }
    if(p.get('action')==='dtrms_media_read'){
-    assert.equal(p.get('id'),id);
-    return r.fulfill({json:{success:true,data:{data:artwork}}});
+    assert.ok(media[p.get('id')]);
+    return r.fulfill({json:{success:true,data:{data:media[p.get('id')]}}});
    }
    if(p.get('action')==='dtrms_save'){
     const state=JSON.parse(p.get('state'));writes.push(state);
@@ -52,16 +54,42 @@ module.exports=async browser=>{
   assert.equal(writes.length,0,'Browsing or searching never edits a campaign');
   await nav.getByRole('button',{name:'More',exact:true}).tap();
   await page.locator('[data-action="nav:settings"]:visible').tap();
-  await page.getByLabel('Section colours',{exact:true}).selectOption('brand');
+  const palette=page.getByLabel('Colour scheme',{exact:true}),settings=page.locator('#ms-settings-form');
+  assert.equal(await palette.inputValue(),'custom','Saved custom colours are not replaced with a preset');
+  await palette.selectOption('ocean');
+  assert.equal(await settings.locator('[name=accent]').inputValue(),'#175dc3');
+  assert.equal(await settings.locator('[name=sections]').inputValue(),'brand');
+  assert.equal(await page.locator('#dtrms-app').evaluate(el=>el.style.getPropertyValue('--studio-accent')),'#175dc3');
+  assert.equal(writes.length,0,'Preview does not persist until Save settings');
+  await palette.selectOption('custom');
+  assert.equal(await settings.locator('.ms-theme-custom').evaluate(el=>el.open),true);
+  await settings.locator('[name=accent]').fill('#19634b');
+  assert.equal(await palette.inputValue(),'custom');
+  await palette.selectOption('ocean');
   await page.getByRole('button',{name:'Save settings',exact:true}).tap();
   await page.waitForFunction(()=>document.querySelector('#ms-status').dataset.saveState==='saved');
-  assert.equal(writes.at(-1).studioTheme.sections,'brand');
+  assert.deepEqual(writes.at(-1).studioTheme,{accent:'#175dc3',background:'#dbeafe',text:'#122744',sections:'brand'});
+  assert.equal(await palette.inputValue(),'ocean');
   await nav.getByRole('button',{name:'Content',exact:true}).tap();
   assert.equal(await page.locator('[data-studio-view="studio"]').evaluate(el=>{
    const style=getComputedStyle(el);return style.getPropertyValue('--route-ink').trim()===style.getPropertyValue('--studio-accent').trim();
   }),true);
   await nav.getByRole('button',{name:'More',exact:true}).tap();
   await page.locator('[data-action="nav:settings"]:visible').tap();
+  const bytes=Buffer.from(png,'base64');
+  await page.getByRole('button',{name:'Add a logo',exact:true}).tap();
+  const upload=page.locator('#ms-logo-upload');
+  await upload.getByLabel('Logo name',{exact:true}).fill('Demo brand');
+  await upload.locator('input[type=file]').setInputFiles({name:'logo.png',mimeType:'image/png',buffer:bytes});
+  await upload.locator('[name=rights]').check();
+  await upload.getByRole('button',{name:'Save logo',exact:true}).tap();
+  await page.getByText('Brand logo saved.',{exact:false}).waitFor();
+  await page.getByRole('button',{name:'Understood',exact:true}).tap();
+  const brandImage=page.locator('[data-brand-logo-preview] img'),headerImage=page.locator('[data-header-logo] img'),splashImage=page.locator('[data-splash-preview] img');
+  await brandImage.waitFor();await headerImage.waitFor();await splashImage.waitFor();
+  assert.equal(writes.at(-1).defaultLogoId,logoId);
+  assert.equal(await splashImage.getAttribute('src'),media[logoId]);
+  assert.equal(await page.locator('[data-header-logo] [data-logo-fallback]').isVisible(),false);
   const form=page.locator('#ms-splash-form');
   await form.locator('input[type=file]').setInputFiles({name:'private-cover.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
   await form.getByRole('button',{name:'Save splash artwork',exact:true}).tap();
@@ -69,11 +97,21 @@ module.exports=async browser=>{
   await page.getByRole('button',{name:'Understood',exact:true}).tap();
   await page.locator('[data-splash-preview] img').waitFor({state:'visible'});
   assert.equal(writes.at(-1).splashArtworkId,id);
+  assert.equal(await splashImage.getAttribute('src'),media[id]);
+  assert.equal(await headerImage.getAttribute('src'),media[logoId]);
   await form.getByRole('button',{name:'Use default splash',exact:true}).tap();
   await page.getByText('Default splash restored.',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Understood',exact:true}).tap();
   assert.equal(writes.at(-1).splashArtworkId,'');
-  assert.equal(await page.locator('[data-splash-preview] img').isVisible(),false);
+  await splashImage.waitFor();
+  assert.equal(await splashImage.getAttribute('src'),media[logoId]);
+  await settings.getByLabel('Brand logo',{exact:true}).selectOption('');
+  assert.equal(await brandImage.isVisible(),false);
+  await settings.getByRole('button',{name:'Save settings',exact:true}).tap();
+  await page.waitForFunction(()=>document.querySelector('#ms-status').dataset.saveState==='saved');
+  assert.equal(writes.at(-1).defaultLogoId,'');
+  assert.equal(await headerImage.isVisible(),false);
+  assert.equal(await splashImage.isVisible(),false);
   assert.deepEqual(errors,[]);
   console.log('Campaign picker supports exact selection and free search; brand palette and private splash can be saved and restored on mobile.');
  }finally{await page.close();}

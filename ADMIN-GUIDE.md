@@ -1,6 +1,6 @@
 # DTR Marketing Studio — administrator guide
 
-Release candidate 0.275.95. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
+Release candidate 0.275.96. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
 
 **Settings → Splash screen → Android launch and home-screen icon** can optionally reuse the public WordPress Site Icon (a local square PNG with 192 and 512 pixel copies). This is site-wide and off by default. Private splash uploads never enter the public manifest. Android may retain the old icon until Studio is reinstalled.
 

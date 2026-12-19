@@ -33,6 +33,7 @@ module.exports=async browser=>{
   for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});
   const recent=page.locator('.ms-mobile-deck [data-action="open:release"]');
   // The campaign tile is just below the fold on a cold load.
+  const early=page.waitForRequest(r=>r.url()==='https://saved.test/save'&&new URLSearchParams(r.postData()).get('action')==='dtrms_media_read');
   await recent.evaluate(async el=>{
    window.scrollTo({top:window.scrollY+el.getBoundingClientRect().top-window.innerHeight-30,behavior:'instant'});
    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -40,12 +41,10 @@ module.exports=async browser=>{
   const below=await recent.evaluate(el=>el.getBoundingClientRect().top-innerHeight);
   assert.ok(below>=20&&below<=70,'The card is within look-ahead distance without entering the screen');
   const margins=await page.evaluate(()=>window.coverObservers);
-  assert.ok(margins.length>0&&margins.every(v=>v==='0px 0px 0px 0px'),'Artwork visibility on phones has no off-screen look-ahead');
-  assert.equal(actions.filter(a=>a==='dtrms_media_read').length,0,'An off-screen cover does not compete for bandwidth on the initial phone screen');
-  await Promise.all([
-   page.waitForRequest(r=>r.url()==='https://saved.test/save'&&new URLSearchParams(r.postData()).get('action')==='dtrms_media_read'),
-   recent.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
-  ]);
+  assert.ok(margins.length>0&&margins.every(v=>v==='0px 0px 160px 0px'),'Today’s deck prepares near-fold images before the user reaches them');
+  await early;
+  assert.equal(actions.filter(a=>a==='dtrms_media_read').length,1,'The near-fold card starts one lightweight read');
+  await recent.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
   const coverGeometry=el=>{
    const card=el.getBoundingClientRect(),art=el.querySelector('.ms-deck-cover').getBoundingClientRect();
    return {height:card.height,width:card.width,artHeight:art.height,artWidth:art.width,details:el.querySelector(':scope > small').getBoundingClientRect().top-card.top};
@@ -63,8 +62,8 @@ module.exports=async browser=>{
   await page.locator('#cold-load-spacer').evaluate(el=>el.remove());
   assert.ok(await recentImage.evaluate(img=>{
    const card=img.closest('button'),rect=img.getBoundingClientRect();
-   return rect.width>=card.offsetWidth-42&&rect.top>=card.querySelector('strong').getBoundingClientRect().bottom&&rect.bottom<=card.querySelector(':scope > small').getBoundingClientRect().top;
-  }),'Today stacks a full-width campaign cover between the name and its details');
+   return rect.width>=card.offsetWidth-42&&rect.top>=card.querySelector(':scope > small').getBoundingClientRect().bottom&&rect.bottom<=card.querySelector('.ms-progress').getBoundingClientRect().top;
+  }),'Today stacks a full-width campaign cover below the campaign name and its details');
   await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).tap();
   await page.locator('#ms-studio-campaign').selectOption('release');
   const search=page.getByRole('searchbox',{name:'Search saved posts',exact:true}),results=page.locator('#ms-phone-posts'),group=page.locator('.ms-mobile-groups'),count=page.locator('#ms-phone-count');

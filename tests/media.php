@@ -106,3 +106,6 @@ check_media(DTRMS_Media::splash_data(21,$tiny['id'])==='','other accounts cannot
 check_media(DTRMS_Media::splash_data(17,$id)==='','wrong type uses the default splash');
 $wpdb->data[17][$tiny['id']]['bytes']=60001;
 check_media(DTRMS_Media::splash_data(17,$tiny['id'])==='','larger image is never inlined into first-paint HTML');
+
+check_media(DTRMS_Media::brand_data(17,$id)==='data:image/png;base64,'.$png,'PNG logo retained with owner-only read');
+check_media(DTRMS_Media::brand_data(21,$id)===''&&DTRMS_Media::brand_data(17,'missing')==='','no private logo for another account or invalid reference');

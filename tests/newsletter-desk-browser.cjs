@@ -190,7 +190,13 @@ module.exports = async function newsletterDesk(browser) {
         await page.getByRole('checkbox',{name:'Include this image'}).uncheck();
         assert.equal(await artwork.getAttribute('hidden'),'');
         await page.getByRole('checkbox',{name:'Include this image'}).check();
-        await page.locator('[name=email_image_position]').selectOption('below');
+        const imageFields=page.locator('.dm-image-fields');
+        assert.equal(await imageFields.locator('[name=email_image_alt]').getAttribute('aria-describedby'),'dm-image-alt-help');
+        assert.ok(await imageFields.evaluate(el=>[...el.querySelectorAll('label')].every(label=>{
+            const title=label.querySelector('span').getBoundingClientRect(),field=label.querySelector('input,select').getBoundingClientRect();
+            return title.bottom<=field.top&&field.right<=el.getBoundingClientRect().right+1;
+        })),'Image labels sit above their own controls without horizontal overflow');
+        await imageFields.getByLabel('Image placement').selectOption('below');
         assert.equal(await artwork.evaluate(x=>x.previousElementSibling.matches('[data-dm-body]')),true);
         await page.locator('[name=email_image_upload]').setInputFiles({name:'new.png',mimeType:'image/png',buffer:Buffer.from((await artwork.getAttribute('src')).split(',')[1],'base64')});
         assert.match(await artwork.getAttribute('src'),/^blob:/);

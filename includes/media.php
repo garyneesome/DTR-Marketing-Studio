@@ -79,19 +79,19 @@ final class DTRMS_Media {
         wp_send_json_success(['data'=>$preview??('data:'.$row['mime'].';base64,'.$row['payload'])]);
     }
     /** Return a smaller, transient copy, never a separate file or a replacement for the original. */
-    public static function card_preview($row) {
+    public static function card_preview($row,$edge=self::PREVIEW_EDGE,$minBytes=65536) {
         $mime=$row['mime'];
-        if (!in_array($mime,['image/png','image/jpeg'],true)||$row['bytes']<65536||$row['bytes']>self::MAX_IMAGE||!function_exists('imagecreatefromstring')||!function_exists('imagecreatetruecolor')||!function_exists('imagecopyresampled')) return null;
+        if (!in_array($mime,['image/png','image/jpeg'],true)||$row['bytes']<$minBytes||$row['bytes']>self::MAX_IMAGE||!function_exists('imagecreatefromstring')||!function_exists('imagecreatetruecolor')||!function_exists('imagecopyresampled')) return null;
         if (($mime==='image/png'&&!function_exists('imagepng'))||($mime==='image/jpeg'&&!function_exists('imagejpeg'))) return null;
         $raw=base64_decode($row['payload'],true);
         if (!$raw||strlen($raw)!==(int)$row['bytes']) return null;
         // Don't strip orientation, colour profiles or animation: use the original for these.
         foreach ($mime==='image/png'?['eXIf','iCCP','acTL']:["\xFF\xE1","\xFF\xE2"] as $marker) if (strpos($raw,$marker)!==false) return null;
         $size=@getimagesizefromstring($raw);
-        if (!$size||$size['mime']!==$mime||max($size[0],$size[1])<=self::PREVIEW_EDGE||$size[0]*$size[1]>8500000) return null;
+        if (!$size||$size['mime']!==$mime||max($size[0],$size[1])<=$edge||$size[0]*$size[1]>8500000) return null;
         $limit=function_exists('wp_convert_hr_to_bytes')?wp_convert_hr_to_bytes(ini_get('memory_limit')):0;
         if ($limit>0&&memory_get_usage(true)+$size[0]*$size[1]*8+12000000>$limit) return null;
-        $scale=self::PREVIEW_EDGE/max($size[0],$size[1]);
+        $scale=$edge/max($size[0],$size[1]);
         $width=max(1,(int)round($size[0]*$scale));$height=max(1,(int)round($size[1]*$scale));
         $source=@imagecreatefromstring($raw);
         if (!$source) return null;
@@ -125,6 +125,23 @@ final class DTRMS_Media {
         $raw=base64_decode($row['payload'],true);$info=$raw?@getimagesizefromstring($raw):false;
         if(!$info||$info['mime']!=='image/jpeg'||max($info[0],$info[1])>640)return '';
         return 'data:image/jpeg;base64,'.$row['payload'];
+    }
+    public static function has_image($uid,$id) {
+        global $wpdb;
+        if (!$uid||!is_string($id)||!preg_match('/^[a-f0-9]{64}$/D',$id)||get_option('dtrms_media_schema')!=='1') return false;
+        $table=$wpdb->prefix.'dtrms_media';
+        return $wpdb->get_var($wpdb->prepare("SELECT id FROM $table WHERE user_id=%d AND id=%s",$uid,$id))===$id;
+    }
+    /** Small selected logo for the authorized workspace, never part of the public app manifest. */
+    public static function brand_data($uid,$id) {
+        $row=self::read_for($uid,$id);
+        if (!$row||!in_array($row['mime'],['image/png','image/jpeg','image/webp'],true)||$row['bytes']<1||$row['bytes']>self::MAX_IMAGE||strlen($row['payload'])>7400000) return '';
+        if ($row['bytes']<=self::MAX_SPLASH&&strlen($row['payload'])<=80000&&preg_match('#^[A-Za-z0-9+/=]+$#D',$row['payload'])) {
+            $raw=base64_decode($row['payload'],true);$info=$raw?@getimagesizefromstring($raw):false;
+            if ($info&&$info['mime']===$row['mime']&&strlen($raw)===(int)$row['bytes']&&max($info[0],$info[1])<=640) return 'data:'.$row['mime'].';base64,'.$row['payload'];
+        }
+        $preview=self::card_preview($row,160,1);
+        return is_string($preview)&&strlen($preview)<=80000?$preview:'';
     }
     public static function referenced($state) {
         $ids=[];
