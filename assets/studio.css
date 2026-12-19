@@ -1994,6 +1994,7 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .dtrms-front #dtrms-app .ms-publish-main,
 .dtrms-front #dtrms-app .ms-publish-alternatives .ms-publish-methods{grid-template-columns:minmax(0,1fr)}
 .dtrms-front #dtrms-app .ms-publish-main .ms-publish-method{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:16px}
+.dtrms-front #dtrms-app .ms-dialog-body .ms-publish-main .ms-btn.primary{width:100%;min-height:52px;box-sizing:border-box}
 .dtrms-front #dtrms-app .ms-publish-main .ms-publish-method-heading small:not(.ms-method-recommended){margin-top:4px;text-wrap:pretty}
 .dtrms-front #dtrms-app .ms-publish-main .ms-publish-method-heading strong{font-size:17px}
 .dtrms-front #dtrms-app .ms-publish-alternatives{margin:0;padding:0 12px;border:1px solid var(--line);border-radius:14px}
