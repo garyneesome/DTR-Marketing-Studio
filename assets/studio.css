@@ -1974,7 +1974,7 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 
 /* Keep the draft action beside the choices and optional settings below. */
 .dtrms-front #dtrms-app #ms-flow-platforms #ms-flow-status:empty{display:none}
-.dtrms-front #dtrms-app #ms-flow-platforms .ms-platform-memory{margin:0 0 14px}
+.dtrms-front #dtrms-app #ms-flow-platforms .ms-platform-memory,.dtrms-front #dtrms-app #ms-flow-new .ms-campaign-start-note{margin:0 0 14px}
 
 /* The final image-post check: preview, fix, confirm, then choose a method. */
 #dtrms-app .ms-photo-review-link{display:none}

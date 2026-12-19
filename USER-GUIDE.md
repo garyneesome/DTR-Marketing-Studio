@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.85. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.86. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
 
 On a phone, choose **Save for later** in the post editor. Once saved, **Today → Resume my draft** opens that exact post and step on this device. If an earlier publishing issue needs checking, **Resume saved draft** is still available below it. Drafts are also under **Content**. Saving or resuming does not publish.
 
@@ -88,7 +88,7 @@ Open Content and tap **View my posts**. Use **List** to scan captions and dates 
 Start with one real release, event or service. Use the simple publishing flow for posts, or the full campaign guide for research and results.
 
 1. Open Today or Home and choose Create & publish. Select a saved campaign or Create a new campaign.
-2. Enter a name, date and optional release URL and genre. Add goal, budget and audience if helpful. In Dex, choose Import website content and paste the address of a site, shop or individual item. Select a result or use its link manually if the site will not share details. Confirm the campaign date and type.
+2. On your phone, name the campaign and choose what you are promoting. Open Link, date and topic to change the default date or add a link. Select Save campaign & choose platforms. You can also ask Dex to import a shop or page link if you want to start with website content.
 3. Choose the platforms and prepare the posts. Return to Today to resume your saved promotion.
 
 **Example:** For a jungle EP, aim for 100 outbound release-link clicks rather than vague exposure.

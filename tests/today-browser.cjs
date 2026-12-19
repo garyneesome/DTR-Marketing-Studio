@@ -6,7 +6,7 @@ try{
   const page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile}),errors=[],writes=[];
   page.setDefaultTimeout(8000);
   page.on('pageerror',err=>errors.push(err.message));
-  let finishCalendar;const calendar=new Promise(resolve=>{finishCalendar=resolve;});
+  let stored,finishCalendar;const calendar=new Promise(resolve=>{finishCalendar=resolve;});
   await page.route('**/*',async route=>{
    const req=route.request();
    if(req.url()==='https://today.test/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"></head><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'});
@@ -14,6 +14,10 @@ try{
    const op=new URLSearchParams(req.postData()).get('action');
    if(op==='dtrms_pub_calendar')await calendar;
    if(/save|send|schedule/.test(op))writes.push(op);
+   if(op==='dtrms_save'){
+    stored=JSON.parse(new URLSearchParams(req.postData()).get('state'));
+    return route.fulfill({json:{success:true,data:{revision:stored.revision+1}}});
+   }
    return route.fulfill({json:{success:true,data:{limited:false,items:[]}}});
   });
   await page.goto('https://today.test/');
@@ -47,7 +51,22 @@ try{
    await first.locator('#ms-flow-new summary').filter({hasText:'Link, date and topic'}).click();
    assert.equal(await first.locator('#ms-flow-new input[name=date]').isVisible(),true);
    assert.equal(await first.locator('#ms-flow-new input[name=link]').isVisible(),true);
+   const start=first.getByRole('button',{name:'Save campaign & choose platforms'});
+   const details=first.locator('details').first();
+   const link=first.locator('input[name=link]');
+   const name=first.locator('input[name=name]');
+   assert.equal(await start.evaluate(el=>Boolean(el.compareDocumentPosition(el.form.querySelector('details')) & Node.DOCUMENT_POSITION_FOLLOWING)),true);
+   assert.ok((await start.boundingBox()).height>=48);
+   await name.fill('Practice course');
+   await link.fill('unfinished link');
+   await details.locator('summary').click();
+   assert.equal(await link.isVisible(),false);
+   await start.click();
+   assert.equal(await link.isVisible(),true,'Studio should reveal an invalid optional field when continuing');
+   assert.equal(await link.evaluate(el=>el===document.activeElement),true);
+   assert.deepEqual(writes,[]);
    await first.getByRole('button',{name:'Back to Today'}).click();
+   await page.getByRole('button',{name:'Discard changes',exact:true}).click();
    await first.waitFor({state:'hidden'});
   }
   if(campaigns){
@@ -160,6 +179,22 @@ try{
   await dialog.getByRole('button',{name:'Plan my marketing',exact:true}).click();
   await page.getByRole('dialog',{name:'How far ahead should Dex plan?'}).waitFor();
   assert.deepEqual(writes,[]);
+  if(!campaigns){
+   await page.keyboard.press('Escape');
+   await page.getByRole('button',{name:'Create & publish',exact:true}).tap();
+   const first=page.getByRole('dialog',{name:'1 of 4 — Create a campaign'});
+   await first.locator('input[name=name]').fill('Fictional teaching session');
+   await first.getByRole('combobox',{name:'What are you promoting?'}).selectOption('Education course');
+   const start=first.getByRole('button',{name:'Save campaign & choose platforms'});
+   if(process.env.DTR_TODAY_SCREEN)await page.screenshot({path:'/tmp/dtr86-first-campaign.png'});
+   await start.tap();
+   await page.getByRole('dialog',{name:'2 of 4 — Choose your platforms'}).getByText('Fictional teaching session',{exact:true}).waitFor();
+   assert.deepEqual(writes,['dtrms_save'],'A minimal form should save once, without publishing');
+   assert.equal(stored.campaigns.length,1);
+   assert.equal(stored.campaigns[0].type,'Education course');
+   assert.equal(stored.campaigns[0].link,'');
+   assert.deepEqual(stored.campaigns[0].drafts,[]);
+  }
   assert.deepEqual(errors,[]);
   await page.close();
  }
