@@ -70,7 +70,7 @@ trait DTRMS_Newsletter_Setup {
             $out.='<a '.($step===$id?'aria-current="step" ':'').'href="'.esc_url(self::mail_screen($id)).'">'.esc_html($label).'</a>';
         $out.='</nav>';
         if($step==='setup'){
-            return $out.'<section><span class="dm-kicker">STEP 1 OF 3</span><h2>Start your local mailing list</h2><p>Subscribers are stored here in WordPress. People choose their interests and confirm by email before they can receive a newsletter.</p><form method="post">'.$nonce.self::setup_check('enable','Accept new signups',$on).'<button name="task" value="signup_settings">Save and choose where to show it</button></form></section>';
+            return $out.'<section><span class="dm-kicker">STEP 1 OF 3</span><h2>Start your local mailing list</h2><p>Subscribers are stored here in WordPress. People choose their interests and confirm by email before they can receive a newsletter.</p><form method="post">'.$nonce.self::setup_check('enable','Accept new signups',$on).'<button name="task" value="signup_settings">Save and choose where to show it</button></form><p><a href="'.esc_url(self::mail_screen('welcome')).'">Edit the welcome email</a></p></section>';
         }
         if($step==='placement'){
             $type=self::checkout_type();

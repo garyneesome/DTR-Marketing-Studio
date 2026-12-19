@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.66
+Stable tag: 0.275.67
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.67: Adds a guided editor and private preview for the existing post-confirmation welcome email. Keeps subscriber interests and the unsubscribe link intact.
 
 0.275.66: Assembles an editable weekly email from up to three approved Dex promotions over the next seven days. Does not save or send until the operator acts.
 

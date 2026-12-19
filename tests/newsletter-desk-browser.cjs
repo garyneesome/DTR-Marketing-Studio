@@ -17,6 +17,21 @@ module.exports = async function newsletterDesk(browser) {
     assert.equal(signup.options.dtrms_mail_enabled,false);
     assert.equal(placement.options.dtrms_mail_checkout_auto,true);
     assert.deepEqual(delivery.options.dtrms_mail_limits,{hour:150,day:37});
+    const runWelcome=(mode,fields)=>execFileSync(process.env.DTRMS_PHP||'php',['tests/newsletter-desk.php',mode,...(fields?[JSON.stringify(fields)]:[])],{encoding:'utf8'});
+    assert.match(runWelcome('welcome-no-access'),/Administrator access required/);
+    const welcomeFields={_wpnonce:'fixture',task:'welcome_preview',welcome_subject:'Welcome to the crew',welcome_body:'Glad you’re here.\nSee what’s coming next.'};
+    const welcomePreview=runWelcome('welcome-preview',welcomeFields);
+    const reviewed=welcomePreview.match(/name="welcome_review" value="([^"]+)"/)?.[1];
+    assert.ok(reviewed,'Preview should authorise only the exact reviewed copy');
+    const welcomeSave={...welcomeFields,task:'welcome_save',welcome_review:reviewed};
+    const welcomeResult=JSON.parse(runWelcome('welcome-save',welcomeSave));
+    assert.equal(welcomeResult.status,303);
+    assert.ok(welcomeResult.url.endsWith('welcome_saved=1'));
+    assert.deepEqual(welcomeResult.options.dtrms_newsletter_welcome,{subject:'Welcome to the crew',body:welcomeFields.welcome_body});
+    assert.deepEqual(welcomeResult.mail,[]);
+    assert.deepEqual(welcomeResult.scheduled,[]);
+    assert.match(runWelcome('welcome-stale',welcomeSave),/saved wording or this preview changed/);
+    assert.match(runWelcome('welcome-save',{...welcomeSave,welcome_body:'Edited after preview'}),/saved wording or this preview changed/);
     const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'delivery-with-draft', 'compose', 'compose-weekly', 'weekly', 'weekly-empty', 'promotion', 'shop-search', 'preview-waiting', 'preview-received', 'preview-rejected', 'preview-hostname'].map(key =>
         [key, execFileSync(process.env.DTRMS_PHP || 'php', ['tests/newsletter-desk.php', key], { encoding: 'utf8' })]));
     for (const width of [320, 1024]) {
@@ -52,10 +67,32 @@ module.exports = async function newsletterDesk(browser) {
             const screen=url.searchParams.get('preview_fixture')||(url.searchParams.has('weekly_digest')?'weekly':url.searchParams.has('promotion')?'promotion':url.searchParams.get('mail_step')||'home');
             await route.fulfill({ contentType: 'text/html', body: screens[screen] });
         });
+        const welcomePage=await browser.newPage({viewport:{width,height:800}});
+        await welcomePage.route('https://desk.test/**', async route=>{
+            const url=new URL(route.request().url());
+            if(url.pathname.endsWith('.js'))return route.fulfill({body:''});
+            if(route.request().method()==='POST'){
+                const values=Object.fromEntries(new URLSearchParams(route.request().postData()));
+                assert.equal(values.task,'welcome_preview');
+                return route.fulfill({contentType:'text/html',body:runWelcome('welcome-preview',values)});
+            }
+            return route.fulfill({contentType:'text/html',body:runWelcome('welcome')});
+        });
+        await welcomePage.goto('https://desk.test/?dtrms_mail=desk&mail_step=welcome');
+        await welcomePage.getByRole('textbox',{name:'Welcome subject'}).fill('Welcome to the crew');
+        await welcomePage.getByRole('textbox',{name:'Welcome message'}).fill('Glad you’re here.');
+        await welcomePage.getByRole('button',{name:'Preview welcome email'}).click();
+        await welcomePage.getByRole('heading',{name:'Welcome to the crew'}).waitFor();
+        assert.equal(await welcomePage.getByRole('link',{name:'Change interests or unsubscribe'}).count(),0);
+        assert.ok(await welcomePage.getByText('Change interests or unsubscribe',{exact:true}).isVisible());
+        assert.ok(await welcomePage.getByRole('button',{name:'Save welcome wording'}).isVisible());
+        assert.ok(await welcomePage.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+        await welcomePage.close();
         await page.goto('https://desk.test/?dtrms_mail=desk');
         assert.equal(await page.getByRole('checkbox').count(), 0);
         await page.getByRole('link', { name: 'Start guided setup' }).click();
         assert.equal(await page.getByRole('checkbox').count(), 1);
+        assert.match(await page.getByRole('link',{name:'Edit the welcome email'}).getAttribute('href'),/mail_step=welcome$/);
         await page.getByRole('link', { name: '2 · Where to show it' }).click();
         assert.ok(await page.getByText('Found this site’s classic WooCommerce checkout.').isVisible());
         assert.equal(await page.getByRole('checkbox', { name: /unticked signup/ }).isChecked(), false);

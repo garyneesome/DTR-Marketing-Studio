@@ -9,6 +9,7 @@ final class DTRMS_Newsletter {
     const TOPICS=['music'=>'Music releases','shop'=>'Merchandise and offers','radio'=>'Radio and events','education'=>'Mentoring and education'];
     const CONSENT='I agree to receive marketing emails from Dark Trooper Recordings about my selected topics. I can unsubscribe at any time.';
     const CHECKOUT_CONSENT='Email me Dark Trooper Recordings news about music, merchandise, offers, radio and education. I can unsubscribe at any time.';
+    const WELCOME='dtrms_newsletter_welcome';
     const BLOCK_OPT_IN='dtr-marketing-studio/newsletter-opt-in';
     // Request-local only. Never use an earlier draft's saved checkbox as consent.
     private static $block_opt_in_order=0;
@@ -559,10 +560,76 @@ final class DTRMS_Newsletter {
         if(!self::block_signup_enabled()||!$approved||!($order instanceof WC_Order)||$order->get_id()!==$approved)return;
         self::request($order->get_billing_email(),$order->get_billing_first_name(),implode(',',array_keys(self::TOPICS)),'checkout-block');
     }
-    private static function subscriber_mail($email,$subject,$intro,$topics,$url,$action,$note){
+    private static function default_welcome(){
+        return ['subject'=>'Welcome to Dark Trooper Recordings','body'=>'Thanks for joining us. Your subscription is confirmed.'];
+    }
+    private static function welcome_copy($subject,$body){
+        if(!is_string($subject)||!is_string($body))return null;
+        $subject=sanitize_text_field($subject);
+        $body=sanitize_textarea_field(str_replace(["\r\n","\r"],"\n",$body));
+        if(strlen($subject)>600||strlen($body)>4000||!preg_match('/^.{1,150}$/usD',$subject)||!preg_match('/^.{1,1000}$/usD',$body))return null;
+        return ['subject'=>$subject,'body'=>$body];
+    }
+    private static function welcome_message(){
+        $stored=get_option(self::WELCOME,[]);
+        return (is_array($stored)?self::welcome_copy($stored['subject']??null,$stored['body']??null):null)??self::default_welcome();
+    }
+    private static function welcome_review_key($current,$copy){
+        return 'dtr-welcome-copy-'.hash('sha256',wp_json_encode([$current,$copy]));
+    }
+    private static function welcome_desk($post){
+        if(!current_user_can('manage_options'))wp_die('Administrator access required.',403);
+        $current=self::welcome_message();
+        $url=self::mail_screen('welcome');
+        $draft=(!$post&&($_GET['original']??'')==='1')?self::default_welcome():$current;
+        $review=false;
+        $notice=(!$post&&($_GET['welcome_saved']??'')==='1')?'Welcome wording saved for future confirmations. No email was sent.':'';
+        if($post){
+            check_admin_referer('dtr-mail-desk');
+            $task=self::field('task');
+            $subject=self::field('welcome_subject');$body=self::field('welcome_body');
+            $copy=self::welcome_copy($subject,$body);
+            if(!$copy){
+                $draft=['subject'=>$subject,'body'=>$body];
+                $notice='Enter a subject of up to 150 characters and a message of up to 1,000 characters.';
+            }elseif($task==='welcome_preview'){
+                $draft=$copy;$review=true;
+            }elseif($task==='welcome_save'){
+                $draft=$copy;
+                if(!wp_verify_nonce(self::field('welcome_review'),self::welcome_review_key($current,$copy))){
+                    $notice='The saved wording or this preview changed. Review the message again before saving.';
+                }elseif($copy===$current||update_option(self::WELCOME,$copy,false)){
+                    wp_safe_redirect(add_query_arg('welcome_saved','1',$url),303);exit;
+                }else $notice='The wording could not be saved. Preview it again to retry.';
+            }
+        }
+        $nonce=wp_nonce_field('dtr-mail-desk','_wpnonce',false,false);
+        $out='<nav class="dm-nav" aria-label="Welcome email"><a href="'.esc_url(self::mail_screen('setup')).'">&larr; Signup setup</a><a href="'.esc_url(self::url()).'">Email home</a></nav><section><h2>Welcome email</h2><p>This is the email people already get after they confirm their signup. You can change its wording without adding another email. Subscribers’ interests and the private unsubscribe link are added automatically.</p>';
+        if($notice)$out.='<p class="dm-notice" role="status">'.esc_html($notice).'</p>';
+        if($review){
+            $out.='<h3>Preview of your welcome email</h3><p>Example interests only. No address or unsubscribe link is used in this preview.</p>'.
+                self::subscriber_html($draft['subject'],$draft['body'],'music,shop','','Change interests or unsubscribe','Keep this private link for future changes.');
+            $out.='<form method="post" action="'.esc_url($url).'">'.$nonce.
+                '<input type="hidden" name="welcome_review" value="'.esc_attr(wp_create_nonce(self::welcome_review_key($current,$draft))).'">'.
+                '<input type="hidden" name="welcome_subject" value="'.esc_attr($draft['subject']).'"><textarea hidden name="welcome_body">'.esc_textarea($draft['body']).'</textarea>'.
+                '<button name="task" value="welcome_save">Save welcome wording</button><p>No email is sent when you save. The wording applies only when someone confirms a future signup.</p></form>';
+        }
+        $out.='<form method="post" action="'.esc_url($url).'">'.$nonce.
+            '<label>Welcome subject<input name="welcome_subject" required maxlength="150" value="'.esc_attr($draft['subject']).'"></label>'.
+            '<label>Welcome message<textarea name="welcome_body" required maxlength="1000" rows="5">'.esc_textarea($draft['body']).'</textarea></label>'.
+            '<button name="task" value="welcome_preview">'.($review?'Preview revised wording':'Preview welcome email').'</button></form>'.
+            '<p><a href="'.esc_url(add_query_arg('original','1',$url)).'">Use original wording</a></p></section>';
+        self::page('Email marketing',$out);
+    }
+    private static function subscriber_html($subject,$intro,$topics,$url,$action,$note){
         $chosen=array_intersect_key(self::TOPICS,array_flip(explode(',',$topics)));
         $list=$chosen?'<p style="color:#d6e5da">Your interests<br><strong>'.esc_html(implode(' · ',$chosen)).'</strong></p>':'';
-        $html='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#101914;max-width:580px;margin:auto;color:white;font:17px/1.6 Arial,sans-serif"><tr><td style="border-top:5px solid #a2f481;padding:26px"><strong style="color:#a2f481">DARK TROOPER RECORDINGS</strong><h2 style="color:white;line-height:1.2">'.esc_html($subject).'</h2><p>'.esc_html($intro).'</p>'.$list.'<p><a style="display:inline-block;background:#a2f481;color:#101914;padding:14px 20px;border-radius:10px;font-weight:bold;text-decoration:none" href="'.esc_url($url).'">'.esc_html($action).'</a></p><p style="font-size:14px;color:#c1d0c5">'.esc_html($note).'</p></td></tr></table>';
+        $style=' style="display:inline-block;background:#a2f481;color:#101914;padding:14px 20px;border-radius:10px;font-weight:bold;text-decoration:none"';
+        $button=$url?'<a'.$style.' href="'.esc_url($url).'">'.esc_html($action).'</a>':'<span'.$style.'>'.esc_html($action).'</span>';
+        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#101914;max-width:580px;margin:auto;color:white;font:17px/1.6 Arial,sans-serif"><tr><td style="border-top:5px solid #a2f481;padding:26px"><strong style="color:#a2f481">DARK TROOPER RECORDINGS</strong><h2 style="color:white;line-height:1.2">'.esc_html($subject).'</h2><p>'.nl2br(esc_html($intro),false).'</p>'.$list.'<p>'.$button.'</p><p style="font-size:14px;color:#c1d0c5">'.esc_html($note).'</p></td></tr></table>';
+    }
+    private static function subscriber_mail($email,$subject,$intro,$topics,$url,$action,$note){
+        $html=self::subscriber_html($subject,$intro,$topics,$url,$action,$note);
         return wp_mail($email,$subject,$html,['Content-Type: text/html; charset=UTF-8']);
     }
     static function request($address,$name,$topics,$source){
@@ -596,7 +663,8 @@ final class DTRMS_Newsletter {
         if(!$row)return false;
         $manage=bin2hex(random_bytes(32));
         if(!$wpdb->update($table,['status'=>'active','confirmed'=>time(),'proof'=>hash('sha256',$manage)],['id'=>$row->id,'status'=>'pending','proof'=>$proof]))return false;
-        self::subscriber_mail($row->email,'Welcome to Dark Trooper Recordings','Thanks for joining us. Your subscription is confirmed.',$row->topics,add_query_arg('key',$manage,self::url('manage')),'Change interests or unsubscribe','Keep this private link for future changes.');
+        $welcome=self::welcome_message();
+        self::subscriber_mail($row->email,$welcome['subject'],$welcome['body'],$row->topics,add_query_arg('key',$manage,self::url('manage')),'Change interests or unsubscribe','Keep this private link for future changes.');
         return true;
     }
     // A trusted server adapter must verify its provider event before signing this payload.
@@ -671,6 +739,7 @@ final class DTRMS_Newsletter {
         }
         if($mode==='desk'){
             if(!DTRMS_Access::allowed())wp_die('Studio access required.',403);
+            if(($_GET['mail_step']??'')==='welcome')self::welcome_desk($post);
             self::desk($post);
         }
         $home='<p><a href="'.esc_url(home_url('/')).'">Return to website</a></p>';

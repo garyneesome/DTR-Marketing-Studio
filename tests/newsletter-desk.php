@@ -26,6 +26,7 @@ function wp_safe_redirect($url,$status){
 }
 function get_the_privacy_policy_link(){return '<a href="/privacy">Privacy policy</a>';}
 function wp_create_nonce($v){return $v.'-stub';}
+function wp_verify_nonce($nonce,$action){return hash_equals(wp_create_nonce($action),$nonce);}
 function wp_nonce_field($action,$name,$referer,$display){return '<input type="hidden" name="_wpnonce" value="fixture">';}
 function wp_date($v,$stamp=null){return gmdate($v,$stamp??time());}
 function wp_timezone_string(){return "Europe/London";}
@@ -82,6 +83,12 @@ $GLOBALS['test_uuid']=(int)(getenv('DTRMS_FIXTURE_UUID')?:0)*100;
 if(isset($argv[1])){
     $GLOBALS['test_page']=(object)['post_status'=>'publish','post_content'=>'[woocommerce_checkout]'];
     $_GET=['mail_step'=>$argv[1]];
+    if(in_array($argv[1],['welcome','welcome-preview','welcome-save','welcome-stale','welcome-no-access'],true)){
+        $GLOBALS['test_not_admin']=$argv[1]==='welcome-no-access';
+        if($argv[1]==='welcome-stale')$GLOBALS['opts'][DTRMS_Newsletter::WELCOME]=['subject'=>'Saved in another tab','body'=>'Do not overwrite.'];
+        if(isset($argv[2]))$_POST=json_decode($argv[2],true);
+        invoke('welcome_desk',isset($argv[2]));
+    }
     if($argv[1]==='settings-post'){
         $GLOBALS['opts']=['dtrms_mail_enabled'=>true];
         $GLOBALS['wpdb']=new class { public $prefix='wp_'; };

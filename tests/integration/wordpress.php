@@ -420,6 +420,17 @@ if($mode==='seed'){
   dtrms_ci_check(strpos($branded['message'],'DARK TROOPER RECORDINGS')!==false&&in_array('Content-Type: text/html; charset=UTF-8',$branded['headers'],true),'Branded subscriber mail');
  }
  dtrms_ci_check(strpos($mailbox[1]['message'],'Music releases')!==false&&strpos($mailbox[1]['message'],'Radio and events')===false,'Welcome email interests');
+ $earlierMail=$mailbox;$mailbox=[];
+ $customAddress='custom-welcome-fixture@example.org';
+ $wpdb->delete($tbl,['email'=>$customAddress]);
+ update_option(DTRMS_Newsletter::WELCOME,['subject'=>'Welcome to the crew','body'=>"Thanks for joining.\nSee you at the next show."],false);
+ dtrms_ci_check(DTRMS_Newsletter::request($customAddress,'Fixture','radio','signup')&&count($mailbox)===1,'Custom welcome must not send before consent');
+ $customToken=$extract($mailbox[0]);
+ dtrms_ci_check(DTRMS_Newsletter::confirm($customToken)&&!DTRMS_Newsletter::confirm($customToken)&&count($mailbox)===2,'Custom welcome must send once per confirmation');
+ dtrms_ci_check($mailbox[1]['to']===$customAddress&&$mailbox[1]['subject']==='Welcome to the crew'&&strpos($mailbox[1]['message'],'See you at the next show.')!==false&&strpos($mailbox[1]['message'],'Radio and events')!==false&&strpos($mailbox[1]['message'],'Change interests or unsubscribe')!==false&&$extract($mailbox[1])!=='','Custom welcome wording, topic or private unsubscribe link missing');
+ delete_option(DTRMS_Newsletter::WELCOME);
+ $wpdb->delete($tbl,['email'=>$customAddress]);
+ $mailbox=$earlierMail;
  $now=time();
  $visibleCopy=DTRMS_Newsletter::product_copy(['visibility'=>'visible']+$shopItem);
  $newCopy=DTRMS_Newsletter::product_copy(['visibility'=>'visible','onSale'=>false]+$shopItem);
