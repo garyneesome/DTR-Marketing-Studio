@@ -6,6 +6,7 @@ await require("./newsletter-desk-browser.cjs")(browser);
 await require("./website-image-browser.cjs")(browser);
 await require("./buffer-chain-browser.cjs")(browser);
 await require("./launch-wizard-browser.cjs")(browser);
+await require("./content-mobile-browser.cjs")(browser);
 await require("./dex-weekly-browser.cjs")(browser);
 for(const width of [1440,390]){
 const page=await browser.newPage({viewport:{width,height:900}});const errors=[];let trainingActive=false,externalDuringTraining=0;const writingAttempts=[];let imageStatusFixture={ready:true,configured:true,used:0,limit:3,reason:'ready',period:'day'},shortGroq=false,failAll=false,emptySearch=false,batchFixtureSearch=false,searchRequests=0;let fixtureImage='';const mediaFixtures=new Map();let mediaFail=false,workspaceFail=false,chunkInterrupted=false,chunkRetryCount=0;let mediaStores=0,pubCount=0;const pubReceipts=new Map(),avFixtures=new Map();page.on('pageerror',e=>errors.push(e.message));let nativeDialogs=0;page.on('dialog',d=>{nativeDialogs++;d.dismiss();});
@@ -65,6 +66,7 @@ await mobile.evaluate(()=>{window.previewDraws=0;const draw=DTRMSArt.draw;DTRMSA
 const tabs=mobile.getByRole('navigation',{name:'Mobile navigation'});await mobile.locator('.ms-mobile-tile-grid').first().waitFor();assert.ok(await mobile.locator('.ms-mobile-tile').evaluateAll(els=>els.length>0&&els.every(el=>el.getBoundingClientRect().height>=44)));assert.equal(await mobile.locator('.ms-mobile-deck-track').evaluate(el=>getComputedStyle(el).scrollSnapType),'x mandatory');assert.equal(await tabs.getByRole('button').count(),6);assert.equal(await tabs.locator('button svg').count(),6);assert.equal(await mobile.locator('.ms-top').getByText('PRIVATE WORKSPACE',{exact:true}).count(),0);assert.equal(await mobile.locator('.ms-shell>.ms-footer').count(),0);await tabs.getByRole('button',{name:'Content',exact:true}).tap();await mobile.getByRole('heading',{name:'Content studio',exact:true}).waitFor();await mobile.locator('.ms-phone-post .ms-publish-ready').waitFor();assert.equal(await mobile.locator('.ms-mobile-next .ms-btn.primary').count(),1);assert.equal(await mobile.locator('.ms-mobile-next .ms-btn.primary').innerText(),'Preview & publish');assert.equal(await mobile.getByRole('button',{name:'Create a post',exact:true}).count(),1);assert.equal(await mobile.locator('.ms-phone-post-actions').count(),0);assert.equal(await mobile.locator('#ms-phone-count').innerText(),'1 post shown');
 await mobile.locator('[data-action="jump-posts"]').tap();
 assert.ok(await mobile.locator('.ms-phone-library h3').evaluate(el=>el===document.activeElement));
+await mobile.locator('#ms-studio-filters > summary').tap();
 for(const layout of ['grid','list']){
  const toggle=mobile.locator('[data-action="post-layout:'+layout+'"]');
  await toggle.tap();
@@ -556,11 +558,13 @@ await pickerTabs.getByRole('button',{name:'Content',exact:true}).tap();
 await pickerPage.locator('#ms-studio-campaign').selectOption('first');assert.equal(await pickerPage.locator('.ms-mobile-content-guide .ms-btn.primary').count(),1);assert.equal(await pickerPage.locator('.ms-mobile-content-guide [data-action="quick-create:first"]').count(),1);
 await pickerPage.locator('#ms-studio-search').fill('stale query');
 await pickerPage.locator('[data-action="studio-filter:ready"]').tap();
+await pickerPage.locator('[data-tool-group="studio-tools"] > summary').tap();
 await pickerPage.getByRole('button',{name:'Campaign overview',exact:true}).tap();
 await pickerPage.getByRole('button',{name:'Saved content',exact:true}).tap();
 assert.equal(await pickerPage.locator('#ms-studio-campaign').inputValue(),'first');
 assert.equal(await pickerPage.locator('#ms-studio-search').inputValue(),'');
 assert.equal(await pickerPage.locator('[data-action="studio-filter:all"]').getAttribute('aria-pressed'),'true');
+await pickerPage.locator('[data-tool-group="studio-tools"] > summary').tap();
 await pickerPage.getByRole('button',{name:'Campaign calendar',exact:true}).tap();
 assert.equal(await pickerPage.locator('#ms-calendar-campaign').inputValue(),'first');
 await pickerPage.getByRole('button',{name:'Campaign content',exact:true}).tap();
