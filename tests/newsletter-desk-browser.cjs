@@ -16,7 +16,7 @@ module.exports = async function newsletterDesk(browser) {
     assert.equal(signup.options.dtrms_mail_enabled,false);
     assert.equal(placement.options.dtrms_mail_checkout_auto,true);
     assert.deepEqual(delivery.options.dtrms_mail_limits,{hour:150,day:37});
-    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'compose', 'promotion', 'shop-search'].map(key =>
+    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'compose', 'promotion', 'shop-search', 'preview-waiting', 'preview-received', 'preview-rejected'].map(key =>
         [key, execFileSync(process.env.DTRMS_PHP || 'php', ['tests/newsletter-desk.php', key], { encoding: 'utf8' })]));
     for (const width of [320, 1024]) {
         const page = await browser.newPage({ viewport: { width, height: 800 } });
@@ -30,6 +30,10 @@ module.exports = async function newsletterDesk(browser) {
             }
             if(route.request().method()==='POST'){
                 const values=Object.fromEntries(new URLSearchParams(route.request().postData()));
+                if(values.task==='receipt'){
+                    const body=execFileSync(process.env.DTRMS_PHP || 'php',['tests/newsletter-desk.php','preview-receipt',JSON.stringify(values)],{encoding:'utf8'});
+                    return route.fulfill({contentType:'text/html',body});
+                }
                 if(values.task==='reuse'){
                     const body=execFileSync(process.env.DTRMS_PHP || 'php',['tests/newsletter-desk.php','reuse',JSON.stringify(values)],{encoding:'utf8'});
                     return route.fulfill({contentType:'text/html',body});
@@ -40,7 +44,7 @@ module.exports = async function newsletterDesk(browser) {
                 const body=execFileSync(process.env.DTRMS_PHP || 'php',['tests/newsletter-desk.php',fixture,JSON.stringify(values)],{encoding:'utf8'});
                 return route.fulfill({contentType:'text/html',body});
             }
-            const screen=url.searchParams.has('promotion')?'promotion':url.searchParams.get('mail_step')||'home';
+            const screen=url.searchParams.get('preview_fixture')||(url.searchParams.has('promotion')?'promotion':url.searchParams.get('mail_step')||'home');
             await route.fulfill({ contentType: 'text/html', body: screens[screen] });
         });
         await page.goto('https://desk.test/?dtrms_mail=desk');
@@ -96,6 +100,7 @@ module.exports = async function newsletterDesk(browser) {
         await page.getByRole('heading',{name:'Review your email'}).waitFor();
         assert.ok(await page.getByRole('heading',{name:'Release preview'}).isVisible());
         assert.ok(await page.getByText('studio-operator@example.test',{exact:true}).isVisible());
+        assert.ok(await page.getByRole('link',{name:'Set up local signup'}).isVisible());
         assert.ok(await page.getByRole('button',{name:'Email saved preview to myself'}).isVisible());
         assert.equal(await page.getByRole('button',{name:/Queue for/}).count(),0);
         await page.goto('https://desk.test/?dtrms_mail=desk&mail_step=compose');
@@ -125,6 +130,35 @@ module.exports = async function newsletterDesk(browser) {
         await page.getByRole('button',{name:/Save and preview/}).click();
         await page.getByRole('heading',{name:'Friday radio'}).waitFor();
         assert.equal(await page.getByRole('button',{name:/Queue for/}).count(),0);
+        assert.deepEqual(errors,[]);
+        const reviewURL='https://desk.test/?dtrms_mail=desk&mail_step=preview&preview_fixture=';
+        await page.goto(reviewURL+'preview-waiting');
+        const check=page.getByRole('region',{name:'Test it yourself'});
+        const audience=page.getByRole('region',{name:'Check the audience'});
+        const retry=check.getByRole('button',{name:'Email saved preview to myself'});
+        await check.getByText('Check your inbox',{exact:true}).waitFor();
+        assert.equal(await retry.isVisible(),false);
+        assert.ok(await audience.getByText('1 confirmed subscriber matches the saved draft.').isVisible());
+        assert.equal(await page.getByRole('button',{name:'Queue for 1 subscriber'}).isVisible(),false);
+        await check.getByText('Send another test',{exact:true}).click();
+        assert.equal(await retry.isVisible(),true);
+        await check.getByText('Send another test',{exact:true}).click();
+        if(process.env.DTRMS_NEWSLETTER_SCREENSHOTS)await page.screenshot({path:process.env.DTRMS_NEWSLETTER_SCREENSHOTS+'/review-'+width+'.png',fullPage:true});
+        await check.getByRole('button',{name:'Mark test as received'}).click();
+        await check.getByText('Test received',{exact:true}).waitFor();
+        assert.ok(await page.getByRole('status').getByText(/No email was sent or queued/).isVisible());
+        assert.equal(await check.getByRole('button',{name:'Mark test as received'}).count(),0);
+        assert.equal(await retry.isVisible(),false);
+        await page.getByText('Schedule saved newsletter',{exact:true}).click();
+        const approved=page.getByRole('checkbox',{name:/approve sending/});
+        assert.equal(await approved.isChecked(),false);
+        assert.notEqual(await approved.getAttribute('required'),null);
+        await page.goto(reviewURL+'preview-rejected');
+        await check.getByText('Test failed',{exact:true}).waitFor();
+        assert.ok(await check.getByText(/FluentSMTP/).isVisible());
+        assert.equal(await retry.isVisible(),true);
+        assert.equal(await check.getByRole('button',{name:'Mark test as received'}).count(),0);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         assert.deepEqual(errors,[]);
         await page.close();
     }

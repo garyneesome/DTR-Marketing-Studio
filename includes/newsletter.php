@@ -268,23 +268,33 @@ final class DTRMS_Newsletter {
     private static function readiness_panel($uid,$draft,$nonce,$to,$count,$admin,$on,$limits){
         $history=self::preview_history($uid,$draft);
         $entry=self::preview_entry($uid,$draft,$to);
-        $out='<section data-dtr-mail-readiness><strong>Before sending</strong><ul>';
-        if($history)$out.='<li>'.esc_html($history).'</li>';
+        $receipt=self::can_record_receipt($entry)&&empty($entry['seen']);
+        $testForm=self::preview_test_form($uid,$draft,$nonce,$to);
+        $state=!empty($entry['seen'])?'Test received':($receipt?'Check your inbox':(!empty($entry)?'Test failed':'Not tested yet'));
+        if(!is_email($to))$state='Account email needed';
+        $out='<div class="dm-review" data-dtr-mail-readiness><section class="dm-test-check" aria-labelledby="dm-test-title"><span class="dm-kicker">PRIVATE TEST</span><h2 id="dm-test-title">Test it yourself</h2><strong class="dm-review-state"'.(!empty($entry['seen'])?' data-dm-received':'').'>'.esc_html($state).'</strong>';
+        if($history)$out.='<p>'.esc_html($history).'</p>';
+        $out.=self::preview_recipient($to);
+        if($receipt){
+            $out.='<form method="post">'.$nonce.'<input type="hidden" name="receipt" value="'.esc_attr(self::receipt_token($uid,$entry)).'"><button name="task" value="receipt">Mark test as received</button></form>';
+        }
+        if($testForm){
+            $out.=($receipt||!empty($entry['seen']))
+                ?'<details class="dm-retest"><summary>Send another test</summary><p>If the test is missing, check junk and your mail logs before trying again.</p>'.$testForm.'</details>'
+                :$testForm;
+        }
+        $out.='</section><section class="dm-audience-check" aria-labelledby="dm-audience-title"><span class="dm-kicker">SUBSCRIBER SEND</span><h2 id="dm-audience-title">Check the audience</h2>';
         if($on){
             $audience=$count>500?'More than 500 confirmed subscribers match. Narrow the audience.':
                 ($count?$count.' confirmed '.($count===1?'subscriber matches':'subscribers match').' the saved draft.':'No confirmed subscribers match the saved draft.');
             $topics=implode(self::personalised($draft)?' or ':' + ',array_intersect_key(self::TOPICS,array_flip(self::topics_for($draft))));
-            $out.='<li>Saved audience: '.esc_html($topics).'. '.esc_html($audience).'</li>';
-        }else $out.='<li>Local signup is off. You can still send yourself a test.</li>';
+            $out.='<p><strong>'.esc_html($topics).'</strong><br>'.esc_html($audience).'</p>';
+        }else $out.='<p>Local signup is off. You can still send yourself a test.</p>';
         if($admin){
-            if(!$limits||!$on)$out.='<li>Subscriber sending is off. Testing does not enable it.</li>';
-            else $out.='<li>Sending limits: '.(int)$limits['hour'].' per hour and '.(int)$limits['day'].' per day. This review does not queue the draft.</li>';
+            if(!$limits||!$on)$out.='<p>Subscriber sending is off. Testing does not enable it.</p><a class="dm-next-setup" href="'.esc_url(self::mail_screen($on?'delivery':'setup')).'">'.($on?'Open sending setup':'Set up local signup').' &rarr;</a>';
+            else $out.='<details class="dm-send-limits"><summary>Sending limits</summary><p>Sending limits: '.(int)$limits['hour'].' per hour and '.(int)$limits['day'].' per day.</p></details>';
         }
-        $out.='</ul>'.self::preview_recipient($to).self::preview_test_form($uid,$draft,$nonce,$to);
-        if(self::can_record_receipt($entry)&&empty($entry['seen'])){
-            $out.='<form method="post">'.$nonce.'<input type="hidden" name="receipt" value="'.esc_attr(self::receipt_token($uid,$entry)).'"><button name="task" value="receipt">Mark test as received</button></form>';
-        }
-        return $out.'</section>';
+        return $out.'</section></div>';
     }
     public static function failure_hint($message){
         if(preg_match('/\b(?:535|5\.7\.8)\b/i',$message))return 'Check mail account authentication.';
@@ -328,7 +338,8 @@ final class DTRMS_Newsletter {
         $ids=$ids??self::recipients($draft);
         if(!$ids||count($ids)>500)return $out;
         $count=count($ids);
-        return $out.'<details><summary>Schedule saved newsletter</summary><form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr(self::fingerprint($draft,$ids)).'"><p>'.esc_html($draft['subject']).' · '.esc_html(implode(self::personalised($draft)?' or ':' + ',array_intersect_key(self::TOPICS,array_flip(self::topics_for($draft))))).'</p><label>Start time ('.esc_html(wp_timezone_string()).', blank for next queue run)<input type="datetime-local" name="start"></label><p><label><input type="checkbox" name="approve" value="yes" required> I checked the saved preview and approve sending to '.$count.' confirmed subscribers.</label></p><button name="task" value="queue">Queue for '.$count.' subscribers</button></form></details>';
+        $people=$count===1?'subscriber':'subscribers';
+        return $out.'<details class="dm-schedule"><summary>Schedule saved newsletter</summary><form method="post">'.$nonce.'<input type="hidden" name="version" value="'.esc_attr(self::fingerprint($draft,$ids)).'"><p>'.esc_html($draft['subject']).' · '.esc_html(implode(self::personalised($draft)?' or ':' + ',array_intersect_key(self::TOPICS,array_flip(self::topics_for($draft))))).'</p><label>Start time ('.esc_html(wp_timezone_string()).', blank for next queue run)<input type="datetime-local" name="start"></label><p><label><input type="checkbox" name="approve" value="yes" required> I checked the saved preview and approve sending to '.$count.' confirmed '.$people.'.</label></p><button name="task" value="queue">Queue for '.$count.' '.$people.'</button></form></details>';
     }
     static function init(){
         foreach(['woocommerce_order_status_changed','woocommerce_order_refunded','woocommerce_payment_complete','woocommerce_update_order'] as $hook)add_action($hook,[__CLASS__,'update_sale'],99,1);

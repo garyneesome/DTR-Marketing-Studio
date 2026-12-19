@@ -21,7 +21,8 @@ function wp_safe_redirect($url,$status){
 function get_the_privacy_policy_link(){return '<a href="/privacy">Privacy policy</a>';}
 function wp_create_nonce($v){return $v.'-stub';}
 function wp_nonce_field($action,$name,$referer,$display){return '<input type="hidden" name="_wpnonce" value="fixture">';}
-function wp_date($v){return gmdate($v);}
+function wp_date($v,$stamp=null){return gmdate($v,$stamp??time());}
+function wp_timezone_string(){return "Europe/London";}
 function wp_timezone(){return new DateTimeZone('UTC');}
 function wp_get_current_user(){return (object)['user_email'=>'studio-operator@example.test'];}
 function get_current_user_id(){return 7;}
@@ -72,6 +73,26 @@ if(isset($argv[1])){
         invoke('desk',true);
     }
     $GLOBALS['wpdb']=new class { public $prefix='wp_'; };
+    if(in_array($argv[1],['preview-waiting','preview-received','preview-rejected','preview-receipt'],true)){
+        $draft=['subject'=>'June release','body'=>'A Friday release from the practice shop.','url'=>'','topic'=>'music'];
+        $GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=$draft;
+        $GLOBALS['opts']=['dtrms_mail_enabled'=>true,'dtrms_mail_limits'=>['hour'=>150,'day'=>500]];
+        $entry=['signature'=>invoke('preview_signature',$draft,wp_get_current_user()->user_email),
+            'time'=>1700000000,'attempt'=>'fixture-attempt','outcome'=>$argv[1]==='preview-rejected'?'rejected':'accepted'];
+        if($argv[1]==='preview-received')$entry['seen']=1700000010;
+        $GLOBALS['test_meta'][invoke('preview_key')]=$entry;
+        $GLOBALS['wpdb']=new class {
+            public $prefix='wp_';
+            function prepare($query,$values){return $query;}
+            function get_results($query){return [(object)['id'=>1,'topics'=>'music','proof'=>'fictional']];}
+        };
+        $_GET=['mail_step'=>'preview'];
+        if($argv[1]==='preview-receipt'){
+            $_POST=json_decode($argv[2],true);
+            invoke('desk',true);
+        }
+        invoke('desk',false);
+    }
     if(in_array($argv[1],['promotion','replace','stale','reuse'],true)){
         $GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=['subject'=>$argv[1]==='stale'?'Saved in another tab':'Earlier plain draft','body'=>'Keep this copy.','url'=>'','topic'=>'music'];
     }

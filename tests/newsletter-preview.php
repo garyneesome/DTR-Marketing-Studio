@@ -11,6 +11,10 @@ function is_wp_error($error){return $error instanceof WP_Error;}
 function is_email($email){return filter_var($email,FILTER_VALIDATE_EMAIL)!==false;}
 function esc_html($value){return htmlspecialchars($value,ENT_QUOTES,'UTF-8');}
 function esc_attr($value){return esc_html($value);}
+function esc_url($value){return esc_html($value);}
+function home_url($path,$scheme){return $scheme.'://preview.test'.$path;}
+function add_query_arg($key,$value,$url){return $url.(strpos($url,'?')===false?'?':'&').rawurlencode($key).'='.rawurlencode($value);}
+
 function sanitize_text_field($value){return trim(strip_tags($value));}
 function add_action($event,$handler){$GLOBALS['hooks'][$event][]=$handler;}
 function remove_action($event,$handler){
