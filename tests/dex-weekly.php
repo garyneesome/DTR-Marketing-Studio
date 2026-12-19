@@ -214,6 +214,24 @@ $shop_variations[106]->quantity=2;
 expect_week(DTRMS_Dex_Weekly::read(7)['shop']['productId']===31,'A different purchasable option should keep the parent recommendation valid.');
 $shop_products[31]->visibility='hidden';
 expect_week(!DTRMS_Dex_Weekly::read(7)['shop'],'Hidden variable listings must not be promoted implicitly.');
+$q=DTRMS_Dex_Weekly::read(7);
+expect_week($q['shopReplacementKey']==='shop-31','An unavailable recommendation must offer a replacement.');
+$replace=['mode'=>'shop-replace','week'=>$q['week'],'key'=>$q['shopReplacementKey']];
+action_week(array_merge($replace,['week'=>'2020-01-01']),false,409);
+action_week(array_merge($replace,['key'=>'shop-30']),false,409);
+$q=action_week($replace);
+expect_week(!$q['shop']&&$q['shopReplacementKey']==='shop-31','No match should retain the pin for a later retry.');
+$shop_products[31]->visibility='visible';
+action_week($replace,false,409); // Product recovered since the screen was opened.
+$shop_products[31]->visibility='hidden';
+$workspace[7]['campaigns'][]=campaign_week('used-product','2026-12-28','Merchandise',['nativeProductId'=>31]);
+expect_week(DTRMS_Dex_Weekly::read(7)['shopReplacementKey']==='','An already used shop suggestion should not rotate.');
+array_pop($workspace[7]['campaigns']);
+$shop_products[32]=new DexShopProduct(32,'Replacement cap');
+$before=$workspace;$scheduled=$events;
+$q=action_week($replace);
+expect_week($q['shop']['productId']===32&&$q['shopReplacementKey']===''&&$workspace===$before&&$events===$scheduled,'A successful replacement must pin another product without saving or scheduling anything.');
+action_week($replace,false,409);
 $clock=$sameWeek;
 $uid=8;$workspace[8]=['campaigns'=>[
  campaign_week('with-story','2026-12-28','Radio show',['drafts'=>[['kind'=>DTRMS_Dex_Weekly::STORY,'approved'=>true,'text'=>'Do not replace this Story']]]),

@@ -40,6 +40,12 @@ module.exports=async browser=>{
      }
      if(mode==='tiktok-off'){pack.tiktokEnabled=false;pack.items.forEach(i=>{i.drafts=i.drafts.filter(d=>d.platform!=='TikTok');});}
      if(mode==='shop-on')pack.shopEnabled=true;
+     if(mode==='shop-replace'){
+      assert.equal(p.get('key'),'shop-22');
+      assert.equal(p.get('week'),pack.week);
+      pack.shop={...fixtures.pack.originalShop,id:'shop-88',name:'Replacement cap',productId:88};
+      pack.shopReplacementKey='';
+     }
      if(mode==='shop-off')pack.shopEnabled=false;
      if(mode==='skip')pack.skipped.push(p.get('key'));
      data={weekly:pack};
@@ -108,6 +114,16 @@ module.exports=async browser=>{
    await shop.getByRole('heading').waitFor();
    assert.match(await shop.innerText(),/Sale ending soon · Listed sale ends/);
    const sale=pack.shop;
+   assert.equal(await dialog.getByRole('button',{name:'Find another shop product'}).count(),0);
+   pack.originalShop=sale;
+   pack.shop=null;pack.shopReplacementKey='shop-22';
+   await dialog.getByRole('button',{name:'Turn off shop suggestions'}).click();
+   await dialog.getByRole('button',{name:'Suggest a shop product'}).click();
+   await dialog.getByRole('button',{name:'Find another shop product'}).click();
+   await dialog.getByRole('heading',{name:'Replacement cap'}).waitFor();
+   assert.equal(await dialog.locator('.ms-dex-queue-group').filter({has:dialog.getByRole('heading',{name:'Replacement cap'})}).locator('input:checked').count(),0);
+   assert.equal(saves.length,0);
+
    pack.shop={...sale,reason:'new',hasOptions:true,saleEndsOn:'',saleEndsAt:0};
    await dialog.getByRole('button',{name:'Turn off shop suggestions'}).click();
    await dialog.getByRole('button',{name:'Suggest a shop product'}).click();

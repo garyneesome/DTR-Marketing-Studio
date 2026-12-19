@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.72
+Stable tag: 0.275.73
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.73: Find a replacement if the weekly WooCommerce suggestion is no longer eligible. No drafts are saved until selected.
 
 0.275.72: Dex can suggest recently added WooCommerce products with options, checks for a purchasable in-stock option again before saving, and leaves posts as drafts.
 

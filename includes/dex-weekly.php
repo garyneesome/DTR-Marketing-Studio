@@ -48,9 +48,7 @@ final class DTRMS_Dex_Weekly {
   if(!$name||strlen($name)>320||!is_string($link)||!$link||strlen($link)>1000)return null;
   $url=wp_parse_url($link);$home=wp_parse_url(home_url('/'));
   if(!in_array($url['scheme']??'',['http','https'],true)||empty($url['host'])||strcasecmp($url['host'],$home['host']??'')!==0||isset($url['user'])||isset($url['pass']))return null;
-  foreach($campaigns as $c){
-   if(is_array($c)&&((int)($c['nativeProductId']??0)===$id||($c['link']??'')===$link))return null;
-  }
+  if(self::has_shop_campaign($campaigns,$id,$link))return null;
   if($hasOptions&&!self::has_buyable_option($product))return null;
   return ['id'=>'shop-'.$id,'productId'=>$id,'name'=>$name,'link'=>$link,'date'=>$now->format('Y-m-d'),'type'=>'Shop product',
    'reason'=>$reason,'hasOptions'=>$hasOptions,'saleEndsAt'=>$saleEnd,'saleEndsOn'=>$saleEnd?wp_date('Y-m-d',$saleEnd,$now->getTimezone()):'','salePrice'=>$salePrice,'drafts'=>[
@@ -62,31 +60,42 @@ final class DTRMS_Dex_Weekly {
   $state=get_user_meta($uid,DTR_Marketing_Studio::META,true);
   return (array)($state['campaigns']??[]);
  }
+ private static function has_shop_campaign($campaigns,$id,$link){
+  foreach($campaigns as $c)if(is_array($c)&&((int)($c['nativeProductId']??0)===$id||($c['link']??'')===$link))return true;
+  return false;
+ }
  // Candidate lookup is bounded and uses only public product data, never orders or customers.
- private static function ending_sale($now,$campaigns){
+ private static function ending_sale($now,$campaigns,$exclude){
   $ids=get_posts(['post_type'=>'product','post_status'=>'publish','has_password'=>false,'fields'=>'ids','numberposts'=>24,
    'tax_query'=>[['taxonomy'=>'product_type','field'=>'slug','terms'=>['simple']]],
    'meta_query'=>['sale_until'=>['key'=>'_sale_price_dates_to','value'=>[$now->getTimestamp()+1,$now->modify('+7 days')->getTimestamp()],'compare'=>'BETWEEN','type'=>'NUMERIC']],
    'orderby'=>['sale_until'=>'ASC','ID'=>'ASC']]);
   foreach(array_slice((array)$ids,0,24) as $id){
+   if((int)$id===$exclude)continue;
    $item=self::shop_item(wc_get_product($id),$now,$campaigns,'sale');
    if($item)return $item;
   }
   return null;
  }
- private static function prepare_shop($uid,$now){
+ private static function prepare_shop($uid,$now,$replace=''){
   if(!self::shop_enabled($uid))return;
   // Pin the first suggestion for the week; toggling preferences or saving one caption does not rotate it.
   $key=self::key($uid,'shop_queue');$week=self::monday($now);$prior=get_option($key,[]);
-  if(($prior['week']??'')===$week&&!empty($prior['item']))return;
+  if($replace!==''){
+   if(self::read($uid)['shopReplacementKey']!==$replace||($prior['item']['id']??'')!==$replace)return;
+  }elseif(($prior['week']??'')===$week&&!empty($prior['item']))return;
+  $exclude=$replace!==''?(int)$prior['item']['productId']:0;
   $campaigns=self::campaigns($uid);$item=null;
   if(count($campaigns)<100){
-   $item=self::ending_sale($now,$campaigns);
+   $item=self::ending_sale($now,$campaigns,$exclude);
    if(!$item)foreach(wc_get_products(['status'=>'publish','type'=>['simple','variable'],'limit'=>20,'orderby'=>'date','order'=>'DESC','date_created'=>'>='.$now->modify('-14 days')->getTimestamp()]) as $product){
+    if((int)$product->get_id()===$exclude)continue;
     $item=self::shop_item($product,$now,$campaigns);
     if($item)break;
    }
   }
+  // Keep the original pin if no replacement exists, or if the original became eligible again.
+  if($replace!==''&&(!$item||self::read($uid)['shopReplacementKey']!==$replace))return;
   if(self::enabled($uid)&&self::shop_enabled($uid)&&get_option($key,[])===$prior)update_option($key,['week'=>$week,'item'=>$item],false);
  }
  static function read($uid){
@@ -94,7 +103,7 @@ final class DTRMS_Dex_Weekly {
   $now=current_datetime();$week=self::monday($now);
   $queue=get_option(self::key($uid,'queue'),[]);
   $ready=($queue['week']??'')===$week;
-  $shopOn=self::shop_enabled($uid);$shop=null;
+  $shopOn=self::shop_enabled($uid);$shop=null;$replace='';
   // Read-only live eligibility check, also used just before a draft is saved.
   if($on&&$shopOn){
    $saved=get_option(self::key($uid,'shop_queue'),[]);
@@ -107,6 +116,8 @@ final class DTRMS_Dex_Weekly {
      // Public captions stay evergreen; no price or deadline is baked into them.
      $item['date']=$fresh['date'];$item['reason']=$reason;$item['hasOptions']=$fresh['hasOptions'];$item['saleEndsOn']=$fresh['saleEndsOn'];
      unset($item['salePrice']);$shop=$item;
+    }elseif(!self::has_shop_campaign(self::campaigns($uid),(int)$item['productId'],$item['link'])){
+     $replace=$item['id'];
     }
    }
   }
@@ -116,7 +127,7 @@ final class DTRMS_Dex_Weekly {
   unset($item);
   $items=array_values(array_filter($items,static function($item){return !empty($item['drafts']);}));
   return ['enabled'=>$on,'week'=>$week,'prepared'=>$on&&($ready||$shop!==null),'items'=>$items,
-   'storyEnabled'=>$formats['Story'],'tiktokEnabled'=>$formats['TikTok'],'shopAvailable'=>self::shop_available(),'shopEnabled'=>$shopOn,'shop'=>$shop,
+   'storyEnabled'=>$formats['Story'],'tiktokEnabled'=>$formats['TikTok'],'shopAvailable'=>self::shop_available(),'shopEnabled'=>$shopOn,'shop'=>$shop,'shopReplacementKey'=>$replace,
    'skipped'=>$on&&($ready||$shop!==null)?(array)get_option(self::key($uid,'skip_'.$week),[]):[]];
  }
  static function run($uid){
@@ -208,6 +219,11 @@ final class DTRMS_Dex_Weekly {
    if(!self::enabled($uid)||!self::shop_available())wp_send_json_error(['message'=>'Start weekly preparation on a site with WooCommerce first.'],409);
    if($mode==='shop-on'){update_option(self::key($uid,'shop_on'),1,false);self::run($uid);}
    else delete_option(self::key($uid,'shop_on'));
+  }elseif($mode==='shop-replace'){
+   $data=self::read($uid);$key=$_POST['key']??'';
+   if(!is_string($key)||$key===''||$key!==$data['shopReplacementKey']||($_POST['week']??'')!==$data['week'])
+    wp_send_json_error(['message'=>'This shop suggestion changed. Reopen your weekly review.'],409);
+   self::prepare_shop($uid,current_datetime(),$key);
   }elseif(in_array($mode,['story-on','story-off','tiktok-on','tiktok-off'],true)){
    if(!self::enabled($uid))wp_send_json_error(['message'=>'Start weekly preparation first.'],409);
    $option=strpos($mode,'story-')===0?'story_on':'tiktok_on';
