@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),path=require('node:path');
 module.exports=async function bufferChain(browser){
- for(const mode of ['continue','already-sent','unverified','weekly-final','weekly-limited','weekly-blocked','weekly-overdue','late-companion','calendar-unavailable','three-platforms']){
+ for(const mode of ['continue','already-sent','unverified','weekly-final','weekly-limited','weekly-blocked','weekly-overdue','weekly-phone-due','weekly-phone-changed','late-companion','calendar-unavailable','three-platforms']){
   const page=await browser.newPage({viewport:{width:mode==='continue'?1120:390,height:850}});
   page.setDefaultTimeout(8000);
   const errors=[],posts=[],records=[],refreshes=[];page.on('pageerror',e=>errors.push(e.message));
@@ -45,8 +45,9 @@ module.exports=async function bufferChain(browser){
   });
   await page.goto('https://buffer-chain.test/');
   await page.addStyleTag({path:path.resolve('assets/studio.css')});
-  await page.evaluate(({grouped,weekly,third})=>{
+  await page.evaluate(({grouped,weekly,third,phone})=>{
    const posts=[{id:'instagram',kind:'Instagram post',text:'Instagram fixture caption',approved:true,packageDate:'2027-01-05'},{id:'facebook',kind:'Facebook post',text:'Facebook fixture caption',approved:true,packageDate:'2027-01-05'}];
+   if(phone)posts[1].manualReminderAt='2020-01-01T12:30:00Z';
    if(third)posts.push({id:'video',kind:'TikTok video',text:'TikTok fixture caption',approved:false,packageDate:'2027-01-05'});
    if(grouped)for(const post of posts){post.batchId='batch-one';post.batchLabel=weekly?'Dex weekly drafts':'Release promotion';}
    window.DTRMS={front:true,canConfigure:false,sessionUser:7,ajax:'https://buffer-chain.test/save',nonce:'fixture',state:{revision:0,brand:'DTR',publishingPrefs:{instagram:'Schedule through Buffer',facebook:'Schedule through Buffer'},welcome:true,onboarding:{stage:'complete'},campaigns:[{id:'fixture-campaign',name:'Fixture release',type:'Music release',date:'2027-01-05',drafts:posts}]}};
@@ -54,7 +55,7 @@ module.exports=async function bufferChain(browser){
     DTRMS.dexWeekly={week:'2027-01-04',enabled:false,items:[]};
     DTRMS.state.campaigns.unshift({id:'fixture-next',name:'Next fixture release',type:'Music release',date:'2027-01-06',drafts:[{id:'next-draft',kind:'Instagram post',text:'Next fixture caption',approved:true,packageDate:'2027-01-06',batchId:'batch-next',batchLabel:'Dex weekly drafts'}]});
    }
-  },{grouped:mode!=='already-sent',weekly,third:mode==='three-platforms'});
+  },{grouped:mode!=='already-sent',weekly,third:mode==='three-platforms',phone:mode.startsWith('weekly-phone-')});
   for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});
   await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).click();
   const dialog=page.getByRole('dialog');
@@ -70,6 +71,27 @@ module.exports=async function bufferChain(browser){
   if(mode==='unverified'){
    assert.equal(await next.count(),0);
    assert.ok(await dialog.getByText(/returned caption or artwork did not match/).isVisible());
+  }else if(mode.startsWith('weekly-phone-')){
+   await dialog.getByText('Facebook post still needs a check',{exact:true}).waitFor();
+   assert.equal(await dialog.getByRole('button',{name:'Open next saved promotion',exact:true}).count(),0);
+   await dialog.getByRole('button',{name:'Review Facebook post status',exact:true}).click();
+   const group=page.locator('.ms-flow-guide');
+   await group.getByRole('heading',{name:'Facebook post phone reminder is due',exact:true}).waitFor();
+   if(mode==='weekly-phone-changed')records.push(saved('facebook','fb-from-another-window',{...ref,id:'fb-booked'}));
+   await group.getByRole('button',{name:'Review phone reminder',exact:true}).click();
+   if(mode==='weekly-phone-changed'){
+    await dialog.getByRole('heading',{name:'Could not open the reminder',exact:true}).waitFor();
+    assert.equal(await dialog.getByRole('button',{name:'Review how to publish',exact:true}).count(),0);
+   }else{
+    await dialog.getByRole('heading',{name:'Your phone reminder is due',exact:true}).waitFor();
+    await dialog.getByText('Fixture release · Facebook post',{exact:true}).waitFor();
+    await dialog.getByRole('button',{name:'Review how to publish',exact:true}).click();
+    await dialog.getByRole('heading',{name:'Choose how to publish',exact:true}).waitFor();
+    assert.equal(await dialog.getByRole('button',{name:'Review & schedule',exact:true}).count(),0);
+    await dialog.getByText('Cancel the reminder before switching to Buffer.',{exact:true}).waitFor();
+   }
+   assert.deepEqual(posts,[['instagram','ig']]);
+   assert.deepEqual(refreshes,[]);
   }else if(mode==='weekly-overdue'){
    await dialog.getByText('Facebook post still needs a check',{exact:true}).waitFor();
    assert.equal(await dialog.getByRole('button',{name:'Open next saved promotion',exact:true}).count(),0);

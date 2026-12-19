@@ -1199,10 +1199,11 @@ function batchJourney(c,g,records=[],loaded=false,limited=false,now=Date.now()){
   return ['scheduled','sending'].includes(r?.status)&&r.receipt?.delivery==='automatic'&&!!r.receipt.id&&r.receipt.contentVerified!==false&&
    !d.manualPublishedOn&&!d.manualHandoffAt&&!manualReminder(d)&&Number.isFinite(due)&&due<=now&&scoped.filter(row=>row.draft===d.id).length===1;
  }):null;
- const check=issue||overdue;
+ const phoneDue=known&&weekly?items.find(({d,r})=>r?.status==='manualPlanned'&&Number.isFinite(Date.parse(r.due))&&Date.parse(r.due)<=now&&postReady(d)):null;
+ const check=issue||overdue||phoneDue;
  const ready=items.filter(({r})=>['ready','manual'].includes(r?.status)),planned=items.filter(({r})=>['scheduled','sending','manualPlanned'].includes(r?.status)).length,completed=items.filter(({r})=>['published','marked','manualDone'].includes(r?.status)).length;
  const quick=g.items.some(d=>d.crossBatch===true),action=!known?'check-records':check?'check-post':quick&&ready.length?'publish':next?'review':ready.length?'publish':'done';
- return {items,pending,next,check,overdue,ready,planned,completed,approved:g.items.filter(postReady).length,known,action};
+ return {items,pending,next,check,overdue,phoneDue,ready,planned,completed,approved:g.items.filter(postReady).length,known,action};
 }
 // Recover an unfinished promotion from saved campaigns, even without device navigation history.
 function resumablePromotion(campaigns,records=[],loaded=false,limited=false,preferred='',day=today()){

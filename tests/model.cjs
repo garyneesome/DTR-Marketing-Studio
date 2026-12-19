@@ -775,6 +775,15 @@ console.log('Dex recovers prior publishing attempts only with complete records, 
  assert.equal(journey([at(now)],true,true).overdue,null);
  assert.equal(journey([{...at(now),campaign:'wrong-campaign'}]).overdue,undefined);
  assert.equal(journey([at(now),{...at(now),key:'another-booking'}]).overdue,undefined);
+ const phoneAt=time=>({...paired,drafts:[{...paired.drafts[0],manualReminderAt:new Date(time).toISOString()},paired.drafts[1]]});
+ function phoneJourney(time,records=[],loaded=true,limited=false){
+  const c=phoneAt(time);return M.batchJourney(c,M.batchGroups(c)[0],records,loaded,limited,now);
+ }
+ assert.equal(phoneJourney(now).check.d.id,paired.drafts[0].id);
+ assert.equal(phoneJourney(now).phoneDue.r.status,'manualPlanned');
+ assert.equal(phoneJourney(now+1000).action,'done');
+ assert.equal(phoneJourney(now,[],true,true).phoneDue,null);
+ assert.equal(phoneJourney(now,[at(now-1000)]).phoneDue,undefined);
  assert.equal(M.dexWeeklyAfterGroup([paired,after],paired.id,paired.drafts[0].id,reviewWeek,{items:[at(now)],limited:false},now),null);
  assert.equal(M.dexWeeklyAfterGroup([paired,after],paired.id,paired.drafts[0].id,reviewWeek,{items:[at(now+1000)],limited:false},now).x.id,after.id);
  const pendingSibling={key:'unresolved',campaign:paired.id,draft:'source-facebook',receipt:{state:'pending'}};

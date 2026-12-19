@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.62
+Stable tag: 0.275.63
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.63: Shows a due manual phone reminder in the saved promotion and checks the exact post before opening its publishing choices.
 
 0.275.62: Flags exact overdue automatic Buffer bookings in Dex promotions and lets you check the existing post without sending again.
 
