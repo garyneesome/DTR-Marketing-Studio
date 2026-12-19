@@ -20,7 +20,7 @@ module.exports=async browser=>{
    state:{revision:0,welcome:true,onboarding:{stage:'complete'},campaigns:[{id:'release',name:'Saved test release',type:'Music release',drafts:[
     {id:'resume',kind:'Instagram post',text:'Listen using the saved draft',approved:false,resumeStep:'artwork'},
     {id:'ready',kind:'Facebook post',text:'Ready to go',approved:true,imageId:'a'.repeat(64)},
-    {id:'grouped',kind:'Facebook post',text:'Grouped draft only',approved:false,batchId:'promotion',batchLabel:'First promotion'}
+    {id:'grouped',kind:'Facebook post',text:'Grouped draft only',approved:false,imageId:'a'.repeat(64),post:{postFormat:'Landscape promotion'},batchId:'promotion',batchLabel:'First promotion'}
    ]},{id:'empty',name:'No artwork yet',type:'Other',drafts:[]}]}};});
   for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});
   const recent=page.locator('.ms-mobile-deck [data-action="open:release"]');
@@ -39,6 +39,7 @@ module.exports=async browser=>{
   const postImage=results.locator('[data-phone-thumb="ready"]');
   await postImage.scrollIntoViewIfNeeded();
   await postImage.locator('img:not([hidden])').waitFor();
+  const firstRendered=await postImage.locator('img').getAttribute('src');
   const layout=await postImage.evaluate(el=>({width:el.offsetWidth,above:el.getBoundingClientRect().bottom<=el.nextElementSibling.getBoundingClientRect().top}));
   assert.ok(layout.width>=width-105&&layout.above,'A saved image fills the phone card above its text');
   assert.ok(await results.locator('[data-phone-thumb="resume"]').evaluate(el=>el.offsetWidth<100),'A card without saved artwork stays compact');
@@ -47,7 +48,11 @@ module.exports=async browser=>{
   assert.ok(await resume.evaluate(el=>el.offsetHeight>=44&&el.scrollWidth<=el.clientWidth+1));
   assert.equal(await results.locator('[data-phone-thumb="grouped"]').count(),0);
   await search.fill('grouped draft');
-  await results.locator('[data-phone-thumb="grouped"]').waitFor();
+  const alternate=results.locator('[data-phone-thumb="grouped"]');
+  await alternate.scrollIntoViewIfNeeded();
+  await alternate.locator('img:not([hidden])').waitFor();
+  assert.notEqual(await alternate.locator('img').getAttribute('src'),firstRendered,'Different designs must still render separately');
+  assert.equal(actions.filter(a=>a==='dtrms_media_read').length,1,'A differently styled draft reuses the same original artwork read');
   assert.equal(await count.innerText(),'1 post shown');
   assert.equal(await results.getByRole('button',{name:/^Resume/}).count(),0);
   await search.fill('no matches here');
@@ -82,6 +87,15 @@ module.exports=async browser=>{
   await cover.waitFor();
   assert.ok(await cover.evaluate(el=>el.offsetWidth>=el.closest('.ms-campaign-mobile-card').offsetWidth-40));
   assert.equal(await page.locator('.ms-campaign-mobile-card').filter({hasText:'No artwork yet'}).locator('.ms-campaign-card-cover').count(),0);
+  assert.equal(actions.filter(a=>a==='dtrms_media_read').length,1,'The phone can reuse artwork across Today, Content and Campaigns');
+  // Simulate leaving the app; a fresh view must check WordPress again.
+  await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true})));
+  await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).tap();
+  const again=page.locator('#ms-phone-posts [data-phone-thumb="ready"]');
+  await again.evaluate(el=>el.scrollIntoView({block:"center"}));
+  await again.locator('img:not([hidden])').waitFor();
+  assert.equal(actions.filter(a=>a==='dtrms_media_read').length,2,'Leaving the page clears both original artwork and rendered previews');
+  await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Campaigns',exact:true}).tap();
   await artworkCampaign.getByRole('button',{name:'Open',exact:true}).tap();
   await page.getByRole('heading',{name:'Saved test release'}).waitFor();
   assert.ok(actions.length>0&&actions.every(a=>['dtrms_pub_calendar','dtrms_media_read'].includes(a)));

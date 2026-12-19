@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.86
+Stable tag: 0.275.87
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.87: Reuse recent private artwork reads between mobile previews and the media library in a small, short-lived tab cache. No artwork is stored on the device for offline use.
 
 0.275.86: Start a mobile campaign with a name and a type. Keep the next step above optional fields and reveal any invalid field that was folded away.
 
