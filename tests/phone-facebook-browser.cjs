@@ -2,7 +2,7 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('node:path');
 const browser=await chromium.launch({headless:true,...(process.env.DTR_CHROMIUM?{executablePath:process.env.DTR_CHROMIUM}:{})});
 try{
- for(const {viewport,completion} of [{viewport:{width:390,height:844}},{viewport:{width:320,height:530}},{viewport:{width:390,height:844},completion:'already-booked'},{viewport:{width:390,height:844},completion:'unavailable'}]){
+ for(const {viewport,completion} of [{viewport:{width:390,height:844}},{viewport:{width:320,height:530}},{viewport:{width:390,height:844},completion:'already-booked'},{viewport:{width:390,height:844},completion:'unavailable'},{viewport:{width:390,height:844},completion:'previous-attempt'}]){
   const page=await browser.newPage({viewport,isMobile:true,hasTouch:true}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   let saved=null,revision=0,publishes=0,unexpectedRequests=0,calendarItems=[],testCompletion=false,holdCheck=null,checkIntercepted=false,signalCheck;
@@ -141,8 +141,16 @@ try{
    let checkDeadline;
    try{await Promise.race([checkArrived,new Promise((_,reject)=>{checkDeadline=setTimeout(()=>reject(Error('No refresh after the saved manual confirmation')),3500);})]);}finally{clearTimeout(checkDeadline);}
    if(completion==='already-booked')calendarItems=[{key:'booked-in-another-tab',campaign:'release',draft:'instagram-draft',receipt:{id:'instagram-booking',delivery:'automatic',state:'queued',status:'scheduled'}}];
+   if(completion==='previous-attempt')calendarItems=[{key:'instagram-pending',campaign:'release',draft:'instagram-draft',receipt:{state:'pending'}}];
    holdCheck();
-   if(completion==='already-booked')await guide.getByText('Next saved promotion: Next test release',{exact:true}).waitFor();
+   if(completion==='previous-attempt'){
+    await guide.getByText('Instagram post still needs a check',{exact:true}).waitFor();
+    assert.equal(await guide.getByRole('button',{name:'Open next saved promotion',exact:true}).count(),0);
+    await guide.getByRole('button',{name:'Review Instagram post status',exact:true}).tap();
+    const group=page.locator('.ms-flow-guide');
+    await group.getByText('Test release',{exact:true}).waitFor();
+    await group.getByRole('button',{name:'Resolve previous attempt',exact:true}).waitFor();
+   }else if(completion==='already-booked')await guide.getByText('Next saved promotion: Next test release',{exact:true}).waitFor();
    else{
     await guide.getByText(/Your confirmation is saved/).waitFor();
     assert.equal(await guide.getByRole('button',{name:'Open next saved promotion',exact:true}).count(),0);

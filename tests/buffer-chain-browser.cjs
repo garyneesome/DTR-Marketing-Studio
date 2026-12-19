@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),path=require('node:path');
 module.exports=async function bufferChain(browser){
- for(const mode of ['continue','already-sent','unverified','weekly-final','weekly-limited','late-companion','calendar-unavailable','three-platforms']){
+ for(const mode of ['continue','already-sent','unverified','weekly-final','weekly-limited','weekly-blocked','late-companion','calendar-unavailable','three-platforms']){
   const page=await browser.newPage({viewport:{width:mode==='continue'?1120:390,height:850}});
   page.setDefaultTimeout(8000);
   const errors=[],posts=[],records=[];page.on('pageerror',e=>errors.push(e.message));
@@ -30,6 +30,7 @@ module.exports=async function bufferChain(browser){
     const draft=p.get('draft');posts.push([draft,p.get('channel')]);
     const receipt=draft==='instagram'?{...ref,...(mode==='unverified'?{contentVerified:false}:{})}:{...ref,id:'fb-receipt'};
     records.push(saved(draft,draft+'-key',receipt));data={receipt};
+    if(mode==='weekly-blocked'&&draft==='instagram')records.push(saved('facebook','fb-pending',{state:'pending'}));
     if(mode==='late-companion'&&draft==='instagram')records.push(saved('facebook','other-window',{...ref,id:'other-fb'}));
    }
    if(action==='dtrms_save')data={revision:1};
@@ -62,6 +63,15 @@ module.exports=async function bufferChain(browser){
   if(mode==='unverified'){
    assert.equal(await next.count(),0);
    assert.ok(await dialog.getByText(/returned caption or artwork did not match/).isVisible());
+  }else if(mode==='weekly-blocked'){
+   await dialog.getByText('Facebook post still needs a check',{exact:true}).waitFor();
+   assert.equal(await next.count(),0);
+   assert.equal(await dialog.getByRole('button',{name:'Open next saved promotion',exact:true}).count(),0);
+   await dialog.getByRole('button',{name:'Review Facebook post status',exact:true}).click();
+   const group=page.locator('.ms-flow-guide');
+   await group.getByText('Fixture release',{exact:true}).waitFor();
+   await group.getByRole('button',{name:'Resolve previous attempt',exact:true}).waitFor();
+   assert.deepEqual(posts,[['instagram','ig']]);
   }else if(mode==='late-companion'||mode==='calendar-unavailable'){
    await dialog.getByText('Checking your saved promotions…',{exact:true}).waitFor({state:'hidden'});
    assert.equal(await next.count(),0);

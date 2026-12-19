@@ -299,12 +299,12 @@ function publishingReceipt(r){
   (r.id?'<p>Reference: '+e(r.id)+'</p>':'')+(r.dueAt?'<p>Scheduled time: '+e(new Date(r.dueAt).toLocaleString())+'</p>':'')+
   (r.delivery==='notification'?'<p>You will need to finish publishing through your Buffer mobile reminder.</p>':'')+
   '<p><a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer">Open Buffer to check, reschedule or cancel ↗</a></p>';
- const display=(next,checking=false,following=null,historyIssue=false)=>{
-  const nextAction=next?btn((next.action==='review'?'Review ':'Continue to ')+next.kind,'phone-next-platform:'+sourceCampaign.id+'|'+source.id+'|'+next.draftId,'primary'):dexFollowingButton(following);
+ const display=(next,checking=false,following=null,historyIssue=false,blocked=null)=>{
+  const nextAction=blocked?completionCheckButton(blocked):next?btn((next.action==='review'?'Review ':'Continue to ')+next.kind,'phone-next-platform:'+sourceCampaign.id+'|'+source.id+'|'+next.draftId,'primary'):dexFollowingButton(following);
   const back=historyIssue&&source?.batchId?btn('Open saved promotion','flow-open:'+sourceCampaign.id+'|'+source.batchId,'primary'):'';
-  const footer=r.state==='pending'&&session?btn('Resolve previous attempt','pub-check-attempt','primary'):nextAction+back+btn('Finish','close',next||following||back?'quiet':'primary');
+  const footer=r.state==='pending'&&session?btn('Resolve previous attempt','pub-check-attempt','primary'):nextAction+back+btn('Finish','close',next||following||back||blocked?'quiet':'primary');
   show(r.state==='queued'?'Sent to Buffer':'Check your Buffer queue',body+
-   (next?'<p class="ms-context-guide"><strong>Next up: '+e(next.kind)+'</strong><br>Continue with the saved post. You will review it before sending.</p>':checking?'<p role="status">Checking your saved promotions…</p>':historyIssue?'<p class="ms-context-guide">Studio could not check all saved publishing records. Your Buffer receipt is still saved. Open the promotion or calendar to check before continuing.</p>':dexFollowingSummary(following)),footer+
+   (next?'<p class="ms-context-guide"><strong>Next up: '+e(next.kind)+'</strong><br>Continue with the saved post. You will review it before sending.</p>':checking?'<p role="status">Checking your saved promotions…</p>':historyIssue?'<p class="ms-context-guide">Studio could not check all saved publishing records. Your Buffer receipt is still saved. Open the promotion or calendar to check before continuing.</p>':blocked?completionCheckSummary(blocked):dexFollowingSummary(following)),footer+
    (accepted&&!source?.batchId&&!next&&!checking&&!historyIssue?crossPlatformButton(sourceCampaign,source):'')+btn('Open publishing calendar','nav:publishing','quiet'),{lesson:false,publishing:true,simpleGuide:true});
  };
  calendarLoaded=false;
@@ -316,7 +316,8 @@ function publishingReceipt(r){
    applyCalendarSnapshot(data);
    if(!calendarLoaded||calendarLimited){display(null,false,null,true);return;}
    const next=M.nextPlatformDraft(sourceCampaign,source,calendarRecords,true,false);
-   display(next,false,weekly&&!next?dexFollowing(sourceCampaign,source):null);
+   const blocked=next?null:completionCheck(sourceCampaign,source);
+   display(next,false,weekly&&!next&&!blocked?dexFollowing(sourceCampaign,source):null,false,blocked);
   }).catch(()=>{if(modal===ref)display(null,false,null,true);});
  }
 
@@ -2890,6 +2891,20 @@ function publishingPreferencesForm(){
  const names=[['instagram','Instagram'],['facebook','Facebook'],['tiktok','TikTok / short video'],['story','Stories']];
  return `<form id="ms-publishing-preferences"><p>Choose the method to recommend for each platform. You always confirm the actual publishing action.</p>${names.map(([key,label])=>select(label,key,M.publishingPreferenceOptions,M.publishingPreference(Object.keys(M.publishingPlatformKeys).find(k=>M.publishingPlatformKeys[k]===key),state.publishingPrefs))).join('')}${submit('Save publishing preferences')}</form>`;
 }
+// A receipt can finish one post while another in the same group still needs attention.
+function completionCheck(x,d){
+ if(!x||!d?.batchId||!calendarLoaded||calendarLimited||sessionMismatch)return null;
+ const group=M.batchGroups(x).find(g=>g.id===d.batchId);
+ const item=group?M.batchJourney(x,{...group,items:group.items.filter(post=>post.id!==d.id)},calendarRecords,true,false).check:null;
+ return item?{x,group,...item}:null;
+}
+function completionCheckSummary(check){
+ const advice={manualCheck:'Check whether the earlier phone post is live before trying again.',uncertain:'The previous Buffer attempt isn’t confirmed. Check it before trying again.',error:'Buffer reported a problem. Check the existing attempt before trying again.',approval:'The saved draft needs approval in Buffer.',reminder:'Finish publishing from the Buffer mobile reminder.'};
+ return '<p class="ms-context-guide"><strong>'+e(check.d.kind)+' still needs a check</strong><br>'+e(advice[check.r.status]||'Review the earlier publishing record before continuing.')+'</p>';
+}
+function completionCheckButton(check){
+ return btn('Review '+check.d.kind+' status','flow-open:'+check.x.id+'|'+check.group.id,'primary');
+}
 function dexFollowing(x,d){
  if(!calendarLoaded||calendarLimited||calendarBusy||busy||dirty||err||sessionMismatch)return null;
  return M.dexWeeklyAfterGroup(state.campaigns,x.id,d.id,dexWeekPack.week,{items:calendarRecords,limited:false});
@@ -2907,12 +2922,12 @@ function manualCompletion(x,d){
  const context='<div class="ms-publication-complete"><span class="ms-publication-complete-icon" aria-hidden="true">✓</span><div><strong>'+e(d.kind)+'</strong><small>'+e(x.name)+'</small><small>Confirmation saved · '+e(date(d.manualPublishedOn))+'</small></div></div>';
  const progress=journey?.known?'<div class="ms-publication-progress"><p><strong>'+e(group.label)+'</strong></p><div class="ms-publication-counts"><div><strong>'+journey.completed+'</strong><small>Recorded or sent</small></div><div><strong>'+journey.planned+'</strong><small>Planned</small></div><div><strong>'+journey.ready.length+'</strong><small>Ready</small></div><div><strong>'+journey.pending.length+'</strong><small>To review</small></div></div>'+(journey.check?'<p class="ms-muted">A publishing record also needs checking. Open your promotion to review it.</p>':'')+'</div>':'';
  if(group&&isWeeklyDexGroup(group.label)){
-  const display=(companion,following,checking=false,historyIssue=false)=>{
-   const back=btn('Back to promotion','flow-open:'+x.id+'|'+group.id,companion||following?'quiet':'primary');
+  const display=(companion,following,checking=false,historyIssue=false,blocked=null)=>{
+   const back=btn('Back to promotion','flow-open:'+x.id+'|'+group.id,companion||following||blocked?'quiet':'primary');
    const nextLabel=companion?.action==='publish'?'Choose how to publish '+companion.kind:companion?'Review '+companion.kind+' next':'';
-   const nextAction=companion?btn(nextLabel,'phone-next-platform:'+x.id+'|'+d.id+'|'+companion.draftId,'primary'):dexFollowingButton(following);
+   const nextAction=blocked?completionCheckButton(blocked):companion?btn(nextLabel,'phone-next-platform:'+x.id+'|'+d.id+'|'+companion.draftId,'primary'):dexFollowingButton(following);
    show('Manual publication recorded',context+'<p>Studio saved your confirmation. It did not verify the post with the social platform.</p>'+
-    (companion?'<p>Continue with the saved '+e(companion.kind)+'. Nothing will be sent automatically.</p>':checking?'<p role="status">Checking your saved promotions…</p>':historyIssue?'<p class="ms-context-guide">Studio could not check all saved publishing records. Your confirmation is saved. Go back to the promotion to check what is still left to post.</p>':dexFollowingSummary(following)),nextAction+back+btn('Close','close','text-link'),{lesson:false,simpleGuide:true,mobileSheet:front});
+    (companion?'<p>Continue with the saved '+e(companion.kind)+'. Nothing will be sent automatically.</p>':checking?'<p role="status">Checking your saved promotions…</p>':historyIssue?'<p class="ms-context-guide">Studio could not check all saved publishing records. Your confirmation is saved. Go back to the promotion to check what is still left to post.</p>':blocked?completionCheckSummary(blocked):dexFollowingSummary(following)),nextAction+(blocked?'':back)+btn('Close','close','text-link'),{lesson:false,simpleGuide:true,mobileSheet:front});
   };
   calendarLoaded=false;
   display(null,null,true);
@@ -2922,7 +2937,8 @@ function manualCompletion(x,d){
    applyCalendarSnapshot(data);
    if(!calendarLoaded||calendarLimited){display(null,null,false,true);return;}
    const companion=M.nextPlatformDraft(x,d,calendarRecords,true,false);
-   display(companion,companion||!Object.hasOwn(cfg,'dexWeekly')?null:dexFollowing(x,d));
+   const blocked=companion?null:completionCheck(x,d);
+   display(companion,companion||blocked||!Object.hasOwn(cfg,'dexWeekly')?null:dexFollowing(x,d),false,false,blocked);
   }).catch(()=>{if(modal===ref)display(null,null,false,true);});
 
   return;
