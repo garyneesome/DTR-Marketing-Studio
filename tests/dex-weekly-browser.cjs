@@ -509,6 +509,66 @@ module.exports=async browser=>{
    assert.equal(await progress.count(),0);
    assert.equal(saves.length,beforePublishPreview+1);
 
+   // Restore the studio with deliberate saved follow-ups, and no live accounts.
+   calendarLimited=false;
+   calendarItems.length=0;
+   const day=await page.evaluate(()=>DTRMSModel.today()),stamp=day+'T00:00:00Z';
+   const savedPosts=[
+    {id:'handoff',name:'Phone check release',kind:'Instagram post',data:{manualHandoffAt:stamp}},
+    {id:'local',name:'Local reminder release',kind:'Facebook post',data:{manualReminderAt:stamp}},
+    {id:'buffer',name:'Buffer reminder release',kind:'Instagram post',data:{}}
+   ];
+   workspace={...workspace,campaigns:savedPosts.map(({id,name,kind,data})=>({
+    id,name,type:'Music release',date:day,drafts:[{id:id+'-draft',kind,text:name+' wording',approved:true,
+      batchId:id+'-batch',batchLabel:'Dex weekly drafts',packageDate:day,...data}]
+   }))};
+   pack={...pack,week:day,items:[],shop:null};
+   await page.goto('https://studioweek.test/');
+   await page.addStyleTag({path:path.resolve('assets/studio.css')});
+   for(const asset of ['model','artwork','training','music','av'])await page.addScriptTag({path:path.resolve('assets/'+asset+'.js')});
+   await page.evaluate(({front,workspace,pack})=>{window.DTRMS={front,version:'0.275.56',ajax:'https://studioweek.test/ajax',nonce:'test',state:workspace,dexWeekly:pack};},{front,workspace,pack});
+   calendarItems.push({key:'notification',campaign:'buffer',draft:'buffer-draft',channel:'Demo Instagram account',channelId:'ig',receipt:{state:'saved',status:'sent',delivery:'notification',id:'notification-ref',notificationStatus:'reminderSent'}});
+   await page.addScriptTag({path:path.resolve('assets/studio.js')});
+   if(await guide.count())await guide.click();
+   await enter();
+   const callout=dialog.locator('[aria-labelledby="ms-dex-followup-title"]');
+   await callout.getByRole('button',{name:'Check phone publication',exact:true}).click();
+   await dialog.getByRole('heading',{name:'Check your earlier phone post',exact:true}).waitFor();
+   await dialog.getByText('Phone check release',{exact:true}).waitFor();
+   assert.equal(await dialog.getByRole('button',{name:/Prepare for sharing|Review & schedule/}).count(),0);
+   await dialog.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   await callout.getByRole('button',{name:'Check phone publication',exact:true}).waitFor();
+   calendarItems.push({key:'new-handoff-receipt',campaign:'handoff',draft:'handoff-draft',receipt:{state:'saved',status:'sent',delivery:'automatic',id:'now-sent'}});
+   await callout.getByRole('button',{name:'Check phone publication',exact:true}).click();
+   await dialog.getByText(/saved post or its publishing status changed/).waitFor();
+   assert.equal(await dialog.getByRole('button',{name:'Record manual publication'}).count(),0);
+   await dialog.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   await callout.getByRole('button',{name:'Review Buffer reminder',exact:true}).click();
+   await dialog.getByRole('heading',{name:'Finish a Buffer mobile reminder',exact:true}).waitFor();
+   await dialog.getByText('Demo Instagram account',{exact:true}).waitFor();
+   assert.ok(await dialog.getByRole('link',{name:'Open Buffer ↗',exact:true}).isVisible());
+   assert.deepEqual(statusChecks,['progress-1'],'Opening the follow-up guide never makes a live Buffer request');
+   calendarItems[0].receipt.status='needs_approval';
+   await dialog.getByRole('button',{name:'Check Buffer status',exact:true}).click();
+   await dialog.getByText(/saved post or its publishing status changed/).waitFor();
+   assert.deepEqual(statusChecks,['progress-1'],'A different state cannot be checked using an old button');
+   await dialog.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   await callout.getByRole('button',{name:'Review Buffer approval',exact:true}).click();
+   await dialog.getByRole('heading',{name:'A post is awaiting approval in Buffer',exact:true}).waitFor();
+   assert.equal(await dialog.getByRole('button',{name:/^Approve|^Publish/}).count(),0);
+   await dialog.getByRole('button',{name:'Check Buffer status',exact:true}).click();
+   await dialog.getByRole('heading',{name:'Buffer status updated',exact:true}).waitFor();
+   assert.deepEqual(statusChecks,['progress-1','notification']);
+   // The fake live result can now be marked externally, then the local reminder is next.
+   calendarItems[0].receipt.notificationStatus='markedAsPublished';
+   await dialog.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   await callout.getByRole('button',{name:'Review phone reminder',exact:true}).click();
+   await dialog.getByRole('heading',{name:'Your phone reminder is due',exact:true}).waitFor();
+   await dialog.getByText('Local reminder release · Facebook post',{exact:true}).waitFor();
+   assert.ok(await dialog.getByText(/Studio did not post this for you/).isVisible());
+   assert.equal(saves.length,beforePublishPreview+1,'Reviewing follow-ups never modifies the workspace');
+   assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+
    assert.ok(!actions.some(a=>a.startsWith('dtrms_pub_')&&!['dtrms_pub_calendar','dtrms_pub_refresh'].includes(a)||a==='dtrms_ai'));
    assert.deepEqual(errors,[]);
   }finally{await page.close();}

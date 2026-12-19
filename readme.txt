@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.55
+Stable tag: 0.275.56
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.56: Dex identifies an earlier phone handover, a due manual reminder, or a Buffer reminder or approval, with a direct next step for the saved post.
 0.275.55: Reopen the saved test from sending setup and keep safe troubleshooting for a failed private test.
 0.275.54: Recover from video creation failure without losing the previous video or changing settings before a replacement succeeds.
 0.275.53: Go straight to a saved phone handover from Today, and enlarge product photos before importing.

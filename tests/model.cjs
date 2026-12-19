@@ -710,6 +710,26 @@ assert.equal(getRecovery([lock,{}]),null);
 assert.equal(getRecovery([booked,receipt('feed','sending')],false,resumeGroups.filter(r=>r.x!==manual)),null);
 console.log('Dex recovers prior publishing attempts only with complete records, independently of ordinary draft work');
 {
+ const now=Date.parse('2026-12-21T14:00:00Z');
+ const local=sample('local-reminder','Facebook post',{approved:true});
+ local.drafts[0].manualReminderAt='2026-12-21T13:00:00Z';
+ const future=sample('future-reminder','Facebook post',{approved:true});
+ future.drafts[0].manualReminderAt='2026-12-21T16:00:00Z';
+ const mobile={...receipt('ready','sent'),channel:'Instagram account',channelId:'ig',receipt:{...receipt('ready','sent').receipt,delivery:'notification'}};
+ const review=receipt('feed','needs_approval');
+ const groups=M.dexWeeklySavedGroups([local,future,ready,manual,real],reviewWeek);
+ const get=(items,limited=false)=>M.dexWeeklyFollowups(groups,{items,limited},now);
+ assert.deepEqual(get([mobile,review]).map(r=>r.status),['manualCheck','reminder','approval','manualPlanned']);
+ assert.deepEqual(get([mobile,review]).map(r=>r.x.id),['manual','ready','feed','local-reminder']);
+ assert.notEqual(get([mobile]).find(r=>r.key===mobile.key).stamp,get([{...mobile,channelId:'changed'}]).find(r=>r.key===mobile.key).stamp);
+ assert.ok(!get([mobile,{...mobile,key:'second'}]).some(r=>r.x===ready),'Duplicate receipts cannot open a targeted follow-up');
+ assert.ok(!get([{...mobile,receipt:{...mobile.receipt,contentVerified:false}}]).some(r=>r.x===ready));
+ assert.ok(!get([receipt('manual','scheduled')]).some(r=>r.x===manual),'A Buffer receipt blocks the phone handoff shortcut');
+ assert.ok(!get([{...mobile,receipt:{...mobile.receipt,notificationStatus:'markedAsPublished'}}]).some(r=>r.x===ready));
+ assert.deepEqual(get([mobile],true),[]);
+ assert.deepEqual(get([mobile,{}]),[]);
+}
+{
  const today='2026-12-22',late=sample('missed','Instagram post',{day:'2026-12-21',approved:true,date:'2026-12-21'});
  late.drafts[0].post={postPhase:M.instagramPhases[1]};
  const group=M.batchGroups(late)[0];
