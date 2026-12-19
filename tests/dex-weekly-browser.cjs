@@ -83,7 +83,7 @@ module.exports=async browser=>{
      {...campaigns[1],drafts:[{platform:'Facebook',text:'Tune in for Demo radio.\n\nWhere to tune in:\nhttps://studioweek.test/listen/?show=7&ref=dex\n\n— Nightshift Radio'},{platform:'Instagram',text:'Save the date for Demo radio.\n\n— Nightshift Radio'}]},
      {...campaigns[2],name:'Original title',drafts:[{platform:'Facebook',text:'Old campaign title.'}]}
     ],shop:{id:'shop-22',productId:22,name:'New vinyl',type:'Shop product',link:'https://studioweek.test/product/vinyl/',
-     date:DTRMSModel.today(),drafts:[{platform:'Facebook',text:'Take a closer look at New vinyl.\n\nhttps://studioweek.test/product/vinyl/'},{platform:'Instagram',text:'Get to know New vinyl.'}]}}};
+     date:DTRMSModel.today(),reason:'sale',saleEndsOn:DTRMSModel.offsetDate(DTRMSModel.today(),2),saleEndsAt:1800000000,drafts:[{platform:'Facebook',text:'Take a closer look at New vinyl.\n\nhttps://studioweek.test/product/vinyl/'},{platform:'Instagram',text:'Get to know New vinyl.'}]}}};
    },reusableId);
    workspace=fixtures.workspace;pack=fixtures.pack;
    await page.evaluate(({front,workspace,pack})=>{window.DTRMS={front,nativeShop:true,mailDesk:'https://studioweek.test/?dtrms_mail=desk',version:'0.275.26',ajax:'https://studioweek.test/ajax',nonce:'test',state:workspace,dexWeekly:pack};},{front,workspace,pack});
@@ -106,6 +106,7 @@ module.exports=async browser=>{
    await dialog.getByRole('button',{name:'Suggest a shop product'}).click();
    const shop=dialog.locator('.ms-dex-queue-group').filter({has:page.getByRole('heading',{name:'New vinyl'})});
    await shop.getByRole('heading').waitFor();
+   assert.match(await shop.innerText(),/Sale ending soon · Listed sale ends/);
    assert.equal(await shop.locator('input:checked').count(),0);
    assert.equal(await shop.getByRole('link',{name:'View product in the shop'}).getAttribute('href'),'https://studioweek.test/product/vinyl/');
    await radio.getByRole('button',{name:'Skip Instagram this week'}).click();
@@ -119,7 +120,11 @@ module.exports=async browser=>{
    assert.equal(saves.length,0);
    calendarLimited=false;
    await shop.getByRole('checkbox').first().check();
-   const product=pack.shop;pack.shop=null;
+   const product=pack.shop;pack.shop={...product,saleEndsAt:product.saleEndsAt+86400};
+   await save.click();
+   await dialog.getByText('The product changed or is no longer available. No drafts were saved. Reopen your weekly review.',{exact:true}).waitFor();
+   assert.equal(saves.length,0,'A changed sale deadline must not save a draft');
+   pack.shop=null;
    await save.click();
    await dialog.getByText('The product changed or is no longer available. No drafts were saved. Reopen your weekly review.',{exact:true}).waitFor();
    assert.equal(saves.length,0);

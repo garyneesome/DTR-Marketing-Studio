@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.67
+Stable tag: 0.275.68
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.68: Opt-in weekly WooCommerce suggestions prioritise a public, in-stock sale ending within seven days, with recent additions as a fallback. Rechecks the sale, price and product before saving a draft.
 
 0.275.67: Adds a guided editor and private preview for the existing post-confirmation welcome email. Keeps subscriber interests and the unsubscribe link intact.
 

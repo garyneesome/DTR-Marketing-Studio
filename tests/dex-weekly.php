@@ -39,9 +39,9 @@ function status_week($post=[],$ok=true,$http=200){
  }
  throw new RuntimeException('Missing weekly status result.');
 }
-$shop_products=[];$shop_scan=0;
+$shop_products=[];$shop_scan=0;$sale_ids=[];$sale_scan=0;
 final class DexShopProduct {
- public $id,$name,$visibility='visible',$status='publish',$stock='instock',$password='',$type='simple',$purchasable=true,$created,$link;
+ public $id,$name,$visibility='visible',$status='publish',$stock='instock',$password='',$type='simple',$purchasable=true,$created,$link,$saleEnd=null,$salePrice='12.50',$onSale=false;
  function __construct($id,$name){$this->id=$id;$this->name=$name;$this->created=$GLOBALS['clock'];$this->link='https://shop.test/product/'.$id.'/';}
  function get_id(){return $this->id;}
  function get_name(){return $this->name;}
@@ -52,9 +52,18 @@ final class DexShopProduct {
  function is_type($type){return $type===$this->type;}
  function get_date_created(){return $this->created;}
  function get_permalink(){return $this->link;}
+ function get_date_on_sale_to(){return $this->saleEnd;}
+ function get_price(){return $this->salePrice;}
+ function get_sale_price(){return $this->salePrice;}
+ function is_on_sale(){return $this->onSale;}
 }
 function wc_get_products($args){$GLOBALS['shop_scan']++;expect_week($args['limit']===20&&$args['status']==='publish'&&$args['type']==='simple','Shop scan is not bounded to published simple products.');return array_values($GLOBALS['shop_products']);}
 function wc_get_product($id){return $GLOBALS['shop_products'][$id]??false;}
+function get_posts($args){
+ $GLOBALS['sale_scan']++;
+ expect_week($args['post_type']==='product'&&$args['post_status']==='publish'&&$args['numberposts']===24&&($args['orderby']['sale_until']??'')==='ASC','Sale lookup must be bounded and earliest-ending first.');
+ return $GLOBALS['sale_ids'];
+}
 function get_post($id){$p=wc_get_product($id);return $p?(object)['post_type'=>'product','post_status'=>$p->status,'post_password'=>$p->password]:null;}
 function wp_parse_url($url){return parse_url($url);}
 function home_url($path){return 'https://shop.test'.$path;}
@@ -124,7 +133,7 @@ $clock=$clock->modify('+7 days');
 DTRMS_Dex_Weekly::run(7);
 $q=DTRMS_Dex_Weekly::read(7);
 expect_week(array_column($q['items'],'id')===['nextweek']&&!$q['skipped'],'A closed-Studio run did not roll to the next week.');
-expect_week($shop_scan===0&&$q['shopAvailable']&&!$q['shopEnabled']&&!$q['shop'],'WooCommerce scan must be separately opt-in.');
+expect_week($sale_scan===0&&$shop_scan===0&&$q['shopAvailable']&&!$q['shopEnabled']&&!$q['shop'],'WooCommerce scan must be separately opt-in.');
 $shop_products=[
  11=>new DexShopProduct(11,'Hidden'),12=>new DexShopProduct(12,'Secret'),13=>new DexShopProduct(13,'Sold out'),14=>new DexShopProduct(14,'Private launch'),
  15=>new DexShopProduct(15,'Backorders only'),16=>new DexShopProduct(16,'Old listing'),17=>new DexShopProduct(17,'Already promoted'),
@@ -154,6 +163,21 @@ expect_week(!$q['shopEnabled']&&!$q['shop'],'Shop toggle did not disable suggest
 $q=action_week(['mode'=>'shop-on']);
 expect_week($q['shop']['productId']===22&&$q['skipped']===['product:shop-22|Instagram']&&$shop_scan===1,'Re-enabling must preserve the weekly limit and skips.');
 expect_week(status_week(['refresh'=>'1'])===$q&&$shop_scan===1,'Review refresh rotated the pinned shop suggestion.');
+$sameWeek=$clock;$clock=$clock->modify('+7 days');
+foreach([11,13,16,22,23] as $id){
+ $shop_products[$id]->saleEnd=$clock->modify('+2 days');$shop_products[$id]->onSale=true;
+}
+$shop_products[22]->saleEnd=$clock->modify('+8 days');
+$shop_products[23]->saleEnd=$clock->modify('+3 days');
+$sale_ids=[11,13,22,16,23];
+DTRMS_Dex_Weekly::run(7);$q=DTRMS_Dex_Weekly::read(7);
+expect_week($sale_scan===2&&$shop_scan===1&&$q['shop']['productId']===16&&$q['shop']['reason']==='sale'&&$q['shop']['saleEndsOn']===$clock->modify('+2 days')->format('Y-m-d'),'An older eligible sale should beat the recent fallback; hidden, sold out and distant sales should not qualify.');
+expect_week(!isset($q['shop']['salePrice'])&&strpos($q['shop']['drafts'][0]['text'],'12.50')===false,'Copied sale prices or deadline into public caption.');
+$shop_products[16]->salePrice='11.50';
+expect_week(!DTRMS_Dex_Weekly::read(7)['shop'],'A price change must invalidate the saved suggestion.');
+$shop_products[16]->salePrice='12.50';$clock=$clock->modify('+2 days');
+expect_week(!DTRMS_Dex_Weekly::read(7)['shop'],'A sale that reached its end time must no longer be offered.');
+$clock=$sameWeek;
 $uid=8;$workspace[8]=['campaigns'=>[
  campaign_week('with-story','2026-12-28','Radio show',['drafts'=>[['kind'=>DTRMS_Dex_Weekly::STORY,'approved'=>true,'text'=>'Do not replace this Story']]]),
  campaign_week('new-story','2026-12-29','Event'),

@@ -42,6 +42,41 @@ $product->set_stock_status('outofstock');
 $product->save();
 dtrms_wc_check(!DTRMS_Shop::row(wc_get_product($product->get_id()))['inStock'], 'Changed stock was not visible to Studio.');
 
+// Exercise the real WooCommerce product query and dates without reading any order records.
+$operator=get_current_user_id();
+$dexOn='dtrms_dex_week_'.$operator.'_on';
+$dexShop='dtrms_dex_week_'.$operator.'_shop_on';
+$dexQueue='dtrms_dex_week_'.$operator.'_shop_queue';
+$pickProduct=static function($name,$days,$visibility='visible'){
+    $item=new WC_Product_Simple();
+    $item->set_name($name);
+    $item->set_status('publish');
+    $item->set_stock_status('instock');
+    $item->set_catalog_visibility($visibility);
+    $item->set_date_created(time()-30*DAY_IN_SECONDS);
+    $item->set_regular_price('30');
+    $item->set_sale_price('20');
+    $item->set_price('20');
+    $item->set_date_on_sale_from(time()-HOUR_IN_SECONDS);
+    $item->set_date_on_sale_to(time()+$days*DAY_IN_SECONDS);
+    $item->save();
+    return $item;
+};
+$saleHidden=$pickProduct('Hidden CI sale',1,'hidden');
+$saleNext=$pickProduct('Next CI sale',2);
+$saleLater=$pickProduct('Later CI sale',4);
+update_option($dexOn,1,false);update_option($dexShop,1,false);delete_option($dexQueue);
+DTRMS_Dex_Weekly::run($operator);
+$suggested=DTRMS_Dex_Weekly::read($operator)['shop'];
+dtrms_wc_check($suggested&&$suggested['productId']===$saleNext->get_id()&&$suggested['reason']==='sale'&&!isset($suggested['salePrice']),'Dex did not prioritise the nearest eligible WooCommerce sale.');
+$saleNext->set_sale_price('19');$saleNext->set_price('19');$saleNext->save();
+dtrms_wc_check(!DTRMS_Dex_Weekly::read($operator)['shop'],'Changed WooCommerce sale price left the old recommendation available.');
+DTRMS_Dex_Weekly::run($operator);
+dtrms_wc_check(!DTRMS_Dex_Weekly::read($operator)['shop'],'Changed recommendation unexpectedly rotated this week.');
+foreach([$saleHidden,$saleNext,$saleLater] as $item)$item->delete(true);
+DTRMS_Dex_Weekly::delete_user($operator);
+WP_CLI::success('Dex WooCommerce: most urgent eligible sale, changed price and no automatic rotation passed.');
+
 $report = new ReflectionMethod(DTRMS_Newsletter::class, 'sales_report');
 $report->setAccessible(true);
 $amount = static function ($expected, $label) use ($report, $campaign) {

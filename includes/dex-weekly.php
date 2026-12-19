@@ -14,12 +14,21 @@ final class DTRMS_Dex_Weekly {
  private static function valid_day($c){return is_string($c)&&preg_match('/^\d{4}-\d{2}-\d{2}$/D',$c)&&checkdate((int)substr($c,5,2),(int)substr($c,8,2),(int)substr($c,0,4));}
  private static function shop_available(){return function_exists('wc_get_products')&&function_exists('wc_get_product');}
  private static function shop_enabled($uid){return self::shop_available()&&(bool)get_option(self::key($uid,'shop_on'),false);}
- private static function shop_item($product,$now,$campaigns){
+ private static function shop_item($product,$now,$campaigns,$reason='new'){
   if(!$product||!$product->is_type('simple')||$product->get_status()!=='publish'||!in_array($product->get_catalog_visibility(),['visible','catalog'],true)||$product->get_stock_status()!=='instock'||!$product->is_purchasable())return null;
   $id=(int)$product->get_id();$post=get_post($id);
   if(!$id||!$post||$post->post_type!=='product'||$post->post_status!=='publish'||$post->post_password!=='')return null;
-  $created=$product->get_date_created();
-  if(!$created||$created->getTimestamp()<$now->modify('-14 days')->getTimestamp()||$created->getTimestamp()>$now->getTimestamp())return null;
+  $saleEnd=0;$salePrice='';
+  if($reason==='sale'){
+   $ends=$product->get_date_on_sale_to();$price=$product->get_price();
+   if(!$ends||!$product->is_on_sale()||$price===''||$price!==$product->get_sale_price())return null;
+   $saleEnd=$ends->getTimestamp();
+   if($saleEnd<=$now->getTimestamp()||$saleEnd>$now->modify('+7 days')->getTimestamp())return null;
+   $salePrice=(string)$price;
+  }else{
+   $created=$product->get_date_created();
+   if(!$created||$created->getTimestamp()<$now->modify('-14 days')->getTimestamp()||$created->getTimestamp()>$now->getTimestamp())return null;
+  }
   $name=sanitize_text_field(html_entity_decode($product->get_name(),ENT_QUOTES,'UTF-8'));
   $link=$product->get_permalink();
   if(!$name||strlen($name)>320||!is_string($link)||!$link||strlen($link)>1000)return null;
@@ -28,7 +37,8 @@ final class DTRMS_Dex_Weekly {
   foreach($campaigns as $c){
    if(is_array($c)&&((int)($c['nativeProductId']??0)===$id||($c['link']??'')===$link))return null;
   }
-  return ['id'=>'shop-'.$id,'productId'=>$id,'name'=>$name,'link'=>$link,'date'=>$now->format('Y-m-d'),'type'=>'Shop product','drafts'=>[
+  return ['id'=>'shop-'.$id,'productId'=>$id,'name'=>$name,'link'=>$link,'date'=>$now->format('Y-m-d'),'type'=>'Shop product',
+   'reason'=>$reason,'saleEndsAt'=>$saleEnd,'saleEndsOn'=>$saleEnd?wp_date('Y-m-d',$saleEnd,$now->getTimezone()):'','salePrice'=>$salePrice,'drafts'=>[
    ['platform'=>'Facebook','text'=>"Take a closer look at ".$name.".\n\n".$link],
    ['platform'=>'Instagram','text'=>"Get to know ".$name.".\n\nFind it in the shop."]
   ]];
@@ -37,6 +47,18 @@ final class DTRMS_Dex_Weekly {
   $state=get_user_meta($uid,DTR_Marketing_Studio::META,true);
   return (array)($state['campaigns']??[]);
  }
+ // Candidate lookup is bounded and uses only public product data, never orders or customers.
+ private static function ending_sale($now,$campaigns){
+  $ids=get_posts(['post_type'=>'product','post_status'=>'publish','has_password'=>false,'fields'=>'ids','numberposts'=>24,
+   'tax_query'=>[['taxonomy'=>'product_type','field'=>'slug','terms'=>['simple']]],
+   'meta_query'=>['sale_until'=>['key'=>'_sale_price_dates_to','value'=>[$now->getTimestamp()+1,$now->modify('+7 days')->getTimestamp()],'compare'=>'BETWEEN','type'=>'NUMERIC']],
+   'orderby'=>['sale_until'=>'ASC','ID'=>'ASC']]);
+  foreach(array_slice((array)$ids,0,24) as $id){
+   $item=self::shop_item(wc_get_product($id),$now,$campaigns,'sale');
+   if($item)return $item;
+  }
+  return null;
+ }
  private static function prepare_shop($uid,$now){
   if(!self::shop_enabled($uid))return;
   // Pin the first suggestion for the week; toggling preferences or saving one caption does not rotate it.
@@ -44,7 +66,8 @@ final class DTRMS_Dex_Weekly {
   if(($prior['week']??'')===$week&&!empty($prior['item']))return;
   $campaigns=self::campaigns($uid);$item=null;
   if(count($campaigns)<100){
-   foreach(wc_get_products(['status'=>'publish','type'=>'simple','limit'=>20,'orderby'=>'date','order'=>'DESC','date_created'=>'>='.$now->modify('-14 days')->getTimestamp()]) as $product){
+   $item=self::ending_sale($now,$campaigns);
+   if(!$item)foreach(wc_get_products(['status'=>'publish','type'=>'simple','limit'=>20,'orderby'=>'date','order'=>'DESC','date_created'=>'>='.$now->modify('-14 days')->getTimestamp()]) as $product){
     $item=self::shop_item($product,$now,$campaigns);
     if($item)break;
    }
@@ -62,8 +85,14 @@ final class DTRMS_Dex_Weekly {
    $saved=get_option(self::key($uid,'shop_queue'),[]);
    $item=($saved['week']??'')===$week?($saved['item']??null):null;
    if($item){
-    $fresh=self::shop_item(wc_get_product($item['productId']),$now,self::campaigns($uid));
-    if($fresh&&$fresh['name']===$item['name']&&$fresh['link']===$item['link']){$item['date']=$fresh['date'];$shop=$item;}
+    $reason=($item['reason']??'')==='sale'?'sale':'new';
+    $fresh=self::shop_item(wc_get_product($item['productId']),$now,self::campaigns($uid),$reason);
+    if($fresh&&$fresh['name']===$item['name']&&$fresh['link']===$item['link']&&
+     ($reason==='new'||($item['saleEndsAt']??null)===$fresh['saleEndsAt']&&($item['salePrice']??null)===$fresh['salePrice'])){
+     // Public captions stay evergreen; no price or deadline is baked into them.
+     $item['date']=$fresh['date'];$item['reason']=$reason;$item['saleEndsOn']=$fresh['saleEndsOn'];
+     unset($item['salePrice']);$shop=$item;
+    }
    }
   }
   $formats=self::formats($uid);$items=$on&&$ready?$queue['items']:[];
