@@ -489,6 +489,7 @@ assert.equal(mobileRevision,8);assert.equal(mobilePublishes,0);
  // Exercise the actual appearance controls on the installed-app layout.
  await tabs.getByRole('button',{name:'More',exact:true}).tap();
  await mobile.getByRole('button',{name:'Help & settings',exact:true}).tap();
+ await mobile.getByText('Fine-tune colours',{exact:true}).tap();
  await mobile.locator('#ms-settings-form [name="background"]').fill('#000000');
  await mobile.locator('#ms-settings-form [name="textColour"]').fill('#ffffff');
  const contrast=await mobile.locator('#dtrms-app').evaluate(el=>{const rgb=k=>el.style.getPropertyValue(k).trim().slice(1).match(/../g).map(v=>parseInt(v,16)/255),lum=a=>a.map(v=>v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4)).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);return ['--studio-ink','--studio-muted'].map(k=>(lum(rgb('--studio-surface'))+.05)/(lum(rgb(k))+.05));});assert.ok(contrast.every(v=>v>=4.5),'Custom foregrounds must remain readable on the tinted surface');
