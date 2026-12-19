@@ -23,6 +23,14 @@ module.exports=async browser=>{
     {id:'grouped',kind:'Facebook post',text:'Grouped draft only',approved:false,batchId:'promotion',batchLabel:'First promotion'}
    ]},{id:'empty',name:'No artwork yet',type:'Other',drafts:[]}]}};});
   for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});
+  const recent=page.locator('.ms-mobile-deck [data-action="open:release"]');
+  await recent.scrollIntoViewIfNeeded();
+  const recentImage=recent.locator('.ms-deck-cover img:not([hidden])');
+  await recentImage.waitFor();
+  assert.ok(await recentImage.evaluate(img=>{
+   const card=img.closest('button'),rect=img.getBoundingClientRect();
+   return rect.width>=card.offsetWidth-42&&rect.top>=card.querySelector('strong').getBoundingClientRect().bottom&&rect.bottom<=card.querySelector('small').getBoundingClientRect().top;
+  }),'Today stacks a full-width campaign cover between the name and its details');
   await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).tap();
   await page.locator('#ms-studio-campaign').selectOption('release');
   const search=page.getByRole('searchbox',{name:'Search saved posts',exact:true}),results=page.locator('#ms-phone-posts'),group=page.locator('.ms-mobile-groups'),count=page.locator('#ms-phone-count');
