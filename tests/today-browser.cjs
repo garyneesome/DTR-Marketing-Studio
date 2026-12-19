@@ -29,10 +29,27 @@ try{
   await hero.waitFor();
   assert.equal(await actions.count(),1);
   await hero.getByRole('button',{name:'Create & publish',exact:true}).waitFor();
+  const progress=page.locator('.ms-today-tools'),summary=progress.locator(':scope>summary');
+  assert.equal(await progress.evaluate(el=>el.open),false,'Secondary tools should not compete with the first action.');
+  assert.equal(await progress.getByRole('button',{name:'Media library'}).count(),0);
+  const email=page.getByRole('link',{name:'Email marketing',exact:true});
+  assert.equal(await email.getAttribute('href'),'https://today.test/newsletter');
+  assert.ok((await email.boundingBox()).height>=64,'Newsletter tile must stay a large target.');
+  if(!campaigns){
+   assert.equal(await hero.getByRole('heading',{name:'Make your first social post'}).count(),1);
+   await page.getByRole('button',{name:'Try a practice campaign'}).waitFor();
+   if(process.env.DTR_TODAY_SCREEN)await page.screenshot({path:'/tmp/dtr-today-first.png'});
+   await hero.getByRole('button',{name:'Create & publish',exact:true}).click();
+   const first=page.getByRole('dialog',{name:'1 of 4 — Create a campaign'});
+   await first.getByRole('button',{name:'Back to Today'}).click();
+   await first.waitFor({state:'hidden'});
+  }
   if(campaigns){
+   await summary.click();
    await page.getByText('Checking publishing records…',{exact:true}).waitFor();
    finishCalendar();
    await page.getByText('Checking publishing records…',{exact:true}).waitFor({state:'hidden'});
+   assert.equal(await progress.evaluate(el=>el.open),true,'A live refresh should keep the user’s disclosure open.');
   }else{
    finishCalendar();
    assert.equal(await page.locator('.ms-today-counts').count(),0);
@@ -84,7 +101,7 @@ try{
    await nav.getByRole('button',{name:'Today',exact:true}).click();
    if(process.env.DTR_TODAY_SCREEN&&[390,980].includes(width))await page.screenshot({path:'/tmp/dtr-today-19-'+width+'.png'});
   }
-  if(campaigns&&mobile)await page.locator('.ms-today-tools').scrollIntoViewIfNeeded();
+  if(campaigns&&mobile)await summary.scrollIntoViewIfNeeded();
   const previous=await page.evaluate(()=>scrollY);
   await dock.click();
   const dialog=page.getByRole('dialog',{name:'Ask Dex',exact:true});

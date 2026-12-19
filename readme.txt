@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.73
+Stable tag: 0.275.74
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.74: Simplifies Today on phones with one guided next action, larger social and newsletter tiles, and optional progress and tools.
 
 0.275.73: Find a replacement if the weekly WooCommerce suggestion is no longer eligible. No drafts are saved until selected.
 

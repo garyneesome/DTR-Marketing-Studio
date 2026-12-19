@@ -96,7 +96,11 @@ module.exports=async browser=>{
    await page.addScriptTag({path:path.resolve('assets/studio.js')});
    const guide=page.getByRole('button',{name:'Close guide',exact:true});if(await guide.count())await guide.click();
    const dialog=page.locator('#ms-modal');
-   const enter=()=>page.getByRole('button',{name:'Review my week',exact:true}).click();
+   const enter=async()=>{
+    const closed=page.locator('.ms-today-tools:not([open])>summary');
+    if(await closed.count())await closed.click();
+    await page.getByRole('button',{name:'Review my week',exact:true}).click();
+   };
    await enter();
    await dialog.getByRole('button',{name:'Start weekly preparation'}).click();
    assert.equal(refreshCount,1,'Opening weekly review must request fresh suggestions');
