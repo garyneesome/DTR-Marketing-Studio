@@ -104,7 +104,7 @@ module.exports=async function bufferChain(browser,only){
    await dialog.getByRole('heading',{name:'Buffer status updated',exact:true}).waitFor();
    assert.deepEqual(refreshes,['fb-overdue']);
    await dialog.getByRole('button',{name:'Done',exact:true}).click();
-   await group.getByText('Your saved publishing records are below.',{exact:true}).waitFor();
+   await group.getByRole('heading',{name:'You’re all caught up',exact:true}).waitFor();
    assert.equal(await group.getByRole('button',{name:'Check live status',exact:true}).count(),0);
    assert.deepEqual(posts,[['instagram','ig']]);
   }else if(mode==='weekly-blocked'){
@@ -181,7 +181,7 @@ module.exports=async function bufferChain(browser,only){
      await following.click();
      const group=page.locator('.ms-flow-guide');
      await group.getByText('Next fixture release',{exact:true}).waitFor();
-     await group.getByText('Your saved publishing records are below.',{exact:true}).waitFor();
+     await group.getByRole('heading',{name:'You’re all caught up',exact:true}).waitFor();
      assert.equal(await group.getByRole('button',{name:/Choose how to publish/}).count(),0);
      assert.deepEqual(posts,[['instagram','ig'],['facebook','fb']]);
     }else if(mode==='three-platforms'){

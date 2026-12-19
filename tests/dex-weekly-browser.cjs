@@ -456,7 +456,7 @@ module.exports=async browser=>{
    calendarItems.push({key:'now-booked',campaign:merch.id,draft:shopFb.id,receipt:{state:'queued',status:'scheduled',delivery:'automatic',id:'booking-demo',dueAt:'2027-01-01T10:00:00Z'}});
    await openApproved.click();
    const batch=page.locator('.ms-flow-guide');
-   await batch.getByText('Your saved publishing records are below.',{exact:true}).waitFor();
+   await batch.getByRole('heading',{name:front?'You’re all caught up':'No further immediate action',exact:true}).waitFor();
    assert.equal(await batch.getByRole('button',{name:/Choose how to publish/}).count(),0);
    calendarItems.pop();
    await page.getByRole('button',{name:'Back to weekly review',exact:true}).click();
@@ -481,7 +481,7 @@ module.exports=async browser=>{
    // If the receipt changes after the card renders, reopening checks again rather than using the old lock.
    calendarItems[finishedIndex]=confirmed;
    await recovery.getByRole('button',{name:'Open publishing check',exact:true}).click();
-   await batch.getByText('Your saved publishing records are below.',{exact:true}).waitFor();
+   await batch.getByRole('heading',{name:front?'You’re all caught up':'No further immediate action',exact:true}).waitFor();
    assert.equal(await batch.getByRole('button',{name:'Resolve previous attempt',exact:true}).count(),0);
    assert.equal(saves.length,beforePublishPreview);
    // Advance the local day without altering any saved draft, then replan only the old suggestion.
