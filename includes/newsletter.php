@@ -326,17 +326,22 @@ final class DTRMS_Newsletter {
         if(!is_array($saved)||!is_string($saved['stamp']??null)||!hash_equals(self::desk_result_stamp($step,$context),$saved['stamp']))return '';
         return is_string($saved['message']??null)?$saved['message']:'';
     }
-    private static function readiness_panel($uid,$draft,$nonce,$to,$count,$admin,$on,$limits){
+    private static function readiness_panel($uid,$draft,$nonce,$to,$count,$admin,$on,$limits,$missing_image=false){
         $history=self::preview_history($uid,$draft);
         $entry=self::preview_entry($uid,$draft,$to);
-        $receipt=self::can_record_receipt($entry)&&empty($entry['seen']);
-        $testForm=self::preview_test_form($uid,$draft,$nonce,$to);
+        $receipt=self::can_record_receipt($entry)&&empty($entry['seen'])&&!$missing_image;
+        $testForm=$missing_image?'':self::preview_test_form($uid,$draft,$nonce,$to);
         $state=!empty($entry['seen'])?'Test received':($receipt?'Check your inbox':(!empty($entry)?'Test failed':'Not tested yet'));
+        if(($entry['outcome']??'')==='uncertain'&&empty($entry['seen']))$state='Check before retrying';
         if(!is_email($to))$state='Account email needed';
-        $out='<div class="dm-review" data-dtr-mail-readiness><section class="dm-test-check" aria-labelledby="dm-test-title"><span class="dm-kicker">PRIVATE TEST</span><h2 id="dm-test-title">Test it yourself</h2><strong class="dm-review-state"'.(!empty($entry['seen'])?' data-dm-received':'').'>'.esc_html($state).'</strong>';
-        if($history)$out.='<p>'.esc_html($history).'</p>';
-        $out.=self::preview_recipient($to);
+        if($missing_image)$state='Image needs fixing';
+        $out='<div class="dm-review" data-dtr-mail-readiness><section class="dm-test-check" aria-labelledby="dm-test-title"><span class="dm-kicker">PRIVATE TEST</span><h2 id="dm-test-title">Test it yourself</h2><strong class="dm-review-state"'.(!$missing_image&&!empty($entry['seen'])?' data-dm-received':'').'>'.esc_html($state).'</strong>';
+        if($missing_image){
+            $out.='<p>The saved image can’t be opened. Replace or remove it before testing.</p><a class="dm-next-setup" href="'.esc_url(self::mail_screen('compose')).'">Edit the email image &rarr;</a>';
+        }elseif($history)$out.='<p>'.esc_html($history).'</p>';
+        if(!$missing_image)$out.=self::preview_recipient($to);
         if($receipt){
+            $out.='<p class="dm-inbox-check">Open the test on your phone. Check the wording, tap any main button or link'.(!empty($draft['image'])?', and make sure the image appears':'').'. The test’s Unsubscribe label is for preview only.</p>';
             $out.='<form method="post">'.$nonce.'<input type="hidden" name="receipt" value="'.esc_attr(self::receipt_token($uid,$entry)).'"><button name="task" value="receipt">Mark test as received</button></form>';
         }
         if($testForm){
@@ -1613,17 +1618,23 @@ final class DTRMS_Newsletter {
         $showPreview=$step==='preview'&&$draft['subject'];
         $saved_ids=$showPreview&&$on?self::recipients($draft):null;
         if($showPreview){
-            if(!empty($draft['image'])&&!self::email_image($draft,$uid))$out.='<p class="dm-notice" role="status">The image can’t be opened. Replace or remove it before sending a test.</p>';
-            if(!empty($draft['image']))$out.='<p>When the test arrives, check that the image appears in the email before marking it received.</p>';
-            $out.='<nav class="dm-steps" aria-label="Compose steps"><a href="'.esc_url(self::mail_screen('compose')).'">&larr; 1 · Edit draft</a><span aria-current="step">2 · Preview &amp; test</span></nav><section class="dm-saved"><span class="dm-kicker">SAVED PREVIEW</span><h2>Review your email</h2>'.self::preview($draft).'</section>';
-            $out.=self::readiness_panel($uid,$draft,$nonce,$testTo,count($saved_ids??[]),$admin,$on,$limits);
-        }
-        if($showPreview&&self::personalised($draft)&&count(self::topics_for($draft))>1){
-            $out.='<details><summary>Preview by subscriber interest</summary>';
-            foreach(self::topics_for($draft) as $topic){
-                $out.='<details><summary>'.esc_html(self::TOPICS[$topic]).' only</summary>'.self::preview(self::edition($draft,[$topic])).'</details>';
+            $image=!empty($draft['image'])?self::email_image($draft,$uid):null;
+            $missing_image=!empty($draft['image'])&&!$image;
+            $test=self::preview_entry($uid,$draft,$testTo);
+            // On return from testing, put the inbox result within reach instead of
+            // making the operator scroll through the whole email again.
+            $expanded=(!$test&&!$missing_image)?' open':'';
+            $out.='<nav class="dm-steps" aria-label="Compose steps"><a href="'.esc_url(self::mail_screen('compose')).'">&larr; 1 · Edit draft</a><span aria-current="step">2 · Preview &amp; test</span></nav>';
+            $out.='<details class="dm-saved"'.$expanded.'><summary>Review your email</summary><p>Check the saved wording, links and footer before you send yourself a test.</p>'.self::preview($draft,'',$image);
+            if(self::personalised($draft)&&count(self::topics_for($draft))>1){
+                $out.='<details><summary>Preview by subscriber interest</summary>';
+                foreach(self::topics_for($draft) as $topic){
+                    $out.='<details><summary>'.esc_html(self::TOPICS[$topic]).' only</summary>'.self::preview(self::edition($draft,[$topic])).'</details>';
+                }
+                $out.='</details>';
             }
             $out.='</details>';
+            $out.=self::readiness_panel($uid,$draft,$nonce,$testTo,count($saved_ids??[]),$admin,$on,$limits,$missing_image);
         }
         if($admin)$out.=self::queue_panel($draft,$nonce,$showPreview,$saved_ids);
         if($step==='manage'&&$on)$out.=self::report($admin);

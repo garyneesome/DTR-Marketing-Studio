@@ -32,7 +32,7 @@ module.exports = async function newsletterDesk(browser) {
     assert.deepEqual(welcomeResult.scheduled,[]);
     assert.match(runWelcome('welcome-stale',welcomeSave),/saved wording or this preview changed/);
     assert.match(runWelcome('welcome-save',{...welcomeSave,welcome_body:'Edited after preview'}),/saved wording or this preview changed/);
-    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'delivery-with-draft', 'compose', 'compose-weekly', 'weekly', 'weekly-empty', 'promotion', 'shop-search', 'preview-waiting', 'preview-received', 'preview-rejected', 'preview-hostname'].map(key =>
+    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'delivery-with-draft', 'compose', 'compose-weekly', 'weekly', 'weekly-empty', 'promotion', 'shop-search', 'preview-waiting', 'preview-received', 'preview-rejected', 'preview-hostname', 'preview-missing-image', 'preview-uncertain'].map(key =>
         [key, execFileSync(process.env.DTRMS_PHP || 'php', ['tests/newsletter-desk.php', key], { encoding: 'utf8' })]));
     for (const width of [320, 1024]) {
         const page = await browser.newPage({ viewport: { width, height: 800 } });
@@ -160,7 +160,7 @@ module.exports = async function newsletterDesk(browser) {
         if(process.env.DTRMS_NEWSLETTER_SCREENSHOTS)await page.screenshot({path:process.env.DTRMS_NEWSLETTER_SCREENSHOTS+'/'+width+'.png',fullPage:true});
         await page.getByRole('textbox', { name: 'Subject line' }).fill('Release preview');
         await page.getByRole('button', { name: /Save and preview/ }).click();
-        await page.getByRole('heading',{name:'Review your email'}).waitFor();
+        await page.locator('.dm-saved[open] > summary').filter({hasText:'Review your email'}).waitFor();
         assert.ok(await page.getByRole('heading',{name:'Release preview'}).isVisible());
         assert.ok(await page.getByText('studio-operator@example.test',{exact:true}).isVisible());
         assert.ok(await page.getByRole('link',{name:'Set up local signup'}).isVisible());
@@ -201,7 +201,7 @@ module.exports = async function newsletterDesk(browser) {
         assert.doesNotMatch(text,/#IndependentMusic|tag someone/);
         assert.equal(await page.locator('select[name="topic"]').inputValue(),'radio');
         await page.getByRole('button',{name:/Save and preview/}).click();
-        assert.equal(await page.getByRole('heading',{name:'Review your email'}).count(),0);
+        assert.equal(await page.locator('.dm-saved').count(),0);
         await replacement.check();
         staleDraft=true;
         await page.getByRole('button',{name:/Save and preview/}).click();
@@ -301,6 +301,16 @@ module.exports = async function newsletterDesk(browser) {
             const retry=check.getByRole('button',{name:'Email saved preview to myself'});
             await check.getByText('Check your inbox',{exact:true}).waitFor();
             assert.equal(await retry.isVisible(),false);
+            const savedPreview=page.locator('.dm-saved');
+            assert.equal(await savedPreview.getAttribute('open'),null,'Returning to the inbox check should collapse the long preview');
+            const receiptButton=check.getByRole('button',{name:'Mark test as received'});
+            await receiptButton.waitFor();
+            const bounds=await receiptButton.boundingBox();
+            assert.ok(bounds.height>=44&&bounds.y+bounds.height<=800,'The next action should be within reach on a phone');
+            assert.ok(await check.getByText(/The test’s Unsubscribe label is for preview only/).isVisible());
+            await savedPreview.locator(':scope > summary').click();
+            assert.ok(await savedPreview.getByRole('heading',{name:'June release'}).isVisible());
+            await savedPreview.locator(':scope > summary').click();
             assert.ok(await audience.getByText('1 confirmed subscriber matches the saved draft.').isVisible());
             assert.equal(await page.getByRole('button',{name:'Queue for 1 subscriber'}).isVisible(),false);
             await check.getByText('Send another test',{exact:true}).click();
@@ -327,6 +337,18 @@ module.exports = async function newsletterDesk(browser) {
             assert.equal(mockMail,0);
             await page.reload();
             await check.getByText(/keep certificate verification enabled/).waitFor();
+            assert.equal(mockMail,0);
+            await page.goto(reviewURL+'preview-uncertain');
+            await check.getByText('Check before retrying',{exact:true}).waitFor();
+            assert.equal(await retry.isVisible(),false);
+            assert.ok(await receiptButton.isVisible());
+            await page.goto(reviewURL+'preview-missing-image');
+            await check.getByText('Image needs fixing',{exact:true}).waitFor();
+            const repair=check.getByRole('link',{name:'Edit the email image'});
+            assert.match(await repair.getAttribute('href'),/mail_step=compose/);
+            assert.equal(await retry.count(),0);
+            assert.equal(await receiptButton.count(),0);
+            assert.equal(await page.getByText('Schedule saved newsletter',{exact:true}).count(),0);
             assert.equal(mockMail,0);
             await page.goto(reviewURL+'preview-rejected');
             await check.getByText('Test failed',{exact:true}).waitFor();

@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.82
+Stable tag: 0.275.83
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.83: On returning from a private newsletter test, the saved email folds away so the inbox check is easy to find. Studio explains what to check and offers a direct repair link when the saved image is unavailable.
 
 0.275.82: Newsletters and welcome emails include a public Subscribe link and a private Unsubscribe link. Signups still need email confirmation, and visiting an unsubscribe link alone does not change a subscription.
 

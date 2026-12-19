@@ -40,7 +40,14 @@
 .dm-envelope [data-dm-topic]{color:var(--dm-accent,#a5f682);font-weight:700;font-size:.8rem}
 .dm-envelope [data-dm-body]{white-space:pre-wrap;max-height:16rem;overflow:auto}
 .dm-envelope [data-dm-link]{background:var(--dm-accent,#a5f682)}
+/* Native disclosure puts the inbox check back in reach after a phone test. */
+.dm-desk details.dm-saved{margin:16px 0 0;border-color:#476551;background:#15241c}
+.dm-desk .dm-saved>summary{min-height:44px;padding:9px 0;font-size:clamp(1.15rem,3vw,1.4rem);color:#e6f6e8}
+.dm-desk .dm-saved>summary:hover{color:#bdf5a5}
+.dm-saved>p,.dm-inbox-check{text-wrap:pretty}
 .dm-saved table{table-layout:fixed;overflow-wrap:anywhere}
+.dm-saved a{overflow-wrap:anywhere}
+@media(max-width:400px){.dm-saved table td{padding-inline:12px!important}}
 .dm-desk [hidden]{display:none}
 @media(min-width:640px){.dm-limits{grid-template-columns:1fr 1fr}}
 @media(min-width:840px){.dm-composer{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start}}
