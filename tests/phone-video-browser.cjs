@@ -53,9 +53,9 @@ try{
   await dialog.getByText('Already have a finished video?',{exact:true}).tap();
   await dialog.locator('#ms-finished-video').waitFor({state:'visible'});
   if(viewport.width===390){
-   const wav=Buffer.alloc(44+16000*2);
+   const wav=Buffer.alloc(44+32000*2);
    wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(8000,24);wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(wav.length-44,40);
-   for(let i=0;i<16000;i++)wav.writeInt16LE(Math.round(1500*Math.sin(i/8)),44+i*2);
+   for(let i=0;i<32000;i++)wav.writeInt16LE(Math.round(1500*Math.sin(i/8)),44+i*2);
    await page.evaluate(()=>{
     window.videoTest={choice:'pass',profiles:[],styles:[],supported:true};
     const engine=window.DTRMSMusic;
@@ -88,6 +88,25 @@ try{
    assert.equal(await styleGrid.locator('[aria-pressed="true"]').count(),1);
    assert.equal(await dialog.locator('#ms-motion-preview').isVisible(),false,'Style tiles must not start motion unexpectedly.');
    if(process.env.DTR_VIDEO_SCREEN)await styleGrid.screenshot({path:'/tmp/dtr57-grid.png'});
+   const stills=advanced.locator('#ms-video-frames'),motion=advanced.locator('#ms-motion-preview'),stillButton=advanced.locator('[data-action="music-style-preview"]'),motionButton=advanced.locator('[data-action="music-motion-preview"]');
+   await stillButton.tap();
+   assert.equal(await stills.locator('canvas').count(),4);
+   assert.equal(await stillButton.getAttribute('aria-expanded'),'true');
+   await stillButton.tap();
+   assert.equal(await stills.locator('canvas').count(),0);
+   await stillButton.tap();
+   await motionButton.tap();
+   assert.equal(await stills.isVisible(),false);
+   assert.equal(await stills.locator('canvas').count(),0);
+   assert.equal(await motionButton.getAttribute('aria-expanded'),'true');
+   await motion.locator('output').waitFor();
+   await advanced.locator(':scope > summary').tap();
+   await page.waitForFunction(()=>document.querySelector('#ms-motion-preview')?.hidden);
+   await advanced.locator(':scope > summary').tap();
+   assert.equal(await motionButton.getAttribute('aria-expanded'),'false');
+   await stillButton.tap();
+   await advanced.locator('#ms-music-intensity').selectOption('Subtle');
+   assert.equal(await stills.locator('canvas').count(),0,'A style setting change must clear outdated stills.');
    await performance.selectOption('High quality');
    // Selecting a style keeps the first-time rights requirement in place.
    await rights.check();
@@ -110,6 +129,18 @@ try{
    assert.equal(await approval.isChecked(),true,'A failed replacement must not revoke approval for the unchanged video.');
    assert.equal(await rights.isChecked(),true);
    assert.ok((await retry.boundingBox()).height>=44);
+   await page.evaluate(()=>{window.videoTest.choice='cancel';});
+   await retry.tap();await replaceConfirm.tap();
+   await progress.getByRole('button',{name:'Cancel creation'}).tap();
+   await progress.getByRole('heading',{name:'Video creation cancelled',exact:true}).waitFor();
+   await progress.getByRole('button',{name:'Return to editor'}).tap();
+   await page.locator('.ms-ai-operation').waitFor({state:'detached'});
+   await page.waitForFunction(()=>document.activeElement?.dataset.action==='music-retry-light');
+   assert.equal(await retry.isVisible(),true);
+   assert.equal(await upload.isVisible(),true);
+   assert.equal(await video.getAttribute('src'),previous);
+   assert.equal(await approval.isChecked(),true);
+   await page.evaluate(()=>{window.videoTest.choice='fail';});
    await retry.tap();await replaceConfirm.tap();await progress.getByRole('button',{name:'Return to editor'}).tap();
    assert.equal(await retry.isVisible(),false,'Do not suggest the same failed mode again.');
    assert.equal(await performance.inputValue(),'High quality','A failed retry must not change render preferences.');
@@ -123,7 +154,10 @@ try{
    await progress.getByRole('button',{name:'Cancel creation'}).tap();
    await progress.getByRole('heading',{name:'Video creation cancelled',exact:true}).waitFor();
    await progress.getByRole('button',{name:'Return to editor'}).tap();
-   assert.equal(await recovery.isVisible(),false);
+   await page.locator('.ms-ai-operation').waitFor({state:'detached'});
+   assert.equal(await recovery.isVisible(),true,'An existing upload recovery must survive a later cancellation.');
+   assert.equal(await retry.isVisible(),false);
+   assert.equal(await upload.isVisible(),true);
    assert.equal(await video.getAttribute('src'),previous);
    assert.equal(await approval.isChecked(),true);
    await page.evaluate(()=>{window.videoTest.supported=false;});
@@ -131,7 +165,7 @@ try{
    await recovery.getByRole('heading',{name:'This browser can’t create the video'}).waitFor();
    assert.equal(await retry.isVisible(),false);
    assert.equal(await upload.isVisible(),true);
-   assert.deepEqual(await page.evaluate(()=>window.videoTest.profiles),['High quality','High quality','Lightweight','High quality']);
+   assert.deepEqual(await page.evaluate(()=>window.videoTest.profiles),['High quality','High quality','Lightweight','Lightweight','High quality']);
    await page.evaluate(()=>{window.videoTest.supported=true;window.videoTest.choice='fail';});
    await create.tap();await replaceConfirm.tap();await progress.getByRole('button',{name:'Return to editor'}).tap();
    await page.evaluate(()=>{window.videoTest.choice='pass';});

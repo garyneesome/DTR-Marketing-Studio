@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.57
+Stable tag: 0.275.58
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.58: Keeps one video preview open at a time, stops hidden playback, and restores the recovery options when a render retry is cancelled.
 
 0.275.57: Adds Prism Tide, a locally rendered iridescent water style, and real renderer stills in the mobile video style picker.
 
