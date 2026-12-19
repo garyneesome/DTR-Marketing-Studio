@@ -1,5 +1,10 @@
 <?php
 define('ABSPATH',__DIR__);
+define('DB_NAME','fixture');
+define('DAY_IN_SECONDS',86400);
+function wp_cache_delete($key,$group){}
+function wp_next_scheduled($hook,$args){return false;}
+function wp_schedule_single_event($at,$hook,$args){$GLOBALS['test_schedule'][]=$at;return true;}
 class DTR_Marketing_Studio {
     const VERSION='fixture';
     const META='workspace';
@@ -16,7 +21,7 @@ function get_option($key,$default=false){return $GLOBALS['opts'][$key]??$default
 function update_option($key,$value,$autoload=null){$GLOBALS['opts'][$key]=$value;return true;}
 function wp_safe_redirect($url,$status){
     echo json_encode(['url'=>$url,'status'=>$status,'options'=>$GLOBALS['opts'],'meta'=>$GLOBALS['test_meta']??[],
-        'transients'=>$GLOBALS['test_transients']??[],'mail'=>$GLOBALS['test_mail']??[]]);
+        'transients'=>$GLOBALS['test_transients']??[],'mail'=>$GLOBALS['test_mail']??[],'scheduled'=>$GLOBALS['test_schedule']??[]]);
     return true;
 }
 function get_the_privacy_policy_link(){return '<a href="/privacy">Privacy policy</a>';}
@@ -37,12 +42,12 @@ function wp_mail($to,$subject,$html,$headers){
     return ($GLOBALS['test_transport']??'accept')==='accept';
 }
 function get_current_blog_id(){return 9;}
-function current_user_can($cap){return $cap==='manage_options'||($cap==='edit_products'&&!empty($GLOBALS['test_shop']));}
+function current_user_can($cap){return ($cap==='manage_options'&&empty($GLOBALS['test_not_admin']))||($cap==='edit_products'&&!empty($GLOBALS['test_shop']));}
 function wc_get_product($id){return null;}
 function get_posts($args){return [];}
 class DTRMS_Shop { static function search_args($args,$query){return $args;} }
 function get_user_meta($id,$key,$single){return $GLOBALS['test_meta'][$key]??[];}
-function update_user_meta($id,$key,$value){$GLOBALS['test_meta'][$key]=$value;return true;}
+function update_user_meta($id,$key,$value){if(!empty($GLOBALS['test_save_failure']))return false;$GLOBALS['test_meta'][$key]=$value;return true;}
 function is_email($address){return filter_var($address,FILTER_VALIDATE_EMAIL);}
 function wp_json_encode($value){return json_encode($value);}
 function wp_salt($key='auth'){return 'fixture-'.$key;}
@@ -73,7 +78,7 @@ require dirname(__DIR__).'/includes/newsletter.php';
 function must($ok,$message){if(!$ok){fwrite(STDERR,$message."\n");exit(1);}}
 function invoke($name,...$args){$method=new ReflectionMethod(DTRMS_Newsletter::class,$name);$method->setAccessible(true);return $method->invoke(null,...$args);}
 $GLOBALS['opts']=[];
-$GLOBALS['test_uuid']=0;
+$GLOBALS['test_uuid']=(int)(getenv('DTRMS_FIXTURE_UUID')?:0)*100;
 if(isset($argv[1])){
     $GLOBALS['test_page']=(object)['post_status'=>'publish','post_content'=>'[woocommerce_checkout]'];
     $_GET=['mail_step'=>$argv[1]];
@@ -84,7 +89,7 @@ if(isset($argv[1])){
         invoke('desk',true);
     }
     $GLOBALS['wpdb']=new class { public $prefix='wp_'; };
-    if(in_array($argv[1],['preview-waiting','preview-received','preview-rejected','preview-receipt','preview-test','preview-result'],true)){
+    if(in_array($argv[1],['preview-waiting','preview-received','preview-rejected','preview-receipt','preview-test','preview-result','queue-post','desk-result'],true)){
         $draft=['subject'=>'June release','body'=>'A Friday release from the practice shop.','url'=>'','topic'=>'music'];
         $GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=$draft;
         $GLOBALS['opts']=['dtrms_mail_enabled'=>true,'dtrms_mail_limits'=>['hour'=>150,'day'=>500]];
@@ -95,7 +100,9 @@ if(isset($argv[1])){
         $GLOBALS['wpdb']=new class {
             public $prefix='wp_';
             function prepare($query,$values){return $query;}
-            function get_results($query){return [(object)['id'=>1,'topics'=>'music','proof'=>'fictional']];}
+            function get_results($query){return strpos($query,'LIMIT 501')!==false?[(object)['id'=>1,'topics'=>'music','proof'=>'fictional']]:[];}
+            function get_var($query){return 1;}
+            function get_row($query){return null;}
         };
         $_GET=['mail_step'=>'preview'];
         if(in_array($argv[1],['preview-test','preview-receipt'],true)){
@@ -103,17 +110,26 @@ if(isset($argv[1])){
             $GLOBALS['test_transport']=$argv[3]??'accept';
             invoke('desk',true);
         }
-        if($argv[1]==='preview-result'){
+        if($argv[1]==='queue-post'){
+            $_POST=json_decode($argv[2],true);
+            if(isset($argv[3]))$GLOBALS['opts']=json_decode($argv[3],true);
+            invoke('desk',true);
+        }
+        if(in_array($argv[1],['preview-result','desk-result'],true)){
             $result=json_decode($argv[2],true);
+            $GLOBALS['opts']=$result['options'];
             $GLOBALS['test_meta']=$result['meta'];
             $GLOBALS['test_transients']=$result['transients'];
             $GLOBALS['test_operator']=$result['operator']??7;
+            $GLOBALS['test_not_admin']=$result['not_admin']??false;
             if(!empty($result['edit']))$GLOBALS['test_meta']['_dtrms_newsletter_draft_9']['body']='Edited draft';
+            if(!empty($result['job_state']))$GLOBALS['opts'][DTRMS_Newsletter::JOB]['state']=$result['job_state'];
             $_GET['mail_result']=$result['ticket'];
+            $_GET['mail_step']=$result['step']??'preview';
         }
         invoke('desk',false);
     }
-    if(in_array($argv[1],['promotion','replace','stale','reuse'],true)){
+    if(in_array($argv[1],['promotion','replace','stale','reuse','save-failed'],true)){
         $GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=['subject'=>$argv[1]==='stale'?'Saved in another tab':'Earlier plain draft','body'=>'Keep this copy.','url'=>'','topic'=>'music'];
     }
     if(in_array($argv[1],['promotion','compose','reuse','shop-search'],true)){
@@ -133,8 +149,9 @@ if(isset($argv[1])){
             invoke('desk',true);
         }
     }
-    if(in_array($argv[1],['save','replace','stale'],true)){
+    if(in_array($argv[1],['save','replace','stale','save-failed'],true)){
         $_POST=json_decode($argv[2],true);
+        $GLOBALS['test_save_failure']=$argv[1]==='save-failed';
         invoke('desk',true);
     }
     invoke('desk',false);

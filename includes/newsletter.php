@@ -64,7 +64,7 @@ final class DTRMS_Newsletter {
     public static function tick(){
         self::transition('tick');
     }
-    private static function transition($task,$draft=[],$version='',$start=0){
+    private static function transition($task,$draft=[],$version='',$start=0,&$result=null){
         global $wpdb;
         $lock='dtrms_mail_'.md5(DB_NAME.$wpdb->prefix);
         if(!$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,1)',$lock)))return 'Queue busy. Try again shortly.';
@@ -72,6 +72,7 @@ final class DTRMS_Newsletter {
             wp_cache_delete(self::JOB,'options');
             wp_cache_delete('notoptions','options');
             $job=get_option(self::JOB,[]);
+            $result=['job'=>self::queue_result_context($job),'saved'=>false];
             $now=time();
             if($task!=='tick'&&!current_user_can('manage_options'))return 'Administrator access required.';
             $active=in_array($job['state']??'',['queued','paused'],true);
@@ -109,6 +110,7 @@ final class DTRMS_Newsletter {
                     $table=self::visits_table();
                     $wpdb->query($wpdb->prepare("DELETE FROM $table WHERE campaign NOT IN ($marks)",$keep));
                 }
+                if($saved)$result=['job'=>self::queue_result_context($job),'saved'=>true];
                 return $saved?'Campaign '.$job['state'].'.':'No change saved.';
             }
             if($job['state']!=='queued'||$job['start']>$now)return;
@@ -265,25 +267,30 @@ final class DTRMS_Newsletter {
             return 'Could not record this test. Refresh the saved preview and check the latest result.';
         return 'Test marked as received. No email was sent or queued.';
     }
-    private static function preview_notice_key($uid,$ticket){
-        return 'dtrms_preview_notice_'.$uid.'_'.$ticket;
+    private static function desk_notice_key($uid,$ticket){
+        return 'dtrms_desk_notice_'.$uid.'_'.$ticket;
     }
-    private static function preview_redirect($uid,$draft,$notice){
-        // The short-lived result stays server-side, scoped to this operator and draft.
+    private static function queue_result_context($job){
+        return [$job['id']??'',$job['state']??''];
+    }
+    private static function desk_result_stamp($step,$context){
+        return hash_hmac('sha256',wp_json_encode([$step,$context]),wp_salt('auth'));
+    }
+    private static function result_redirect($uid,$step,$context,$notice){
+        // The short-lived result stays server-side, scoped to this operator and exact view.
         $ticket=wp_generate_uuid4();
-        $key=self::preview_notice_key($uid,$ticket);
+        $key=self::desk_notice_key($uid,$ticket);
         $saved=set_transient($key,[
-            'draft'=>self::preview_signature($draft,wp_get_current_user()->user_email),'message'=>$notice
+            'stamp'=>self::desk_result_stamp($step,$context),'message'=>$notice
         ],180);
-        $url=self::mail_screen('preview');
+        $url=self::mail_screen($step);
         if($saved)$url=add_query_arg('mail_result',$ticket,$url);
         if(wp_safe_redirect($url,303))exit;
     }
-    private static function preview_result($uid,$draft,$ticket){
+    private static function desk_result($uid,$step,$context,$ticket){
         if(!is_string($ticket)||!preg_match('/^[a-f0-9-]{36}$/D',$ticket))return '';
-        $saved=get_transient(self::preview_notice_key($uid,$ticket));
-        $current=self::preview_signature($draft,wp_get_current_user()->user_email);
-        if(!is_array($saved)||!is_string($saved['draft']??null)||!hash_equals($current,$saved['draft']))return '';
+        $saved=get_transient(self::desk_notice_key($uid,$ticket));
+        if(!is_array($saved)||!is_string($saved['stamp']??null)||!hash_equals(self::desk_result_stamp($step,$context),$saved['stamp']))return '';
         return is_string($saved['message']??null)?$saved['message']:'';
     }
     private static function readiness_panel($uid,$draft,$nonce,$to,$count,$admin,$on,$limits){
@@ -1170,7 +1177,15 @@ final class DTRMS_Newsletter {
                         $start=$local->getTimestamp();
                     }
                 }
-                $notice=self::transition($task,$draft,self::field('version'),$start);
+                $queue_result=null;
+                $notice=self::transition($task,$draft,self::field('version'),$start,$queue_result);
+                if($task==='queue'&&empty($queue_result['saved'])){
+                    $step='preview';
+                    self::result_redirect($uid,$step,self::preview_signature($draft,wp_get_current_user()->user_email),$notice);
+                }else{
+                    $step='manage';
+                    self::result_redirect($uid,$step,$queue_result['job']??self::queue_result_context(get_option(self::JOB,[])),$notice);
+                }
             }
             if($admin&&$task==='signup_settings'){
                 $enable=self::field('enable')==='yes';
@@ -1261,22 +1276,35 @@ final class DTRMS_Newsletter {
                     $draft['art']=self::field('art')==='yes';
                 }
                 update_user_meta($uid,$key,wp_slash($draft),$stored);
-                $notice=get_user_meta($uid,$key,true)===$draft?'Saved your draft.':'Could not save. Please try again.';
+                $latest=get_user_meta($uid,$key,true);
+                if($latest===$draft){
+                    $notice='Saved your draft.';
+                    self::result_redirect($uid,'preview',self::preview_signature($draft,wp_get_current_user()->user_email),$notice);
+                }else{
+                    // Preserve submitted edits for retry without exposing test or scheduling controls for an unsaved draft.
+                    $copy=$draft;
+                    $draft=(is_array($latest)?$latest:[])+['subject'=>'','body'=>'','url'=>'','topic'=>'music'];
+                    $notice='Could not save. Your edits are still here. Review them before trying again.';
+                    $task='';$step='compose';
+                }
             }
             if(in_array($task,['test','receipt'],true)){
                 $notice=$task==='test'
                     ?self::submit_preview_test($uid,$draft,self::field('preview_request'))
                     :self::record_receipt($uid,$draft,self::field('receipt'));
-                self::preview_redirect($uid,$draft,$notice);
+                self::result_redirect($uid,'preview',self::preview_signature($draft,wp_get_current_user()->user_email),$notice);
             }
         }
         $nonce=wp_nonce_field('dtr-mail-desk','_wpnonce',false,false);
         $on=get_option('dtrms_mail_enabled');$limits=get_option('dtrms_mail_limits');
         if(!$post&&$admin&&is_string($_GET['mail_saved']??null))$notice=self::setup_saved_notice($step,$_GET['mail_saved'],$on,$limits);
-        if(!$post&&$step==='preview'&&isset($_GET['mail_result']))$notice=self::preview_result($uid,$draft,$_GET['mail_result']);
+        if(!$post&&isset($_GET['mail_result'])){
+            if($step==='preview')$notice=self::desk_result($uid,$step,self::preview_signature($draft,wp_get_current_user()->user_email),$_GET['mail_result']);
+            elseif($step==='manage'&&$admin)$notice=self::desk_result($uid,$step,self::queue_result_context(get_option(self::JOB,[])),$_GET['mail_result']);
+        }
         if($copy||in_array($task,['search','generate','reuse','blank','announce'],true))$step='compose';
-        if(in_array($task,['save','test','receipt','queue'],true))$step='preview';
-        if(in_array($task,['find','pause','resume','cancel','block','remove'],true))$step='manage';
+        if(in_array($task,['save','test','receipt'],true))$step='preview';
+        if(in_array($task,['find','block','remove'],true))$step='manage';
         $out='<nav class="dm-nav" aria-label="Email marketing"><a href="'.esc_url(DTR_Marketing_Studio::studio_url()).'">&larr; Studio</a><a href="'.esc_url(self::url()).'">Email home</a></nav>';
         if($notice!=='')$out.='<p class="dm-notice" role="status">'.esc_html($notice).'</p>';
         if($step==='home')self::page('Email marketing',$out.self::hub($admin,$on,$limits,!empty($draft['subject'])));

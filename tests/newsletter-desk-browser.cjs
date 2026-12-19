@@ -23,9 +23,9 @@ module.exports = async function newsletterDesk(browser) {
         const page = await browser.newPage({ viewport: { width, height: 800 } });
         const errors = [];
         let staleDraft=false;
-        let previewPosts=0, mockMail=0;
+        let previewPosts=0, mockMail=0, savePosts=0, queuePosts=0;
         const results=new Map();
-        const php=(...args)=>execFileSync(process.env.DTRMS_PHP || 'php',['tests/newsletter-desk.php',...args],{encoding:'utf8'});
+        const php=(...args)=>execFileSync(process.env.DTRMS_PHP || 'php',['tests/newsletter-desk.php',...args],{encoding:'utf8',env:{...process.env,DTRMS_FIXTURE_UUID:String(previewPosts+savePosts+queuePosts+100)}});
         page.on('pageerror', error => errors.push(error.message));
         await page.route('https://desk.test/**', async route => {
             const url = new URL(route.request().url());
@@ -41,7 +41,12 @@ module.exports = async function newsletterDesk(browser) {
                 if(values.task==='search')return route.fulfill({contentType:'text/html',body:screens['shop-search']});
                 assert.equal(values.task,'save','No subscriber queue submission is permitted in this fixture');
                 const fixture=staleDraft?'stale':values.replacement==='yes'?'replace':'save';
-                const body=execFileSync(process.env.DTRMS_PHP || 'php',['tests/newsletter-desk.php',fixture,JSON.stringify(values)],{encoding:'utf8'});
+                let body=php(fixture,JSON.stringify(values));
+                if(body.startsWith('{')){
+                    // Navigation specifics are tested below by a real HTTP exchange.
+                    const result=JSON.parse(body);
+                    body=php('desk-result',JSON.stringify({...result,ticket:new URL(result.url).searchParams.get('mail_result')}));
+                }
                 return route.fulfill({contentType:'text/html',body});
             }
             const screen=url.searchParams.get('preview_fixture')||(url.searchParams.has('promotion')?'promotion':url.searchParams.get('mail_step')||'home');
@@ -146,26 +151,42 @@ module.exports = async function newsletterDesk(browser) {
                     let body='';
                     for await(const chunk of request) body+=chunk;
                     const values=Object.fromEntries(new URLSearchParams(body));
-                    assert.ok(['test','receipt'].includes(values.task));
-                    previewPosts++;
-                    const result=JSON.parse(php(values.task==='test'?'preview-test':'preview-receipt',JSON.stringify(values),url.searchParams.get('simulate')||'accept'));
+                    const before=results.get(url.searchParams.get('mail_result'));
+                    const queue=['queue','pause','resume','cancel'].includes(values.task);
+                    let fixture;
+                    if(queue){
+                        queuePosts++;
+                        fixture=['queue-post',JSON.stringify(values),...(before?[JSON.stringify(before.options)]:[])];
+                    }else if(values.task==='save'){
+                        savePosts++;
+                        fixture=['save',JSON.stringify(values)];
+                    }else{
+                        assert.ok(['test','receipt'].includes(values.task));
+                        previewPosts++;
+                        fixture=[values.task==='test'?'preview-test':'preview-receipt',JSON.stringify(values),url.searchParams.get('simulate')||'accept'];
+                    }
+                    const result=JSON.parse(php(...fixture));
                     const next=new URL(result.url);
+                    const step=queue?'manage':'preview';
                     assert.equal(result.status,303,'The result must load with a fresh GET');
-                    assert.equal(next.searchParams.get('mail_step'),'preview');
+                    assert.equal(next.searchParams.get('mail_step'),step);
                     const ticket=next.searchParams.get('mail_result');
                     assert.match(ticket,/^[a-f0-9-]{36}$/);
-                    assert.equal(next.searchParams.size,3,'Only the preview location and a result ID belong in the URL');
+                    assert.equal(next.searchParams.size,3,'Only the result screen and an opaque ID belong in the URL');
                     assert.equal(result.mail.length,values.task==='test'?1:0);
+                    assert.equal(result.scheduled.length,['queue','resume'].includes(values.task)?1:0);
                     for(const message of result.mail) assert.deepEqual(message,{to:'studio-operator@example.test',subject:'[Test] June release'});
                     mockMail+=result.mail.length;
-                    results.set(ticket,{...result,ticket});
+                    // Preserve the result URL as returned by PHP. Uniquely seed the
+                    // fixture PHP process so separate requests get different UUIDs.
+                    results.set(ticket,{...result,ticket,step});
                     response.writeHead(result.status,{location:origin+next.pathname+next.search});
                     response.end();
                     return;
                 }
                 const ticket=url.searchParams.get('mail_result');
                 const result=results.get(ticket);
-                const body=result?php('preview-result',JSON.stringify(result)):screens[url.searchParams.get('preview_fixture')];
+                const body=result?php('desk-result',JSON.stringify(result)):screens[url.searchParams.get('preview_fixture')||url.searchParams.get('mail_step')];
                 assert.ok(body);
                 response.writeHead(200,{'Content-Type':'text/html; charset=UTF-8','Cache-Control':'no-store'});
                 response.end(body.replaceAll('https://desk.test',origin));
@@ -178,6 +199,24 @@ module.exports = async function newsletterDesk(browser) {
         await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
         const origin='http://127.0.0.1:'+server.address().port;
         try{
+            await page.goto(origin+'/?dtrms_mail=desk&mail_step=compose');
+            await subject.fill('Weekend release');
+            await message.fill('A disconnected practice draft.');
+            await page.getByRole('button',{name:/Save and preview/}).click();
+            await page.getByRole('heading',{name:'Weekend release'}).waitFor();
+            await page.getByRole('status').getByText('Saved your draft.').waitFor();
+            await page.reload();
+            await page.getByRole('heading',{name:'Weekend release'}).waitFor();
+            assert.equal(savePosts,1,'Refreshing the saved preview must not save again');
+            const failed=php('save-failed',JSON.stringify({
+                _wpnonce:'fixture',task:'save',subject:'Kept for retry',body:'An unsaved edit.',topic:'music',
+                draft_stamp:screens.promotion.match(/name="draft_stamp" value="([^"]+)"/)[1],
+                replacement:'yes',confirm_replace:'yes'
+            }));
+            assert.match(failed,/Could not save/);
+            assert.match(failed,/Kept for retry/);
+            assert.doesNotMatch(failed,/Email saved preview to myself|Queue for/);
+            assert.equal(mockMail,0);
             const reviewURL=origin+'/?dtrms_mail=desk&mail_step=preview&preview_fixture=';
             await page.goto(reviewURL+'preview-waiting');
             const check=page.getByRole('region',{name:'Test it yourself'});
@@ -232,6 +271,35 @@ module.exports = async function newsletterDesk(browser) {
             await page.getByRole('status').getByText(/WordPress could not send the test/).waitFor();
             assert.equal(previewPosts,3,'Refresh must not resend on a failed test either');
             assert.equal(mockMail,2);
+            const staleAudience=JSON.parse(php('queue-post',JSON.stringify({_wpnonce:'fixture',task:'queue',approve:'yes',version:'outdated'})));
+            const failedQueueURL=new URL(staleAudience.url);
+            assert.equal(failedQueueURL.searchParams.get('mail_step'),'preview','An audience change returns to the saved preview, not the queue');
+            assert.equal(staleAudience.options.dtrms_newsletter_job,undefined);
+            assert.equal(staleAudience.scheduled.length,0);
+            assert.match(php('desk-result',JSON.stringify({...staleAudience,ticket:failedQueueURL.searchParams.get('mail_result')})),/Audience or draft changed/);
+            await page.goto(reviewURL+'preview-waiting');
+            await page.getByText('Schedule saved newsletter',{exact:true}).click();
+            await approved.check();
+            await page.getByRole('button',{name:'Queue for 1 subscriber'}).click();
+            const queueStatus=page.getByRole('status');
+            await queueStatus.getByText('Campaign queued.',{exact:true}).waitFor();
+            const queued=results.get(new URL(page.url()).searchParams.get('mail_result'));
+            for(const variation of [{operator:8},{job_state:'paused'},{step:'preview'},{not_admin:true}]){
+                const otherView=php('desk-result',JSON.stringify({...queued,...variation}));
+                assert.doesNotMatch(otherView,/role="status">Campaign queued/);
+            }
+            await page.reload();
+            await queueStatus.getByText('Campaign queued.',{exact:true}).waitFor();
+            assert.equal(queuePosts,1);
+            for(const [action,state] of [['Pause','paused'],['Resume','queued'],['Cancel remaining emails','cancelled']]){
+                if(state==='cancelled')await page.getByText('Stop campaign',{exact:true}).click();
+                await page.getByRole('button',{name:action,exact:true}).click();
+                await queueStatus.getByText('Campaign '+state+'.',{exact:true}).waitFor();
+                await page.reload();
+                await queueStatus.getByText('Campaign '+state+'.',{exact:true}).waitFor();
+            }
+            assert.equal(queuePosts,4,'Refresh never repeats a queue action');
+            assert.equal(mockMail,2,'No subscriber messages were created by these browser actions');
         }finally{
             await page.close();
             server.closeAllConnections();

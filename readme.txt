@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.51
+Stable tag: 0.275.52
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.52: Check an overdue Buffer post from Dex; refresh saved newsletter previews and queue results without repeating actions.
 0.275.51: Refreshing after a private test or receipt returns to a safe read-only preview.
 0.275.50: Separate private test and audience checks; confirm a test arrived without encouraging a repeat send.
 0.275.49: Start writing straight away. Open Start with Dex to reuse content without crowding the editor.

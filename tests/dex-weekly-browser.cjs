@@ -8,7 +8,7 @@ module.exports=async browser=>{
   const page=await browser.newPage({viewport:{width,height:860}});
   let heldCalendar,heldSave,refreshCount=0;
   page.setDefaultTimeout(8000);
-  let pack,workspace,calendarLimited=false,storedImage='',mediaFailure=false,saveFailure=false,clipUnavailable=true,clipCorrupted=false;const imgId='a'.repeat(64),saves=[],actions=[],errors=[],calendarItems=[];
+  let pack,workspace,calendarLimited=false,storedImage='',mediaFailure=false,saveFailure=false,clipUnavailable=true,clipCorrupted=false;const imgId='a'.repeat(64),saves=[],actions=[],errors=[],calendarItems=[],statusChecks=[];
   page.on('pageerror',err=>errors.push(err.message));
   try{
    await page.route('https://studioweek.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><main class="dtrms-wrap'+(front?' dtrms-front':'')+'"><div id="dtrms-app"></div></main>'}));
@@ -55,6 +55,13 @@ module.exports=async browser=>{
      data={data:storedImage};
     }
     if(action==='dtrms_pub_calendar'){if(heldCalendar)await heldCalendar;data={items:calendarItems,limited:calendarLimited};}
+    if(action==='dtrms_pub_refresh'){
+     const key=p.get('key');statusChecks.push(key);
+     const saved=calendarItems.find(item=>item.key===key);
+     if(!saved)return r.fulfill({json:{success:false,data:{message:'Saved reference unavailable'}}});
+     saved.receipt={...saved.receipt,status:'sent',sentAt:'2026-01-01T12:30:00Z',checkedAt:'2026-01-01T12:31:00Z'};
+     data={receipt:saved.receipt};
+    }
     if(action==='dtrms_save'){
      if(heldSave)await heldSave;
      if(saveFailure)return r.fulfill({status:503,json:{success:false,data:{message:'Not saved'}}});
@@ -287,7 +294,7 @@ module.exports=async browser=>{
    await methods.getByText('Share on my phone',{exact:true}).waitFor();
    assert.equal(await dialog.locator('.ms-publish-context strong').textContent(),'Facebook post');
    assert.equal(saves.length,5);
-   assert.ok(!actions.some(a=>a.startsWith('dtrms_pub_')&&a!=='dtrms_pub_calendar'||a==='dtrms_ai'));
+   assert.ok(!actions.some(a=>a.startsWith('dtrms_pub_')&&!['dtrms_pub_calendar','dtrms_pub_refresh'].includes(a)||a==='dtrms_ai'));
    assert.deepEqual(errors,[]);
    // Optional vertical Story stays out of the default flow; a Story-only group is not a newsletter source.
    await dialog.getByRole('button',{name:'Back to promotion',exact:true}).click();
@@ -474,8 +481,27 @@ module.exports=async browser=>{
    await dialog.getByRole('button',{name:'Close',exact:true}).click();
    await page.getByRole('button',{name:'Back to weekly review',exact:true}).click();
    await progress.getByText('1 to finish or check',{exact:true}).waitFor();
-   await progress.getByRole('button',{name:'Check publishing calendar',exact:true}).waitFor();
+   const dueCheck=progress.getByRole('button',{name:'Check overdue post',exact:true});
+   await dueCheck.waitFor();
+   await progress.getByText(weekly[1].c.name+' · '+weekly[1].d.kind,{exact:true}).waitFor();
    assert.equal(await progress.getByText('No more steps', {exact:false}).count(),0);
+   assert.equal(statusChecks.length,0,'The weekly panel only reads saved records');
+   // A different receipt between render and click cannot be checked by the old control.
+   const originalId=calendarItems[1].receipt.id;
+   calendarItems[1].receipt.id='different-reference';
+   await dueCheck.click();
+   await dialog.getByText(/The saved booking changed/).waitFor();
+   assert.equal(statusChecks.length,0);
+   calendarItems[1].receipt.id=originalId;
+   await dialog.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   await dueCheck.click();
+   await dialog.getByRole('heading',{name:'Buffer status updated',exact:true}).waitFor();
+   await dialog.getByText(weekly[1].c.name+' · '+weekly[1].d.kind,{exact:true}).waitFor();
+   assert.deepEqual(statusChecks,['progress-1']);
+   assert.equal(await dialog.getByRole('button',{name:/Publish|Schedule/}).count(),0);
+   await dialog.getByRole('button',{name:'Back to weekly review',exact:true}).click();
+   await progress.getByText((weekly.length-1)+' confirmed published',{exact:true}).waitFor();
+   assert.equal(await dueCheck.count(),0);
    calendarLimited=true;
    await dialog.getByRole('button',{name:'Close',exact:true}).click();
    await page.getByRole('button',{name:'Back to weekly review',exact:true}).click();
@@ -483,7 +509,7 @@ module.exports=async browser=>{
    assert.equal(await progress.count(),0);
    assert.equal(saves.length,beforePublishPreview+1);
 
-   assert.ok(!actions.some(a=>a.startsWith('dtrms_pub_')&&a!=='dtrms_pub_calendar'||a==='dtrms_ai'));
+   assert.ok(!actions.some(a=>a.startsWith('dtrms_pub_')&&!['dtrms_pub_calendar','dtrms_pub_refresh'].includes(a)||a==='dtrms_ai'));
    assert.deepEqual(errors,[]);
   }finally{await page.close();}
  }

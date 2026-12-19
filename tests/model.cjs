@@ -765,5 +765,16 @@ console.log('Dex recovers prior publishing attempts only with complete records, 
  assert.equal(progress([],false,M.dexWeeklySavedGroups([prior,nextWeek],reviewWeek)),null);
  assert.equal(progress([finished,future],true),null);
  assert.equal(progress([{}]),null);
+ const overdue={...future,receipt:{...future.receipt,dueAt:'2026-12-21T11:00:00Z'}};
+ const due=(items=[finished,overdue],limited=false)=>M.dexWeeklyDueBooking(weekGroups,reviewWeek,{items,limited},now);
+ assert.equal(due().key,overdue.key);
+ assert.equal(due([finished,future]),null,'Future bookings must not appear overdue');
+ assert.equal(due([finished,booked]),null,'Require an actual saved time');
+ assert.equal(due([finished,overdue,{...lock,key:'another-route'}]),null,'Do not select among multiple attempts');
+ assert.equal(due([finished,{...overdue,receipt:{...overdue.receipt,contentVerified:false}}]),null);
+ assert.equal(due([finished,{...overdue,receipt:{...overdue.receipt,delivery:'notification'}}]),null);
+ assert.equal(due([overdue],true),null);
+ assert.equal(due([overdue,{...overdue}]),null);
+
  console.log('Dex weekly progress counts only this week’s saved suggestions; manual, confirmed, and future booked posts remain separate.');
 }
