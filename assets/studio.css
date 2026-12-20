@@ -2142,3 +2142,8 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
  .dtrms-front #dtrms-app .ms-mobile-campaign-tile>strong{text-wrap:balance}
  .dtrms-front #dtrms-app .ms-mobile-campaign-tile>small{overflow-wrap:anywhere;text-wrap:pretty}
 }
+
+/* The public Android launch preview is intentionally separate from the private splash preview. */
+.dtrms-wrap .ms-install-preview{display:grid;place-items:center;min-height:132px;border-radius:18px;border:1px solid var(--ms-line,#dbe5df);margin:12px 0 16px}
+.dtrms-wrap .ms-install-preview img{width:76px;height:76px;object-fit:contain;border-radius:17px}
+.dtrms-wrap #ms-install-icon [data-install-upload][hidden]{display:none}

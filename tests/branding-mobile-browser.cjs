@@ -3,13 +3,22 @@ const assert=require('node:assert/strict'),path=require('node:path');
 module.exports=async browser=>{
  const page=await browser.newPage({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
  page.setDefaultTimeout(8000);
- const errors=[],writes=[],id='a'.repeat(64),logoId='b'.repeat(64),media={};
+ const errors=[],writes=[],androidWrites=[],id='a'.repeat(64),logoId='b'.repeat(64),media={};
  page.on('pageerror',e=>errors.push(e.message));
  try{
   await page.route('https://branding.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main>'}));
+  await page.route('https://branding.test/icon*',r=>r.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jHCcAAAAASUVORK5CYII=','base64')}));
   await page.route('https://branding.test/ajax',async r=>{
    const raw=r.request().postData();
    const p=new URLSearchParams(raw);
+   if(raw.includes('name="action"')&&raw.includes('dtrms_install_icon_save')){
+    const bytes=r.request().postDataBuffer(),png=bytes.indexOf(Buffer.from([137,80,78,71,13,10,26,10]));
+    assert.ok(raw.includes('name="mode"\r\n\r\nupload')&&raw.includes('name="colour"\r\n\r\n#352176'));
+    assert.ok(png>0&&bytes.readUInt32BE(png+16)===512&&bytes.readUInt32BE(png+20)===512);
+    assert.ok(!raw.includes(logoId)&&!raw.includes(id),'Private asset IDs are not sent with Android branding');
+    androidWrites.push(true);
+    return r.fulfill({json:{success:true,data:{mode:'upload',colour:'#352176',siteAvailable:false,hasUpload:true,preview:'/icon-new.png',defaultIcon:'/icon.png'}}});
+   }
    if(raw.includes('name="action"')&&raw.includes('dtrms_media_store')){
     const image=raw.match(/data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+/)?.[0]||'';
     assert.ok(image.length>30&&image.length<=80000);
@@ -30,7 +39,7 @@ module.exports=async browser=>{
   await page.goto('https://branding.test/');
   await page.addStyleTag({path:path.resolve('assets/studio.css')});
   const png=await page.evaluate(()=>{
-   window.DTRMS={front:true,canConfigure:false,ajax:'https://branding.test/ajax',nonce:'fixture',providers:{},state:{revision:0,welcome:true,studioTheme:{accent:'#984315'},onboarding:{stage:'complete'},campaigns:[
+   window.DTRMS={front:true,canConfigure:true,installIcon:{mode:'built-in',colour:'#0b4430',siteAvailable:false,hasUpload:false,preview:'/icon.png',defaultIcon:'/icon.png'},ajax:'https://branding.test/ajax',nonce:'fixture',providers:{},state:{revision:0,welcome:true,studioTheme:{accent:'#984315'},onboarding:{stage:'complete'},campaigns:[
     {id:'a',name:'Same release title',date:'2027-01-01',type:'Music release',genre:'Jungle'},
     {id:'b',name:'Same release title',date:'2027-02-01',type:'Music release',genre:'Breaks'}]}};
    const c=document.createElement('canvas');c.width=640;c.height=400;c.getContext('2d').fillRect(0,0,640,400);return c.toDataURL().split(',')[1];
@@ -99,6 +108,21 @@ module.exports=async browser=>{
   assert.equal(writes.at(-1).splashArtworkId,id);
   assert.equal(await splashImage.getAttribute('src'),media[id]);
   assert.equal(await headerImage.getAttribute('src'),media[logoId]);
+  const android=page.locator('#ms-install-icon');
+  assert.equal(await android.locator('[name=artwork]').isVisible(),false);
+  await android.getByLabel('Home-screen icon').selectOption('upload');
+  assert.equal(await android.locator('[name=artwork]').isVisible(),true);
+  await android.getByRole('button',{name:'Save Android branding'}).tap();
+  await android.getByText('Choose an image to use as the Android icon.').waitFor();
+  await android.getByLabel('Android launch background').fill('#352176');
+  await android.locator('[name=artwork]').setInputFiles({name:'public-icon.png',mimeType:'image/png',buffer:bytes});
+  await page.waitForFunction(()=>document.querySelector('[data-install-preview] img').src.startsWith('data:image/png;'));
+  assert.equal(androidWrites.length,0);
+  await android.getByRole('button',{name:'Save Android branding'}).tap();
+  await android.getByText(/Saved\. If Android/).waitFor();
+  assert.equal(androidWrites.length,1);
+  assert.equal(await android.locator('img').getAttribute('src'),'/icon-new.png');
+  assert.equal(await splashImage.getAttribute('src'),media[id]);
   await form.getByRole('button',{name:'Use default splash',exact:true}).tap();
   await page.getByText('Default splash restored.',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Understood',exact:true}).tap();

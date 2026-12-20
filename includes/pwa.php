@@ -40,12 +40,70 @@ final class DTRMS_PWA {
         }
         return $icons;
     }
-    public static function manifest($start,$scope,$colour=null) {
-        $theme=self::theme($colour);
+    const BRAND_OPTION='dtrms_pwa_launch_brand';
+    public static function branding() {
+        $value=get_option(self::BRAND_OPTION);
+        if(!is_array($value))return ['mode'=>self::use_site_icon()?'site':'built-in','colour'=>'','images'=>[]];
+        return ['mode'=>in_array($value['mode']??'',['built-in','site','upload'],true)?$value['mode']:'built-in',
+            'colour'=>empty($value['colour'])?'':self::colour($value['colour']),
+            'images'=>is_array($value['images']??null)?$value['images']:[]];
+    }
+    public static function custom_icon($size,$brand) {
+        if(($brand['mode']??'')!=='upload'||!in_array($size,[180,192,512],true))return '';
+        $image=$brand['images'][$size]??'';
+        if(!is_string($image)||$image===''||strlen($image)>1400000)return '';
+        $png=base64_decode($image,true);
+        return is_string($png)&&substr($png,0,8)==="\x89PNG\r\n\x1a\n"?$png:'';
+    }
+    public static function icon_url($size,$colour,$brand) {
+        if($brand['mode']==='site'){
+            foreach(self::site_icons() as $icon)if($icon['sizes']===$size.'x'.$size)return $icon['src'];
+        }
+        $url=self::endpoint('icon-'.$size,$colour);
+        $image=self::custom_icon($size,$brand);
+        return $image===''?$url:add_query_arg('brand',substr(hash('sha256',$image),0,16),$url);
+    }
+    public static function appearance($colour=null) {
+        $brand=self::branding();$background=$brand['colour']?:self::theme($colour)['deep'];
+        return ['mode'=>$brand['mode'],'colour'=>$background,'siteAvailable'=>!empty(self::site_icons()),
+            'hasUpload'=>self::custom_icon(512,$brand)!=='','preview'=>self::icon_url(192,$brand['colour']?:$colour,$brand),
+            'defaultIcon'=>self::endpoint('icon-192',$colour),'sitePreview'=>self::site_icons()[0]['src']??''];
+    }
+    // Re-encode only an explicitly uploaded Android icon. No private media IDs or remote URLs.
+    public static function prepare_icon($file) {
+        if(!is_array($file)||($file['error']??-1)!==UPLOAD_ERR_OK||empty($file['tmp_name'])||!is_uploaded_file($file['tmp_name']))
+            return new WP_Error('icon-upload','Choose an image to upload.');
+        $src=$file['tmp_name'];$size=filesize($src);$info=@getimagesize($src);
+        if(!$size||$size>1050000||!$info||$info[0]!==512||$info[1]!==512||$info['mime']!=='image/png')
+            return new WP_Error('icon-size','The app icon could not be prepared. Try a different image.');
+        require_once ABSPATH.'wp-admin/includes/file.php';
+        $editor=wp_get_image_editor($src,['mime_type'=>'image/png']);
+        if(is_wp_error($editor))return new WP_Error('icon-editor','WordPress could not read the icon. Check its image editor or try another image.');
         $icons=[];
-        foreach ([192,512] as $size) $icons[]=['src'=>self::endpoint('icon-'.$size,$colour),'sizes'=>$size.'x'.$size,'type'=>'image/png','purpose'=>'any'];
-        if(self::use_site_icon())$icons=self::site_icons()?:$icons;
-        return ['id'=>add_query_arg('dtrms_app','marketing-studio',home_url('/')),'name'=>'DTR Marketing Studio','short_name'=>'DTR Studio','description'=>'Private marketing workspace','start_url'=>$start,'scope'=>$scope,'display'=>'standalone','background_color'=>$theme['deep'],'theme_color'=>$theme['deep'],'icons'=>$icons];
+        foreach([512,192,180] as $px){
+            if($px!==512&&is_wp_error($editor->resize($px,$px,true)))break;
+            $temp=wp_tempnam('dtr-studio-icon.png');
+            if(!$temp)break;
+            $target=$temp.'.png';
+            try {
+                $out=$editor->save($target,'image/png');
+                if(is_wp_error($out)||($out['path']??'')!==$target)break;
+                $raw=is_file($target)&&filesize($target)<=1040000?file_get_contents($target):false;
+                $image=$raw?@getimagesizefromstring($raw):false;
+                if(!$image||$image[0]!==$px||$image[1]!==$px||$image['mime']!=='image/png')break;
+                $icons[$px]=base64_encode($raw);
+            }finally{
+                if(is_file($target))unlink($target);
+                if(is_file($temp))unlink($temp);
+            }
+        }
+        return count($icons)===3?$icons:new WP_Error('icon-resize','WordPress could not create the Android icon sizes. The existing icon was not changed.');
+    }
+    public static function manifest($start,$scope,$colour=null) {
+        $brand=self::branding();$background=$brand['colour']?:self::theme($colour)['deep'];
+        $icons=[];
+        foreach ([192,512] as $size) $icons[]=['src'=>self::icon_url($size,$brand['colour']?:$colour,$brand),'sizes'=>$size.'x'.$size,'type'=>'image/png','purpose'=>'any'];
+        return ['id'=>add_query_arg('dtrms_app','marketing-studio',home_url('/')),'name'=>'DTR Marketing Studio','short_name'=>'DTR Studio','description'=>'Private marketing workspace','start_url'=>$start,'scope'=>$scope,'display'=>'standalone','background_color'=>$background,'theme_color'=>$background,'icons'=>$icons];
     }
     private static function chunk($type,$data) {return pack('N',strlen($data)).$type.$data.pack('N',crc32($type.$data));}
     // Truecolour record / sound-wave mark, with an edge-to-edge branded

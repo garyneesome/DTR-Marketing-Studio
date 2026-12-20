@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.96
+Stable tag: 0.275.97
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.97: Set a Studio-specific Android home-screen icon and launch background without changing your website icon or private splash artwork.
 0.275.96: Preview the selected logo and ready-made palettes, reuse the brand logo on the private splash, and start nearby campaign previews earlier.
 
 0.275.95: Keep the last paused draft up front on Today, with other paused drafts a tap away.
