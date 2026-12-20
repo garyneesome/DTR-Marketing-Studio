@@ -5,6 +5,16 @@ final class DTRMS_PWA {
     public static function colour($value) {
         return is_string($value)&&preg_match('/^#?[0-9a-fA-F]{6}$/D',$value)?'#'.strtolower(ltrim($value,'#')):'#137855';
     }
+    public static function splash_colour($value) {
+        return is_string($value)&&preg_match('/^#[0-9a-f]{6}$/iD',$value)?strtolower($value):'';
+    }
+    public static function splash_ink($colour) {
+        $lum=0;
+        foreach(array_map('hexdec',str_split(substr(self::colour($colour),1),2)) as $i=>$c){
+            $n=$c/255;$lum+=($n<=.04045?$n/12.92:pow(($n+.055)/1.055,2.4))*[.2126,.7152,.0722][$i];
+        }
+        return $lum>.179?'#000000':'#ffffff';
+    }
     public static function theme($value) {
         $hex=self::colour($value);$rgb=array_map('hexdec',str_split(substr($hex,1),2));
         $luminance=function($rgb){$v=array_map(function($n){$n/=255;return $n<=.04045?$n/12.92:pow(($n+.055)/1.055,2.4);},$rgb);return .2126*$v[0]+.7152*$v[1]+.0722*$v[2];};
@@ -43,9 +53,10 @@ final class DTRMS_PWA {
     const BRAND_OPTION='dtrms_pwa_launch_brand';
     public static function branding() {
         $value=get_option(self::BRAND_OPTION);
-        if(!is_array($value))return ['mode'=>self::use_site_icon()?'site':'built-in','colour'=>'','images'=>[]];
+        if(!is_array($value))return ['mode'=>self::use_site_icon()?'site':'built-in','colour'=>'','barAccent'=>'','images'=>[]];
         return ['mode'=>in_array($value['mode']??'',['built-in','site','upload'],true)?$value['mode']:'built-in',
-            'colour'=>empty($value['colour'])?'':self::colour($value['colour']),
+            'colour'=>self::splash_colour($value['colour']??null),
+            'barAccent'=>self::splash_colour($value['barAccent']??null),
             'images'=>is_array($value['images']??null)?$value['images']:[]];
     }
     public static function custom_icon($size,$brand) {
@@ -63,10 +74,17 @@ final class DTRMS_PWA {
         $image=self::custom_icon($size,$brand);
         return $image===''?$url:add_query_arg('brand',substr(hash('sha256',$image),0,16),$url);
     }
+    public static function public_mark($colour) {
+        $brand=self::branding();
+        if(($brand['mode']==='upload'&&self::custom_icon(192,$brand)!=='')||($brand['mode']==='site'&&self::site_icons()))
+            return self::icon_url(192,$brand['barAccent']?:$colour,$brand);
+        return '';
+    }
     public static function appearance($colour=null) {
         $brand=self::branding();$background=$brand['colour']?:self::theme($colour)['deep'];
         return ['mode'=>$brand['mode'],'colour'=>$background,'siteAvailable'=>!empty(self::site_icons()),
-            'hasUpload'=>self::custom_icon(512,$brand)!=='','preview'=>self::icon_url(192,$brand['colour']?:$colour,$brand),
+            'hasUpload'=>self::custom_icon(512,$brand)!=='','preview'=>self::icon_url(192,$brand['barAccent']?:$colour,$brand),
+            'mark'=>self::public_mark($colour),
             'defaultIcon'=>self::endpoint('icon-192',$colour),'sitePreview'=>self::site_icons()[0]['src']??''];
     }
     // Re-encode only an explicitly uploaded Android icon. No private media IDs or remote URLs.
@@ -80,30 +98,36 @@ final class DTRMS_PWA {
         $editor=wp_get_image_editor($src,['mime_type'=>'image/png']);
         if(is_wp_error($editor))return new WP_Error('icon-editor','WordPress could not read the icon. Check its image editor or try another image.');
         $icons=[];
-        foreach([512,192,180] as $px){
-            if($px!==512&&is_wp_error($editor->resize($px,$px,true)))break;
-            $temp=wp_tempnam('dtr-studio-icon.png');
-            if(!$temp)break;
-            $target=$temp.'.png';
-            try {
-                $out=$editor->save($target,'image/png');
-                if(is_wp_error($out)||($out['path']??'')!==$target)break;
-                $raw=is_file($target)&&filesize($target)<=1040000?file_get_contents($target):false;
-                $image=$raw?@getimagesizefromstring($raw):false;
-                if(!$image||$image[0]!==$px||$image[1]!==$px||$image['mime']!=='image/png')break;
-                $icons[$px]=base64_encode($raw);
-            }finally{
-                if(is_file($target))unlink($target);
-                if(is_file($temp))unlink($temp);
+        // Public launcher files must stay PNG even when a site's media optimiser prefers WebP.
+        $keep_png=static function($formats){unset($formats['image/png']);return $formats;};
+        add_filter('image_editor_output_format',$keep_png,PHP_INT_MAX);
+        try {
+            foreach([512,192,180] as $px){
+                if($px!==512&&is_wp_error($editor->resize($px,$px,true)))break;
+                $temp=wp_tempnam('dtr-studio-icon.png');
+                if(!$temp)break;
+                $target=$temp.'.png';
+                try {
+                    $out=$editor->save($target,'image/png');
+                    if(is_wp_error($out)||($out['path']??'')!==$target)break;
+                    $raw=is_file($target)&&filesize($target)<=1040000?file_get_contents($target):false;
+                    $image=$raw?@getimagesizefromstring($raw):false;
+                    if(!$image||$image[0]!==$px||$image[1]!==$px||$image['mime']!=='image/png')break;
+                    $icons[$px]=base64_encode($raw);
+                }finally{
+                    if(is_file($target))unlink($target);
+                    if(is_file($temp))unlink($temp);
+                }
             }
-        }
+        }finally{remove_filter('image_editor_output_format',$keep_png,PHP_INT_MAX);}
         return count($icons)===3?$icons:new WP_Error('icon-resize','WordPress could not create the Android icon sizes. The existing icon was not changed.');
     }
     public static function manifest($start,$scope,$colour=null) {
-        $brand=self::branding();$background=$brand['colour']?:self::theme($colour)['deep'];
+        $brand=self::branding();$chrome=$brand['barAccent']?:$colour;
+        $theme=self::theme($chrome)['deep'];$background=$brand['colour']?:$theme;
         $icons=[];
-        foreach ([192,512] as $size) $icons[]=['src'=>self::icon_url($size,$brand['colour']?:$colour,$brand),'sizes'=>$size.'x'.$size,'type'=>'image/png','purpose'=>'any'];
-        return ['id'=>add_query_arg('dtrms_app','marketing-studio',home_url('/')),'name'=>'DTR Marketing Studio','short_name'=>'DTR Studio','description'=>'Private marketing workspace','start_url'=>$start,'scope'=>$scope,'display'=>'standalone','background_color'=>$background,'theme_color'=>$background,'icons'=>$icons];
+        foreach ([192,512] as $size) $icons[]=['src'=>self::icon_url($size,$chrome,$brand),'sizes'=>$size.'x'.$size,'type'=>'image/png','purpose'=>'any'];
+        return ['id'=>add_query_arg('dtrms_app','marketing-studio',home_url('/')),'name'=>'DTR Marketing Studio','short_name'=>'DTR Studio','description'=>'Private marketing workspace','start_url'=>$start,'scope'=>$scope,'display'=>'standalone','background_color'=>$background,'theme_color'=>$theme,'icons'=>$icons];
     }
     private static function chunk($type,$data) {return pack('N',strlen($data)).$type.$data.pack('N',crc32($type.$data));}
     // Truecolour record / sound-wave mark, with an edge-to-edge branded

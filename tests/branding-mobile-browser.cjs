@@ -13,11 +13,11 @@ module.exports=async browser=>{
    const p=new URLSearchParams(raw);
    if(raw.includes('name="action"')&&raw.includes('dtrms_install_icon_save')){
     const bytes=r.request().postDataBuffer(),png=bytes.indexOf(Buffer.from([137,80,78,71,13,10,26,10]));
-    assert.ok(raw.includes('name="mode"\r\n\r\nupload')&&raw.includes('name="colour"\r\n\r\n#352176'));
+    assert.ok(raw.includes('name="mode"\r\n\r\nupload')&&raw.includes('name="colour"\r\n\r\n#352176')&&raw.includes('name="barAccent"\r\n\r\n#175dc3'));
     assert.ok(png>0&&bytes.readUInt32BE(png+16)===512&&bytes.readUInt32BE(png+20)===512);
     assert.ok(!raw.includes(logoId)&&!raw.includes(id),'Private asset IDs are not sent with Android branding');
     androidWrites.push(true);
-    return r.fulfill({json:{success:true,data:{mode:'upload',colour:'#352176',siteAvailable:false,hasUpload:true,preview:'/icon-new.png',defaultIcon:'/icon.png'}}});
+    return r.fulfill({json:{success:true,data:{mode:'upload',colour:'#352176',siteAvailable:false,hasUpload:true,preview:'/icon-new.png',defaultIcon:'/icon.png',mark:'https://branding.test/icon-new.png'}}});
    }
    if(raw.includes('name="action"')&&raw.includes('dtrms_media_store')){
     const image=raw.match(/data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+/)?.[0]||'';
@@ -101,11 +101,15 @@ module.exports=async browser=>{
   assert.equal(await page.locator('[data-header-logo] [data-logo-fallback]').isVisible(),false);
   const form=page.locator('#ms-splash-form');
   await form.locator('input[type=file]').setInputFiles({name:'private-cover.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
-  await form.getByRole('button',{name:'Save splash artwork',exact:true}).tap();
-  await page.getByText('Splash artwork saved.',{exact:false}).waitFor();
+  await form.getByLabel('Studio splash background').fill('#ffffb0');
+  assert.equal(await form.getByLabel('Use Studio theme colour').isChecked(),false);
+  assert.deepEqual(await page.locator('[data-splash-preview]').evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el.querySelector('h4')).color]),['rgb(255, 255, 176)','rgb(0, 0, 0)']);
+  await form.getByRole('button',{name:'Save Studio splash',exact:true}).tap();
+  await page.getByText('Studio splash saved.',{exact:false}).waitFor();
   await page.getByRole('button',{name:'Understood',exact:true}).tap();
   await page.locator('[data-splash-preview] img').waitFor({state:'visible'});
   assert.equal(writes.at(-1).splashArtworkId,id);
+  assert.equal(writes.at(-1).splashBackground,'#ffffb0');
   assert.equal(await splashImage.getAttribute('src'),media[id]);
   assert.equal(await headerImage.getAttribute('src'),media[logoId]);
   const android=page.locator('#ms-install-icon');
@@ -115,18 +119,27 @@ module.exports=async browser=>{
   await android.getByRole('button',{name:'Save Android branding'}).tap();
   await android.getByText('Choose an image to use as the Android icon.').waitFor();
   await android.getByLabel('Android launch background').fill('#352176');
-  await android.locator('[name=artwork]').setInputFiles({name:'public-icon.png',mimeType:'image/png',buffer:bytes});
+  await android.locator('[name=artwork]').setInputFiles({name:'public-icon.png',mimeType:'application/octet-stream',buffer:bytes});
+  await android.getByText(/New icon ready/).waitFor();
   await page.waitForFunction(()=>document.querySelector('[data-install-preview] img').src.startsWith('data:image/png;'));
   assert.equal(androidWrites.length,0);
   await android.getByRole('button',{name:'Save Android branding'}).tap();
   await android.getByText(/Saved\. If Android/).waitFor();
   assert.equal(androidWrites.length,1);
   assert.equal(await android.locator('img').getAttribute('src'),'/icon-new.png');
+  await page.locator('[data-app-icon]').waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-app-icon]').getAttribute('src'),'https://branding.test/icon-new.png');
   assert.equal(await splashImage.getAttribute('src'),media[id]);
-  await form.getByRole('button',{name:'Use default splash',exact:true}).tap();
-  await page.getByText('Default splash restored.',{exact:true}).waitFor();
+  await form.getByRole('button',{name:'Use brand logo instead',exact:true}).tap();
+  await page.getByText('Default splash artwork restored.',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Understood',exact:true}).tap();
   assert.equal(writes.at(-1).splashArtworkId,'');
+  assert.equal(writes.at(-1).splashBackground,'#ffffb0');
+  await form.getByLabel('Use Studio theme colour').check();
+  await form.getByRole('button',{name:'Save Studio splash',exact:true}).tap();
+  await page.getByText('Studio splash saved.',{exact:false}).waitFor();
+  await page.getByRole('button',{name:'Understood',exact:true}).tap();
+  assert.equal(writes.at(-1).splashBackground,'');
   await splashImage.waitFor();
   assert.equal(await splashImage.getAttribute('src'),media[logoId]);
   await settings.getByLabel('Brand logo',{exact:true}).selectOption('');
@@ -135,7 +148,8 @@ module.exports=async browser=>{
   await page.waitForFunction(()=>document.querySelector('#ms-status').dataset.saveState==='saved');
   assert.equal(writes.at(-1).defaultLogoId,'');
   assert.equal(await headerImage.isVisible(),false);
-  assert.equal(await splashImage.isVisible(),false);
+  await splashImage.waitFor({state:'visible'});
+  assert.equal(await splashImage.getAttribute('src'),'https://branding.test/icon-new.png');
   assert.deepEqual(errors,[]);
   console.log('Campaign picker supports exact selection and free search; brand palette and private splash can be saved and restored on mobile.');
  }finally{await page.close();}

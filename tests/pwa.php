@@ -39,13 +39,16 @@ try{
 }finally{unlink($folder.'/public-192.png');unlink($folder.'/public-512.png');rmdir($folder);}
 $public=[];
 foreach([180,192,512] as $px)$public[$px]=base64_encode(DTRMS_PWA::icon($px,'#882255'));
-$GLOBALS['pwa_options'][DTRMS_PWA::BRAND_OPTION]=['mode'=>'upload','colour'=>'#352176','images'=>$public];
+$GLOBALS['pwa_options'][DTRMS_PWA::BRAND_OPTION]=['mode'=>'upload','colour'=>'#352176','barAccent'=>'#137855','images'=>$public];
 $upload=DTRMS_PWA::manifest(home_url('/studio/'),home_url('/studio/'),'#a52a73');
-check($upload['id']===$m['id']&&$upload['start_url']===$m['start_url']&&$upload['background_color']==='#352176'&&$upload['theme_color']==='#352176','Public branding changed install identity or did not override private appearance');
+check($upload['id']===$m['id']&&$upload['start_url']===$m['start_url']&&$upload['background_color']==='#352176'&&$upload['theme_color']===DTRMS_PWA::theme('#137855')['deep'],'Public branding changed install identity or did not override private appearance');
+check(DTRMS_PWA::manifest(home_url('/studio/'),home_url('/studio/'),'#0000ff')['theme_color']===$upload['theme_color'],'An old installed manifest URL must see the new bar colour');
 check(strpos($upload['icons'][0]['src'],'brand=')!==false&&strpos($upload['icons'][1]['src'],'brand=')!==false,'New launcher files need distinct public URLs for Android refresh');
 check(DTRMS_PWA::custom_icon(192,DTRMS_PWA::branding())===base64_decode($public[192]),'Public icon was not read from the exact selected upload');
 $GLOBALS['pwa_options'][DTRMS_PWA::BRAND_OPTION]=['mode'=>'built-in','colour'=>'#352176','images'=>[]];
 check(DTRMS_PWA::custom_icon(192,DTRMS_PWA::branding())===''&&strpos(DTRMS_PWA::manifest(home_url('/studio/'),home_url('/studio/'))['icons'][0]['src'],'brand=')===false,'Reset exposed the old uploaded icon');
+check(DTRMS_PWA::splash_colour('#FFFFB0')==='#ffffb0'&&DTRMS_PWA::splash_colour('red; background: blue')==='','Private splash CSS must be a validated hex colour');
+check(DTRMS_PWA::splash_ink('#ffffb0')==='#000000'&&DTRMS_PWA::splash_ink('#062e1c')==='#ffffff','Splash foreground must contrast with the chosen background');
 $worker=DTRMS_PWA::worker('/sub/studio/');check(strpos($worker,'STUDIO_PATH="\/sub\/studio\/"')!==false&&strpos($worker,'cache:\'no-store\'')!==false,'Worker scope or network-only policy missing');
 check(strpos($worker,'caches.open')===false&&strpos($worker,'indexedDB')===false,'Private cache introduced');
 echo "PWA metadata, icons and network-only worker checks passed\n";
