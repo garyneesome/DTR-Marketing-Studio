@@ -4,6 +4,21 @@ Candidate: 0.275.122. All live checks are **pending** until explicitly recorded.
 
 Record site, installed version, CI run, tester/date, WordPress/PHP versions, phone/OS/browser, backup and rollback reference. Record each outcome as pass, fail, blocked or not applicable (reason required). Keep the record private and omit credentials.
 
+## Start here: Android staging rehearsal
+
+Start on a separate, known-clean staging site as **Marketing Studio Manager**, using a fictional campaign and non-private sample artwork. Install the candidate only after backing up that staging site. Record the phone, browser, Studio version and the first step that fails. Keep the signed-in profile, test data and any screenshots private.
+
+1. **Start and resume.** On a physical Android phone, open Today, scroll down, open Dex from the bottom bar and close it. You should land where you started. Open **Dex → Review my week**, prepare a fictional draft and reopen it after a refresh. The caption and artwork step should be where you left them.
+2. **Catch an old invitation.** If staging already has a saved Dex invitation whose fictional event has passed, reopen it. Tap **Review wording and link**. Under **See a suggested follow-up**, preview and try the sample, check that the old destination clears, then tap **Undo** before editing. The previous wording and link should return. Leave without saving; the original campaign and saved draft should be unchanged. If there is no suitable draft, mark this step blocked rather than changing a real event or the phone clock.
+3. **Rehearse the two-channel handoff.** With fictional Instagram and Facebook drafts, review and save each without publishing. Open the publishing choices, then cancel. Studio should preserve both drafts with no new published or scheduled record. If testing the Facebook download handoff, verify that Studio does not open the native app or photo picker. Do not mark it published.
+
+### What this rehearsal does not prove
+
+- **Buffer:** Separately approve a harmless test on a test channel. Check that a booking appears once, that Studio does not offer to send it again, and that it is only marked published when confirmed. If unclear, inspect the existing booking; don't resend.
+- **Email:** Separately approve one private preview to a controlled inbox, not a list. Verify actual inbox arrival through the site's mail configuration, then exercise sign-up confirmation, unsubscribe and preferences using only a test address. A successful WordPress send response does not prove delivery.
+- **WooCommerce and Elementor:** Check checkout detection, the unticked opt-in and the footer on the actual staging theme and checkout type. Use test data; do not change the live site's settings.
+- **Release:** Leave any untested routes marked pending. Staging checks do not authorize publishing, sending to subscribers or installing on production.
+
 ## Administrator gate
 - [ ] Latest CI succeeds, including packaged ZIP, PHP compatibility, browser and WordPress upgrade/recovery. Verify release checksum.
 - [ ] Back up database including media tables, files and matching private configuration. Verify restoration on staging; retain previous working ZIP.
