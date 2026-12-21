@@ -84,6 +84,20 @@
 .dm-plain{margin-top:12px}
 @media(min-width:840px){.dm-desk .dm-save-actions>button{flex:0 1 auto}.dm-save-area>small{text-align:start}}
 
+/* Keep the preview full size on phones, with a shortcut past long emails. */
+.dm-review-grid{display:grid;align-items:start;gap:12px;margin-block:16px}
+.dm-desk .dm-review-grid>.dm-saved,.dm-review-grid>.dm-review{margin:0;min-width:0}
+.dm-review-intro p{margin:0;text-wrap:pretty}
+.dm-review-intro{display:grid;gap:8px;margin:4px 0 14px}
+.dm-review-jump{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;background:var(--desk-tint);border:1px solid var(--desk-line);border-radius:9px;color:var(--desk-deep);font-weight:650}
+.dm-review-jump:hover{background:var(--desk-tint-strong)}
+.dm-review-grid .dm-review{grid-template-columns:minmax(0,1fr)}
+#dm-test-title{scroll-margin-block-start:20px}
+@media(min-width:840px){
+    .dm-review-grid{grid-template-columns:minmax(0,1.42fr) minmax(0,1fr)}
+    .dm-review-jump{display:none}
+}
+
 /* Keep a private inbox check distinct from a real subscriber send. */
 .dm-review{display:grid;gap:12px;margin:16px 0}
 .dm-review section{margin:0;min-width:0}

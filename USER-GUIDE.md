@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.105. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.106. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
 
 On a phone, **Today → Progress and tools** is above Recent campaigns. Tap a count to open that list in **Calendar**. If the records couldn’t load, **Refresh status** only reads them; it never schedules or sends anything.
 
@@ -65,7 +65,7 @@ For a linked native WooCommerce campaign, open Shop product (phone) or Review sh
 
 If a linked product campaign changes its destination, Studio remembers up to 20 previous links from this version onwards. Review outdated links opens a list of affected social captions or saved destinations; complete publishing records are required before opening an editable draft. Scheduled and published records stay protected.
 
-On the email draft screen, write your subject and message and pick who it’s for. Image and Button link are optional. On phones, open Quick preview to check your work without saving, or choose Save and preview for the full email. Neither sends anything.
+On the email draft screen, write your subject and message and pick who it’s for. Image and Button link are optional. On phones, open Quick preview to check your work without saving, or choose Save and preview for the full email. Neither sends anything. On the saved preview, **Go to private test** jumps past a long email on phones. It does not send a test. On desktop, the private test sits beside the preview.
 
 ## First-time setup
 

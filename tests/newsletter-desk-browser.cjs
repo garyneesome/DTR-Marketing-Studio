@@ -326,10 +326,33 @@ module.exports = async function newsletterDesk(browser) {
         try{
             await page.goto(origin+'/?dtrms_mail=desk&mail_step=compose');
             await subject.fill('Weekend release');
-            await message.fill('A disconnected practice draft.');
+            await message.fill(Array.from({length:32},(_,i)=>'Line '+(i+1)+': this long email is only a disconnected practice draft.').join('\n'));
             await page.getByRole('button',{name:/Save and preview/}).click();
             await page.getByRole('heading',{name:'Weekend release'}).waitFor();
             await page.getByRole('status').getByText('Saved your draft.').waitFor();
+            const privateJump=page.getByRole('link',{name:'Go to private test'});
+            const privateTitle=page.getByRole('heading',{name:'Test it yourself'});
+            if(width<840){
+                const jumpBounds=await privateJump.boundingBox();
+                assert.ok(jumpBounds.height>=44&&jumpBounds.y+jumpBounds.height<800,'The shortcut fits on a phone without scrolling the email');
+                assert.ok((await privateTitle.boundingBox()).y>800,'This long email puts the private test below the fold');
+                await privateJump.focus();
+                await page.keyboard.press('Enter');
+                assert.ok((await privateTitle.boundingBox()).y>=0&&(await privateTitle.boundingBox()).y<800);
+                assert.equal(await privateTitle.evaluate(node=>document.activeElement===node),true,'Keyboard focus moves to the private test');
+                assert.equal(await page.locator('.dm-saved').evaluate(node=>node.open),true,'The jump does not close the saved email');
+            }else{
+                assert.equal(await privateJump.count(),0,'Desktop does not need the phone shortcut');
+                const previewBounds=await page.locator('.dm-saved').boundingBox();
+                const testBounds=await page.locator('.dm-test-check').boundingBox();
+                assert.ok(testBounds.x>=previewBounds.x+previewBounds.width&&Math.abs(testBounds.y-previewBounds.y)<2,'The private test sits beside the preview on desktop');
+            }
+            assert.equal(previewPosts+mockMail+queuePosts,0,'Navigating between the saved preview and test does not send, test or queue');
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+            if(process.env.DTRMS_NEWSLETTER_SCREENSHOTS){
+                await page.evaluate(()=>scrollTo(0,0));
+                await page.screenshot({path:process.env.DTRMS_NEWSLETTER_SCREENSHOTS+'/saved-'+width+'.png'});
+            }
             await page.reload();
             await page.getByRole('heading',{name:'Weekend release'}).waitFor();
             assert.equal(savePosts,1,'Refreshing the saved preview must not save again');

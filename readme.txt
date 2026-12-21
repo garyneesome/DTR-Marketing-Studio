@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.105
+Stable tag: 0.275.106
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.106: Add a phone shortcut to the private newsletter test and put the test next to the saved preview on desktop.
 0.275.105: Streamline the phone email composer with optional image and link controls and an expandable quick preview.
 0.275.104: Make progress easier to reach on Today and show one clear action when publishing counts can’t load.
 0.275.103: Use a compact two-step phone layout to choose accounts and review Buffer bookings without crowding the screen.

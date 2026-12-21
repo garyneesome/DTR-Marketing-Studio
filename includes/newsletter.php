@@ -335,7 +335,7 @@ final class DTRMS_Newsletter {
         if(($entry['outcome']??'')==='uncertain'&&empty($entry['seen']))$state='Check before retrying';
         if(!is_email($to))$state='Account email needed';
         if($missing_image)$state='Image needs fixing';
-        $out='<div class="dm-review" data-dtr-mail-readiness><section class="dm-test-check" aria-labelledby="dm-test-title"><span class="dm-kicker">PRIVATE TEST</span><h2 id="dm-test-title">Test it yourself</h2><strong class="dm-review-state"'.(!$missing_image&&!empty($entry['seen'])?' data-dm-received':'').'>'.esc_html($state).'</strong>';
+        $out='<div class="dm-review" data-dtr-mail-readiness><section class="dm-test-check" aria-labelledby="dm-test-title"><span class="dm-kicker">PRIVATE TEST</span><h2 id="dm-test-title" tabindex="-1">Test it yourself</h2><strong class="dm-review-state"'.(!$missing_image&&!empty($entry['seen'])?' data-dm-received':'').'>'.esc_html($state).'</strong>';
         if($missing_image){
             $out.='<p>The saved image can’t be opened. Replace or remove it before testing.</p><a class="dm-next-setup" href="'.esc_url(self::mail_screen('compose')).'">Edit the email image &rarr;</a>';
         }elseif(!$receipt){
@@ -1648,7 +1648,8 @@ final class DTRMS_Newsletter {
             // making the operator scroll through the whole email again.
             $expanded=(!$test&&!$missing_image)?' open':'';
             $out.='<nav class="dm-steps" aria-label="Compose steps"><a href="'.esc_url(self::mail_screen('compose')).'">&larr; 1 · Edit draft</a><span aria-current="step">2 · Preview &amp; test</span></nav>';
-            $out.='<details class="dm-saved"'.$expanded.'><summary>Review your email</summary><p>Check the saved wording, links and footer before you send yourself a test.</p>'.self::preview($draft,'',$image);
+            $out.='<div class="dm-review-grid"><details class="dm-saved"'.$expanded.'><summary>Review your email</summary><div class="dm-review-intro"><p>Check the saved wording, links and footer before you send yourself a test.</p>'.
+                (!$missing_image?'<a class="dm-review-jump" href="#dm-test-title">Go to private test <span aria-hidden="true">↓</span></a>':'').'</div>'.self::preview($draft,'',$image);
             if(self::personalised($draft)&&count(self::topics_for($draft))>1){
                 $out.='<details><summary>Preview by subscriber interest</summary>';
                 foreach(self::topics_for($draft) as $topic){
@@ -1657,7 +1658,7 @@ final class DTRMS_Newsletter {
                 $out.='</details>';
             }
             $out.='</details>';
-            $out.=self::readiness_panel($uid,$draft,$nonce,$testTo,count($saved_ids??[]),$admin,$on,$limits,$missing_image);
+            $out.=self::readiness_panel($uid,$draft,$nonce,$testTo,count($saved_ids??[]),$admin,$on,$limits,$missing_image).'</div>';
         }
         if($admin)$out.=self::queue_panel($draft,$nonce,$showPreview,$saved_ids);
         if($step==='manage'&&$on)$out.=self::report($admin);
