@@ -2158,3 +2158,15 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-header-app-icon{width:36px;height:36px;flex:0 0 36px;object-fit:contain;border-radius:8px;background:var(--studio-tint)}
 #dtrms-app .ms-logo:has(.ms-header-app-icon:not([hidden])) .ms-header-brand:not(:has(img:not([hidden]))){display:none}
 .dtrms-front #dtrms-app .ms-front-tabs [data-action="nav:more"][aria-current=page]{background:var(--studio-tint-strong);color:var(--studio-accent)}
+
+
+/* Dex weekly approval stays readable as a single column on small phones. */
+#dtrms-app .ms-dex-approval-cards{display:grid;gap:12px}
+#dtrms-app .ms-dex-approval-card{min-width:0;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--studio-panel);overflow-wrap:anywhere}
+#dtrms-app .ms-dex-approval-card h3{margin:0;text-wrap:balance}
+#dtrms-app .ms-dex-approval-card:has(input:checked){border-color:var(--studio-accent);background:var(--studio-tint)}
+#dtrms-app .ms-dex-approval-art{display:block;max-width:100%;max-height:260px;height:auto;width:auto;border-radius:8px;outline:1px solid rgba(0,0,0,.14);outline-offset:-1px}
+#dtrms-app .ms-dex-approval-caption{white-space:pre-wrap}
+#dtrms-app .ms-dex-approval-pick{display:flex;gap:10px;align-items:center;min-height:44px;width:100%;margin:0;cursor:pointer;font-weight:650}
+#dtrms-app .ms-dex-approval-pick input{flex:none;width:20px;height:20px;accent-color:var(--studio-accent)}
+#dtrms-app #ms-dex-week-approval [role=status]{font-variant-numeric:tabular-nums}
