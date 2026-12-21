@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),path=require('node:path');
 module.exports=async browser=>{
- for(const width of [320,390,1120]){
+ for(const [width,mixed] of [[320,false],[390,false],[1120,false],[320,true],[390,true]]){
   const front=width<600,page=await browser.newPage({viewport:{width,height:860}});
   page.setDefaultTimeout(9000);
   let workspace,weekly,bufferConfigured=false,conflict=false,uncertain=false;
@@ -25,7 +25,7 @@ module.exports=async browser=>{
     if(action==='dtrms_pub_schedule'){
      attempts.push(Object.fromEntries([...p].filter(([key])=>!['image','preview'].includes(key))));
      assert.match(p.get('image'),/^data:image\/png;base64,/);
-     if(uncertain)return r.fulfill({status:503,json:{success:false,data:{message:'Fixture uncertain outcome'}}});
+     if(uncertain||(mixed&&attempts.length===2))return r.fulfill({status:503,json:{success:false,data:{message:'Fixture uncertain outcome'}}});
      const receipt={id:'scheduled-'+attempts.length,state:'scheduled',status:'scheduled',delivery:'automatic',dueAt:p.get('due')};
      const {campaign,draft,channel}=attempts.at(-1);
      items.push({key:receipt.id,campaign,draft,channelId:channel,kind:'Facebook post',receipt});
@@ -36,7 +36,7 @@ module.exports=async browser=>{
    await page.goto('https://dexplan.test/');
    await page.addStyleTag({path:path.resolve('assets/studio.css')});
    for(const asset of ['model','artwork','training','music','av'])await page.addScriptTag({path:path.resolve('assets/'+asset+'.js')});
-   ({workspace,weekly}=await page.evaluate(()=>{
+   ({workspace,weekly}=await page.evaluate(mixed=>{
     const M=DTRMSModel,today=M.today(),day=M.offsetDate(today,1);
     const make=(id,name,kind,approved=true,opts={})=>{
      const x={...M.newCampaign({name,type:'Music release',date:day,link:'https://dexplan.test/music'}),id,...opts};
@@ -45,10 +45,11 @@ module.exports=async browser=>{
      return x;
     };
     const campaigns=[make('fb','Demo release','Facebook post'),make('ig','Demo event','Instagram post'),make('draft','Not approved','Facebook post',false),make('booked','Existing booking','Facebook post'),make('shop','Shop offer','Instagram post',true,{nativeProductId:22})];
+    if(mixed)campaigns.push(make('third','Third promotion','Facebook post'),make('skip','Leave for later','Instagram post'));
     return {workspace:{revision:0,brand:'DTR',welcome:true,campaigns},weekly:{enabled:true,prepared:true,week:today,items:[]}};
-   }));
+   },mixed));
    items.push({key:'previous',campaign:'booked',draft:workspace.campaigns[3].drafts[0].id,channelId:'fb-page',receipt:{id:'previous',state:'scheduled',status:'scheduled',delivery:'automatic',dueAt:new Date(Date.now()+86400000).toISOString()}});
-   await page.evaluate(({front,workspace,weekly})=>{window.DTRMS={front,state:workspace,dexWeekly:weekly,ajax:'https://dexplan.test/ajax',nonce:'test',version:'0.275.100'};},{front,workspace,weekly});
+   await page.evaluate(({front,workspace,weekly})=>{window.DTRMS={front,state:workspace,dexWeekly:weekly,ajax:'https://dexplan.test/ajax',nonce:'test',version:'0.275.101'};},{front,workspace,weekly});
    await page.addScriptTag({path:path.resolve('assets/studio.js')});
    const guide=page.getByRole('button',{name:'Close guide',exact:true});if(await guide.count())await guide.click();
    const dialog=page.locator('#ms-modal'),plan=dialog.getByRole('button',{name:'Plan approved posts in Buffer',exact:true});
@@ -71,6 +72,28 @@ module.exports=async browser=>{
    const f=dialog.locator('#ms-dex-schedule'),next=f.getByRole('button',{name:'Schedule checked posts'}),check=f.getByRole('button',{name:'Check accounts and times'});
    await next.waitFor();
    const select=f.locator('select');
+   if(mixed){
+    for(const [title,time] of [['Demo release','20:00'],['Demo event','20:30'],['Third promotion','21:00']]){
+     const card=f.locator('section').filter({hasText:title});
+     await card.locator('select').selectOption('0');
+     await card.locator('input').fill(workspace.campaigns[0].drafts[0].packageDate+'T'+time);
+    }
+    await check.click();await f.getByText(/No clashes found/).waitFor();
+    await next.click();await dialog.getByRole('heading',{name:'Scheduling stopped'}).waitFor();
+    const group=title=>dialog.locator('section').filter({has:page.getByRole('heading',{name:title,exact:true})});
+    assert.match(await group('Booked in Buffer (1)').innerText(),/Demo release.*Facebook post[\s\S]*Test Facebook page/);
+    assert.match(await group('Check in Buffer (1)').innerText(),/Demo event.*Instagram post[\s\S]*Test Instagram business/);
+    assert.match(await group('Not sent to Buffer (1)').innerText(),/Third promotion/);
+    await dialog.getByText('Not selected (1)',{exact:true}).click();
+    await dialog.getByText('Leave for later · Instagram post',{exact:true}).waitFor();
+    assert.ok(await dialog.locator('.ms-dex-approval-list').first().evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.equal(await dialog.getByRole('button',{name:/schedule|retry/i}).count(),0);
+    await dialog.getByRole('button',{name:'Open publishing calendar'}).click();
+    await dialog.waitFor({state:'hidden'});
+    assert.equal(attempts.length,2,'A mixed batch must not submit after an uncertain attempt');
+    assert.deepEqual(errors,[]);
+    continue;
+   }
    assert.equal(await select.count(),2);
    assert.deepEqual(await select.evaluateAll(els=>els.map(el=>el.value)),['','']);
    assert.equal(await f.getByRole('option',{name:/Personal Instagram/}).count(),0);
@@ -98,6 +121,7 @@ module.exports=async browser=>{
    await check.click();await f.getByText(/No clashes found/).waitFor();
    await next.click();
    await dialog.getByRole('heading',{name:'Buffer schedule confirmed'}).waitFor();
+   await dialog.getByRole('heading',{name:'Booked in Buffer (1)'}).waitFor();
    assert.equal(attempts.length,1);
    assert.equal(attempts[0].campaign,'fb');
    assert.equal(attempts[0].channel,'fb-page');

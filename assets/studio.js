@@ -2085,6 +2085,22 @@ function dexSpace(){
  dexWeekBufferInvalidate(f,batch);
  status.textContent=changes.length?'Moved '+changes.length+' to later times. Review before scheduling.':'No duplicate times in this selection.';
 }
+function dexWeekBufferOutcome(rows,jobs,count,stopped,attempt,reason){
+ const card=(job,detail='')=>'<li class="ms-dex-approval-card"><strong>'+e(job.x.name+' · '+job.d.kind)+'</strong>'+(job.ch?'<p>'+e(job.ch.name)+' · '+e(new Date(job.due).toLocaleString())+'</p>':'')+(detail?'<p>'+e(detail)+'</p>':'')+'</li>';
+ const group=(label,items,collapsed=false)=>!items.length?'':(collapsed?'<details><summary>'+label+' ('+items.length+')</summary>':'<section><h3>'+label+' ('+items.length+')</h3>')+'<ul class="ms-dex-approval-list">'+items.join('')+'</ul>'+(collapsed?'</details>':'</section>');
+ const pending=attempt?jobs[count]:null;
+ const skipped=rows.filter(row=>!jobs.some(job=>job.d===row.d&&job.x===row.x));
+ const stoppedCard=stopped&&!pending?card(stopped,reason):'';
+ const rest=jobs.slice(count+(pending?1:0)).filter(job=>!stoppedCard||job!==stopped);
+ show(reason?'Scheduling stopped':'Buffer schedule confirmed',
+  '<p role="status">'+(pending?'The last request may have succeeded. Check Buffer and the calendar before trying that post again.':reason?(stoppedCard?'Dex stopped before submitting the next post.':e(reason)):'Buffer confirmed '+count+(count===1?' booking.':' bookings.')+' These are scheduled, not published.')+'</p>'
+  +group('Check in Buffer',pending?[card(pending,'Buffer didn’t confirm this booking.')]:[])
+  +group('Booked in Buffer',jobs.slice(0,count).map(job=>card(job)))
+  +group('Not sent to Buffer',[...(stoppedCard?[stoppedCard]:[]),...rest.map(job=>card(job))])
+  +group('Not selected',skipped.map(job=>card(job)),true),
+  btn('Open publishing calendar','nav:publishing','primary')+btn('Back to weekly review','dex-week-queue','quiet'),
+  {lesson:false,simpleGuide:true,mobileSheet:front});
+}
 async function dexSend(f,checkOnly=false){
  const ref=modal;if(!f||!ref?.dexSchedule||publishingBusy||ref.working)return;
  const batch=ref.dexSchedule,{rows,choices,org,weekly}=batch,s=f.querySelector('[role=status]'),data=new FormData(f),jobs=[],slots=new Set();
@@ -2102,7 +2118,7 @@ async function dexSend(f,checkOnly=false){
   slots.add(key);jobs.push({...row,ch,due:when.toISOString()});
  }
  if(!jobs.length){s.textContent='Choose at least one account.';return;}
- publishingBusy=true;ref.working=true;lockMediaForm(f,true);let count=0,attempt=false;
+ publishingBusy=true;ref.working=true;lockMediaForm(f,true);let count=0,attempt=false,stopped=null;
  try{
   const shopChecks=new Map();
   for(const {x} of jobs){
@@ -2125,7 +2141,8 @@ async function dexSend(f,checkOnly=false){
   if(modal!==ref||!f.isConnected)return;
   if(weekly){
    const eligible=dexWeekApprovalState(weekly.week,{items:records,limited:false},true);
-   if((state.revision||0)!==weekly.revision||jobs.some(({x,d})=>!eligible.some(a=>a.x===x&&a.d===d)))throw Error('The approved posts changed. Go back to weekly review. Nothing was scheduled.');
+   stopped=jobs.find(({x,d})=>!eligible.some(a=>a.x===x&&a.d===d))||null;
+   if((state.revision||0)!==weekly.revision||stopped)throw Error('The approved posts changed. Go back to weekly review. Nothing was scheduled.');
   }
   const reserved=new Set();
   for(const {channelId,receipt} of records){
@@ -2167,7 +2184,8 @@ async function dexSend(f,checkOnly=false){
    s.innerHTML='No clashes found at '+e(new Date().toLocaleTimeString())+'. Nothing scheduled.<ul>'+jobs.map(job=>'<li>'+(weekly?e(job.x.name+' · '+job.d.kind)+'<br>':'')+e(job.ch.name)+' · '+e(new Date(job.due).toLocaleString())+'</li>').join('')+'</ul>Skipped '+(rows.length-jobs.length)+'. Times will be checked again before scheduling.';
    return;
   }
-  for(const {x,d,preview,ch,due} of jobs){
+  for(const job of jobs){
+   const {x,d,preview,ch,due}=job;stopped=job;
    if(modal!==ref||!f.isConnected)return;
    s.textContent='Scheduling '+(count+1)+' of '+jobs.length+'…';
    const canvas=await savedPostCanvas(x,d);
@@ -2181,8 +2199,10 @@ async function dexSend(f,checkOnly=false){
    if(!result.receipt?.id||result.receipt.status!=='scheduled')throw Error('Check Buffer.');
    count++;attempt=false;
   }
-  if(modal===ref)show('Buffer schedule confirmed','<p>'+count+' posts scheduled.</p>',(weekly?btn('Back to weekly review','dex-week-queue','primary'):btn('Close','close')),{lesson:false});
- }catch(ex){if(modal===ref)show('Scheduling stopped','<p>'+count+' confirmed. '+(attempt?'Check Buffer and the calendar before retrying. The last request may have succeeded.':e(ex.message))+'</p>',weekly?btn('Back to weekly review','dex-week-queue','primary'):btn('Close','close'),{lesson:false});}
+  if(modal===ref&&weekly)dexWeekBufferOutcome(rows,jobs,count,null,false,'');
+  else if(modal===ref)show('Buffer schedule confirmed','<p>'+count+' posts scheduled.</p>',btn('Close','close'),{lesson:false});
+ }catch(ex){if(modal===ref&&weekly)dexWeekBufferOutcome(rows,jobs,count,stopped,attempt,ex.message||'Check the publishing calendar before continuing.');
+ else if(modal===ref)show('Scheduling stopped','<p>'+count+' confirmed. '+(attempt?'Check Buffer and the calendar before retrying. The last request may have succeeded.':e(ex.message))+'</p>',btn('Close','close'),{lesson:false});}
  finally{publishingBusy=false;ref.working=false;}
 }
 async function applyAutopilot(f){

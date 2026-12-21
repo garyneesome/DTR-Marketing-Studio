@@ -2173,3 +2173,7 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 
 #dtrms-app #ms-dex-schedule .ms-dex-approval-card{margin:12px 0}
 #dtrms-app #ms-dex-schedule .ms-dex-approval-card :is(select,input[type=datetime-local]){min-height:44px;max-width:100%;min-width:0}
+
+.ms-dex-approval-list{list-style:none;padding:0;display:grid;gap:.6rem;min-width:0}
+.ms-dex-approval-list li{min-width:0;overflow-wrap:anywhere}
+.ms-dex-approval-list p{margin:.25rem 0 0}
