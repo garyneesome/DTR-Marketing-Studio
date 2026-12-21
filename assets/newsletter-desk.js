@@ -51,6 +51,75 @@
             if (!above && body.nextElementSibling !== picture) body.after(picture);
         }
     }
+    const tags = editor.querySelector('[data-dm-link-tags]');
+    if (tags) {
+        const destination = editor.elements.url;
+        const label = tags.querySelector('[data-dm-link-label]');
+        const apply = tags.querySelector('[data-dm-link-apply]');
+        const undo = tags.querySelector('[data-dm-link-undo]');
+        const notice = tags.querySelector('[data-dm-link-notice]');
+        let change = null;
+        tags.hidden = false;
+        function addTags() {
+            const originalURL = destination.value.trim();
+            let parsed;
+            try { parsed = new URL(originalURL); } catch (_) {}
+            if (!parsed || !/^https:\/\//i.test(originalURL) || parsed.protocol !== 'https:' || parsed.username || parsed.password || /[\s\\]/.test(originalURL)) {
+                notice.textContent = 'Enter a public HTTPS destination first.';
+                destination.focus();
+                return;
+            }
+            const names = Array.from(parsed.searchParams.keys(), name => name.toLowerCase());
+            if (names.some(name => name.startsWith('utm_'))) {
+                notice.textContent = 'This link already has campaign tags. They haven’t been changed.';
+                return;
+            }
+            if (names.some(name => /^(?:x-amz-|x-goog-|token$|access_token$|signature$|sig$|preview$|preview_nonce$|_wpnonce$|key$|nonce$|auth$|expires$|policy$)/.test(name))) {
+                notice.textContent = 'Use the public page address, not a private, signed or preview link.';
+                return;
+            }
+            const rawLabel = label.value.trim();
+            const slug = rawLabel.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+            if (!slug || /[@/:?&=#]/.test(rawLabel)) {
+                notice.textContent = 'Enter a short campaign label, not an email address or a link.';
+                label.focus();
+                return;
+            }
+            // Leave the supplied path, query bytes, and fragment as entered.
+            const hash = originalURL.indexOf('#');
+            const base = hash < 0 ? originalURL : originalURL.slice(0, hash);
+            const fragment = hash < 0 ? '' : originalURL.slice(hash);
+            const suffix = 'utm_source=dtr-studio&utm_medium=email&utm_campaign=' + slug;
+            const tagged = base + (base.includes('?') ? (/[?&]$/.test(base) ? '' : '&') : '?') + suffix + fragment;
+            change = { originalURL, tagged };
+            destination.value = tagged;
+            update();
+            undo.hidden = false;
+            notice.textContent = 'Tags added. They’re saved when you save this draft.';
+        }
+        apply.addEventListener('click', addTags);
+        label.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && !event.isComposing) {
+                event.preventDefault();
+                addTags();
+            }
+        });
+        destination.addEventListener('input', () => {
+            change = null;
+            undo.hidden = true;
+            notice.textContent = '';
+        });
+        undo.addEventListener('click', () => {
+            if (!change || destination.value !== change.tagged) return;
+            destination.value = change.originalURL;
+            change = null;
+            update();
+            apply.focus({ preventScroll: true });
+            undo.hidden = true;
+            notice.textContent = 'Original link restored.';
+        });
+    }
     // Opening the starter never changes the form. Ask only before an action
     // that would navigate away from unsaved edits.
     const formState = () => JSON.stringify(Array.from(new FormData(editor), ([key, value]) =>

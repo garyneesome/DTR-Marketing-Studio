@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.111
+Stable tag: 0.275.112
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.112: Add optional campaign tags to a draft email’s public button link for website analytics.
 0.275.111: Keep your usual Calendar filters and position when checking posts from Dex.
 0.275.110: Open the relevant publishing calendar view from Dex and return to the weekly review.
 0.275.109: Keep Dex’s weekly review open when resuming and saving a weekly draft.

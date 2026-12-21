@@ -151,3 +151,11 @@ html.dm-page{background:var(--desk-surface,#f9fbfc)}
 .dm-desk .dm-image-fields>label{display:grid;gap:4px;min-width:0;font-weight:650}
 .dm-desk .dm-image-fields small{font-weight:400;color:var(--desk-muted);text-wrap:pretty}
 .dm-desk .dm-image-fields :is(input:not([type=hidden]),select){width:100%;max-width:100%;min-width:0;margin:2px 0 0;font-weight:400}
+
+.dm-desk .dm-link-tags{border-radius:9px;margin:10px 0 0;padding:0 10px;min-width:0}
+.dm-desk .dm-link-tags[open]{padding-bottom:10px}
+.dm-link-tags>p{margin:0 0 10px;text-wrap:pretty}
+.dm-link-actions{display:flex;flex-wrap:wrap;gap:8px}
+.dm-link-actions>button{min-height:44px}
+.dm-link-tags>[role=status]{display:block;margin-block-start:6px;text-wrap:pretty}
+.dm-link-tags>[role=status]:empty{display:none}
