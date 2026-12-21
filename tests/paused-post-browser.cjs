@@ -57,7 +57,7 @@ module.exports=async browser=>{
   assert.match(await today.innerText(),/Mobile release[\s\S]*Instagram post · Artwork/);
   assert.ok(await button.evaluate(el=>el.offsetHeight>=44&&el.clientWidth>=el.scrollWidth));
   await openStudio(8);
-  await page.getByText('What else would you like to do?',{exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Create & explore',exact:true}).waitFor();
   assert.equal(await heading.count(),0,'Another account must not show this device shortcut');
   await openStudio();
   await heading.waitFor();
