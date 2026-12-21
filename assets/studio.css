@@ -2170,3 +2170,6 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-dex-approval-pick{display:flex;gap:10px;align-items:center;min-height:44px;width:100%;margin:0;cursor:pointer;font-weight:650}
 #dtrms-app .ms-dex-approval-pick input{flex:none;width:20px;height:20px;accent-color:var(--studio-accent)}
 #dtrms-app #ms-dex-week-approval [role=status]{font-variant-numeric:tabular-nums}
+
+#dtrms-app #ms-dex-schedule .ms-dex-approval-card{margin:12px 0}
+#dtrms-app #ms-dex-schedule .ms-dex-approval-card :is(select,input[type=datetime-local]){min-height:44px;max-width:100%;min-width:0}
