@@ -42,6 +42,8 @@ try{
    Object.defineProperty(navigator,'share',{configurable:true,value:()=>{window.shareInvocations++;return new Promise(()=>{});}});
    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.testCaption=value;}}});
   },viewport.width===390);
+  if(!completion)await page.evaluate(()=>DTRMS.state.campaigns.push({id:'tag-check',name:'Tagging practice',type:'Music release',date:'2030-12-01',
+   drafts:[{id:'tag-fb',kind:'Facebook post',text:'Listen now.',approved:false,post:{postPhase:'Launch day / available now',postLink:'https://example.org/release?mix=vinyl%20edit#listen'}}]}));
   for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});
   const contrast=async()=>page.locator('.ms-mobile-tile:visible').evaluateAll(els=>els.map(el=>{
    const l=rgb=>rgb.match(/\d+/g).slice(0,3).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((a,n,i)=>a+n*[.2126,.7152,.0722][i],0);
@@ -57,6 +59,43 @@ try{
   const ratios=(await contrast()).flat();
   assert.ok(ratios.length>=10&&ratios.every(n=>n>=4.5),'More should show readable labels and descriptions.');
   await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).tap();
+  if(!completion){
+   const tagged='https://example.org/release?mix=vinyl%20edit&utm_source=facebook&utm_medium=social&utm_campaign=winter-release#listen';
+   const edit=page.locator('#ms-draft-form'),link=edit.locator('[name=postLink]'),caption=edit.locator('[name=text]');
+   await page.locator('#ms-studio-campaign').selectOption('tag-check');
+   await page.locator('#ms-studio-search').fill('Listen now.');
+   await page.locator('[data-phone-thumb="tag-fb"]').tap();
+   await page.getByRole('button',{name:'Review this draft',exact:true}).tap();
+   const tags=edit.locator('[data-facebook-tags]');
+   const label=tags.getByRole('textbox',{name:'Campaign label'}),add=tags.getByRole('button',{name:'Add campaign tags'});
+   assert.equal(await label.isVisible(),false,'Tagging is optional');
+   await tags.locator('summary').tap();
+   await label.fill('Winter Release');
+   assert.ok((await add.boundingBox()).height>=44);
+   await label.press('Enter');
+   assert.equal(await link.inputValue(),tagged);
+   assert.equal(await caption.inputValue(),'Listen now.\n\n'+tagged);
+   assert.equal(revision,0);
+   await tags.getByRole('button',{name:'Undo tags'}).tap();
+   assert.equal(await caption.inputValue(),'Listen now.');
+   await add.tap();
+   await edit.getByRole('button',{name:'Continue to artwork',exact:true}).tap();
+   await edit.getByRole('button',{name:'Review my draft',exact:true}).tap();
+   assert.equal(await edit.locator('[data-review-link]').textContent(),tagged);
+   assert.equal(await edit.locator('[name=approved]').isChecked(),false);
+   await edit.locator('.ms-photo-review-options > summary').tap();
+   const recording=page.waitForResponse(r=>r.url()==='https://phone.test/save'&&new URLSearchParams(r.request().postData()).get('action')==='dtrms_save');
+   await edit.getByRole('button',{name:'Save for later',exact:true}).tap();
+   await recording;
+   await edit.waitFor({state:'detached'});
+   assert.equal(saved.campaigns.find(c=>c.id==='tag-check').drafts[0].text,'Listen now.\n\n'+tagged);
+   assert.equal(saved.campaigns.find(c=>c.id==='tag-check').drafts[0].post.postLink,tagged);
+   assert.equal(saved.campaigns.find(c=>c.id==='tag-check').drafts[0].approved,false);
+   assert.equal(publishes,0);
+   await page.getByRole('heading',{name:'Draft saved for later',exact:true}).waitFor();
+   await page.getByRole('button',{name:'Close guide',exact:true}).tap();
+   await page.locator('#ms-studio-campaign').selectOption('release');
+  }
   // Searching Content also shows individual posts from a group.
   await page.locator('#ms-studio-search').fill('Test caption for the release');
   await page.locator('[data-phone-thumb="facebook-draft"]').tap();

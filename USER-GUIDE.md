@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.112. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.113. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
 
 In Dex’s weekly review, **What to promote next** appears before last week’s results. If there is an unfinished weekly draft, **Continue weekly draft** is the main action. Close the editor or choose **Save for later → Back to weekly review** to return without leaving Dex. Alternative ideas and the newsletter shortcut are under **Other options**. Open **Buffer figure tools** to refresh the figures or manage automatic collection.
 
@@ -405,6 +405,8 @@ Subscribers confirm their address within 24 hours and keep the private link in t
 
 ### Measure visits from an email
 In a draft with an editable **Button link**, paste the public HTTPS page, then open **Measure visits from this email**. Enter a public campaign label such as “Winter release” and choose **Add campaign tags**. Keep personal details out of the label. Preview the link before sending. If website analytics are already configured to record campaign tags, use the campaign label to find visits from the email. Studio does not install analytics, count clicks, or change a sent email.
+
+For an unapproved Facebook draft, **Destination link → Measure visits from this post** uses the same campaign label with Facebook as the source. Review the updated caption before approving. Instagram and TikTok captions aren’t changed.
 
 ### Product newsletters
 With WooCommerce product editing access, open **Let Dex write a product email**. Search by name or sku:code. Blank search shows eligible items among the 24 newest results. Choose a product and select **Prepare email**. Dex uses local templates and product details. Review the suggested audience and copy, especially offers and delivery claims. Simple products can show the current shop price. Other products link to current pricing. Confirm any hidden link and only enable images you can reuse. Save and preview, then test to yourself. If the product changes, prepare it again. Starting a plain newsletter removes the product card from the editor. Saving replaces your previous draft.

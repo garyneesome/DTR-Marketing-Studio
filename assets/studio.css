@@ -2213,3 +2213,10 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app [data-week-mobile] .ms-week-actions .ms-btn{display:block;width:100%;min-height:46px;margin:8px 0 0}
 
 #dtrms-app [data-week-mobile] .ms-dex-approval-card:has(select option[value=""]:checked) .ms-week-time{display:none}
+
+.ms-facebook-tags{margin-block:8px 12px;min-width:0}
+.ms-facebook-tags>summary{display:list-item;align-content:center;min-height:44px;text-wrap:balance}
+.ms-facebook-tags .ms-form-actions{display:flex;flex-wrap:wrap;gap:8px}
+.ms-facebook-tags .ms-btn{min-height:44px}
+.ms-facebook-tags [role=status]{margin-block:8px 0;text-wrap:pretty}
+.ms-facebook-tags [role=status]:empty{display:none}
