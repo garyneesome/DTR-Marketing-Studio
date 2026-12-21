@@ -240,6 +240,19 @@ module.exports = async function newsletterDesk(browser) {
         await page.getByRole('button',{name:'Use this post'}).click();
         assert.equal(await subject.inputValue(),'Friday radio');
         assert.equal(await page.getByRole('checkbox',{name:/Replace the saved draft/}).isChecked(),false);
+        const reusedLink='https://example.test/listen?mix=vinyl%20edit#play';
+        const reusedTagged='https://example.test/listen?mix=vinyl%20edit&utm_source=dtr-studio&utm_medium=email&utm_campaign=friday-live#play';
+        await linkTile.locator(':scope > summary').click();
+        assert.equal(await destination.inputValue(),reusedLink);
+        assert.match(await message.inputValue(),/More \(https:\/\/example\.test\/listen\?mix=vinyl%20edit#play\)\./);
+        assert.doesNotMatch(await message.inputValue(),/utm_source=facebook/);
+        assert.ok(await page.getByText(/Facebook tags were removed from the reused link/).isVisible());
+        await tags.locator('summary').click();
+        assert.equal(await label.inputValue(),'friday-live','Use the saved campaign tag even if it differs from the campaign title');
+        await add.click();
+        assert.equal(await destination.inputValue(),reusedTagged);
+        assert.doesNotMatch(await message.inputValue(),/utm_/,'Only the email button gains tags');
+        await linkTile.locator(':scope > summary').click();
         const artwork=page.locator('[data-dm-preview-image]');
         assert.match(await artwork.getAttribute('src'),/^data:image\/png;base64,/);
         assert.equal(await artwork.getAttribute('alt'),'Green Friday radio artwork');
@@ -263,6 +276,7 @@ module.exports = async function newsletterDesk(browser) {
         const savedArt=page.locator('.dm-saved img[alt="Green Friday radio artwork"]');
         await savedArt.waitFor();
         assert.match(await savedArt.getAttribute('src'),/^data:image\/png;base64,/);
+        assert.equal(await page.locator('.dm-saved a').filter({hasText:'Show details'}).getAttribute('href'),reusedTagged);
         assert.match(await savedArt.evaluate(x=>x.previousElementSibling.textContent),/Tune in on Friday/);
         assert.equal(await page.getByRole('button',{name:/Queue for/}).count(),0);
         await page.goto('https://desk.test/?dtrms_mail=desk&promotion=week-radio&batch=weekly-batch');

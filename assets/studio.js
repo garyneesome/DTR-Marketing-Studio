@@ -4355,6 +4355,8 @@ function facebookCampaignLinkUI(form){
  if(!tags)return;
  const url=form.elements.postLink,caption=form.elements.text,label=tags.querySelector('[data-facebook-tag-label]'),notice=tags.querySelector('[role=status]'),
   apply=tags.querySelector('[data-facebook-tag-apply]'),undo=tags.querySelector('[data-facebook-tag-undo]');
+ const suggested=String(c()?.name||'').trim();
+ if(M.campaignTrackingLabel(suggested))label.value=suggested;
  let change=null;
  function reset(){change=null;undo.hidden=true;notice.textContent='';}
  function setLink(link,text){

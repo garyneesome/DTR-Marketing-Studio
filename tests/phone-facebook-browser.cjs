@@ -70,6 +70,7 @@ try{
    const label=tags.getByRole('textbox',{name:'Campaign label'}),add=tags.getByRole('button',{name:'Add campaign tags'});
    assert.equal(await label.isVisible(),false,'Tagging is optional');
    await tags.locator('summary').tap();
+   assert.equal(await label.inputValue(),'Tagging practice','Offer the campaign title without applying tags');
    await label.fill('Winter Release');
    assert.ok((await add.boundingBox()).height>=44);
    await label.press('Enter');

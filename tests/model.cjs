@@ -17,6 +17,9 @@ const assert=require('node:assert/strict'),M=require('../assets/model.js');
 {
  const link='https://example.com/release?edition=vinyl%20deluxe#listen';
  const tagged='https://example.com/release?edition=vinyl%20deluxe&utm_source=facebook&utm_medium=social&utm_campaign=winter-release#listen';
+ assert.equal(M.campaignTrackingLabel('  Fête / live  '),'');
+ assert.equal(M.campaignTrackingLabel('  Fête live  '),'fete-live');
+ assert.equal(M.campaignTrackingLabel(' hi@example.test '),'');
  assert.deepEqual(M.facebookCampaignLink(link,'Winter Release','Listen ('+link+').'),{link:tagged,text:'Listen ('+tagged+').'});
  assert.deepEqual(M.facebookCampaignLink(link,'Winter Release','Listen now.'),{link:tagged,text:'Listen now.\n\n'+tagged});
  assert.match(M.facebookCampaignLink(tagged,'New label','Keep this').error,/already has campaign tags/);

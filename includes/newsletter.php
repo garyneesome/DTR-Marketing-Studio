@@ -1335,6 +1335,7 @@ final class DTRMS_Newsletter {
                 if(!in_array($d['kind']??'',['Facebook post','Instagram post'],true)||!is_string($d['text']??null)||!trim($d['text']))continue;
                 $found=true;
                 $text=sanitize_textarea_field($d['text']);
+                if($d['kind']==='Facebook post'&&($converted=self::reuse_facebook_tags($d['post']['postLink']??'',$text)))$text=$converted['body'];
                 if($approved_id!==null||$d['kind']==='Facebook post')break;
             }
             if(!$found)return null;
@@ -1357,6 +1358,31 @@ final class DTRMS_Newsletter {
         }
         return null;
     }
+    // Lift only the exact trailing Facebook tag set produced by the Studio editor.
+    // Leave third-party campaigns, duplicate tags and private/signed links untouched.
+    private static function reuse_facebook_tags($link,$body){
+        if(!is_string($link)||strpos($link,'https://')!==0||strpos($link,'\\')!==false||preg_match('/[\s\x00-\x1f]/',$link))return null;
+        $hash=strpos($link,'#');
+        $base=$hash===false?$link:substr($link,0,$hash);
+        $fragment=$hash===false?'':substr($link,$hash);
+        $q=strpos($base,'?');
+        if($q===false||!preg_match('/^(?:(.*)&)?utm_source=facebook&utm_medium=social&utm_campaign=([a-z0-9]+(?:-[a-z0-9]+)*)$/D',substr($base,$q+1),$m)||strlen($m[2])>60)return null;
+        $parts=wp_parse_url($link);
+        if(empty($parts['host'])||isset($parts['user'])||isset($parts['pass']))return null;
+        foreach(explode('&',$m[1]) as $param){
+            $key=strtolower(urldecode(explode('=',$param,2)[0]));
+            if(preg_match('/^(?:utm_|x-amz-|x-goog-|token$|access_token$|signature$|sig$|preview$|preview_nonce$|_wpnonce$|key$|nonce$|auth$|expires$|policy$)/',$key))return null;
+        }
+        $clean=substr($base,0,$q).($m[1]!==''?'?'.$m[1]:'').$fragment;
+        $body=preg_replace_callback('~https?://[^\s<>"\']+~i',static function($match)use($link,$clean){
+            $token=$match[0];
+            $trimmed=rtrim($token,'.,;!?)]}');
+            if($token===$link)return $clean;
+            if($trimmed===$link)return $clean.substr($token,strlen($trimmed));
+            return $token;
+        },$body);
+        return ['url'=>$clean,'body'=>$body,'campaign_label'=>$m[2]];
+    }
     static function sources($state){
         $sources=[];
         foreach(array_reverse((array)($state['campaigns']??[])) as $campaign){
@@ -1370,6 +1396,9 @@ final class DTRMS_Newsletter {
                 $type=$campaign['type']??'';
                 $topic=preg_match('/radio|event|show/i',$type)?'radio':(preg_match('/mentor|education|course/i',$type)?'education':(preg_match('/merch|shop|product/i',$type)?'shop':'music'));
                 $sources[$id]=['subject'=>$subject,'body'=>$body,'topic'=>$topic,'url'=>is_string($link)&&strpos($link,'https://')===0?esc_url_raw($link,['https']):'','kind'=>$draft['kind']];
+                if($draft['kind']==='Facebook post'&&($converted=self::reuse_facebook_tags($sources[$id]['url'],$body))){
+                    $sources[$id]=$converted+$sources[$id];
+                }
                 if(is_string($art)&&preg_match('/^[a-f0-9]{64}$/D',$art)){
                     $alt=wp_html_excerpt(sanitize_text_field($draft['post']['postAlt']??''),200);
                     $sources[$id]['image']=['id'=>$art,'alt'=>$alt,'position'=>'above'];
@@ -1507,6 +1536,7 @@ final class DTRMS_Newsletter {
             if($task==='reuse'){
                 $copy=$sources[self::field('source')]??null;
                 $notice=$copy?'Review the wording, image and audience. Your saved draft changes only when you save.':'This post changed. Choose another post.';
+                if(!empty($copy['campaign_label']))$notice.=' Facebook tags were removed from the reused link. Open Button link to reuse the campaign label for email.';
             }
             if(in_array($task,['save','save_later'],true)){
                 $replacement=self::field('replacement')==='yes';
@@ -1627,7 +1657,7 @@ final class DTRMS_Newsletter {
             $audience=$multi
                 ?'<input type="hidden" name="topic" value="'.esc_attr($draft['topic']).'"><p><label><input type="checkbox" name="personalised" value="yes" '.checked(self::personalised($draft),true,false).'> Personalise sections by subscriber interests</label></p><small>Everyone receives the same subject and introduction. Keep both general. Turn this off to reach only subscribers who chose every topic.</small>'
                 :'<label class="dm-recipient"><span>Who’s it for?</span><small>Only confirmed subscribers to this topic can receive it.</small><select name="topic">'.$options.'</select></label>';
-            $linkTags=$extra?'':'<details class="dm-link-tags" data-dm-link-tags hidden><summary>Measure visits from this email</summary><p>Use a short, public campaign label. Your website analytics can group visits from this button. Studio doesn’t add a tracker or count clicks itself.</p><label>Campaign label<input type="text" data-dm-link-label maxlength="60" placeholder="e.g. Winter release" autocomplete="off"></label><div class="dm-link-actions"><button type="button" class="dm-secondary" data-dm-link-apply>Add campaign tags</button><button type="button" class="dm-secondary" data-dm-link-undo hidden>Undo tags</button></div><small data-dm-link-notice role="status"></small></details>';
+            $linkTags=$extra?'':'<details class="dm-link-tags" data-dm-link-tags hidden><summary>Measure visits from this email</summary><p>Use a short, public campaign label. Your website analytics can group visits from this button. Studio doesn’t add a tracker or count clicks itself.</p><label>Campaign label<input type="text" data-dm-link-label maxlength="60" placeholder="e.g. Winter release" autocomplete="off" value="'.esc_attr($draft['campaign_label']??'').'"></label><div class="dm-link-actions"><button type="button" class="dm-secondary" data-dm-link-apply>Add campaign tags</button><button type="button" class="dm-secondary" data-dm-link-undo hidden>Undo tags</button></div><small data-dm-link-notice role="status"></small></details>';
             $buttonLink=$multi?'':'<details class="dm-link-editor"><summary>Button link <small data-dm-link-state>'.($draft['url']?'Added':'Optional').'</small></summary><p>Link to the page you want people to visit.</p><label>Destination<input '.($extra?'readonly':'').' type="url" name="url" placeholder="https://" value="'.esc_attr($draft['url']).'"></label>'.$linkTags.'</details>';
             $out.='<div class="dm-composer"><section class="dm-write"><span class="dm-kicker">YOUR DRAFT</span><h2>Write your email</h2>'.$starter.
                 '<form method="post" enctype="multipart/form-data" action="'.esc_url(self::mail_screen('compose')).'" data-dm-compose>'.$nonce.

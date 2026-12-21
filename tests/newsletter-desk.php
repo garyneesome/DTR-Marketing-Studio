@@ -61,6 +61,7 @@ function wp_slash($v){return $v;}
 function sanitize_text_field($s){return trim(strip_tags($s));}
 function sanitize_textarea_field($s){return trim(strip_tags($s));}
 function wp_html_excerpt($s,$length){return substr($s,0,$length);}
+function wp_parse_url($url){return parse_url($url);}
 function esc_url_raw($s,$protocols){return $s===''||parse_url($s,PHP_URL_SCHEME)==='https'?$s:'';}
 function wp_http_validate_url($s){return filter_var($s,FILTER_VALIDATE_URL);}
 
@@ -160,7 +161,7 @@ if(isset($argv[1])){
     }
     if(in_array($argv[1],['promotion','compose','reuse','shop-search'],true)){
         $GLOBALS['test_meta']['workspace']=['campaigns'=>[['id'=>'week-radio','name'=>'Friday radio','type'=>'Radio show','link'=>'https://example.test/listen','drafts'=>[
-            ['batchId'=>'weekly-batch','batchLabel'=>'Dex weekly drafts','kind'=>'Instagram post','approved'=>true,'imageId'=>hash('sha256',base64_decode(FIXTURE_PNG)),'post'=>['postAlt'=>'Green Friday radio artwork'],'text'=>"Tune in on Friday.\n\nSave the date and tag someone who should know. #IndependentMusic"]
+            ['batchId'=>'weekly-batch','batchLabel'=>'Dex weekly drafts','kind'=>'Facebook post','approved'=>true,'imageId'=>hash('sha256',base64_decode(FIXTURE_PNG)),'post'=>['postAlt'=>'Green Friday radio artwork','postLink'=>'https://example.test/listen?mix=vinyl%20edit&utm_source=facebook&utm_medium=social&utm_campaign=friday-live#play'],'text'=>"Tune in on Friday.\n\nSave the date and tag someone who should know. #IndependentMusic\n\nMore (https://example.test/listen?mix=vinyl%20edit&utm_source=facebook&utm_medium=social&utm_campaign=friday-live#play)."]
         ]]]];
         if($argv[1]==='promotion')$_GET=['promotion'=>'week-radio','batch'=>'weekly-batch'];
         if($argv[1]==='reuse'){
@@ -217,6 +218,17 @@ must(invoke('delivery_limits',false,true,150,50,true)===false,'Preset never enab
 must(invoke('delivery_limits',true,false,150,50,true)===['hour'=>60,'day'=>50],'Unconfirmed provider cannot raise the existing limit');
 must(invoke('delivery_limits',true,true,10,50,true)===['hour'=>150,'day'=>50],'Confirmed preset does not raise daily limit');
 must(invoke('delivery_interval',['hour'=>150])===24&&invoke('delivery_interval',['hour'=>60])===60,'Confirmed preset adjusts queue cadence without unbounded batches');
+$tags='utm_source=facebook&utm_medium=social&utm_campaign=winter-release';
+$tagged='https://example.test/play?mix=vinyl%20edit&'.$tags.'#listen';
+$clean='https://example.test/play?mix=vinyl%20edit#listen';
+$other='https://other.test/?'.$tags;
+must(invoke('reuse_facebook_tags',$tagged,'Try ('.$tagged.'). Or '.$other)===['url'=>$clean,'body'=>'Try ('.$clean.'). Or '.$other,'campaign_label'=>'winter-release'],'Reuse only the matching URL and preserve untagged bytes');
+must(invoke('reuse_facebook_tags','https://example.test/play?'.$tags,'Read it')['url']==='https://example.test/play','No stray query marker when there are only campaign tags');
+foreach(['https://example.test/play?UtM_Source=newsletter&'.$tags,'https://example.test/play?%74oken=secret&'.$tags,'https://example.test/play?'.$tags.'&keep=yes','https://example.test/play?utm_source=partner&utm_medium=social&utm_campaign=winter-release','https://user@example.test/play?'.$tags] as $unchanged){
+    must(invoke('reuse_facebook_tags',$unchanged,$unchanged)===null,'Leave other tracking or private links unchanged');
+}
+$plan=DTRMS_Newsletter::plan_copy(['campaigns'=>[['id'=>'radio','name'=>'Test radio','link'=>$clean,'drafts'=>[['batchId'=>'batch','batchLabel'=>'Dex weekly drafts','kind'=>'Facebook post','text'=>'More ('.$tagged.').','post'=>['postLink'=>$tagged]]]]]],'radio','batch');
+must($plan['url']===$clean&&strpos($plan['body'],'More ('.$clean.').')!==false&&strpos($plan['body'],'utm_source=facebook')===false,'Dex email reuse does not copy attribution credits for a matched Facebook link');
 $nonce='<input name="_wpnonce" value="fixture">';
 must(strpos(invoke('hub',true,false,false,false),'name="delivery"')===false,'Do not show setup options on landing page');
 must(strpos(invoke('setup_screen','placement',$nonce,true,false),'Show the signup below Elementor footers')!==false,'Placement documents reversible runtime footer option');
