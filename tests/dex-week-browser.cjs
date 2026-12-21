@@ -357,11 +357,23 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   assert.equal(await editor.locator('[name=text]').inputValue(),eventDraft.text);
   assert.equal(await dialog.locator('[data-dex-past-event]').count(),0,'Nothing has expired on event day');
   await page.clock.setFixedTime(new Date('2026-12-18T12:00:00Z'));
-  await openWeekly({...saves[4],revision:saves[4].revision+1});
+  const savedAtArtwork={...saves[4],revision:saves[4].revision+1,campaigns:saves[4].campaigns.map(c=>c.id==='event'?{...c,drafts:[{...eventDraft,resumeStep:'artwork'}]}:c)};
+  await openWeekly(savedAtArtwork);
   await resume.click();
   await editor.waitFor();
   await dialog.getByText('This event date has passed',{exact:true}).waitFor();
   await dialog.getByText(/Replace or remove the old event link/).waitFor();
+  assert.equal(await editor.getAttribute('data-wizard-current'),'artwork');
+  const reviewWording=dialog.getByRole('button',{name:'Review wording and link',exact:true});
+  assert.ok((await reviewWording.boundingBox()).height>=44);
+  const beforeShortcut=actions.length;
+  await reviewWording.click();
+  assert.equal(await editor.getAttribute('data-wizard-current'),'wording');
+  assert.equal(await editor.locator('#ms-wizard-progress h3').evaluate(h=>h===document.activeElement),true);
+  assert.equal(await editor.locator('[name=postLink]').isVisible(),true);
+  assert.equal(await editor.locator('[name=text]').isVisible(),true);
+  assert.equal(actions.length,beforeShortcut,'Moving to wording is local navigation only');
+
   assert.equal(await editor.locator('[name=text]').inputValue(),eventDraft.text,'The saved invitation is not silently overwritten');
   assert.equal(await editor.locator('[name=postLink]').inputValue(),eventDraft.post.postLink);
   assert.equal(saves.length,5,'Showing missed-event guidance does not save or publish');
