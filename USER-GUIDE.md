@@ -1,6 +1,8 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.103. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.104. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+
+On a phone, **Today → Progress and tools** is above Recent campaigns. Tap a count to open that list in **Calendar**. If the records couldn’t load, **Refresh status** only reads them; it never schedules or sends anything.
 
 In Campaigns, choose a saved campaign or **Enter my own search…**. Under **More → Settings → Brand**, choose section colours or apply your brand colour throughout. Email Marketing uses the same Studio colours; the email your customers receive is unchanged. **Settings → Studio splash artwork** lets you choose a private background colour and artwork for the screen Studio shows while opening.
 

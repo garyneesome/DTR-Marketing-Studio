@@ -6,13 +6,17 @@ try{
   const page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile}),errors=[],writes=[];
   page.setDefaultTimeout(8000);
   page.on('pageerror',err=>errors.push(err.message));
-  let stored,finishCalendar;const calendar=new Promise(resolve=>{finishCalendar=resolve;});
+  let stored,finishCalendar,calendarRequests=0;const calendar=new Promise(resolve=>{finishCalendar=resolve;});
   await page.route('**/*',async route=>{
    const req=route.request();
    if(req.url()==='https://today.test/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"></head><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'});
    if(req.url()!=='https://today.test/save')return route.abort();
    const op=new URLSearchParams(req.postData()).get('action');
-   if(op==='dtrms_pub_calendar')await calendar;
+   if(op==='dtrms_pub_calendar'){
+    await calendar;
+    calendarRequests++;
+    if(width===320&&calendarRequests===1)return route.fulfill({status:503,json:{success:false,data:{message:'Private fixture diagnostic that shouldn’t crowd Today'}}});
+   }
    if(/save|send|schedule/.test(op))writes.push(op);
    if(op==='dtrms_save'){
     stored=JSON.parse(new URLSearchParams(req.postData()).get('state'));
@@ -72,7 +76,26 @@ try{
   if(campaigns){
    await summary.click();
    await page.getByText('Checking publishing records…',{exact:true}).waitFor();
+   assert.equal(await progress.locator('.ms-phone-home-stats button').count(),0,'Unknown records must not appear as counts.');
    finishCalendar();
+   if(width===320){
+    const unavailable=progress.getByText('Couldn’t load publishing status.',{exact:true});
+    const refresh=progress.getByRole('button',{name:'Refresh status',exact:true});
+    await unavailable.waitFor();
+    assert.equal(await progress.locator('.ms-phone-home-stats button').count(),0);
+    assert.equal(await progress.getByText(/Private fixture diagnostic/).count(),0);
+    const shape=await refresh.evaluate(el=>{
+     const range=document.createRange();range.selectNodeContents(el);
+     const rects=Array.from(range.getClientRects());return {height:el.offsetHeight,lines:new Set(rects.map(r=>r.top)).size,width:el.clientWidth,scroll:el.scrollWidth};
+    });
+    assert.ok(shape.height>=44&&shape.lines===1&&shape.scroll<=shape.width+1,'Refresh status must fit on one line at 320px.');
+    if(process.env.DTR_TODAY_SCREEN){const card=progress.locator('.ms-today-counts');await card.evaluate(el=>el.scrollIntoView({block:'center'}));await card.screenshot({path:'/tmp/dtr-today-status-error.png'});}
+    await refresh.focus();await page.keyboard.press('Enter');
+    await progress.locator('.ms-phone-home-stats button').first().waitFor();
+    assert.equal(await progress.locator('#ms-today-counts-title').evaluate(el=>el===document.activeElement),true);
+    assert.equal(calendarRequests,2);
+    if(process.env.DTR_TODAY_SCREEN)await progress.locator('.ms-today-counts').screenshot({path:'/tmp/dtr-today-status-loaded.png'});
+   }
    await page.getByText('Checking publishing records…',{exact:true}).waitFor({state:'hidden'});
    assert.equal(await progress.evaluate(el=>el.open),true,'A live refresh should keep the user’s disclosure open.');
   }else{
@@ -132,10 +155,19 @@ try{
   if(campaigns){
    const counts=await contrast('.ms-today-counts .ms-phone-home-stats button');assert.ok(counts.length===3&&counts.every(x=>x>=4.5));
    assert.equal(new Set(await page.locator('.ms-today-counts button').evaluateAll(els=>els.map(el=>getComputedStyle(el).backgroundColor))).size,3);
+   if(mobile&&width<=390){
+    const toolsBox=await progress.boundingBox(),campaignBox=await page.locator('.ms-today-campaigns').boundingBox();
+    assert.ok(toolsBox.y+toolsBox.height<=campaignBox.y+1,'Progress must be reachable before recent campaigns.');
+   }
    if(width===980){
     const heroBox=await hero.boundingBox(),countsBox=await page.locator('.ms-today-counts').boundingBox();
     assert.ok(heroBox.width>=width*.8&&heroBox.y+heroBox.height<countsBox.y,'Wide portrait touch viewport must use one readable column.');
     assert.ok((await nav.getByRole('button',{name:'Today',exact:true}).boundingBox()).height>=98,'Wide portrait tablets get proportionally larger targets.');
+   }
+   if(width===320){
+    await progress.getByRole('button',{name:/Need review/}).click();
+    await page.locator('[data-action="phone-cal-filter:review"][aria-pressed=true]').waitFor();
+    await nav.getByRole('button',{name:'Today',exact:true}).click();
    }
    for(const [label,selector] of [['Content','.ms-mobile-content-guide'],['Calendar','.ms-phone-calendar-guide'],['Campaigns','.ms-campaign-mobile-card'],['More','.ms-mobile-tile']]){
     await nav.getByRole('button',{name:label,exact:true}).click();

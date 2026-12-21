@@ -1439,6 +1439,7 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
  padding:13px 14px;box-shadow:0 2px 8px #142e2308;
 }
 #dtrms-app .ms-today-counts h2{font-size:15px;margin:0 0 9px;color:var(--ink);font-weight:750}
+#dtrms-app .ms-today-counts h2:focus-visible{outline:2px solid var(--studio-accent);outline-offset:3px;border-radius:3px}
 .dtrms-front #dtrms-app .ms-today-counts .ms-phone-home-stats{margin:0;gap:5px}
 .dtrms-front #dtrms-app .ms-today-counts .ms-phone-home-stats button{
  display:grid;align-content:center;justify-content:start;justify-items:start;
@@ -1449,9 +1450,10 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
  font-size:24px;font-variant-numeric:tabular-nums;color:var(--studio-accent);line-height:1;
 }
 .dtrms-front #dtrms-app .ms-today-counts .ms-phone-home-stats span{font-size:11px;line-height:1.25;text-wrap:balance}
-#dtrms-app .ms-today-count-note{display:flex;justify-content:space-between;align-items:center;gap:4px;margin:5px 0 0}
-#dtrms-app .ms-today-count-note p{font-size:12px;color:var(--muted);margin:0}
-#dtrms-app .ms-today-count-note button{min-height:44px;margin:0}
+#dtrms-app .ms-today-count-note{display:grid;gap:6px;padding:12px;border:1px solid var(--line);border-radius:13px;background:var(--studio-tint);min-width:0}
+#dtrms-app .ms-today-count-note p{font-size:14px;font-weight:650;color:var(--ink);margin:0;text-wrap:pretty}
+#dtrms-app .ms-today-count-note small{font-size:12px;color:var(--muted);text-wrap:pretty}
+#dtrms-app .ms-today-count-note .ms-btn{width:100%;min-height:44px;margin:4px 0 0;overflow-wrap:normal;text-wrap:balance;scroll-margin-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
 .dtrms-front #dtrms-app .ms-today-side .ms-upcoming{margin:10px 0 0;border-radius:14px;min-height:64px}
 .dtrms-front #dtrms-app .ms-today-tools,.dtrms-front #dtrms-app .ms-today-campaigns .ms-mobile-deck{margin:0}
 .dtrms-front #dtrms-app .ms-today-campaigns:empty{display:none}
@@ -1941,7 +1943,7 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-guided-today .ms-today-tool-body .ms-upcoming{margin:0}
 .dtrms-front #dtrms-app .ms-guided-today .ms-phone-home h2{text-wrap:balance}
 @media(max-width:740px),(min-width:741px) and (orientation:portrait) and (pointer:coarse){
- .dtrms-front #dtrms-app .ms-guided-today{grid-template-areas:"next" "create" "campaigns" "tools"}
+ .dtrms-front #dtrms-app .ms-guided-today{grid-template-areas:"next" "create" "tools" "campaigns"}
  .dtrms-front #dtrms-app .ms-guided-today .ms-phone-home .ms-btn.white{width:100%;min-height:48px}
 }
 @media(max-width:414px){
