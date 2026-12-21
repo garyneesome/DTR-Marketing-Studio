@@ -19,12 +19,69 @@ function dtrms_ci_ajax($action,$fields=[],$success=true,$nonce=true){
  dtrms_ci_check(is_array($result)&&($result['success']??null)===$success,'Unexpected response for '.$action.': '.substr($raw,0,300));
  return $result['data'];
 }
+// Verify the actual WordPress AJAX/save boundary, not the browser's mocked state.
+function dtrms_ci_weekly_handoff($owner,$other,$week,$fixture){
+ $png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAD0lEQVR4nGNg+M8AQhAKABvyA/1tVLjHAAAAAElFTkSuQmCC'; // Distinct from the upgrade fixture owned by the other manager.
+ $providerCalls=0;$sentMail=0;
+ $blockHttp=static function()use(&$providerCalls){++$providerCalls;return new WP_Error('ci_external_disabled','External calls disabled');};
+ $blockMail=static function()use(&$sentMail){++$sentMail;return false;};
+ add_filter('pre_http_request',$blockHttp,PHP_INT_MAX);
+ add_filter('pre_wp_mail',$blockMail,PHP_INT_MAX);
+ try{
+  wp_set_current_user($owner);
+  dtrms_ci_check(!current_user_can('manage_options'),'Weekly fixture accidentally has admin access');
+  dtrms_ci_ajax('dex_weekly_update',['mode'=>'skip','key'=>'weekly-event|Instagram','week'=>'1999-01-01'],false);
+  dtrms_ci_ajax('dex_weekly_update',['mode'=>'skip','key'=>'weekly-event|Facebook','week'=>$week['week']],false);
+  dtrms_ci_check(dtrms_ci_ajax('dex_weekly_status')['weekly']['skipped']===[],'Bad weekly skip changed the queue');
+  $id=dtrms_ci_ajax('media_store',['image'=>$png])['id'];
+  $next=$fixture;$next['revision']=0;
+  $next['campaigns'][0]['link']='https://studio.test/listen/';
+  $next['campaigns'][0]['drafts'][0]+= ['id'=>'kept-facebook'];
+  $next['campaigns'][0]['drafts'][]=['id'=>'weekly-instagram','kind'=>'Instagram post','text'=>$week['items'][0]['drafts'][0]['text'],
+   'approved'=>false,'imageId'=>$id,'batchId'=>'weekly-exact','batchLabel'=>'Dex weekly drafts','packageDate'=>current_datetime()->format('Y-m-d')];
+  $stored=dtrms_ci_ajax('save',['state'=>wp_json_encode($next)]);
+  dtrms_ci_check($stored['revision']===1,'Manager could not save the exact Dex draft');
+  wp_set_current_user($other);
+  dtrms_ci_check(dtrms_ci_ajax('dex_weekly_status')['weekly']['items']===[],'Another manager saw the private suggestion');
+  dtrms_ci_ajax('media_read',['id'=>$id],false);
+  dtrms_ci_check(!DTRMS_Newsletter::plan_copy(get_user_meta($other,DTR_Marketing_Studio::META,true),'weekly-event','weekly-exact'),'Another manager saw the newsletter source');
+  wp_set_current_user($owner);
+  $next=get_user_meta($owner,DTR_Marketing_Studio::META,true);
+  $drafts=$next['campaigns'][0]['drafts'];
+  dtrms_ci_check(count($drafts)===2&&$drafts[0]['text']==='Keep saved Facebook wording'&&$drafts[0]['approved']===true&&$drafts[1]['approved']===false&&$drafts[1]['batchId']==='weekly-exact','Saving Dex changed adjacent content or approval');
+  dtrms_ci_check(dtrms_ci_ajax('media_read',['id'=>$id])['data']===$png,'Manager could not reopen the exact private image');
+  $mail=DTRMS_Newsletter::plan_copy($next,'weekly-event','weekly-exact');
+  dtrms_ci_check($mail&&$mail['url']==='https://studio.test/listen/'&&$mail['topic']==='radio'&&strpos($mail['body'],'Weekly fixture show')!==false,'Saved weekly draft could not seed the correct newsletter');
+  dtrms_ci_check(dtrms_ci_ajax('pub_calendar',['revision'=>'1'])===['items'=>[],'limited'=>false,'bufferConfigured'=>false],'Saving a Dex draft created a publishing receipt');
+  $approved=$next;$approved['campaigns'][0]['drafts'][1]['approved']=true;
+  dtrms_ci_check(dtrms_ci_ajax('save',['state'=>wp_json_encode($approved)])['revision']===2,'Explicit approval failed');
+  $next['campaigns'][0]['drafts'][1]['text']='Stale edit';
+  dtrms_ci_ajax('save',['state'=>wp_json_encode($next)],false);
+  dtrms_ci_check(get_user_meta($owner,DTR_Marketing_Studio::META,true)['campaigns'][0]['drafts'][1]['text']!=='Stale edit','A stale tab overwrote approved copy');
+  $approved['revision']=2;
+  $approved['campaigns'][0]['drafts'][1]['manualHandoffAt']=gmdate('Y-m-d\TH:i:s\Z');
+  dtrms_ci_check(dtrms_ci_ajax('save',['state'=>wp_json_encode($approved)])['revision']===3,'Phone handover failed');
+  $confirmed=$approved;$confirmed['revision']=3;
+  unset($confirmed['campaigns'][0]['drafts'][1]['manualHandoffAt']);
+  $confirmed['campaigns'][0]['drafts'][1]['manualPublishedOn']=current_datetime()->format('Y-m-d');
+  dtrms_ci_check(dtrms_ci_ajax('save',['state'=>wp_json_encode($confirmed)])['revision']===4,'Manual confirmation failed');
+  $confirmed['revision']=4;
+  $paused=dtrms_ci_ajax('dex_weekly_update',['mode'=>'pause'])['weekly'];
+  dtrms_ci_check(!$paused['enabled']&&$paused['items']===[]&&!wp_next_scheduled(DTRMS_Dex_Weekly::HOOK,[$owner]),'Weekly pause did not clear the schedule');
+  dtrms_ci_check(get_user_meta($owner,DTR_Marketing_Studio::META,true)===$confirmed,'Pause changed the saved promotion or phone confirmation');
+  dtrms_ci_check(dtrms_ci_ajax('pub_calendar',['revision'=>'4'])===['items'=>[],'limited'=>false,'bufferConfigured'=>false]&&$providerCalls===0&&$sentMail===0,'Dex contacted a provider or created a remote publishing record');
+ }finally{
+  remove_filter('pre_http_request',$blockHttp,PHP_INT_MAX);
+  remove_filter('pre_wp_mail',$blockMail,PHP_INT_MAX);
+ }
+ echo "Dex manager: exact saved draft, private artwork, newsletter copy, stale save, manual confirmation and pause passed without sending\n";
+}
 function dtrms_ci_user($login,$role){
  $id=wp_insert_user(['user_login'=>$login,'user_pass'=>'ci-only-fixture-password','role'=>$role]);
  dtrms_ci_check(!is_wp_error($id),'Could not create fixture user');return $id;
 }
 function dtrms_ci_existing($login){$user=get_user_by('login',$login);dtrms_ci_check($user instanceof WP_User,'Missing fixture user');return $user->ID;}
-function dtrms_ci_roles(){
+function dtrms_ci_roles($with_launch=false){
  dtrms_ci_check((bool)get_role('dtrms_manager'),'Manager role not registered');
  wp_set_current_user(dtrms_ci_existing('studioadmin'));
  dtrms_ci_check(DTRMS_Access::allowed()&&DTRMS_Access::can_configure(),'Administrator permissions missing');
@@ -35,6 +92,7 @@ function dtrms_ci_roles(){
  wp_set_current_user(dtrms_ci_existing('studio-customer'));
  dtrms_ci_check(!DTRMS_Access::allowed(),'Customer allowed');
  dtrms_ci_ajax('pub_calendar',[],false);
+ if($with_launch)dtrms_ci_ajax('launch_status',[],false);
 }
 
 // Exercise the registered release endpoint and the WordPress upgrader download
@@ -133,7 +191,7 @@ if($mode==='seed'){
  update_user_meta($uid,DTRMS_Publishing::KEY,$buffer);
  update_option('dtrms_ci_expected',['state'=>$state,'png'=>$png,'wav'=>base64_encode($wav),'receipt'=>$receipt,'provider'=>$provider,'buffer'=>$buffer],false);
 }elseif(in_array($mode,['verify','restored','rollback-code'],true)){
- dtrms_ci_roles();$expected=get_option('dtrms_ci_expected');dtrms_ci_check(is_array($expected),'Missing pre-upgrade fixture');
+ dtrms_ci_roles($mode==='verify');$expected=get_option('dtrms_ci_expected');dtrms_ci_check(is_array($expected),'Missing pre-upgrade fixture');
  $uid=dtrms_ci_existing('studio-manager');wp_set_current_user($uid);
  $state=get_user_meta($uid,DTR_Marketing_Studio::META,true);
  $wanted=$expected['state'];if($mode==='rollback-code'){$wanted['revision']=2;$wanted['campaigns'][0]['name']='Updated after upgrade';}
@@ -142,12 +200,14 @@ if($mode==='seed'){
  dtrms_ci_check(dtrms_ci_ajax('media_read',['id'=>$image])['data']===$expected['png'],'Artwork not preserved');
  dtrms_ci_check(dtrms_ci_ajax('av_read',['id'=>$audio,'part'=>'0'])['payload']===$expected['wav'],'Audio not preserved');
  $calendar=dtrms_ci_ajax('pub_calendar',['revision'=>(string)$wanted['revision']]);
+ if($mode==='verify')dtrms_ci_check($calendar['bufferConfigured']===true,'A saved Buffer key was not detected');
  dtrms_ci_check(count($calendar['items'])===1&&$calendar['items'][0]['key']===$expected['receipt']&&$calendar['items'][0]['receipt']['state']==='pending','Publishing record not preserved');
  dtrms_ci_check(get_option(DTRMS_Config::OPTION)['DTRMS_GEMINI_KEY']===$expected['provider']&&DTRMS_Config::decrypt($expected['provider'],'DTRMS_GEMINI_KEY')==='fixture-only-provider','Provider configuration not preserved');
  dtrms_ci_check(get_user_meta($uid,DTRMS_Publishing::KEY,true)===$expected['buffer']&&DTRMS_Config::decrypt($expected['buffer'],DTRMS_Publishing::AAD)==='fixture-only-buffer','Buffer credentials not preserved');
  wp_set_current_user(dtrms_ci_existing('studio-other'));
  dtrms_ci_ajax('media_read',['id'=>$image],false);dtrms_ci_ajax('av_read',['id'=>$audio,'part'=>'0'],false);
  dtrms_ci_check(dtrms_ci_ajax('pub_calendar',['revision'=>'0'])['items']===[],'Other user can see publishing records');
+ if($mode==='verify')dtrms_ci_check(dtrms_ci_ajax('pub_calendar',['revision'=>'0'])['bufferConfigured']===false,'Buffer setup should remain private to each user');
  dtrms_ci_check(get_user_meta(get_current_user_id(),DTR_Marketing_Studio::META,true)==='','Other user can see workspace');
  wp_set_current_user($uid);
  // A code-only rollback must preserve subsequent saves. A database restore must
@@ -168,8 +228,78 @@ if($mode==='seed'){
  dtrms_ci_check(count($batch['items'])===1&&count($batch['items'][0]['social'])===3&&wp_next_scheduled(DTRMS_Dex::HOOK,[$owner]),'Missing background caption');
  do_action(DTRMS_Dex::HOOK,$owner);
  dtrms_ci_check(DTRMS_Dex::read($owner)===$batch&&!DTRMS_Dex::read($uid),'Repeat or isolation error');
+ $schedule=wp_next_scheduled(DTRMS_Dex::HOOK,[$owner]);
+ $sample['campaigns'][0]['name']='Renamed single';
+ $sample['campaigns'][]=['id'=>'bad-date','type'=>'Music release','date'=>current_datetime()->format('Y-m-d').'junk','name'=>'Invalid date'];
+ $sample['campaigns'][]=['id'=>'next-window','type'=>'Event','date'=>$batch['next'],'name'=>'Next window'];
+ update_user_meta($owner,DTR_Marketing_Studio::META,$sample);
+ dtrms_ci_ajax('background',['mode'=>'refresh'],false,false);
+ $refreshed=dtrms_ci_ajax('background',['mode'=>'refresh'])['background'];
+ dtrms_ci_check(count($refreshed['items'])===1&&$refreshed['items'][0]['name']==='Renamed single'&&strpos($refreshed['items'][0]['copy'],'Renamed single')!==false,'Refresh did not use the current campaign');
+ dtrms_ci_check($refreshed['next']===$batch['next']&&wp_next_scheduled(DTRMS_Dex::HOOK,[$owner])===$schedule&&!DTRMS_Dex::read($uid),'Refresh changed schedule or another workspace');
  dtrms_ci_ajax('background',['mode'=>'off']);
  dtrms_ci_check(!wp_next_scheduled(DTRMS_Dex::HOOK,[$owner])&&!DTRMS_Dex::read($owner),'Schedule still active');
+ dtrms_ci_ajax('background',['mode'=>'refresh'],false);
+ delete_user_meta($owner,DTR_Marketing_Studio::META);
+ dtrms_ci_ajax('dex_weekly_update',['mode'=>'start'],false,false);
+ $initial=dtrms_ci_ajax('dex_weekly_update',['mode'=>'start'])['weekly'];
+ dtrms_ci_check($initial['enabled']&&$initial['items']===[]&&wp_next_scheduled(DTRMS_Dex_Weekly::HOOK,[$owner]),'Dex weekly opt-in failed');
+ $weekFixture=['campaigns'=>[['id'=>'weekly-event','type'=>'Radio show','name'=>'Weekly fixture show','date'=>current_datetime()->format('Y-m-d'),'drafts'=>[['kind'=>'Facebook post','text'=>'Keep saved Facebook wording','approved'=>true]]]]];
+ update_user_meta($owner,DTR_Marketing_Studio::META,$weekFixture);
+ wp_set_current_user(0);
+ do_action(DTRMS_Dex_Weekly::HOOK,$owner);
+ do_action(DTRMS_Dex_Weekly::HOOK,$owner);
+ wp_set_current_user($owner);
+ $week=dtrms_ci_ajax('dex_weekly_status')['weekly'];
+ dtrms_ci_check(count($week['items'])===1&&array_column($week['items'][0]['drafts'],'platform')===['Instagram'],'Background Dex did not prepare a new platform with Studio closed');
+ dtrms_ci_check(get_user_meta($owner,DTR_Marketing_Studio::META,true)===$weekFixture,'Background Dex edited the canonical workspace');
+ $skipped=dtrms_ci_ajax('dex_weekly_update',['mode'=>'skip','key'=>'weekly-event|Instagram','week'=>$week['week']])['weekly'];
+ dtrms_ci_check($skipped['skipped']===['weekly-event|Instagram'],'Weekly skip lost');
+ $laterFixture=$weekFixture;
+ $laterFixture['campaigns'][]=['id'=>'weekly-late','type'=>'Event','name'=>'Later campaign addition','date'=>current_datetime()->modify('+1 day')->format('Y-m-d'),'link'=>'https://example.org/event/?ref=studio&show=1','identity'=>['name'=>'Studio QA identity'],'notes'=>'Private event note'];
+ $weeklySchedule=wp_next_scheduled(DTRMS_Dex_Weekly::HOOK,[$owner]);
+ update_user_meta($owner,DTR_Marketing_Studio::META,$laterFixture);
+ dtrms_ci_ajax('dex_weekly_status',['refresh'=>'1'],false,false);
+ dtrms_ci_check(dtrms_ci_ajax('dex_weekly_status')['weekly']===$skipped,'Plain or invalid status refreshed the weekly queue');
+ $reopened=dtrms_ci_ajax('dex_weekly_status',['refresh'=>'1'])['weekly'];
+ dtrms_ci_check(array_column($reopened['items'],'id')===['weekly-event','weekly-late']&&$reopened['skipped']===$skipped['skipped'],'Reopening Dex did not pick up the late campaign or lost a skip');
+ $eventCaptions=array_column($reopened['items'][1]['drafts'],'text','platform');
+ dtrms_ci_check(strpos($eventCaptions['Facebook'],"Event details:\nhttps://example.org/event/?ref=studio&show=1")!==false&&strpos($eventCaptions['Facebook'],'— Studio QA identity')!==false,'Weekly Facebook draft did not preserve the saved destination and identity');
+ dtrms_ci_check(strpos($eventCaptions['Instagram'],'https://')===false&&strpos(implode(' ',$eventCaptions),'Private event note')===false,'Private fields or raw Instagram URL leaked into a draft');
+ dtrms_ci_check(wp_next_scheduled(DTRMS_Dex_Weekly::HOOK,[$owner])===$weeklySchedule&&get_user_meta($owner,DTR_Marketing_Studio::META,true)===$laterFixture,'Refreshing Dex changed saved campaigns or schedule');
+ $laterFixture['campaigns'][1]['date']=current_datetime()->modify('+10 days')->format('Y-m-d');
+ update_user_meta($owner,DTR_Marketing_Studio::META,$laterFixture);
+ wp_set_current_user(0);
+ do_action(DTRMS_Dex_Weekly::HOOK,$owner);
+ wp_set_current_user($owner);
+ dtrms_ci_check(dtrms_ci_ajax('dex_weekly_status')['weekly']===$skipped,'Background Dex did not remove a rescheduled suggestion');
+ update_user_meta($owner,DTR_Marketing_Studio::META,$weekFixture);
+ wp_set_current_user($uid);
+ dtrms_ci_check(dtrms_ci_ajax('dex_weekly_status')['weekly']['items']===[],'Weekly drafts leaked between managers');
+ wp_set_current_user(dtrms_ci_existing('studio-customer'));
+ dtrms_ci_ajax('dex_weekly_status',[],false);
+ wp_set_current_user($owner);
+ dtrms_ci_ajax('dex_weekly_update',['mode'=>'pause']);
+ dtrms_ci_check(!wp_next_scheduled(DTRMS_Dex_Weekly::HOOK,[$owner]),'Paused weekly event remained scheduled');
+ DTRMS_Dex_Weekly::delete_user($owner);
+ $freshWeek=dtrms_ci_ajax('dex_weekly_update',['mode'=>'start'])['weekly'];
+ dtrms_ci_check(!$freshWeek['storyEnabled'],'Weekly Story suggestions were on by default');
+ $withStory=dtrms_ci_ajax('dex_weekly_update',['mode'=>'story-on'])['weekly'];
+ dtrms_ci_check($withStory['storyEnabled']&&array_column($withStory['items'][0]['drafts'],'platform')===['Instagram','Story'],'Weekly Story opt-in did not keep feed suggestions');
+ $storySkip=dtrms_ci_ajax('dex_weekly_update',['mode'=>'skip','key'=>'weekly-event|Story','week'=>$withStory['week']])['weekly'];
+ dtrms_ci_check($storySkip['skipped']===['weekly-event|Story'],'Weekly Story skip was not persisted');
+ $withoutStory=dtrms_ci_ajax('dex_weekly_update',['mode'=>'story-off'])['weekly'];
+ dtrms_ci_check(!$withoutStory['storyEnabled']&&$withoutStory['items']===$freshWeek['items']&&get_user_meta($owner,DTR_Marketing_Studio::META,true)===$weekFixture,'Turning Stories off affected feed or saved drafts');
+ dtrms_ci_check(!$freshWeek['tiktokEnabled'],'TikTok must be off by default');
+ dtrms_ci_ajax('dex_weekly_update',['mode'=>'tiktok-on'],false,false);
+ $withVideo=dtrms_ci_ajax('dex_weekly_update',['mode'=>'tiktok-on'])['weekly'];
+ dtrms_ci_check($withVideo['tiktokEnabled']&&!$withVideo['storyEnabled']&&array_column($withVideo['items'][0]['drafts'],'platform')===['Instagram','TikTok'],'Weekly TikTok opt-in changed the regular feed or other format');
+ $withoutVideo=dtrms_ci_ajax('dex_weekly_update',['mode'=>'tiktok-off'])['weekly'];
+ dtrms_ci_check(!$withoutVideo['tiktokEnabled']&&$withoutVideo['items']===$freshWeek['items']&&get_user_meta($owner,DTR_Marketing_Studio::META,true)===$weekFixture,'Turning TikTok suggestions off changed saved campaigns');
+ DTRMS_Dex_Weekly::delete_user($owner);
+ $freshWeek=dtrms_ci_ajax('dex_weekly_update',['mode'=>'start'])['weekly'];
+ dtrms_ci_weekly_handoff($owner,$uid,$freshWeek,$weekFixture);
+ DTRMS_Dex_Weekly::delete_user($owner);
  delete_user_meta($owner,DTR_Marketing_Studio::META);
  wp_set_current_user($uid);
  // Exercise local double opt-in with all outgoing mail intercepted.
@@ -187,6 +317,13 @@ if($mode==='seed'){
  $planned=['campaigns'=>[['id'=>'radio1','type'=>'Radio show','name'=>'Breakbeat Kulture','link'=>'https://example.org/listen','drafts'=>[['batchId'=>'monthly','batchLabel'=>'Dex monthly promotion','kind'=>'Facebook post','text'=>"Tune in on Friday! #music\nhttps://example.org/listen"]]]]];
  $prepared=DTRMS_Newsletter::plan_copy($planned,'radio1','monthly');
  dtrms_ci_check($prepared['topic']==='radio'&&strpos($prepared['body'],'Tune in')!==false&&strpos($prepared['body'],'#music')===false&&strpos($prepared['body'],'https://')===false,'Newsletter adaptation');
+ $weeklyPlan=['campaigns'=>[['id'=>'wk','type'=>'Radio show','name'=>'Radio this week','link'=>'https://example.org/listen','drafts'=>[
+  ['batchId'=>'selected','batchLabel'=>'Dex weekly drafts','kind'=>'Facebook post','contactId'=>'private','text'=>'Never include private outreach'],
+  ['batchId'=>'selected','batchLabel'=>'Dex weekly drafts','kind'=>'Instagram post','text'=>"Tune in this Friday.\n\nSave the date and tag someone who should know. #IndependentMusic"]
+ ]]]];
+ $weeklyCopy=DTRMS_Newsletter::plan_copy($weeklyPlan,'wk','selected');
+ dtrms_ci_check($weeklyCopy&&$weeklyCopy['topic']==='radio'&&$weeklyCopy['url']==='https://example.org/listen'&&strpos($weeklyCopy['body'],'Tune in')!==false&&strpos($weeklyCopy['body'],'tag someone')===false&&strpos($weeklyCopy['body'],'private outreach')===false,'Wrong weekly newsletter copy, link or audience topic');
+ dtrms_ci_check(!DTRMS_Newsletter::plan_copy($weeklyPlan,['wk'],'selected')&&!DTRMS_Newsletter::plan_copy($weeklyPlan,'wk','unselected'),'Unexpected newsletter source accepted');
  dtrms_ci_check(!DTRMS_Newsletter::plan_copy($planned,'other','monthly')&&!DTRMS_Newsletter::plan_copy($planned,'radio1','old'),'Unrelated plan selected');
  foreach(['radio'=>'RADIO & EVENTS','music'=>'RELEASE NEWS','shop'=>'FROM THE SHOP','education'=>'MENTORING & EDUCATION'] as $topic=>$heading){
   $html=$renderMail->invoke(null,['topic'=>$topic]+$prepared,'https://example.org/manage');
@@ -195,7 +332,7 @@ if($mode==='seed'){
  $planned['campaigns'][]=['id'=>'ep','type'=>'Music release','name'=>'Test EP','link'=>'https://example.org/ep','drafts'=>[['batchId'=>'weekly','batchLabel'=>'Dex weekly promotion','kind'=>'Instagram post','text'=>'New release']]];
  $digest=DTRMS_Newsletter::roundup($planned,[['radio1','monthly'],['ep','weekly']]);
  $digestHtml=$renderMail->invoke(null,$digest,'https://example.org/manage');
- dtrms_ci_check(count($digest['sections'])===2&&strpos($digestHtml,'Breakbeat Kulture')!==false&&strpos($digestHtml,'Test EP')!==false&&substr_count($digestHtml,'https://example.org/manage')===1,'Roundup sections');
+ dtrms_ci_check(count($digest['sections'])===2&&strpos($digestHtml,'Breakbeat Kulture')!==false&&strpos($digestHtml,'Test EP')!==false&&substr_count($digestHtml,'href="https://example.org/manage"')===1&&substr_count($digestHtml,'href="https://example.org/manage?view=unsubscribe"')===1,'Roundup sections');
  dtrms_ci_check(!DTRMS_Newsletter::roundup($planned,[['radio1','monthly'],['radio1','monthly']]),'Duplicate campaign in roundup');
  $calendarPlan=$planned;
  $calendarPlan['campaigns'][0]['drafts'][0]['packageDate']='2027-01-14';
@@ -206,9 +343,47 @@ if($mode==='seed'){
  dtrms_ci_check(!DTRMS_Newsletter::monthly($calendarPlan,'2027-01-04'),'Past date or duplicate in monthly digest');
  $calendarPlan['campaigns'][0]['drafts'][0]['packageDate']='2026-12-24';
  dtrms_ci_check(!DTRMS_Newsletter::monthly($calendarPlan,'2026-12-22'),'Combined different months');
+ // A weekly preview does not infer approval from a different platform in the same promotion.
+ $digestDraft=['id'=>'ig-current','batchId'=>'selected','batchLabel'=>'Dex weekly drafts','kind'=>'Instagram post','approved'=>true,'packageDate'=>'2027-01-01','text'=>'Public tune-in details'];
+ $futureDigest=['campaigns'=>[
+  ['id'=>'current','name'=>'Current radio','type'=>'Radio show','date'=>'2027-01-02','link'=>'https://example.org/listen','drafts'=>[
+   ['id'=>'fb-unapproved','kind'=>'Facebook post','approved'=>false,'text'=>'Unapproved sibling text']+$digestDraft,
+   ['id'=>'fb-contact','kind'=>'Facebook post','contactId'=>'outreach','text'=>'Private outreach']+$digestDraft,
+   $digestDraft,
+   ['id'=>'ig-duplicate','text'=>'Duplicate campaign']+$digestDraft]],
+  ['id'=>'too-late','name'=>'Too late','date'=>'2027-01-07','drafts'=>[['packageDate'=>'2027-01-07']+$digestDraft]],
+  ['id'=>'past','name'=>'Past campaign','date'=>'2026-12-29','drafts'=>[$digestDraft]],
+  ['id'=>'unavailable','name'=>'Missing product','nativeProductId'=>999999,'drafts'=>[$digestDraft]],
+  ['id'=>'next','name'=>'Weekend release','date'=>'2027-01-05','drafts'=>[['packageDate'=>'2027-01-05','text'=>'Next public release']+$digestDraft]],
+ ]];
+ $digestMeta=get_user_meta($uid,'_dtrms_newsletter_draft_'.get_current_blog_id(),true);
+ $digestQueue=get_option(DTRMS_Newsletter::JOB);
+ $roundWeek=DTRMS_Newsletter::weekly_digest($futureDigest,'2026-12-31');
+ dtrms_ci_check($roundWeek&&array_column($roundWeek['sections'],'subject')===['Current radio','Weekend release']&&$roundWeek['sections'][0]['body']==='Public tune-in details'&&$roundWeek['personalised'],'Wrong weekly newsletter approval, order, deduplication or dates');
+ dtrms_ci_check(!DTRMS_Newsletter::weekly_digest($futureDigest,'2027-01-08')&&!DTRMS_Newsletter::weekly_digest($futureDigest,'2027-02-30'),'Weekly newsletter should skip when there are no eligible sources');
+ dtrms_ci_check(get_user_meta($uid,'_dtrms_newsletter_draft_'.get_current_blog_id(),true)===$digestMeta&&get_option(DTRMS_Newsletter::JOB)===$digestQueue,'Reading weekly newsletter changed draft or queue');
  $mailbox=[];
  $capture=function($unused,$args)use(&$mailbox){$mailbox[]=$args;return true;};
  add_filter('pre_wp_mail',$capture,999,2);
+ // Run the saved-preview delivery feedback through WordPress's mail hook without SMTP.
+ $sendPreview=new ReflectionMethod(DTRMS_Newsletter::class,'preview_test_notice');
+ if(PHP_VERSION_ID<80100)$sendPreview->setAccessible(true);
+ $previewAddress='preview-operator@example.org';
+ $queueBefore=get_option(DTRMS_Newsletter::JOB);
+ $previewResult=$sendPreview->invoke(null,$previewAddress,$prepared);
+ dtrms_ci_check(count($mailbox)===1&&$mailbox[0]['to']===$previewAddress&&strpos($mailbox[0]['subject'],'[Test] ')===0,'Preview reached the wrong address');
+ dtrms_ci_check(strpos($previewResult,'Check your inbox')!==false&&get_option(DTRMS_Newsletter::JOB)===$queueBefore,'Preview was treated as inbox proof or changed the queue');
+ $rejectPreview=static function($result,$args){
+  do_action('wp_mail_failed',new WP_Error('wp_mail_failed','535 fixture-only provider detail',$args));
+  return false;
+ };
+ add_filter('pre_wp_mail',$rejectPreview,1000,2);
+ try{$previewResult=$sendPreview->invoke(null,$previewAddress,$prepared);}
+ finally{remove_filter('pre_wp_mail',$rejectPreview,1000);}
+ dtrms_ci_check(strpos($previewResult,'authentication')!==false&&strpos($previewResult,'fixture-only')===false,'Unsafe or missing preview failure hint');
+ dtrms_ci_check(count($mailbox)===2&&get_option(DTRMS_Newsletter::JOB)===$queueBefore,'Failed preview changed the queue');
+ $mailbox=[];
+
  dtrms_ci_check(shortcode_exists('dtr_newsletter_signup'),'Missing signup shortcode');
  dtrms_ci_check(DTRMS_Newsletter::install(),'Newsletter table creation');
  update_option('dtrms_mail_enabled',true);
@@ -248,6 +423,17 @@ if($mode==='seed'){
   dtrms_ci_check(strpos($branded['message'],'DARK TROOPER RECORDINGS')!==false&&in_array('Content-Type: text/html; charset=UTF-8',$branded['headers'],true),'Branded subscriber mail');
  }
  dtrms_ci_check(strpos($mailbox[1]['message'],'Music releases')!==false&&strpos($mailbox[1]['message'],'Radio and events')===false,'Welcome email interests');
+ $earlierMail=$mailbox;$mailbox=[];
+ $customAddress='custom-welcome-fixture@example.org';
+ $wpdb->delete($tbl,['email'=>$customAddress]);
+ update_option(DTRMS_Newsletter::WELCOME,['subject'=>'Welcome to the crew','body'=>"Thanks for joining.\nSee you at the next show."],false);
+ dtrms_ci_check(DTRMS_Newsletter::request($customAddress,'Fixture','radio','signup')&&count($mailbox)===1,'Custom welcome must not send before consent');
+ $customToken=$extract($mailbox[0]);
+ dtrms_ci_check(DTRMS_Newsletter::confirm($customToken)&&!DTRMS_Newsletter::confirm($customToken)&&count($mailbox)===2,'Custom welcome must send once per confirmation');
+ dtrms_ci_check($mailbox[1]['to']===$customAddress&&$mailbox[1]['subject']==='Welcome to the crew'&&strpos($mailbox[1]['message'],'See you at the next show.')!==false&&strpos($mailbox[1]['message'],'Radio and events')!==false&&strpos($mailbox[1]['message'],'Change interests or unsubscribe')!==false&&$extract($mailbox[1])!=='','Custom welcome wording, topic or private unsubscribe link missing');
+ delete_option(DTRMS_Newsletter::WELCOME);
+ $wpdb->delete($tbl,['email'=>$customAddress]);
+ $mailbox=$earlierMail;
  $now=time();
  $visibleCopy=DTRMS_Newsletter::product_copy(['visibility'=>'visible']+$shopItem);
  $newCopy=DTRMS_Newsletter::product_copy(['visibility'=>'visible','onSale'=>false]+$shopItem);
@@ -258,6 +444,29 @@ if($mode==='seed'){
  dtrms_ci_check($preferenceMail['to']===$accountEmail&&strpos($preferenceMail['message'],'member='.$member->id)!==false&&strpos($preferenceMail['message'],$invoke('signature',$member))!==false,'Preferences link or recipient mismatch');
  unset($_POST['email']);
  $wpdb->update($tbl,['email'=>$addr],['id'=>$member->id]);
+ $previewDraft=['subject'=>'Saved test history','body'=>'Only intercepted mail','topic'=>'music','url'=>''];
+ $mailCountBefore=count($mailbox);
+ $stateBefore=get_option(DTRMS_Newsletter::JOB);
+ dtrms_ci_check(strpos($invoke('preview_history',get_current_user_id(),$previewDraft),'No test recorded')!==false,'New draft has an invented test history');
+ $previewUid=get_current_user_id();
+ $signature=$invoke('preview_request_signature',$previewUid,$previewDraft,$accountEmail);
+ dtrms_ci_check(strpos($invoke('preview_recipient',$accountEmail),$accountEmail)!==false,'Preview did not show the account recipient');
+ dtrms_ci_check(strpos($invoke('submit_preview_test',$previewUid,$previewDraft,'invalid'),'Nothing was sent')!==false&&count($mailbox)===$mailCountBefore,'Preview sent without a matching recipient binding');
+ delete_transient('dtrms_test_'.$previewUid);
+ $invoke('submit_preview_test',$previewUid,$previewDraft,$signature);
+ $history=$invoke('preview_history',get_current_user_id(),$previewDraft);
+ dtrms_ci_check(count($mailbox)===$mailCountBefore+1&&end($mailbox)['to']===$accountEmail&&strpos($history,'WordPress accepted')!==false&&strpos($history,'Test time:')!==false,'Saved preview evidence or recipient incorrect');
+ dtrms_ci_check(get_option(DTRMS_Newsletter::JOB)===$stateBefore&&strpos($history,$accountEmail)===false,'Test history changed the queue or exposed the address');
+ dtrms_ci_check(strpos($invoke('preview_history',get_current_user_id(),['body'=>'Edited text']+$previewDraft),'No test recorded')!==false,'Old test accepted for edited draft');
+ $readiness=$invoke('readiness_panel',$previewUid,$previewDraft,'fixture-nonce',$accountEmail,1,true,true,false);
+ preg_match('/name="receipt" value="([a-f0-9]{64})"/',$readiness,$receiptMatch);
+ $receipt=$receiptMatch[1]??'';
+ $beforeReceiptMail=count($mailbox);
+ dtrms_ci_check($receipt&&strpos($readiness,'1 confirmed subscriber matches')!==false&&strpos($readiness,'Subscriber sending is off')!==false,'Expected a no-send readiness panel for the actual account and saved preview');
+ dtrms_ci_check(strpos($invoke('record_receipt',$previewUid,['body'=>'Changed']+$previewDraft,$receipt),'test changed')!==false,'An old receipt form confirmed an edited newsletter');
+ dtrms_ci_check(strpos($invoke('record_receipt',$previewUid,$previewDraft,$receipt),'Test marked as received')!==false,'Exact inbox receipt failed to persist');
+ dtrms_ci_check(strpos($invoke('preview_history',$previewUid,$previewDraft),'You marked this test as received')!==false&&count($mailbox)===$beforeReceiptMail&&get_option(DTRMS_Newsletter::JOB)===$stateBefore,'Recording receipt sent email, changed the queue or did not persist');
+ array_pop($mailbox);
  $draftMail=['subject'=>'Queue fixture','body'=>'Only intercepted mail','topic'=>'music','url'=>''];
  $jobKey=DTRMS_Newsletter::JOB;
  delete_option($jobKey);
@@ -290,7 +499,16 @@ if($mode==='seed'){
  dtrms_ci_check(count($mailbox)===2,'Sent while paused');
  $invoke('transition','resume',[],$testJob['id']);
  DTRMS_Newsletter::tick();DTRMS_Newsletter::tick();
- dtrms_ci_check(count($mailbox)===3&&strpos($mailbox[2]['message'],'Unsubscribe or change preferences')!==false&&get_option($jobKey)['accepted']===1,'Queue delivery or duplicate');
+ dtrms_ci_check(count($mailbox)===3&&strpos($mailbox[2]['message'],'>Unsubscribe</a>')!==false&&strpos($mailbox[2]['message'],'view=unsubscribe')!==false&&strpos($mailbox[2]['message'],'>Email preferences</a>')!==false&&get_option($jobKey)['accepted']===1,'Queue delivery or duplicate');
+ preg_match_all('/href="([^"]+)"[^>]*>(Subscribe|Unsubscribe|Email preferences)<\/a>/', $mailbox[2]['message'],$footerLinks,PREG_SET_ORDER);
+ $links=[];
+ foreach($footerLinks as $link){
+  $query=wp_parse_url(html_entity_decode($link[1],ENT_QUOTES,'UTF-8'),PHP_URL_QUERY);
+  parse_str($query,$links[$link[2]]);
+ }
+ dtrms_ci_check(($links['Subscribe']??[])===['dtrms_mail'=>'subscribe'],'Signup link in the sent email must have no member, proof or campaign tracking');
+ dtrms_ci_check(($links['Unsubscribe']['view']??'')==='unsubscribe'&&($links['Unsubscribe']['member']??'')===(string)$member->id&&($links['Unsubscribe']['key']??'')===$invoke('signature',$member)&&empty($links['Email preferences']['view']),'Real newsletter does not separate private unsubscribe from preferences');
+ dtrms_ci_check(strpos($mailbox[1]['message'],'>Subscribe</a>')!==false&&strpos($mailbox[1]['message'],'view=unsubscribe')!==false&&strpos($mailbox[0]['message'],'view=unsubscribe')===false,'Welcome should include subscription controls, not the pending confirmation');
  $invoke('transition','queue',$draftMail,$fingerprint,time());
  dtrms_ci_check(get_option($jobKey)['state']==='complete','Repeat campaign accepted');
  $draftMail['subject']='Second fixture';
@@ -357,6 +575,38 @@ if($mode==='seed'){
  $wpdb->update($tbl,['topics'=>'radio'],['id'=>$member->id]);
  DTRMS_Newsletter::tick();
  dtrms_ci_check(count($mailbox)===5&&strpos($mailbox[4]['message'],'Test EP')===false&&strpos($mailbox[4]['message'],'Breakbeat Kulture')!==false,'Removed topic still delivered');
+ $other=(array)$read();
+ unset($other['id']);
+ $other['email']='queue-fixture@example.org';
+ $other['proof']=hash('sha256','second fixture proof');
+ dtrms_ci_check($wpdb->insert($tbl,$other)===1,'Second queue fixture missing');
+ $otherId=$wpdb->insert_id;
+ foreach(['rejected','uncertain'] as $outcome){
+  delete_option($jobKey);
+  $draftFailure=['subject'=>'Queue '.$outcome,'body'=>'Only intercepted mail','topic'=>'radio','url'=>''];
+  $eligible=$invoke('recipients',$draftFailure);
+  dtrms_ci_check(count($eligible)===2,'Missing radio queue recipients');
+  $invoke('transition','queue',$draftFailure,$invoke('fingerprint',$draftFailure,$eligible),time());
+  $job=get_option($jobKey);$job['start']=time()-2;update_option($jobKey,$job);
+  $interrupted=static function($result,$args)use($outcome){
+   if($outcome==='uncertain')throw new RuntimeException('fixture-only transport exception');
+   do_action('wp_mail_failed',new WP_Error('wp_mail_failed','535 fixture-only provider detail',$args));
+   return false;
+  };
+  $before=count($mailbox);
+  add_filter('pre_wp_mail',$interrupted,1000,2);
+  try{DTRMS_Newsletter::tick();}
+  finally{remove_filter('pre_wp_mail',$interrupted,1000);}
+  $paused=get_option($jobKey);
+  dtrms_ci_check(count($mailbox)===$before+1&&$paused['state']==='paused'&&count($paused['pending'])===1&&$paused['accepted']===0,'Failed or uncertain mail did not halt remaining queue');
+  dtrms_ci_check($paused['failed']===($outcome==='rejected'?1:0)&&$paused['uncertain']===($outcome==='uncertain'?1:0)&&strpos($paused['note'],'fixture-only')===false,'Provider outcome misclassified or leaked');
+  DTRMS_Newsletter::tick();
+  dtrms_ci_check(count($mailbox)===$before+1,'Paused campaign sent without resuming');
+  $paused['attempts']=[];update_option($jobKey,$paused);
+  $invoke('transition','resume',[],$paused['id']);DTRMS_Newsletter::tick();
+  dtrms_ci_check(count($mailbox)===$before+2&&end($mailbox)['to']===$other['email']&&get_option($jobKey)['state']==='complete','Resume retried the uncertain/rejected recipient or ignored remaining mail');
+ }
+ $wpdb->delete($tbl,['id'=>$otherId]);
  $secret=bin2hex(random_bytes(32));
  $event=['type'=>'hard_bounce','timestamp'=>time(),'failed_at'=>time(),'email'=>$addr];
  $body=wp_json_encode($event);
@@ -449,10 +699,43 @@ if($mode==='seed'){
  add_filter('pre_http_request',$mock,PHP_INT_MAX,3);
  $fields=['campaign'=>'buffer-ci','draft'=>'multiline','org'=>'fixture-org','channel'=>'fixture-channel','delivery'=>'automatic','revision'=>'1','approved'=>'yes','sendNow'=>'yes','text'=>str_replace("\n","\r\n",$caption),'image'=>$expected['png']];
  try{
+     $mailStatus=dtrms_ci_ajax('launch_status');
+     dtrms_ci_check(array_keys($mailStatus)===['signups','sending']&&is_bool($mailStatus['signups'])&&is_bool($mailStatus['sending']),'Setup status returned private or invalid mail data');
+     $oldKey=get_user_meta($other,DTRMS_Publishing::KEY,true);
+     $candidateCalls=0;
+     $checkCandidate=function($pre,$args,$url)use(&$candidateCalls){
+         $body=json_decode($args['body'],true);
+         dtrms_ci_check($url==='https://api.buffer.com'&&strpos($body['query'],'query { account')===0,'Setup attempted a non-read operation');
+         ++$candidateCalls;
+         $valid=$args['headers']['Authorization']==='Bearer fixture-valid-key';
+         return ['headers'=>[],'body'=>wp_json_encode($valid?['data'=>['account'=>['organizations'=>[['id'=>'fixture-org','name'=>'Fixture']]]]]:['errors'=>[['message'=>'Invalid fixture key']]]),'response'=>['code'=>$valid?200:401,'message'=>'Fixture'],'cookies'=>[],'filename'=>null];
+     };
+     remove_filter('pre_http_request',$mock,PHP_INT_MAX);
+     add_filter('pre_http_request',$checkCandidate,PHP_INT_MAX,3);
+     try{
+         dtrms_ci_ajax('pub_settings',['key'=>'fixture-invalid-key','free'=>'yes','verify'=>'yes'],false);
+         dtrms_ci_check(get_user_meta($other,DTRMS_Publishing::KEY,true)===$oldKey,'Bad setup key replaced the saved key');
+         $verified=dtrms_ci_ajax('pub_settings',['key'=>'fixture-valid-key','free'=>'yes','verify'=>'yes']);
+         dtrms_ci_check($candidateCalls===2&&$verified===['connected'=>true,'organizations'=>[['id'=>'fixture-org','name'=>'Fixture']]],'Setup did not return only verified workspace data');
+     }finally{
+         remove_filter('pre_http_request',$checkCandidate,PHP_INT_MAX);
+         update_user_meta($other,DTRMS_Publishing::KEY,$oldKey);
+         add_filter('pre_http_request',$mock,PHP_INT_MAX,3);
+     }
      $changed=dtrms_ci_ajax('pub_schedule',array_merge($fields,['text'=>$fields['text'].' changed']),false);
      dtrms_ci_check(($changed['reason']??'')==='caption_mismatch'&&$calls===[],'Changed caption passed approval check or reached Buffer');
-     $receipt=dtrms_ci_ajax('pub_schedule',$fields)['receipt'];
+     $submitted=dtrms_ci_ajax('pub_schedule',$fields);
+     $receipt=$submitted['receipt'];
      dtrms_ci_check($receipt['id']==='fixture-post'&&$receipt['contentVerified']===true&&count($calls)===3,'Multiline caption did not complete verified Buffer publishing');
+     $exactKey='dtrms_pub_'.hash('sha256',$other.'|buffer-ci|multiline|fixture-channel');
+     dtrms_ci_check($submitted['record']['key']===$exactKey&&$submitted['record']['draft']==='multiline'&&$submitted['record']['channelId']==='fixture-channel'&&$submitted['record']['receipt']===$receipt,'Submission response did not identify its exact durable receipt');
+     $indexKey='dtrms_calendar_'.$other.'_'.substr($exactKey,10);
+     delete_option($indexKey);
+     wp_set_current_user($uid);
+     dtrms_ci_check(!in_array($exactKey,array_column(dtrms_ci_ajax('pub_calendar')['items'],'key'),true),'Another workspace recovered a private Buffer receipt');
+     wp_set_current_user($other);
+     $recovered=dtrms_ci_ajax('pub_calendar',['revision'=>'1']);
+     dtrms_ci_check($recovered['items']===[$submitted['record']]&&!$recovered['limited']&&is_array(get_option($indexKey))&&count($calls)===3,'Calendar did not restore the saved Facebook receipt without contacting Buffer');
      dtrms_ci_ajax('pub_schedule',$fields,false);
      dtrms_ci_check(count($calls)===4,'Duplicate attempt reached upload or mutation');
      $storyFields=array_merge($fields,['draft'=>'story']);

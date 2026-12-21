@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.275.0
+ * Version: 0.275.122
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -27,11 +27,13 @@ require_once __DIR__.'/includes/shop.php';
 require_once __DIR__.'/includes/newsletter.php';
 require_once __DIR__.'/includes/publishing.php';
 require_once __DIR__.'/includes/dex.php';
+require_once __DIR__.'/includes/dex-weekly.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.275.0';
+    const VERSION = '0.275.122';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('init',['DTRMS_Newsletter','init']);
+        add_action('woocommerce_init',['DTRMS_Newsletter','register_block_opt_in']);
         add_action('init', ['DTRMS_Access','register_role']);
         add_action('login_init', ['DTRMS_Login','init']);
         add_filter('login_redirect', ['DTRMS_Login','redirect'], PHP_INT_MAX, 3);
@@ -40,16 +42,26 @@ final class DTR_Marketing_Studio {
         add_action('admin_enqueue_scripts', [__CLASS__, 'assets']);
         add_filter('update_plugins_github.com',['DTRMS_Updates','wp_offer'],10,3);
         add_filter('upgrader_pre_download',['DTRMS_Updates','verify_download'],PHP_INT_MAX,4);
+        add_action('admin_post_dtrms_public_shop_image',['DTRMS_Shop','public_image']);
         add_action('admin_post_dtrms_install_release',['DTRMS_Updates','install']);
+        add_action(DTRMS_Publishing::METRICS_HOOK,['DTRMS_Publishing','metrics_run']);
+        add_action('deleted_user',['DTRMS_Publishing','metrics_pause']);
         add_action(DTRMS_Dex::HOOK,['DTRMS_Dex','run']);
+        add_action(DTRMS_Dex_Weekly::HOOK,['DTRMS_Dex_Weekly','run']);
+        add_action('deleted_user',['DTRMS_Dex_Weekly','delete_user']);
         $actions=[
+            'dex_weekly_status'=>['DTRMS_Dex_Weekly','status'],
+            'dex_weekly_update'=>['DTRMS_Dex_Weekly','update'],
             'background'=>['DTRMS_Dex','change'],
             'save'=>[__CLASS__,'save'],
             'shop_products'=>[__CLASS__,'shop_products'],
+            'public_shop_products'=>['DTRMS_Shop','public_products'],
             'shop_product_review'=>['DTRMS_Shop','review'],
             'session'=>[__CLASS__,'session'],
+            'launch_status'=>[__CLASS__,'launch_status'],
             'release_status'=>['DTRMS_Updates','status'],
             'diagnostics'=>[__CLASS__,'diagnostics'],
+            'install_icon_save'=>[__CLASS__,'save_install_icon'],
             'config_read'=>['DTRMS_Config','read'],
             'config_save'=>['DTRMS_Config','save'],
             'config_test'=>['DTRMS_Config','test'],
@@ -64,9 +76,9 @@ final class DTR_Marketing_Studio {
             'media_cleanup'=>['DTRMS_Media','cleanup'],
         ];
         foreach (['begin','put','finish','info','read','cleanup'] as $method)$actions['av_'.$method]=['DTRMS_AV',$method];
-        foreach (['settings','organizations','channels','slots','receipt','schedule','calendar','refresh','preview','resolve'] as $method)$actions['pub_'.($method==='organizations'?'orgs':$method)]=['DTRMS_Publishing',$method];
+        foreach (['settings','organizations','channels','slots','receipt','schedule','calendar','refresh','preview','resolve','metrics_settings'] as $method)$actions['pub_'.($method==='organizations'?'orgs':$method)]=['DTRMS_Publishing',$method];
         foreach($actions as $name=>$handler) {
-            $admin=$name==='diagnostics'||strpos($name,'config_')===0;
+            $admin=in_array($name,['diagnostics','install_icon_save'],true)||strpos($name,'config_')===0;
             self::register_ajax('wp_ajax_dtrms_'.$name,$handler,$admin);
         }
         self::register_ajax('wp_ajax_nopriv_dtrms_session',[__CLASS__,'session'],false);
@@ -94,11 +106,33 @@ final class DTR_Marketing_Studio {
         $colour=isset($_GET['dtrms_colour'])&&is_string($_GET['dtrms_colour'])?DTRMS_PWA::colour(wp_unslash($_GET['dtrms_colour'])):DTRMS_PWA::colour(null);
         if($kind==='manifest'){header('Content-Type: application/manifest+json; charset=UTF-8');echo wp_json_encode(DTRMS_PWA::manifest(self::studio_url(),self::pwa_scope(),$colour));}
         elseif($kind==='worker'){header('Content-Type: application/javascript; charset=UTF-8');echo DTRMS_PWA::worker(wp_parse_url(self::pwa_scope(),PHP_URL_PATH));}
-        else{header('Content-Type: image/png');echo DTRMS_PWA::icon((int)substr($kind,5),$colour);}exit;
+        else{header('Content-Type: image/png');$size=(int)substr($kind,5);$brand=DTRMS_PWA::branding();$custom=DTRMS_PWA::custom_icon($size,$brand);$rev=$_GET['brand']??'';echo is_string($rev)&&$custom!==''&&$rev===substr(hash('sha256',$custom),0,16)?$custom:DTRMS_PWA::icon($size,$colour);}exit;
     }
+    public static function save_install_icon() {
+        if(!DTRMS_Access::can_configure())wp_send_json_error(['message'=>'Ask a WordPress administrator to change the install icon.'],403);
+        check_ajax_referer('dtrms_save','nonce');
+        $mode=$_POST['mode']??'';
+        $colour=$_POST['colour']??'';
+        $bar_accent=DTRMS_PWA::splash_colour($_POST['barAccent']??null);
+        if(!in_array($mode,['built-in','site','upload'],true)||!is_string($colour)||!preg_match('/^#[0-9a-f]{6}$/iD',$colour))
+            wp_send_json_error(['message'=>'Choose an icon and a valid launch colour.'],400);
+        $brand=DTRMS_PWA::branding();
+        if($mode==='site'&&!DTRMS_PWA::site_icons())wp_send_json_error(['message'=>'The WordPress Site Icon is not ready. Upload a Studio icon or use the built-in icon.'],400);
+        $images=$mode==='upload'?$brand['images']:[];
+        if($mode==='upload'&&isset($_FILES['artwork'])){
+            $images=DTRMS_PWA::prepare_icon($_FILES['artwork']);
+            if(is_wp_error($images))wp_send_json_error(['message'=>$images->get_error_message()],400);
+        }
+        $next=['mode'=>$mode,'colour'=>DTRMS_PWA::colour($colour),'barAccent'=>$bar_accent?:$brand['barAccent'],'images'=>$images];
+        if($mode==='upload'&&DTRMS_PWA::custom_icon(512,$next)==='')wp_send_json_error(['message'=>'Choose an image for the Android icon.'],400);
+        update_option(DTRMS_PWA::BRAND_OPTION,$next,false);
+        if(DTRMS_PWA::branding()!==$next)wp_send_json_error(['message'=>'Android branding could not be saved.'],500);
+        wp_send_json_success(DTRMS_PWA::appearance($bar_accent?:null));
+    }
+
     private static function configuration($front=false) {
         $state=get_user_meta(get_current_user_id(),self::META,true);
-        return ['background'=>DTRMS_Dex::read(get_current_user_id()),'mailDesk'=>DTRMS_Newsletter::url(),'ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('dtrms_save'),'state'=>is_array($state)?$state:null,'name'=>wp_get_current_user()->display_name,'nativeShop'=>function_exists('wc_get_products')&&current_user_can('edit_products'),'stockReady'=>(bool)DTRMS_Stock::ready(),'aiReady'=>DTRMS_Assistant::ready(),'providers'=>DTRMS_Providers::status(),'version'=>self::VERSION,'releaseCheck'=>true,'front'=>$front,'canConfigure'=>DTRMS_Access::can_configure(),'siteUrl'=>home_url('/'),'studioUrl'=>self::studio_url(),'sessionUser'=>get_current_user_id(),'loginUrl'=>DTRMS_Login::url(),'pwaWorker'=>$front?self::pwa_worker_url():'','pwaIcon'=>DTRMS_PWA::endpoint('icon-192'),'logoutUrl'=>wp_specialchars_decode(wp_logout_url(self::studio_url()),ENT_QUOTES)];
+        return ['launchWizard'=>true,'dexWeekly'=>DTRMS_Dex_Weekly::read(get_current_user_id()),'background'=>DTRMS_Dex::read(get_current_user_id()),'mailDesk'=>DTRMS_Newsletter::url(),'ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('dtrms_save'),'state'=>is_array($state)?$state:null,'name'=>wp_get_current_user()->display_name,'publicShopOrigin'=>DTRMS_Shop::PUBLIC_SHOP,'publicShopImage'=>add_query_arg(['action'=>'dtrms_public_shop_image','_wpnonce'=>wp_create_nonce('dtrms_public_shop_image')],admin_url('admin-post.php')),'nativeShop'=>function_exists('wc_get_products')&&current_user_can('edit_products'),'stockReady'=>(bool)DTRMS_Stock::ready(),'aiReady'=>DTRMS_Assistant::ready(),'providers'=>DTRMS_Providers::status(),'version'=>self::VERSION,'releaseCheck'=>true,'front'=>$front,'installIcon'=>$front&&DTRMS_Access::can_configure()?DTRMS_PWA::appearance($state['studioTheme']['accent']??null):null,'canConfigure'=>DTRMS_Access::can_configure(),'siteUrl'=>home_url('/'),'studioUrl'=>self::studio_url(),'sessionUser'=>get_current_user_id(),'loginUrl'=>DTRMS_Login::url(),'pwaWorker'=>$front?self::pwa_worker_url():'','pwaIcon'=>DTRMS_PWA::endpoint('icon-192'),'publicAppMark'=>$front?DTRMS_PWA::public_mark($state['studioTheme']['accent']??null):'','logoutUrl'=>wp_specialchars_decode(wp_logout_url(self::studio_url()),ENT_QUOTES)];
     }
     public static function front_request($wp) {
         self::pwa_request($wp);
@@ -113,9 +147,30 @@ final class DTR_Marketing_Studio {
         if(!DTRMS_Access::allowed())wp_die('This private workspace requires Marketing Studio Manager access. Ask the site administrator.','Access denied',['response'=>403]);
         status_header(200);header('Content-Type: text/html; charset=UTF-8');
         $settings=self::configuration(true);$colour=DTRMS_PWA::colour($settings['state']['studioTheme']['accent']??null);$theme=DTRMS_PWA::theme($colour);
+        $splash_colour=DTRMS_PWA::splash_colour($settings['state']['splashBackground']??null);
+        $splash_style=$splash_colour!==''?'--splash-bg:'.$splash_colour.';--splash-ink:'.DTRMS_PWA::splash_ink($splash_colour).';':'';
+        $splash=DTRMS_Media::splash_data(get_current_user_id(),$settings['state']['splashArtworkId']??null);
+        $logo_id=$settings['state']['defaultLogoId']??null;
+        if (isset($_GET['dtrms_brand_mark'])&&$_GET['dtrms_brand_mark']==='1') {
+            // A stale tab must not receive a different account's selected logo.
+            if (!is_string($logo_id)||($_GET['mark']??null)!==$logo_id) {status_header(404);exit;}
+            // This route serves only the active account's selected logo, never arbitrary media.
+            $row=DTRMS_Media::read_for(get_current_user_id(),$logo_id);
+            $mime=$row['mime']??'';
+            if (!$row||!in_array($mime,['image/png','image/jpeg','image/webp'],true)) {status_header(404);exit;}
+            $raw=base64_decode($row['payload'],true);
+            if (!$raw||strlen($raw)!==(int)$row['bytes']||strlen($raw)>DTRMS_Media::MAX_IMAGE) {status_header(404);exit;}
+            header('Content-Type: '.$mime);header('X-Content-Type-Options: nosniff');header('Cross-Origin-Resource-Policy: same-origin');
+            echo $raw;exit;
+        }
+        $logo=DTRMS_Media::brand_data(get_current_user_id(),$logo_id);
+        $logo_url=$logo===''&&DTRMS_Media::has_image(get_current_user_id(),$logo_id)?add_query_arg(['dtrms_brand_mark'=>'1','mark'=>$logo_id],self::studio_url()):'';
+        if ($logo!=='') $settings['workspaceLogo']=['id'=>$logo_id,'data'=>$logo];
+        elseif ($logo_url!=='') $settings['workspaceLogo']=['id'=>$logo_id,'data'=>esc_url_raw($logo_url)];
+        $launch_image=$splash!==''?'<img class="ms-launch-art" src="'.esc_attr($splash).'" alt="">':($logo!==''||$logo_url!==''?'<img class="ms-launch-brand" src="'.($logo!==''?esc_attr($logo):esc_url($logo_url)).'" alt="">':'<img src="'.esc_url($settings['publicAppMark']?:DTRMS_PWA::endpoint('icon-192',$colour)).'" alt="">');
         $config=wp_json_encode($settings,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT);
         if(!is_string($config))wp_die('The private workspace could not be opened.','Workspace unavailable',['response'=>500]);
-        echo '<!doctype html><html '.get_language_attributes().'><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="'.esc_attr($theme['deep']).'"><title>DTR Marketing Studio</title><link rel="manifest" href="'.esc_url(DTRMS_PWA::endpoint('manifest',$colour)).'"><link rel="apple-touch-icon" sizes="180x180" href="'.esc_url(DTRMS_PWA::endpoint('icon-180',$colour)).'"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="DTR Studio"><link rel="stylesheet" href="'.esc_url(add_query_arg('ver',self::VERSION,plugins_url('assets/studio.css',__FILE__))).'"></head><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"><div class="ms-launch" style="--launch-accent:'.esc_attr($theme['accent']).';--launch-deep:'.esc_attr($theme['deep']).'"><img src="'.esc_url(DTRMS_PWA::endpoint('icon-192',$colour)).'" alt=""><h1>DTR Marketing Studio</h1><p role="status">Opening your workspace…</p><div class="ms-launch-line" aria-hidden="true"></div></div></div><noscript>Please enable JavaScript to use Marketing Studio.</noscript></main><script>window.DTRMS='.$config.';</script>';
+        echo '<!doctype html><html '.get_language_attributes().'><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="'.esc_attr($theme['deep']).'"><title>DTR Marketing Studio</title><link rel="manifest" href="'.esc_url(DTRMS_PWA::endpoint('manifest',$colour)).'"><link rel="apple-touch-icon" sizes="180x180" href="'.esc_url(DTRMS_PWA::icon_url(180,$colour,DTRMS_PWA::branding())).'"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="DTR Studio"><link rel="stylesheet" href="'.esc_url(add_query_arg('ver',self::VERSION,plugins_url('assets/studio.css',__FILE__))).'"></head><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"><div class="ms-launch" style="--launch-accent:'.esc_attr($theme['accent']).';--launch-deep:'.esc_attr($theme['deep']).';'.esc_attr($splash_style).'">'.$launch_image.'<h1>DTR Marketing Studio</h1><p role="status">Opening your workspace…</p><div class="ms-launch-line" aria-hidden="true"></div></div></div><noscript>Please enable JavaScript to use Marketing Studio.</noscript></main><script>window.DTRMS='.$config.';</script>';
         foreach(['model','artwork','av','music','training','studio'] as $file) echo '<script defer src="'.esc_url(add_query_arg('ver',self::VERSION,plugins_url('assets/'.$file.'.js',__FILE__))).'"></script>';
         echo '</body></html>';exit;
     }
@@ -191,6 +246,13 @@ final class DTR_Marketing_Studio {
         nocache_headers();
         if(isset($_POST['job'])){$key=DTRMS_Artwork::progress_key($_POST['job']);wp_send_json_success(['imageProgress'=>$key?get_transient($key):false]);}
         wp_send_json_success(['providers'=>DTRMS_Providers::status()]);
+    }
+    public static function launch_status(){
+        DTRMS_Access::guard_ajax(false);
+        nocache_headers();
+        $signups=(bool)get_option('dtrms_mail_enabled');
+        $limits=get_option('dtrms_mail_limits');
+        wp_send_json_success(['signups'=>$signups,'sending'=>$signups&&is_array($limits)&&!empty($limits['hour'])&&!empty($limits['day'])]);
     }
     public static function session() {
         nocache_headers();header('Cache-Control: private, no-store, max-age=0',true);

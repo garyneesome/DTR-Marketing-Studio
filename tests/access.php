@@ -30,12 +30,12 @@ function gate_status($hook){
     check(count($callbacks)===1,'Missing or duplicate entry gate: '.$hook);
     try{$callbacks[0]();return 200;}catch(StudioAjaxDenied $e){return $e->getCode();}
 }
-$expected=['background','save','shop_products','shop_product_review','session','release_status','diagnostics','config_read','config_save','config_test','config_models','ai','research','stock_search','artwork','provider_status','media_store','media_read','media_cleanup','av_begin','av_put','av_finish','av_info','av_read','av_cleanup','pub_settings','pub_orgs','pub_channels','pub_slots','pub_receipt','pub_schedule','pub_calendar','pub_refresh','pub_preview','pub_resolve'];
+$expected=['background','dex_weekly_status','dex_weekly_update','save','shop_products','public_shop_products','shop_product_review','session','launch_status','release_status','diagnostics','install_icon_save','config_read','config_save','config_test','config_models','ai','research','stock_search','artwork','provider_status','media_store','media_read','media_cleanup','av_begin','av_put','av_finish','av_info','av_read','av_cleanup','pub_settings','pub_orgs','pub_channels','pub_slots','pub_receipt','pub_schedule','pub_calendar','pub_refresh','pub_metrics_settings','pub_preview','pub_resolve'];
 $registered=array_values(array_filter(array_keys($GLOBALS['hooks']),function($name){return strpos($name,'wp_ajax_dtrms_')===0;}));
 check(count($registered)===count($expected),'Unexpected missing or additional AJAX action');
 $_SERVER['REQUEST_METHOD']='POST';
 foreach($expected as $name){
-    $hook='wp_ajax_dtrms_'.$name;$admin=$name==='diagnostics'||strpos($name,'config_')===0;
+    $hook='wp_ajax_dtrms_'.$name;$admin=in_array($name,['diagnostics','install_icon_save'],true)||strpos($name,'config_')===0;
     check(count($GLOBALS['hooks'][$hook][10]??[])===1&&is_callable($GLOBALS['hooks'][$hook][10][0]),'Missing handler: '.$name);
     $GLOBALS['caps']=['read'];check(gate_status($hook)===403,'Customer could access '.$name);
     $GLOBALS['caps']=['read',DTRMS_Access::CAP];check(gate_status($hook)===($admin?403:200),'Wrong manager permissions for '.$name);
@@ -45,6 +45,8 @@ foreach($expected as $name){
     $GLOBALS['signed_in']=false;check(gate_status($hook)===401,'Anonymous access allowed by '.$name);$GLOBALS['signed_in']=true;
 }
 check(count($GLOBALS['hooks']['admin_post_dtrms_install_release'][10]??[])===1&&is_callable($GLOBALS['hooks']['admin_post_dtrms_install_release'][10][0]),'Missing authorised installation handler');
+check(is_callable($GLOBALS['hooks']['admin_post_dtrms_public_shop_image'][10][0]??null),'Missing authenticated image handler');
+check(!isset($GLOBALS['hooks']['admin_post_nopriv_dtrms_public_shop_image']),'Unauthenticated image handler registered');
 check(!isset($GLOBALS['hooks']['admin_post_nopriv_dtrms_install_release']),'Unauthenticated installation endpoint registered');
 $public=array_values(array_filter(array_keys($GLOBALS['hooks']),function($name){return strpos($name,'wp_ajax_nopriv_dtrms_')===0;}));
 check($public===['wp_ajax_nopriv_dtrms_session'],'Unexpected unauthenticated endpoint');

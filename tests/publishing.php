@@ -83,6 +83,60 @@ $metricPost=['status'=>'sent','metrics'=>[
  ['type'=>'reach','value'=>'40']
 ]];
 pubcheck($counts->invoke(null,$metricPost)===['clicks'=>12,'impressions'=>123]);
+pubcheck($counts->invoke(null,['status'=>'sent','metrics'=>[['type'=>'clicks','value'=>0.0],['type'=>'impressions','value'=>200]]])===['impressions'=>200]);
+pubcheck($counts->invoke(null,['status'=>'sent','metrics'=>[['type'=>'impressions','value'=>200]]])===['impressions'=>200]);
 $metricPost['status']='scheduled';
 pubcheck($counts->invoke(null,$metricPost)===[]);
 pubcheck($counts->invoke(null,['status'=>'sent','metrics'=>null])===[]);
+
+function get_user_meta($uid,$key,$single){return $uid===7?'owner-key':($uid===8?'other-key':'');}
+class DTRMS_Config {static function decrypt($key,$aad){return $key;}}
+class WP_Error {function __construct($code,$message){}}
+function is_wp_error($r){return $r instanceof WP_Error;}
+function user_can($uid,$cap){return empty($GLOBALS['fixture_revoked'])&&$uid===7&&$cap===DTRMS_Access::CAP;}
+function wp_clear_scheduled_hook($hook,$args){$GLOBALS['fixture_paused'][]=$args[0];}
+function wp_cache_delete($key,$group){}
+function update_option($key,$v,$autoload=false){$GLOBALS['fixture_options'][$key]=$v;}
+function sanitize_text_field($v){return trim($v);}
+function wp_remote_retrieve_response_code($r){return $r['code'];}
+function wp_remote_retrieve_body($r){return $r['body'];}
+function wp_remote_post($url,$args){
+ $q=json_decode($args['body'],true)['query'];
+ pubcheck($url==='https://api.buffer.com'&&$args['headers']['Authorization']==='Bearer owner-key'&&strpos($q,'query { post(')===0&&strpos($q,'mutation')===false);
+ preg_match('/id: "([^"]+)"/',$q,$m);$GLOBALS['fixture_requests'][]=$m[1];
+ if(!empty($GLOBALS['fixture_api_fails']))return new WP_Error('network','failed');
+ $r=['id'=>$m[1],'channelId'=>'fb','status'=>'sent','sentAt'=>gmdate('c',time()-7200),'schedulingType'=>'automatic','metrics'=>[['type'=>'clicks','value'=>7],['type'=>'impressions','value'=>0]]];
+ return ['code'=>200,'body'=>json_encode(['data'=>['post'=>$r]])];
+}
+$keyFor=new ReflectionMethod(DTRMS_Publishing::class,'receipt_key');$keyFor->setAccessible(true);
+$rows=[];
+$add=function($uid,$id,$status='sent',$delivery='automatic',$hours=2,$checked='')use(&$rows,$keyFor){
+ $key=$keyFor->invoke(null,'c',$id,'fb',$uid);
+ $index='dtrms_calendar_'.$uid.'_'.substr($key,10);
+ $GLOBALS['fixture_options'][$index]=['key'=>$key,'campaign'=>'c','draft'=>$id,'channelId'=>'fb'];
+ $GLOBALS['fixture_options'][$key]=['id'=>$id,'status'=>$status,'delivery'=>$delivery,'sentAt'=>gmdate('c',time()-$hours*3600),'dueAt'=>gmdate('c',time()-$hours*3600),'checkedAt'=>$checked,'bufferCounts'=>['clicks'=>2]];
+ $rows[]=$index;
+ return $key;
+};
+$k=$add(7,'first','scheduled');
+$add(8,'other-user');$add(7,'notified','sent','notification');$add(7,'old','sent','automatic',744);$add(7,'future','scheduled','automatic',-2);$add(7,'recent-check','sent','automatic',2,gmdate('c'));
+$add(7,'second');$add(7,'third');$add(7,'fourth');
+$wpdb->rows=$rows;$GLOBALS['fixture_requests']=[];
+DTRMS_Publishing::metrics_run(7);
+pubcheck(!$GLOBALS['fixture_requests']);
+add_option('dtrms_buffer_metrics_7',['last'=>'']);
+DTRMS_Publishing::metrics_run(7);
+pubcheck($GLOBALS['fixture_requests']===['first','second','third']);
+pubcheck(get_option($k)['bufferCounts']===['clicks'=>7]&&get_option($k)['status']==='sent');
+pubcheck(get_option('dtrms_buffer_metrics_7')['checked']===3);
+DTRMS_Publishing::metrics_run(7);
+pubcheck(count($GLOBALS['fixture_requests'])===3);
+$GLOBALS['fixture_api_fails']=true;update_option('dtrms_buffer_metrics_7',['last'=>'']);
+$four=$keyFor->invoke(null,'c','fourth','fb',7);
+DTRMS_Publishing::metrics_run(7);
+pubcheck(get_option('dtrms_buffer_metrics_7')['outcome']==='unavailable');
+pubcheck(get_option($four)['bufferCounts']===['clicks'=>2]&&$GLOBALS['fixture_requests'][3]==='fourth');
+$GLOBALS['fixture_revoked']=true;
+DTRMS_Publishing::metrics_run(7);
+pubcheck(!get_option('dtrms_buffer_metrics_7')&&end($GLOBALS['fixture_paused'])===7&&count($GLOBALS['fixture_requests'])===4);
+echo "Daily Buffer figures: opt-in, account isolation, bounded reads, missing figures and pausing passed\n";

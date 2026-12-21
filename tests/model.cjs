@@ -14,12 +14,35 @@ const assert=require('node:assert/strict'),M=require('../assets/model.js');
 {const profiles=M.audienceProfiles({type:'Music release',genre:'Jungle'});assert.equal(profiles.length,3);assert.match(profiles[0].name,/Jungle/);assert.equal(M.audienceProfiles({type:'Mentoring',genre:'Production'})[0].route,'community');assert.equal(M.audienceProfiles({type:'Radio show',genre:'DnB'})[0].route,'djs');const p={id:'a',name:'DJ A',stage:'Identified',shortlisted:true,fit:{genre:'Yes',audience:'Yes',activity:'Yes',engagement:'Yes',format:'Yes'},evidence:'Checked',reviewedOn:'2026-01-01',permission:'Public business contact available'};assert.equal(M.shortlistNextAction({contacts:[p]},'2027-01-10').kind,'introduction');assert.equal(M.shortlistNextAction({contacts:[{...p,history:[{kind:'Message sent'}]}]},'2027-01-10'),null);assert.equal(M.shortlistNextAction({contacts:[{...p,permission:'Do not contact'}]},'2027-01-10'),null);const due={...p,id:'b',name:'DJ B',followup:'2027-01-09',history:[{kind:'Message sent'}]};assert.equal(M.shortlistNextAction({contacts:[p,due]},'2027-01-10').id,'b');assert.equal(M.shortlistNextAction({contacts:[p,due],checked:{'follow-b':true}},'2027-01-10').id,'a');}
 {const a={id:'a',name:'Old Jungle',genre:'Jungle',contacts:[{id:'p',name:'DJ A',url:'https://www.example.org/dj/',permission:'Invited contact',history:[{kind:'Message sent'}],fit:{genre:'Yes'},evidence:'Old evidence',reviewedOn:'2026-01-01'}]},b={id:'b',name:'New Jungle',genre:'Jungle',contacts:[],drafts:[],checked:{}};let rows=M.contactDirectory([a,b],b);assert.equal(rows.length,1);assert.equal(rows[0].previousSends,1);assert.ok(rows[0].matches.includes('jungle'));const reused=M.reuseContact(rows[0]);assert.equal(reused.permission,'Not checked');assert.equal(reused.evidence,'');assert.equal(reused.history,undefined);assert.equal(reused.shortlisted,false);assert.equal(M.canOutreach(reused),false);b.contacts.push(reused);assert.equal(M.reuseContact(M.contactDirectory([a,b],b)[0]),null);a.contacts[0].permission='Do not contact';b.drafts.push({contactId:reused.id,approved:true});M.applyContactRestrictions([a,b]);assert.equal(reused.permission,'Do not contact');assert.equal(b.drafts[0].approved,false);assert.equal(M.restrictedContactSource([a,b],'https://example.org/dj'),true);assert.equal(M.contactDirectory([a,b],b)[0].restricted,true);}
 {const x={id:'new',genre:'Jungle',contacts:[],done:{}};assert.equal(M.researchWorkspaceAction(x,[]).kind,'search');const old={id:'old',genre:'Jungle',contacts:[{id:'p',name:'DJ',url:'https://example.org/dj'}]};assert.equal(M.researchWorkspaceAction(x,[old,x]).kind,'reuse');assert.equal(M.researchWorkspaceAction({...x,done:{research:true}},[old]).kind,'complete');assert.equal(M.researchWorkspaceAction({...x,contacts:[{id:'q',name:'DJ',reviewDecision:'potential'}]},[]).kind,'verify');assert.equal(M.researchWorkspaceAction({...x,contacts:[{id:'q',name:'DJ'}]},[]).kind,'review');}
+{
+ const link='https://example.com/release?edition=vinyl%20deluxe#listen';
+ const tagged='https://example.com/release?edition=vinyl%20deluxe&utm_source=facebook&utm_medium=social&utm_campaign=winter-release#listen';
+ assert.equal(M.campaignTrackingLabel('  Fête / live  '),'');
+ assert.equal(M.campaignTrackingLabel('  Fête live  '),'fete-live');
+ assert.equal(M.campaignTrackingLabel(' hi@example.test '),'');
+ assert.deepEqual(M.facebookCampaignLink(link,'Winter Release','Listen ('+link+').'),{link:tagged,text:'Listen ('+tagged+').'});
+ assert.deepEqual(M.facebookCampaignLink(link,'Winter Release','Listen now.'),{link:tagged,text:'Listen now.\n\n'+tagged});
+ assert.match(M.facebookCampaignLink(tagged,'New label','Keep this').error,/already has campaign tags/);
+ assert.match(M.facebookCampaignLink('https://example.com/?preview=1','Winter Release','Keep this').error,/public page/);
+ assert.match(M.facebookCampaignLink(link,'Winter Release','Try https://other.example/').error,/different link/);
+ assert.match(M.facebookCampaignLink(link,'Winter Release','a'.repeat(2200)).error,/too long/);
+ assert.match(M.facebookCampaignLink(link,'private@example.com','Keep this').error,/not an email address/);
+}
 const c=M.newCampaign({name:'Test EP',type:'Music release',date:'2027-02-01',genre:'DnB',audience:'UK fans',goal:'100 clicks',budget:'100',notes:'PRIVATE'});
 assert.equal(M.progress(c),20);assert.equal(M.next(c).id,'research');assert.equal(M.offsetDate('2027-02-01',-21),'2027-01-11');assert.equal(M.offsetDate('2027-02-30',0),'');
 const pack=M.promotionalPackage(c,'2027-01-20');assert.equal(pack.length,5);assert.equal(pack[0].date,'2027-01-25');assert.equal(pack[1].kind,'Facebook post');assert.equal(pack[1].date,'2027-02-01');const prepared=M.packageDraft(c,'DTR',pack[0]);assert.equal(prepared.approved,false);assert.equal(prepared.packageDate,pack[0].date);assert.equal(prepared.post.postPhase,M.instagramPhases[0]);assert.ok(M.promotionalPackage({...c,drafts:[prepared]},'2027-01-20')[0].existingId===prepared.id);assert.ok(M.promotionalPackage(c,'2027-02-10').every(r=>r.date>='2027-02-10'&&r.phase===M.instagramPhases[2]));assert.deepEqual(M.promotionalPackage({...c,date:'invalid'},'2027-01-20'),[]);
 const plannedCampaign={...c,drafts:[prepared,{...M.packageDraft(c,'DTR',pack[3]),id:'story-test',approved:true}]};const plannedRows=M.publishingRows([plannedCampaign],[]);const plannedAction=M.publicationAction(plannedRows.find(r=>r.draft===prepared.id),'2027-01-20');assert.equal(plannedAction.date,'2027-01-23');assert.ok(M.dailyQueue([plannedCampaign],'2027-01-20',plannedRows).upcoming.some(t=>t.kind==='promotion'&&t.draftId===prepared.id));const storyRow=plannedRows.find(r=>r.draft==='story-test');assert.equal(storyRow.status,'ready');assert.equal(M.publishingMethods(plannedCampaign.drafts[1],[],c.id).server,true);assert.equal(M.publicationAction(storyRow,'2027-01-20').date,'2027-01-31');plannedCampaign.drafts[1].manualPublishedOn='2027-02-01';assert.equal(M.publishingRows([plannedCampaign],[]).find(r=>r.draft==='story-test').status,'manualDone');const receivedRows=M.publishingRows([plannedCampaign],[{campaign:c.id,draft:prepared.id,key:'receipt-test',receipt:{state:'queued',status:'sent',delivery:'automatic'}}]);assert.equal(receivedRows.find(r=>r.draft===prepared.id).status,'published');assert.ok(!M.dailyQueue([plannedCampaign],'2027-02-02',receivedRows).overdue.some(t=>t.kind==='promotion'));assert.equal(M.publicationAction({status:'reminder',suggested:'2027-01-25'},'2027-02-02').date,'2027-02-02');
 const reuseOld={...c,id:'reuse-old',date:'2026-11-01',name:'OLD RELEASE',link:'https://old.example/',drafts:[{id:'old-draft',kind:'Instagram post',approved:true,text:'OLD CAPTION',imageId:'old-image',videoId:'old-video',post:{postTone:'Friendly',postTheme:'Purple pulse',postFormat:'Square post',postLink:'https://old.example/',postDetail:'OLD DETAILS'}}]};const reuseNew={...c,id:'reuse-new',link:'https://new.example/'};const reuseChoices=M.reusableStyles(reuseNew,[reuseOld],'Instagram post');assert.equal(reuseChoices.length,1);const reused=M.applyPromotionStyle(reuseNew,'DTR','Instagram post',{postPhase:M.instagramPhases[0],postLink:reuseNew.link},reuseChoices[0].style);assert.equal(reused.post.postTone,'Friendly');assert.equal(reused.post.postTheme,'Purple pulse');assert.equal(reused.post.postLink,'https://new.example/');assert.equal(reused.post.postDetail,'');assert.equal(reused.approved,false);assert.ok(!JSON.stringify(reused).includes('OLD'));assert.ok(!reused.imageId);assert.equal(M.reusableStyles(reuseNew,[reuseOld],'TikTok video').length,0);assert.equal(M.reusableStyles(reuseNew,[{...reuseOld,drafts:[{...reuseOld.drafts[0],approved:false}]}],'Instagram post').length,0);const reviewPack={...c,drafts:[{...prepared,approved:true},{...M.packageDraft(c,'DTR',pack[4]),id:'video-pending',approved:true}]};assert.equal(M.pendingPackage(reviewPack).length,1);reviewPack.drafts[1].videoId='video';reviewPack.drafts[1].videoApproved=true;reviewPack.drafts[1].videoCaption='Public caption';assert.equal(M.pendingPackage(reviewPack).length,0);
 const weeklyFixture={...c,id:'weekly-fixture',date:'2027-02-01',drafts:[],results:{}};const weeklyFuture={...weeklyFixture,id:'weekly-future',date:'2027-02-14'};const weeklyUnknown=M.weeklyReview([weeklyFixture,weeklyFuture],[],'2027-02-10',false);assert.equal(weeklyUnknown.start,'2027-02-08');assert.equal(weeklyUnknown.end,'2027-02-14');assert.equal(weeklyUnknown.priority.kind,'load');assert.equal(weeklyUnknown.launches.length,1);assert.equal(weeklyUnknown.results.length,1);const weeklyIssue=M.weeklyReview([weeklyFixture],[{campaign:weeklyFixture.id,draft:'old',key:'weekly-receipt',receipt:{state:'queued',status:'sent',delivery:'notification'}}],'2027-02-10',true);assert.equal(weeklyIssue.priority.kind,'publishing');assert.equal(weeklyIssue.issues.length,1);assert.equal(M.weeklyReview([],[],'2027-02-10',true).priority.kind,'plan');assert.equal(M.weeklyReview([weeklyFixture],[],'2027-03-15',true).results.length,0);
+{
+ const draft={id:'previous-phone',kind:'Facebook post',text:'A saved phone caption',approved:true,manualHandoffAt:'2027-02-10T10:00:00Z'};
+ const campaign={...weeklyFixture,drafts:[draft]};
+ const waiting=M.homeRecommendation([campaign],[],'2027-02-10',true);
+ assert.deepEqual([waiting.manual,waiting.campaignId,waiting.draftId,waiting.handoffAt],[true,campaign.id,draft.id,draft.manualHandoffAt]);
+ const pending={key:'pending-existing',campaign:campaign.id,draft:draft.id,receipt:{state:'pending'}};
+ assert.equal(M.homeRecommendation([campaign],[pending],'2027-02-10',true).manual,undefined);
+ assert.equal(M.homeRecommendation([campaign],[],'2027-02-10',false).manual,undefined);
+}
 assert.equal(M.homeRecommendation([],[],'2027-02-10',false).kind,'new');const dashboardCampaign={...weeklyFixture,drafts:[{id:'home-draft',kind:'Instagram post',approved:true}]};assert.equal(M.homeRecommendation([dashboardCampaign],[],'2027-02-10',false).kind,'load');assert.equal(M.homeRecommendation([dashboardCampaign],[{campaign:dashboardCampaign.id,draft:'home-draft',key:'home-receipt',receipt:{state:'pending'}}],'2027-02-10',true).kind,'publishing');assert.equal(M.homeRecommendation([weeklyFixture],[],'2027-02-10',true).kind,'task');const completeHome={...weeklyFixture,date:'2026-10-01',checked:Object.fromEntries(M.taskList(weeklyFixture).map(t=>[t.id,true])),done:Object.fromEntries(M.steps.map(t=>[t.id,true]))};assert.equal(M.homeRecommendation([completeHome],[],'2027-02-10',true).kind,'weekly');assert.equal(M.homeRecommendation([completeHome],[],'2027-02-10',true,[{week:'2027-02-08',note:'Plan'}]).kind,'new');
 const existingBriefFixture={...c,drafts:[{id:'approved-brief',kind:'Creator brief',approved:true},{id:'pending-brief',kind:'Creator brief',approved:false},{id:'contact-brief',kind:'Creator brief',contactId:'contact',approved:false}]};assert.equal(M.stageDraft(existingBriefFixture,'Creator brief').id,'pending-brief');assert.equal(M.stageDraft({...existingBriefFixture,drafts:[existingBriefFixture.drafts[0]]},'Creator brief').id,'approved-brief');assert.equal(M.stageDraft(existingBriefFixture,'Instagram post'),null);
 assert.equal(M.helpArticles.length,27);assert.equal(new Set(M.helpArticles.map(a=>a.id)).size,27);assert.equal(M.helpSearch().length,24);assert.equal(M.helpSearch('','',true).length,27);assert.equal(M.helpSearch('','',false,'Administrator').length,0);assert.equal(M.helpSearch('','',true,'Administrator').length,3);assert.ok(M.editorHelp('video').includes('footage'));assert.ok(M.helpText().includes('Publish using your phone'));assert.ok(!M.helpText().includes('DTRMS_PEXELS_KEY'));assert.ok(M.helpText(true).includes('DTRMS_PEXELS_KEY'));assert.ok(M.helpSearch('saving failed').some(a=>a.id==='save'));assert.ok(M.helpSearch('Buffer','publishing').some(a=>a.id==='publish'));assert.ok(M.helpSearch('','research').some(a=>a.id==='research'));assert.equal(M.helpSearch('zzzz-no-match').length,0);assert.equal(M.helpSearch('','not-a-view').length,0);
@@ -189,9 +212,26 @@ assert.equal(posts[0].kind,'Facebook post');assert.equal(posts[1].kind,'TikTok v
 {const base='https://example.com/music/';
  assert.equal(M.websiteBase(base),base);assert.equal(M.websiteBase('https://user:pass@example.com/'),'');assert.equal(M.websiteBase('https://127.0.0.1/'),'');assert.equal(M.websiteBase('https://example.local/'),'');assert.equal(M.websiteBase('http://example.com/'),'');
  assert.ok(M.websiteEndpoint(base,'Posts','jungle').startsWith(base+'wp-json/wp/v2/posts?'));assert.ok(M.websiteEndpoint(base,'Products','').includes('wc/store/v1/products'));assert.equal(M.websiteEndpoint(base,'constructor',''),'');
+ assert.deepEqual(M.websiteTarget('example.com/shop?utm_source=test#products'),{link:'https://example.com/shop/',base:'https://example.com/',kind:'shop',slug:'',preferredBase:'',page:1});
+ assert.equal(M.websiteTarget('https://example.com/shop/page/2/').page,2);
+ assert.equal(M.websiteTarget('https://example.com/shop/?product-page=3').page,3);
+ assert.equal(M.websiteTarget('https://example.com/lesson/?product-page=3'),null);
+ assert.equal(M.websitePage(101),100);assert.equal(M.websiteTotalPages(0),0);assert.equal(M.websiteTotalPages(null),null);
+ assert.equal(new URL(M.websiteEndpoint(base,'Products','','','',false,2)).searchParams.get('page'),'2');
+ assert.equal(M.websiteTarget('https://example.com/shop/hidden-course/').kind,'product');
+ assert.equal(M.websiteTarget('https://example.com/shop/hidden-course/').slug,'hidden-course');
+ assert.equal(M.websiteTarget('https://example.com/wp/shop/').preferredBase,'https://example.com/wp/');
+ assert.equal(M.websiteTarget('https://example.com/product-category/clothes/').kind,'shop');
+ assert.equal(M.websiteTarget('https://example.com/?token=secret'),null);
+ assert.equal(M.websiteTarget('https://user:pass@example.com/shop/'),null);
+ assert.equal(M.websiteTarget('https://127.0.0.1/shop/'),null);
+ const slugEndpoint=new URL(M.websiteEndpoint('https://example.com/','Products','','','hidden-course'));
+ assert.equal(slugEndpoint.pathname,'/wp-json/wc/store/v1/products');assert.equal(slugEndpoint.searchParams.get('slug'),'hidden-course');
+ assert.equal(new URL(M.websiteEndpoint(base,'Pages','','','',true)).searchParams.get('rest_route'),'/wp/v2/pages');
+ assert.deepEqual(M.websiteTypes({release:{name:'Music releases',rest_base:'releases',rest_namespace:'wp/v2'},guest:{name:'People',rest_base:'users',rest_namespace:'wp/v2'}}),[{collection:'Custom content',custom:'releases',label:'Music releases'}]);
  const rows=M.websiteItems([{id:1,status:'publish',title:{rendered:'Jungle &amp; Bass'},excerpt:{rendered:'<p>New release</p>'},link:'https://example.com/music/release/'},{id:2,status:'private',title:{rendered:'Private'},link:'https://example.com/private'},{id:3,status:'publish',title:{rendered:'Wrong link'},link:'https://elsewhere.test/'}],'Posts',base);
  assert.equal(rows.length,1);assert.equal(rows[0].title,'Jungle & Bass');assert.equal(rows[0].summary,'New release');assert.equal(rows[0].type,'Music release');assert.equal(M.websiteCustomCollection('users'),'');assert.equal(M.websiteCustomCollection('../posts'),'');assert.ok(M.websiteEndpoint(base,'Custom content','','releases').includes('/wp/v2/releases?'));assert.equal(M.websiteEndpoint(base,'Custom content','','users'),'');assert.equal(M.websiteItems([{id:4,status:'publish',title:{rendered:'New EP'},link:'https://example.com/releases/new-ep/'}],'Custom content',base)[0].type,'Music release');
- const products=M.websiteItems([{id:2,name:'Hoodie',permalink:'https://example.com/product/hoodie/',short_description:'Cotton &amp; print',images:[{src:'https://cdn.example.com/hoodie.png'}]}],'Products',base);assert.equal(products[0].type,'Merchandise');assert.equal(products[0].image,'https://cdn.example.com/hoodie.png');
+ const products=M.websiteItems([{id:2,name:'Hoodie',permalink:'https://example.com/product/hoodie/',short_description:'Cotton &amp; print',images:[{src:'https://cdn.example.com/hoodie.png',thumbnail:'https://cdn.example.com/small-hoodie.png'}]}],'Products',base);assert.equal(products[0].type,'Merchandise');assert.equal(products[0].image,'https://cdn.example.com/hoodie.png');assert.equal(products[0].thumbnail,'https://cdn.example.com/small-hoodie.png');
 }
 {const day='2026-12-12',base={kind:'Channel',from:'2026-12-01',to:'2026-12-07',source:'Report',complete:'yes',clickKind:'Outbound link clicks',spend:'20',clicks:'10'},c={id:'x',name:'Test',measurements:[{...base,id:'a',label:'Facebook'},{...base,id:'b',label:'Instagram',clicks:'20'},{...base,id:'c',label:'Unknown',complete:''}]};
  const groups=M.promotionalComparisons([c],day);assert.equal(groups.length,1);assert.equal(groups[0].rows[0].label,'Instagram');assert.equal(groups[0].rows[0].metrics.cpc,1);assert.equal(M.promotionalComparisons([{...c,measurements:[...c.measurements,{...base,id:'d',label:'Instagram'}]}],day).length,0);
@@ -212,6 +252,11 @@ assert.equal(posts[0].kind,'Facebook post');assert.equal(posts[1].kind,'TikTok v
  assert.equal(M.nextPlatformDraft(c,source,[],false),null);assert.equal(M.nextPlatformDraft(c,source,[],true,true),null);
  assert.equal(M.nextPlatformDraft({...c,drafts:[source,{...ready,manualHandoffAt:'2026-12-12T12:00:00Z'}]},source,[],true),null);
  assert.equal(M.nextPlatformDraft(c,{...source,batchId:''},[],true),null);
+ const lone={...source,batchId:''},other={...ready,batchId:''},loose={...c,drafts:[lone,{...review,batchId:''},{...ready,id:'other-batch'},other]};
+ assert.deepEqual(M.nextPlatformDraft(loose,lone,[],true),{draftId:'b',kind:'Instagram post',action:'publish'});
+ assert.equal(M.nextPlatformDraft(loose,lone,[{campaign:'c',draft:'b',receipt:{state:'queued',id:'existing'}}],true),null);
+ assert.equal(M.nextPlatformDraft({...loose,drafts:[lone,{...other,manualReminderAt:'2027-01-02T16:00:00Z'}]},lone,[],true),null);
+ assert.equal(M.nextPlatformDraft({...loose,drafts:[lone,{...other,contactId:'contact'}]},lone,[],true),null);
 }
 {const cs=[{id:'a',name:'Underground EP'},{id:'b',name:'Radio Friday'}];
  assert.equal(M.contextualMarketingIntent('Create a Facebook post',cs,'a').campaignId,'a');
@@ -510,6 +555,11 @@ console.log('Quick edit safety and exact caption link checks passed');
  const plan=M.autopilotPlan(existing,products,[],opts,{},day);
  assert.deepEqual(plan.map(r=>r.key),['campaign:hidden','campaign:launch','product:50']);
  assert.equal(plan[0].visibility,'hidden');
+ const scoped={...opts,shopQuery:'sku:OLD-DTR'};
+ assert.deepEqual(M.autopilotPlan(existing,[products[1]],[],scoped,{},day).map(r=>r.key),['campaign:hidden']);
+ assert.deepEqual(M.autopilotPlan(existing,[],[],scoped,{},day),[]);
+ assert.deepEqual(M.autopilotPlan(existing,[{...products[1],inStock:false}],[],scoped,{},day),[]);
+
  assert.equal(M.autopilotProduct({...product,visibility:'hidden',status:'private'}),false);
  assert.equal(M.autopilotProduct({...product,visibility:'hidden',passwordProtected:true}),false);
  assert.equal(M.autopilotProduct({...product,visibility:'hidden',inStock:false}),false);
@@ -574,7 +624,7 @@ console.log('Quick edit safety and exact caption link checks passed');
 {
  const M=require('../assets/model.js'),assert=require('node:assert/strict');
  const campaigns=[{id:'a',name:'Radio'},{id:'b',name:'Release'}];
- const entry=(id,campaign,clicks,channelId='fb',day=10,kind='Facebook post')=>({campaign,kind,channelId,receipt:{id,status:'sent',sentAt:new Date(2026,11,day,12).toISOString(),delivery:'automatic',bufferCounts:{clicks,impressions:150}}});
+ const entry=(id,campaign,clicks,channelId='fb',day=10,kind='Facebook post')=>({key:'key-'+id,campaign,kind,channelId,receipt:{id,hasPreview:id==='2',status:'sent',sentAt:new Date(2026,11,day,12).toISOString(),delivery:'automatic',bufferCounts:{clicks,impressions:150}}});
  const list=[entry('1','a',5),entry('2','b',10),entry('3','a',40,'other'),entry('4','a',50,'fb',14),entry('5','a',30,'fb',9,'Story')];
  const last=rows=>M.weeklyBuffer(campaigns,rows,'2026-12-14');
  const summary=last([...list,list[0]]);
@@ -582,11 +632,301 @@ console.log('Quick edit safety and exact caption link checks passed');
  assert.equal(summary.counted,4);
  assert.equal(summary.leaders.length,1);
  assert.match(summary.leaders[0],/^Release/);
+ assert.equal(summary.eligible,4);
+ assert.equal(summary.wins[0].peers,2);
+ assert.equal(summary.wins[0].key,'key-2');
+ assert.equal(summary.wins[0].hasPreview,true);
+ const missing=entry('missing','a',undefined);
+ missing.receipt.bufferCounts={impressions:200};
+ const incomplete=last([list[1],missing]);
+ assert.equal(incomplete.counted,2);
+ assert.equal(incomplete.eligible,1);
+ assert.deepEqual(incomplete.wins,[]);
+ const zero=entry('zero','a',0),secondZero=entry('other-zero','b',0);
+ const explicit=last([list[1],zero]);
+ assert.equal(explicit.eligible,2);
+ assert.equal(explicit.wins[0].id,'b');
+ assert.equal(explicit.wins[0].peers,2);
+ assert.deepEqual(last([zero,secondZero]).wins,[]);
+ const mismatch=entry('mismatch','a',70);mismatch.receipt.contentVerified=false;
+ assert.equal(last([list[1],zero,mismatch]).wins[0].id,'b','A known content mismatch cannot win');
+ assert.equal(last([list[1],mismatch]).eligible,1,'A mismatch cannot create a comparison group');
+ assert.equal(last([list[1],mismatch]).wins.length,0);
+
+ const none=entry('none','a',1);delete none.receipt.bufferCounts;
+ const low=entry('low','a',5);low.receipt.bufferCounts.impressions=80;
+ const viewsMissing=entry('views','a',5);delete viewsMissing.receipt.bufferCounts.impressions;
+ const inconsistent=entry('bad','a',500);
+ const lost=entry('lost','deleted',5);
+ const exclusions=last([list[1],none,missing,low,viewsMissing,inconsistent,mismatch,lost,list[1]]);
+ assert.equal(exclusions.sent,8);
+ assert.equal(exclusions.counted,7);
+ assert.equal(exclusions.eligible,1);
+ assert.deepEqual(exclusions.wins,[]);
+ assert.deepEqual(exclusions.excluded.map(p=>p.reason).sort(),['content-mismatch','inconsistent','low-impressions','missing-context','no-clicks','no-figures','no-impressions','no-peer']);
+ assert.equal(exclusions.excluded.find(p=>p.reason==='no-peer').name,'Release');
+ assert.equal(exclusions.excluded.find(p=>p.reason==='missing-context').name,'Saved post');
+ const timing=(date,type='Music release')=>M.weeklyPromotionTiming({release:'2026-12-16',date,type});
+ assert.equal(timing('2026-12-15').label,'Before launch');
+ assert.equal(timing('2026-12-16').label,'On the launch date');
+ assert.equal(timing('2026-12-17').label,'After the launch date');
+ assert.equal(timing('2026-12-15','Radio show').label,'Before the event');
+ assert.equal(timing('2026-12-16','Radio show').label,'On the event date');
+ assert.match(timing('2026-12-17','Radio show').tip,/Only mention a replay if/);
+ assert.equal(timing('invalid'),null);
+ const show={id:'radio',name:'Thursday Radio',type:'Radio show',date:'2026-12-16',link:'https://example.test/tune-in'};
+ const timed={kinds:['Facebook post','Instagram post','TikTok video','Instagram / Facebook Story'],date:'2026-12-17',phase:'Launch day / available now',weeklyRecommendation:true};
+ const followUp=M.autopilotDrafts(show,'DTR',timed);
+ assert.equal(followUp.length,4);
+ for(const d of followUp){
+  assert.equal(d.post.postPhase,'After launch');
+  assert.equal(d.post.postLink,'');
+  assert.equal(d.approved,false);
+  assert.match(d.videoCaption||d.text,/Thursday Radio[\s\S]*future edition/);
+  assert.doesNotMatch(d.videoCaption||d.text,/tune-in|available now|replay|tickets/i);
+  assert.equal(M.draftCaptionIssue(d),'');
+ }
+ const onEvent=M.autopilotDrafts(show,'DTR',{...timed,date:show.date});
+ assert.equal(onEvent.length,4);
+ for(const d of onEvent){
+  const caption=d.videoCaption||d.text;
+  assert.match(caption,/Thursday Radio[\s\S]*16 December 2026/);
+  assert.doesNotMatch(caption,/available now|live now|link in bio|tickets|today/i);
+  assert.equal(caption.includes(show.link),d.kind==='Facebook post');
+  assert.equal(d.post.postLink,show.link);
+  assert.equal(d.approved,false);
+  assert.equal(M.draftCaptionIssue(d),'');
+ }
+ const datedEventDraft={...onEvent[0],dexReviewWeek:'2026-12-14'};
+ assert.equal(M.weeklyEventDraftNeedsReview(show,datedEventDraft,'2026-12-17'),true);
+ assert.equal(M.weeklyEventDraftNeedsReview(show,datedEventDraft,'2026-12-16'),false);
+ assert.equal(M.weeklyEventDraftNeedsReview(show,onEvent[0],'2026-12-17'),false);
+ assert.equal(M.weeklyEventDraftNeedsReview({...show,type:'Music release'},datedEventDraft,'2026-12-17'),false);
+ assert.equal(M.weeklyEventDraftNeedsReview(show,{...followUp[0],dexReviewWeek:'2026-12-14'},'2026-12-18'),false);
+ const noEventLink=M.autopilotDrafts({...show,link:''},'DTR',{...timed,date:show.date,kinds:['Facebook post']})[0];
+ assert.equal(noEventLink.post.postLink,'');
+ assert.doesNotMatch(noEventLink.text,/Event details:|https?:/);
+ const onRelease=M.autopilotDrafts({...show,type:'Music release'},'DTR',{...timed,date:show.date,kinds:['Facebook post']})[0];
+ assert.match(onRelease.text,/Available now/);
+ const normal=M.autopilotDrafts(show,'DTR',{...timed,kinds:['Facebook post'],weeklyRecommendation:false})[0];
+ assert.equal(normal.post.postLink,show.link);
+ assert.equal(normal.post.postPhase,'Launch day / available now');
+ const afterRelease=M.autopilotDrafts({...show,type:'Music release'},'DTR',{...timed,kinds:['Facebook post']})[0];
+ assert.equal(afterRelease.post.postPhase,'After launch');
+ assert.equal(afterRelease.post.postLink,show.link);
  const pool=campaigns.map(c=>({campaignId:c.id,platforms:['Facebook post'],release:'2026-11-01'}));
  assert.equal(M.weeklyPick(pool,summary.wins,'2026-12-14').campaignId,'b');
+ assert.equal(M.weeklyPick(pool,summary.wins,'2026-12-14').evidence.key,'key-2');
+ assert.equal(M.weeklyPick(pool,[summary.wins[0],{id:'a',kind:'Facebook post'}],'2026-12-14').campaignId,'a');
  assert.equal(M.weeklyPick(pool,[],'2026-12-14').campaignId,'a');
  pool[0].release='2026-12-16';
  assert.equal(M.weeklyPick(pool,summary.wins,'2026-12-14').campaignId,'a');
  assert.match(summary.leaders[0],/Posted 2026-12-10/);
  assert.deepEqual(last([...list,entry('6','a',10)]).leaders,[]);
+}
+
+// Weekly hand-off must keep the day and platform the manager reviewed.
+{
+ const M=require("../assets/model.js"),assert=require("node:assert/strict");
+ const day='2026-12-17',campaign={id:'radio',name:'Radio special',date:'2026-12-20',type:'Radio show',drafts:[]};
+ const opts={start:day,days:7,ids:['radio'],platforms:['Instagram post'],exactDay:'2026-12-21'};
+ const check=(records=[],patch={})=>M.autopilotPlan([campaign],[],records,{...opts,...patch},{},day);
+ assert.deepEqual(check().map(r=>[r.campaignId,r.date,r.platforms]),[['radio','2026-12-21',['Instagram post']]]);
+ assert.deepEqual(check([{campaign:'other',draft:'booked',kind:'Instagram post',receipt:{state:'queued',status:'scheduled',dueAt:'2026-12-21T15:00:00Z'}}]),[]);
+ for(const patch of [{exactDay:'2026-12-24'},{exactDay:'2026-12-16'},{exactDay:'invalid'},{ids:[]},{ids:['radio','other']}])assert.deepEqual(check([],patch),[]);
+}
+
+const assert=require("node:assert/strict");
+const M=require("../assets/model.js");
+const weeklyVideo={id:'target',kind:'TikTok video',batchLabel:'Dex weekly TikTok',videoCaption:'New caption'};
+const completedClip={id:'source',kind:'Short video idea',videoId:'1'.repeat(64),videoCaption:'Original caption',videoApproved:true,approved:true};
+assert.equal(M.dexReusableVideo({drafts:[weeklyVideo,completedClip]},weeklyVideo),completedClip);
+for(const invalid of [{contactId:'c1'},{kind:'Facebook post'},{videoApproved:false},{videoId:'bad'},{musicSettings:{footageDirty:true}},{id:weeklyVideo.id}])
+ assert.equal(M.dexReusableVideo({drafts:[{...completedClip,...invalid}]},weeklyVideo),null);
+for(const busyTarget of [{videoId:'2'.repeat(64)},{audioId:'3'.repeat(64)},{footageClips:[{id:'4'.repeat(64)}]},{sceneId:'5'.repeat(64)},{batchLabel:'Other'}])
+ assert.equal(M.dexReusableVideo({drafts:[completedClip]},{...weeklyVideo,...busyTarget}),null);
+assert.equal(M.dexReusableVideo({drafts:[weeklyVideo]},weeklyVideo),null);
+console.log('Dex weekly TikTok same-campaign video reuse eligibility passed');
+
+const handoff=(id,date,kind,nativeProductId)=>({x:{id,date,nativeProductId},drafts:[{kind}]});
+const feed1=handoff('first-feed','2026-12-21','Instagram post'),
+ feed2=handoff('later-feed','2026-12-22','Facebook post'),
+ shopReview=handoff('shop','2026-12-20','Facebook post',1),
+ storyReview=handoff('story','2026-12-20','Instagram / Facebook Story'),
+ tiktokReview=handoff('clip','2026-12-19','TikTok video');
+const justSaved=[tiktokReview,shopReview,feed2,storyReview,feed1];
+assert.deepEqual(M.dexWeeklyHandoff(justSaved),[feed1,feed2,shopReview,storyReview,tiktokReview]);
+assert.equal(justSaved[0],tiktokReview);
+assert.deepEqual(M.dexWeeklyHandoff([tiktokReview]),[tiktokReview]);
+assert.deepEqual(M.dexWeeklyHandoff([{x:{},drafts:[]},null]),[]);
+console.log('Dex weekly handoff prioritises campaign feeds and preserves the saved promotion list');
+
+const reviewWeek='2026-12-21';
+const sample=(id,kind,{day=reviewWeek,approved=false,manual=false,label='Dex weekly drafts',date=reviewWeek}={})=>({
+ id,name:id,date,drafts:[{id:'draft-'+id,batchId:'batch-'+id,batchLabel:label,kind,packageDate:day,text:'Post wording.',approved,...(manual?{manualHandoffAt:'2026-12-21T10:00:00Z'}:{})}]
+});
+const prior=sample('prior','Facebook post',{day:'2026-12-16'});
+const outside=sample('outside','Facebook post',{day:'2026-12-12'});
+const real=sample('feed','Facebook post'),ready=sample('ready','Instagram post',{approved:true}),manual=sample('manual','Facebook post',{manual:true}),short=sample('short','TikTok video',{label:'Dex weekly TikTok'}),unrelated=sample('unrelated','Instagram post',{label:'Not from weekly review'});
+const resumeGroups=M.dexWeeklySavedGroups([prior,outside,real,ready,manual,short,unrelated],reviewWeek);
+assert.deepEqual(resumeGroups.map(r=>r.x.id).sort(),['feed','manual','prior','ready','short']);
+const getNext=(items=[],limited=false,rows=resumeGroups)=>M.dexWeeklyNextAction(rows,reviewWeek,{items,limited});
+assert.equal(getNext().review.id,'draft-feed');
+assert.equal(getNext().action,'review');
+const receipt=(id,status)=>({key:'receipt-'+id,campaign:id,draft:'draft-'+id,receipt:{state:'confirmed',status,id:'post-'+id,delivery:'automatic'}});
+const finished=receipt('feed','sent'),booked=receipt('ready','scheduled');
+assert.equal(getNext([finished]).action,'publish');
+assert.deepEqual(getNext([finished]).drafts.map(d=>d.id),['draft-ready']);
+assert.equal(getNext([finished,booked]).review.id,'draft-short');
+assert.equal(getNext([finished,booked],false,resumeGroups.filter(r=>r.x!==short)).review.id,'draft-prior');
+assert.equal(getNext([finished,receipt('ready','error')]).review.id,'draft-short');
+assert.equal(getNext([],true),null);
+assert.equal(getNext([{},finished]),null);
+assert.equal(getNext([finished,booked],false,resumeGroups.filter(r=>r.x!==short&&r.x!==prior)),null);
+assert.equal(getNext([finished],false,resumeGroups.filter(r=>r.x===ready)).action,'publish','A week of only approved work must still offer a next step.');
+console.log('Dex weekly next action skips published, scheduled and uncertain work; approved feed posts remain accessible without sending');
+const getRecovery=(items=[],limited=false,rows=resumeGroups)=>M.dexWeeklyNextAction(rows,reviewWeek,{items,limited},{recovery:true});
+const lock={...receipt('ready','unknown'),key:'pending-ready',receipt:{state:'pending',id:''}};
+assert.equal(getRecovery([lock,booked]).check.r.key,lock.key,'An uncertain receipt takes precedence over a booking for the same draft.');
+assert.equal(getRecovery([lock]).action,'check');
+assert.equal(getRecovery([lock]).check.r.status,'uncertain');
+assert.equal(getRecovery([booked]).check.r.status,'manualCheck');
+assert.equal(getRecovery([lock],true),null);
+assert.equal(getRecovery([lock,{}]),null);
+assert.equal(getRecovery([booked,receipt('feed','sending')],false,resumeGroups.filter(r=>r.x!==manual)),null);
+console.log('Dex recovers prior publishing attempts only with complete records, independently of ordinary draft work');
+{
+ const now=Date.parse('2026-12-21T14:00:00Z');
+ const local=sample('local-reminder','Facebook post',{approved:true});
+ local.drafts[0].manualReminderAt='2026-12-21T13:00:00Z';
+ const future=sample('future-reminder','Facebook post',{approved:true});
+ future.drafts[0].manualReminderAt='2026-12-21T16:00:00Z';
+ const mobile={...receipt('ready','sent'),channel:'Instagram account',channelId:'ig',receipt:{...receipt('ready','sent').receipt,delivery:'notification'}};
+ const review=receipt('feed','needs_approval');
+ const groups=M.dexWeeklySavedGroups([local,future,ready,manual,real],reviewWeek);
+ const get=(items,limited=false)=>M.dexWeeklyFollowups(groups,{items,limited},now);
+ assert.deepEqual(get([mobile,review]).map(r=>r.status),['manualCheck','reminder','approval','manualPlanned']);
+ assert.deepEqual(get([mobile,review]).map(r=>r.x.id),['manual','ready','feed','local-reminder']);
+ assert.notEqual(get([mobile]).find(r=>r.key===mobile.key).stamp,get([{...mobile,channelId:'changed'}]).find(r=>r.key===mobile.key).stamp);
+ assert.ok(!get([mobile,{...mobile,key:'second'}]).some(r=>r.x===ready),'Duplicate receipts cannot open a targeted follow-up');
+ assert.ok(!get([{...mobile,receipt:{...mobile.receipt,contentVerified:false}}]).some(r=>r.x===ready));
+ assert.ok(!get([receipt('manual','scheduled')]).some(r=>r.x===manual),'A Buffer receipt blocks the phone handoff shortcut');
+ assert.ok(!get([{...mobile,receipt:{...mobile.receipt,notificationStatus:'markedAsPublished'}}]).some(r=>r.x===ready));
+ assert.deepEqual(get([mobile],true),[]);
+ assert.deepEqual(get([mobile,{}]),[]);
+}
+{
+ const today='2026-12-22',late=sample('missed','Instagram post',{day:'2026-12-21',approved:true,date:'2026-12-21'});
+ late.drafts[0].post={postPhase:M.instagramPhases[1]};
+ const group=M.batchGroups(late)[0];
+ const guide=(records=[],loaded=true,c=late)=>M.dexMissedDay([c],records,c,M.batchGroups(c)[0],today,loaded);
+ assert.deepEqual(guide(),{draft:late.drafts[0],alternative:today,pastEvent:false});
+ assert.equal(guide([],false),null);
+ assert.equal(guide([receipt('missed','scheduled')]),null);
+ assert.equal(guide([receipt('missed','sent')]),null);
+ assert.equal(guide([],true,{...late,type:'Event'}).alternative,'');
+ assert.equal(guide([],true,{...late,type:'Radio show'}).pastEvent,true);
+ assert.equal(guide([],true,{...late,drafts:[{...late.drafts[0],manualReminderAt:'2026-12-23T12:00:00Z'}]}),null);
+ assert.equal(M.dexMissedDay([late],[],late,{...group,label:'Generic posts'},today,true),null);
+ const upcoming=sample('next-week','Facebook post',{day:'2026-12-30',approved:true});
+ const carry=M.dexWeeklySavedGroups([late,upcoming],reviewWeek);
+ assert.deepEqual(carry.map(row=>row.x.id),['next-week','missed']);
+ assert.equal(getNext([],false,carry).x.id,'missed','A next-week plan stays visible without jumping ahead of current work.');
+ const crowded=Array.from({length:9},(_,i)=>sample('older'+i,'Facebook post',{day:'2026-12-10'}));
+ assert.ok(!M.schedulingInsights([...crowded,late],[],today,true).issues.some(r=>r.campaignId===late.id));
+ assert.ok(M.suggestedDayChange([...crowded,late],[],late.id,late.drafts[0].id,'2026-12-21',today,today,true));
+ console.log('Dex missed suggestions remain local, respect existing bookings and passed events, and future review stays visible.');
+}
+{
+ const confirmedDate='2026-12-21', source=sample('source-dex','Instagram post',{approved:true}), after=sample('next-dex','Facebook post'), other=sample('next-dex-ready','Instagram post',{approved:true});
+ const paired={...source,drafts:[...source.drafts,{...source.drafts[0],id:'source-facebook',kind:'Facebook post',manualPublishedOn:confirmedDate}]};
+ const bookedSource=receipt('source-dex','scheduled');
+ const getAfter=(items=[],limited=false,c=paired,rest=[after,other])=>M.dexWeeklyAfterGroup([c,...rest],c.id,c.drafts[0].id,reviewWeek,{items,limited});
+ assert.equal(getAfter([bookedSource]).x.id,after.id);
+ assert.equal(getAfter([bookedSource],false,paired,[other]).action,'publish');
+ assert.equal(getAfter([bookedSource],true),null);
+ assert.equal(getAfter([]),null);
+ assert.equal(getAfter([receipt('source-dex','sending')]),null);
+ assert.equal(getAfter([{...bookedSource,receipt:{...bookedSource.receipt,delivery:'notification'}}]),null);
+ assert.equal(getAfter([{...bookedSource,receipt:{...bookedSource.receipt,contentVerified:false}}]),null);
+ assert.equal(getAfter([bookedSource],false,{...paired,drafts:[paired.drafts[0],{...paired.drafts[1],manualPublishedOn:undefined,manualReminderAt:'2026-12-21T13:00:00Z'}]}),null);
+ const manualBoth={...paired,drafts:paired.drafts.map(d=>({...d,manualPublishedOn:confirmedDate}))};
+ assert.equal(getAfter([],false,manualBoth).x.id,after.id);
+ const now=Date.parse('2026-12-21T12:00:00Z'),g=M.batchGroups(paired)[0];
+ const at=(time,status='scheduled')=>({...bookedSource,receipt:{...bookedSource.receipt,dueAt:new Date(time).toISOString(),status}});
+ const journey=(items,loaded=true,limited=false)=>M.batchJourney(paired,g,items,loaded,limited,now);
+ assert.equal(journey([at(now+1000)]).action,'done');
+ assert.equal(journey([at(now)]).check.d.id,paired.drafts[0].id);
+ assert.equal(journey([at(now-1000,'sending')]).overdue.r.key,bookedSource.key);
+ assert.equal(journey([at(now)],true,true).overdue,null);
+ assert.equal(journey([{...at(now),campaign:'wrong-campaign'}]).overdue,undefined);
+ assert.equal(journey([at(now),{...at(now),key:'another-booking'}]).overdue,undefined);
+ const phoneAt=time=>({...paired,drafts:[{...paired.drafts[0],manualReminderAt:new Date(time).toISOString()},paired.drafts[1]]});
+ function phoneJourney(time,records=[],loaded=true,limited=false){
+  const c=phoneAt(time);return M.batchJourney(c,M.batchGroups(c)[0],records,loaded,limited,now);
+ }
+ assert.equal(phoneJourney(now).check.d.id,paired.drafts[0].id);
+ assert.equal(phoneJourney(now).phoneDue.r.status,'manualPlanned');
+ assert.equal(phoneJourney(now+1000).action,'done');
+ assert.equal(phoneJourney(now,[],true,true).phoneDue,null);
+ assert.equal(phoneJourney(now,[at(now-1000)]).phoneDue,undefined);
+ assert.equal(M.dexWeeklyAfterGroup([paired,after],paired.id,paired.drafts[0].id,reviewWeek,{items:[at(now)],limited:false},now),null);
+ assert.equal(M.dexWeeklyAfterGroup([paired,after],paired.id,paired.drafts[0].id,reviewWeek,{items:[at(now+1000)],limited:false},now).x.id,after.id);
+ const pendingSibling={key:'unresolved',campaign:paired.id,draft:'source-facebook',receipt:{state:'pending'}};
+ assert.equal(getAfter([bookedSource,pendingSibling]),null);
+ assert.equal(getAfter([bookedSource,receipt('next-dex','sent'),receipt('next-dex-ready','scheduled')]),null);
+ assert.equal(M.dexWeeklyAfterGroup([paired],paired.id,'unknown',reviewWeek,{items:[],limited:false}),null);
+ console.log('Dex offers another campaign only once all source-platform posts are booked or recorded and a different saved promotion is actionable.');
+}
+{
+ const now=Date.parse('2026-12-21T12:00:00Z');
+ const manualDone={...manual,drafts:[{...manual.drafts[0],manualPublishedOn:reviewWeek}]};
+ const nextWeek=sample('future','Facebook post',{day:'2026-12-28'});
+ const hybrid={...real,drafts:[...real.drafts,{...real.drafts[0],id:'later-other-platform',kind:'Instagram post',packageDate:'2026-12-28'}]};
+ const weekGroups=M.dexWeeklySavedGroups([manualDone,hybrid,ready,prior,nextWeek,unrelated],reviewWeek);
+ const future={...booked,receipt:{...booked.receipt,dueAt:'2026-12-22T12:00:00Z'}};
+ const progress=(items=[finished,future],limited=false,groups=weekGroups)=>M.dexWeeklyProgress(groups,reviewWeek,{items,limited},now);
+ assert.deepEqual(progress(),{total:3,published:1,recorded:1,booked:1,remaining:0});
+ assert.deepEqual(progress([finished,booked]),{total:3,published:1,recorded:1,booked:0,remaining:1},'A booking without a verified future time still needs a check');
+ assert.equal(progress([finished,{...future,receipt:{...future.receipt,dueAt:'2026-12-21T11:00:00Z'}}]).remaining,1);
+ assert.equal(progress([finished,{...future,receipt:{...future.receipt,delivery:'notification'}}]).remaining,1);
+ assert.equal(progress([finished,{...future,receipt:{...future.receipt,id:''}}]).remaining,1);
+ assert.equal(progress([finished,{...future,receipt:{...future.receipt,contentVerified:false}}]).remaining,1);
+ assert.equal(progress([finished,future,{...lock,key:'another-route'}]).remaining,1,'A clean booking must not hide an unresolved alternative attempt');
+ assert.equal(progress([finished,{...future,receipt:{...future.receipt,status:'sending'}}]).remaining,1);
+ const marked={...finished,receipt:{...finished.receipt,delivery:'notification',notificationStatus:'markedAsPublished'}};
+ assert.deepEqual(progress([marked,future]),{total:3,published:0,recorded:2,booked:1,remaining:0});
+ assert.deepEqual(progress([],false,M.dexWeeklySavedGroups([manualDone],reviewWeek)),{total:1,published:0,recorded:1,booked:0,remaining:0});
+ assert.equal(progress([],false,M.dexWeeklySavedGroups([prior,nextWeek],reviewWeek)),null);
+ assert.equal(progress([finished,future],true),null);
+ assert.equal(progress([{}]),null);
+ const overdue={...future,receipt:{...future.receipt,dueAt:'2026-12-21T11:00:00Z'}};
+ const due=(items=[finished,overdue],limited=false)=>M.dexWeeklyDueBooking(weekGroups,reviewWeek,{items,limited},now);
+ assert.equal(due().key,overdue.key);
+ assert.equal(due([finished,future]),null,'Future bookings must not appear overdue');
+ assert.equal(due([finished,booked]),null,'Require an actual saved time');
+ assert.equal(due([finished,overdue,{...lock,key:'another-route'}]),null,'Do not select among multiple attempts');
+ assert.equal(due([finished,{...overdue,receipt:{...overdue.receipt,contentVerified:false}}]),null);
+ assert.equal(due([finished,{...overdue,receipt:{...overdue.receipt,delivery:'notification'}}]),null);
+ assert.equal(due([overdue],true),null);
+ assert.equal(due([overdue,{...overdue}]),null);
+
+ console.log('Dex weekly progress counts only this week’s saved suggestions; manual, confirmed, and future booked posts remain separate.');
+}
+{
+ const c={id:'preflight',drafts:[
+  {id:'image',kind:'Instagram post',batchId:'p',text:'A saved caption',approved:true},
+  {id:'video',kind:'TikTok video',batchId:'p',text:'A saved video caption',approved:true},
+  {id:'fb',kind:'Facebook post',batchId:'p',text:'A saved Facebook caption',approved:true},
+  {id:'story',kind:'Instagram / Facebook Story',batchId:'p',text:'Our story',manualHandoffAt:'2027-01-01T12:00:00Z'},
+ ]}, g=M.batchGroups(c)[0];
+ const booked=(key,campaign=c.id,draft='fb')=>({key,campaign,draft,receipt:{state:'queued',status:'scheduled',id:key,delivery:'automatic'}});
+ const check=(items,limited=false)=>M.promotionPreflight(c,g,{items,limited});
+ assert.equal(check([booked('already')],true),null);
+ assert.equal(check([{}]),null);
+ const stages=items=>Object.fromEntries(check(items).map(row=>[row.kind,row.state]));
+ assert.deepEqual(stages([booked('already'),booked('unrelated','other','image')]),{'Instagram post':'ready','TikTok video':'review','Facebook post':'planned','Instagram / Facebook Story':'check'});
+ assert.equal(stages([booked('one'),booked('two')])['Facebook post'],'check');
+ assert.equal(stages([{...booked('mismatch'),receipt:{...booked('mismatch').receipt,contentVerified:false}}])['Facebook post'],'check');
+ console.log('No-send promotion checks distinguish reviews, saved bookings and unresolved attempts without mixing campaigns.');
 }

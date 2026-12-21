@@ -3,6 +3,7 @@ if (!defined('ABSPATH')) exit;
 require_once __DIR__.'/access.php';
 final class DTRMS_Publishing {
     const KEY='_dtrms_buffer_key';
+    const METRICS_HOOK='dtrms_buffer_daily_figures';
     const AAD='DTRMS_BUFFER_KEY';
     public static function caption_issue($text,$phase='') {
         if(!is_string($text)||trim($text)==='')return 'Enter the public wording.';
@@ -26,23 +27,30 @@ final class DTRMS_Publishing {
     private static function caption_hash($text) {
         return hash('sha256',self::canonical_caption($text));
     }
-    private static function key() {return DTRMS_Config::decrypt(get_user_meta(get_current_user_id(),self::KEY,true),self::AAD);}
+    private static function key($uid=null) {return DTRMS_Config::decrypt(get_user_meta($uid??get_current_user_id(),self::KEY,true),self::AAD);}
     public static function settings() {
         self::guard();
-        $key=self::input('key');
-        if (self::input('disconnect')==='yes') delete_user_meta(get_current_user_id(),self::KEY);
+        $key=self::input('key');$checked=null;
+        if (self::input('disconnect')==='yes') {self::metrics_pause(get_current_user_id());delete_user_meta(get_current_user_id(),self::KEY);}
         elseif ($key!=='') {
             if (strlen($key)>512||preg_match('/[\s\x00-\x1f]/',$key)||self::input('free')!=='yes') wp_send_json_error(['message'=>'Enter the API key and confirm that you are using the free plan.']);
+            if(self::input('verify')==='yes'){
+                $result=self::graph(self::ORGANIZATIONS,[],null,$key);
+                if(is_wp_error($result))wp_send_json_error(['message'=>$result->get_error_message().' Your previous key was not changed.']);
+                $checked=$result['account']['organizations']??null;
+                if(!is_array($checked))wp_send_json_error(['message'=>'Buffer did not return workspaces. Your previous key was not changed.']);
+            }
             $encrypted=DTRMS_Config::encrypt($key,self::AAD);
             if (!$encrypted) wp_send_json_error(['message'=>'Secure key storage is unavailable. Check OpenSSL.']);
             update_user_meta(get_current_user_id(),self::KEY,$encrypted);
         }
-        wp_send_json_success(['connected'=>self::key()!=='']);
+        wp_send_json_success(['connected'=>self::key()!=='']+($checked!==null?['organizations'=>$checked]:[]));
     }
-    private static function graph($query,$variables=[],$status_query=null) {
-        $key=self::key();
+    private const ORGANIZATIONS='query { account { organizations { id name } } }';
+    private static function graph($query,$variables=[],$status_query=null,$candidate=null,$timeout=20) {
+        $key=$candidate??self::key();
         if (!$key) return new WP_Error('rejected','Connect your Buffer account first.');
-        $r=wp_remote_post('https://api.buffer.com',['timeout'=>20,'redirection'=>0,'headers'=>['Authorization'=>'Bearer '.$key,'Content-Type'=>'application/json'],'body'=>wp_json_encode(['query'=>$query,'variables'=>(object)$variables]),'limit_response_size'=>524288]);
+        $r=wp_remote_post('https://api.buffer.com',['timeout'=>$timeout,'redirection'=>0,'headers'=>['Authorization'=>'Bearer '.$key,'Content-Type'=>'application/json'],'body'=>wp_json_encode(['query'=>$query,'variables'=>(object)$variables]),'limit_response_size'=>524288]);
         if (is_wp_error($r)) return new WP_Error('unknown','Buffer did not return a response. Check Buffer before attempting the same action again.');
         $code=wp_remote_retrieve_response_code($r);$data=json_decode(wp_remote_retrieve_body($r),true);
         if ($code!==200||!is_array($data)||!empty($data['errors'])||!isset($data['data'])) {
@@ -56,14 +64,14 @@ final class DTRMS_Publishing {
                 $rejected=$rejected||$all;
             }
             $reason=$errors[0]['extensions']['code']??'';
-            if($status_query!==null&&in_array($code,[200,400],true)&&($reason==='GRAPHQL_VALIDATION_FAILED'||in_array($errors[0]['path'][1]??null,['metrics','metricsUpdatedAt'],true)))return self::graph($status_query);
+            if($status_query!==null&&in_array($code,[200,400],true)&&($reason==='GRAPHQL_VALIDATION_FAILED'||in_array($errors[0]['path'][1]??null,['metrics','metricsUpdatedAt'],true)))return self::graph($status_query,[],null,$candidate,$timeout);
             $hint=in_array($reason,$known,true)?' '.$reason.'.':'';
             return new WP_Error($rejected?'rejected':'unknown','Buffer could not confirm the request (HTTP '.$code.').'.$hint.' Check the key permissions, plan limits and Buffer dashboard.');
         }
         return $data['data'];
     }
     public static function organizations() {
-        self::guard();$r=self::graph('query { account { organizations { id name } } }');
+        self::guard();$r=self::graph(self::ORGANIZATIONS);
         if(is_wp_error($r)) wp_send_json_error(['message'=>$r->get_error_message()]);
         wp_send_json_success(['organizations'=>$r['account']['organizations']??[]]);
     }
@@ -124,7 +132,7 @@ final class DTRMS_Publishing {
         foreach (($state['campaigns']??[]) as $c) if (($c['id']??null)===$campaign) foreach (($c['drafts']??[]) as $d) if (($d['id']??null)===$draft) return $d;
         return null;
     }
-    private static function receipt_key($campaign,$draft,$channel) {return 'dtrms_pub_'.hash('sha256',get_current_user_id().'|'.$campaign.'|'.$draft.'|'.$channel);}
+    private static function receipt_key($campaign,$draft,$channel,$uid=null) {return 'dtrms_pub_'.hash('sha256',($uid??get_current_user_id()).'|'.$campaign.'|'.$draft.'|'.$channel);}
 
     // A draft represents one publishing attempt, even if its account is changed.
     private static function draft_attempt_key($campaign,$draft){
@@ -183,13 +191,20 @@ final class DTRMS_Publishing {
                 wp_send_json_error(['message'=>'A Buffer publishing record already exists for this post. Reload Studio and check the calendar before using your phone.'],409);
         }
     }
-    private static function index_prefix(){return 'dtrms_calendar_'.get_current_user_id().'_';}
+    private static function index_prefix($uid=null){return 'dtrms_calendar_'.($uid??get_current_user_id()).'_';}
     private static function index($campaign,$draft,$channel,$kind='',$name=''){
         $key=self::receipt_key($campaign,$draft,$channel);
         $index=self::index_prefix().substr($key,10);
-        $row=['key'=>$key,'campaign'=>$campaign,'draft'=>$draft,'channelId'=>$channel,'kind'=>$kind,'channel'=>$name];
+        $row=self::record($campaign,$draft,$channel,$kind,$name);
         $old=get_option($index,null);if(is_array($old))return true;
         return add_option($index,$row,'',false)||is_array(get_option($index,null));
+    }
+    private static function record($campaign,$draft,$channel,$kind,$name){
+        return ['key'=>self::receipt_key($campaign,$draft,$channel),'campaign'=>$campaign,'draft'=>$draft,'channelId'=>$channel,'kind'=>$kind,'channel'=>$name];
+    }
+    private static function receipt_response($r,$campaign,$draft,$channel,$kind){
+        $summary=is_array($r)?self::summary($r):null;
+        return ['receipt'=>$summary,'record'=>$summary?self::record($campaign,$draft,$channel,$kind,$r['channel']??'')+['receipt'=>$summary]:null];
     }
     private static function summary($r){unset($r['preview']);return $r;}
     public static function preview(){
@@ -207,11 +222,38 @@ final class DTRMS_Publishing {
         $prefix=self::index_prefix();
         $rows=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id DESC LIMIT 251",$wpdb->esc_like($prefix).'%'));
         if(!is_array($rows)||!empty($wpdb->last_error))wp_send_json_error(['message'=>'Publishing history is unavailable. Check again before publishing.'],503);
-        $items=[];foreach(array_slice($rows,0,250) as $name){
+        $items=[];$seen=[];foreach(array_slice($rows,0,250) as $name){
             $entry=get_option($name,null);if(!is_array($entry)||empty($entry['key']))continue;
-            $r=get_option($entry['key'],null);if(is_array($r))$items[]=array_merge($entry,['receipt'=>self::summary($r)]);
+            $r=get_option($entry['key'],null);if(is_array($r)){
+                $items[]=array_merge($entry,['receipt'=>self::summary($r)]);
+                $seen[$entry['campaign']??''][$entry['draft']??'']=true;
+            }
         }
-        wp_send_json_success(['items'=>$items,'limited'=>count($rows)>250]);
+        $limited=count($rows)>250||self::restore_calendar_receipts($items,$seen);
+        wp_send_json_success(['items'=>$items,'limited'=>$limited,'bufferConfigured'=>self::key()!=='']);
+    }
+    private static function restore_calendar_receipts(&$items,$seen){
+        // An exact draft's stored claim locates its receipt even if the calendar
+        // index is missing. Never infer a successful publication from a claim alone.
+        $state=get_user_meta(get_current_user_id(),DTR_Marketing_Studio::META,true);
+        $claims=[];
+        foreach(($state['campaigns']??[]) as $c)foreach(($c['drafts']??[]) as $d){
+            $cid=$c['id']??'';$did=$d['id']??'';
+            if($cid!==''&&$did!==''&&!empty($d['approved'])&&empty($seen[$cid][$did]))$claims[self::draft_attempt_key($cid,$did)]=[$cid,$did,$d['kind']??''];
+        }
+        foreach(array_chunk($claims,250,true) as $batch){
+            if(function_exists('wp_prime_option_caches'))wp_prime_option_caches(array_keys($batch));
+            foreach($batch as $claim_key=>[$cid,$did,$kind]){
+                $claim=get_option($claim_key,null);$channel=$claim['channel']??'';
+                if(!is_string($channel)||$channel==='')continue;
+                $r=get_option(self::receipt_key($cid,$did,$channel),null);
+                if(!is_array($r)||empty($r['state']))continue;
+                if(count($items)>=250)return true;
+                self::index($cid,$did,$channel,$kind,$r['channel']??'');
+                $items[]=self::receipt_response($r,$cid,$did,$channel,$kind)['record'];
+            }
+        }
+        return false;
     }
     public static function status_label($r){
         if(($r['state']??'')==='pending')return 'uncertain';
@@ -226,13 +268,14 @@ final class DTRMS_Publishing {
         if($s==='sending')return 'sending';
         return 'uncertain';
     }
-    private static function owned_entry($key){
+    private static function owned_entry($key,$uid=null){
         if(!preg_match('/^dtrms_pub_[a-f0-9]{64}$/D',$key))return null;
-        $r=get_option(self::index_prefix().substr($key,10),null);
-        return is_array($r)&&($r['key']??'')===$key&&hash_equals(self::receipt_key($r['campaign'],$r['draft'],$r['channelId']),$key)?$r:null;
+        $r=get_option(self::index_prefix($uid).substr($key,10),null);
+        return is_array($r)&&($r['key']??'')===$key&&hash_equals(self::receipt_key($r['campaign'],$r['draft'],$r['channelId'],$uid),$key)?$r:null;
     }
     private static function post_counts($post){
         if(($post['status']??'')!=='sent'||!is_array($post['metrics']??null))return [];
+        // Buffer uses zero when a network did not report the metric. Do not count that as a measured zero.
         $counts=[];
         foreach($post['metrics'] as $metric){
             $type=$metric['type']??null;
@@ -246,24 +289,87 @@ final class DTRMS_Publishing {
     public static function refresh(){
         self::guard();$key=self::input('key');$entry=self::owned_entry($key);
         if(!$entry)wp_send_json_error(['message'=>'Publishing record unavailable.']);
+        $result=self::refresh_record($key,$entry);
+        if(is_wp_error($result))wp_send_json_error(['message'=>$result->get_error_message()]);
+        wp_send_json_success(['receipt'=>self::summary($result)]);
+    }
+    private static function refresh_record($key,$entry,$candidate=null,$uid=null){
         $r=get_option($key,null);$id=$r['id']??'';
-        if(!is_string($id)||!preg_match('/^[A-Za-z0-9_-]{1,120}$/D',$id))wp_send_json_error(['message'=>'No confirmed Buffer post ID. Check the Buffer queue before scheduling again.']);
+        if(!is_string($id)||!preg_match('/^[A-Za-z0-9_-]{1,120}$/D',$id))return new WP_Error('missing','No confirmed Buffer post ID. Check the Buffer queue before scheduling again.');
         $query='query { post(input: { id: '.wp_json_encode($id).' }) { id channelId status dueAt sentAt schedulingType notificationStatus';
-        $data=self::graph($query.' metricsUpdatedAt metrics { type value } } }',[],$query.' } }');
-        if(is_wp_error($data))wp_send_json_error(['message'=>$data->get_error_message().' Previous status retained.']);
+        $data=self::graph($query.' metricsUpdatedAt metrics { type value } } }',[],$uid===null?$query.' } }':null,$candidate,$uid===null?20:8);
+        if(is_wp_error($data))return $data;
         $post=$data['post']??null;
-        if(!is_array($post)||($post['id']??'')!==$id||($post['channelId']??'')!==$entry['channelId'])wp_send_json_error(['message'=>'Buffer did not return this post. It may have been removed or access changed. Previous status retained; check Buffer.']);
-        if(!in_array($post['status']??'',['draft','error','needs_approval','scheduled','sending','sent'],true))wp_send_json_error(['message'=>'Unrecognised Buffer status. Check Buffer.']);
+        if(!is_array($post)||($post['id']??'')!==$id||($post['channelId']??'')!==$entry['channelId'])return new WP_Error('mismatch','Buffer did not return this saved post. Previous figures were kept.');
+        if(!in_array($post['status']??'',['draft','error','needs_approval','scheduled','sending','sent'],true))return new WP_Error('status','Unrecognised Buffer status. Check Buffer.');
+        wp_cache_delete($key,'options');
+        if(get_option($key,null)!==$r||($uid!==null&&!self::metrics_active($uid,$candidate)))return new WP_Error('changed','The saved record or collection setting changed. Previous figures were kept.');
         foreach(['status','dueAt','sentAt','notificationStatus'] as $field)$r[$field]=sanitize_text_field($post[$field]??'');
         $r['delivery']=in_array($post['schedulingType']??'',['automatic','notification'],true)?$post['schedulingType']:'unknown';
         $counts=self::post_counts($post);
-        if($counts){
+        $updated=sanitize_text_field($post['metricsUpdatedAt']??'');
+        if($counts&&(!$updated||empty($r['metricsUpdatedAt'])||strtotime($updated)>=strtotime($r['metricsUpdatedAt']))){
             $r['bufferCounts']=$counts;
             $r['countsAt']=gmdate('c');
-            $r['metricsUpdatedAt']=sanitize_text_field($post['metricsUpdatedAt']??'');
+            $r['metricsUpdatedAt']=$updated;
         }
         $r['checkedAt']=gmdate('c');update_option($key,$r,false);
-        wp_send_json_success(['receipt'=>self::summary($r)]);
+        return $r;
+    }
+    private static function metrics_key($uid){return 'dtrms_buffer_metrics_'.(int)$uid;}
+    public static function metrics_pause($uid){
+        delete_option(self::metrics_key($uid));
+        wp_clear_scheduled_hook(self::METRICS_HOOK,[(int)$uid]);
+    }
+    private static function metrics_active($uid,$candidate){
+        return $candidate!==''&&(user_can($uid,'manage_options')||user_can($uid,DTRMS_Access::CAP))
+            &&is_array(get_option(self::metrics_key($uid),null))&&self::key($uid)===$candidate;
+    }
+    public static function metrics_settings(){
+        self::guard();$uid=get_current_user_id();$mode=self::input('mode');$connected=self::key()!=='';
+        if($mode==='off')self::metrics_pause($uid);
+        elseif($mode==='on'){
+            if(!$connected)wp_send_json_error(['message'=>'Connect your Buffer account first.'],409);
+            if(!wp_next_scheduled(self::METRICS_HOOK,[$uid])&&!wp_schedule_event(time()+300,'daily',self::METRICS_HOOK,[$uid]))
+                wp_send_json_error(['message'=>'WordPress could not start automatic collection.'],500);
+            add_option(self::metrics_key($uid),['last'=>'','checked'=>0,'outcome'=>''], '',false);
+        }elseif($mode!=='')wp_send_json_error(['message'=>'Choose on or off.'],400);
+        $saved=get_option(self::metrics_key($uid),null);
+        wp_send_json_success(['connected'=>$connected,'enabled'=>is_array($saved)&&(bool)wp_next_scheduled(self::METRICS_HOOK,[$uid]),'last'=>$saved['last']??'','checked'=>$saved['checked']??0,'outcome'=>$saved['outcome']??'']);
+    }
+    private static function metrics_due($r,$now){
+        if(!is_array($r)||empty($r['id'])||($r['delivery']??'')!=='automatic')return false;
+        $status=$r['status']??'';
+        if(!in_array($status,['sent','scheduled','sending'],true))return false;
+        $date=strtotime(($status==='sent'?$r['sentAt']??'':$r['dueAt']??''));
+        $checked=strtotime($r['checkedAt']??'')?:0;
+        return $date&&$date<=$now-3600&&$date>=$now-30*86400&&$checked<=$now-23*3600;
+    }
+    public static function metrics_run($uid){
+        $uid=(int)$uid;if(!$uid)return;
+        $candidate=self::key($uid);
+        if(!self::metrics_active($uid,$candidate)){self::metrics_pause($uid);return;}
+        $settings=get_option(self::metrics_key($uid),null);
+        if((strtotime($settings['last']??'')?:0)>time()-23*3600)return;
+        global $wpdb;$now=time();$checked=0;$outcome='ok';$due=[];$seen=[];
+        $rows=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id DESC LIMIT 250",$wpdb->esc_like(self::index_prefix($uid)).'%'));
+        if(!is_array($rows)||!empty($wpdb->last_error))$outcome='unavailable';
+        else foreach($rows as $name){
+            $key=get_option($name,null)['key']??'';
+            if(!is_string($key)||!($entry=self::owned_entry($key,$uid)))continue;
+            $r=get_option($key,null);if(!self::metrics_due($r,$now)||isset($seen[$r['id']]))continue;
+            $seen[$r['id']]=true;
+            $due[]=['key'=>$key,'entry'=>$entry,'checked'=>strtotime($r['checkedAt']??'')?:0];
+        }
+        usort($due,static function($a,$b){return $a['checked']<=>$b['checked'];});
+        foreach(array_slice($due,0,3) as $row){
+            if(!self::metrics_active($uid,$candidate))return;
+            if(!self::metrics_due(get_option($row['key'],null),time()))continue;
+            $r=self::refresh_record($row['key'],$row['entry'],$candidate,$uid);
+            if(is_wp_error($r)){$outcome='unavailable';break;}
+            $checked++;
+        }
+        if(self::metrics_active($uid,$candidate))update_option(self::metrics_key($uid),['last'=>gmdate('c'),'checked'=>$checked,'outcome'=>$outcome],false);
     }
 
     // A human-confirmed recovery only. Never resubmit from this action.
@@ -308,9 +414,11 @@ final class DTRMS_Publishing {
     }
 
     public static function receipt() {
-        self::guard();$r=get_option(self::receipt_key(self::input('campaign'),self::input('draft'),self::input('channel')),null);
-        if(is_array($r)){ $d=self::draft(self::input('campaign'),self::input('draft'));self::index(self::input('campaign'),self::input('draft'),self::input('channel'),$d['kind']??'',$r['channel']??''); }
-        wp_send_json_success(['receipt'=>is_array($r)?self::summary($r):null]);
+        self::guard();$campaign=self::input('campaign');$draft=self::input('draft');$channel=self::input('channel');
+        $r=get_option(self::receipt_key($campaign,$draft,$channel),null);
+        $kind='';
+        if(is_array($r)){ $d=self::draft($campaign,$draft);$kind=$d['kind']??'';self::index($campaign,$draft,$channel,$kind,$r['channel']??''); }
+        wp_send_json_success(self::receipt_response($r,$campaign,$draft,$channel,$kind));
     }
     public static function schedule() {
         self::guard();$workspace_lock=DTRMS_Recovery::workspace_lock();
@@ -388,6 +496,6 @@ final class DTRMS_Publishing {
         $returned_ids=array_column(is_array($returned['assets']??null)?$returned['assets']:[],'id');
         $receipt['contentVerified']=($returned['channelId']??'')===$channel&&is_string($returned['text']??null)&&hash_equals($pending['captionHash'],self::caption_hash($returned['text']))&&in_array($asset['id'],$returned_ids,true);
         $preview=self::input('preview');$small=strlen($preview)<=140000?DTRMS_Media::validate($preview):false;if($small){$receipt['hasPreview']=true;$receipt['preview']=['image'=>$preview,'text'=>$text,'video'=>$video];}
-        if(!update_option($lock,$receipt,false))wp_send_json_error(['message'=>'Buffer returned a post ID but Studio could not save it. Check Buffer before trying again.']);wp_send_json_success(['receipt'=>self::summary($receipt)]);
+        if(!update_option($lock,$receipt,false))wp_send_json_error(['message'=>'Buffer returned a post ID but Studio could not save it. Check Buffer before trying again.']);wp_send_json_success(self::receipt_response($receipt,$campaign,$draft,$channel,$d['kind']??''));
     }
 }

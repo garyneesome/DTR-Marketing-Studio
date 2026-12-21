@@ -1,8 +1,176 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.0
+Stable tag: 0.275.122
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.122: Preview and optionally apply follow-up wording to expired Dex Facebook and Instagram invitations, with undo before newer edits.
+0.275.121: Open the wording and link from the past-event warning in one tap.
+0.275.120: Flag outdated event invitations when opening a saved Dex weekly draft, without editing the draft.
+0.275.119: Write event-day weekly recommendations as dated invitations without inventing event details.
+0.275.118: Match weekly follow-up drafts to the promotion date and leave past event links out of new drafts.
+0.275.117: Show promotion timing and a relevant writing tip in Dex weekly recommendations.
+0.275.116: Explain why individual Buffer posts were not compared in Dex.
+0.275.115: Show which automatic Buffer posts have enough figures to compare in Dex.
+0.275.114: Reuse a Facebook campaign label for email without carrying the Facebook source into the email draft.
+0.275.113: Add optional campaign tags to public links in editable Facebook drafts.
+0.275.112: Add optional campaign tags to a draft email’s public button link for website analytics.
+0.275.111: Keep your usual Calendar filters and position when checking posts from Dex.
+0.275.110: Open the relevant publishing calendar view from Dex and return to the weekly review.
+0.275.109: Keep Dex’s weekly review open when resuming and saving a weekly draft.
+0.275.108: Let Dex resume an unfinished weekly draft first and keep saved, booked posts read-only.
+0.275.107: Put Dex’s next recommendation before last week’s results and group optional Buffer controls.
+0.275.106: Add a phone shortcut to the private newsletter test and put the test next to the saved preview on desktop.
+0.275.105: Streamline the phone email composer with optional image and link controls and an expandable quick preview.
+0.275.104: Make progress easier to reach on Today and show one clear action when publishing counts can’t load.
+0.275.103: Use a compact two-step phone layout to choose accounts and review Buffer bookings without crowding the screen.
+0.275.102: Opt in to daily read-only Buffer figures in Dex; unavailable or ambiguous figures do not replace your campaign totals.
+0.275.101: Show which weekly posts Buffer booked, which need checking, and which were not sent.
+0.275.100: Plan approved weekly Facebook and Instagram posts in Buffer with explicit account and time checks before scheduling.
+0.275.99: Review this week’s Facebook and Instagram drafts together and approve selected posts without scheduling or sending.
+0.275.98: Preview and save an independent Studio splash background, show the uploaded app icon in Studio, and separate the Android bars from the launch colour.
+0.275.97: Set a Studio-specific Android home-screen icon and launch background without changing your website icon or private splash artwork.
+0.275.96: Preview the selected logo and ready-made palettes, reuse the brand logo on the private splash, and start nearby campaign previews earlier.
+
+0.275.95: Keep the last paused draft up front on Today, with other paused drafts a tap away.
+
+0.275.94: Show one guided next action first in phone promotions and tuck post-by-post progress underneath it.
+
+0.275.93: Add a campaign picker with custom search, make Email Marketing match Studio colours, and allow private splash artwork and an optional Android Site Icon.
+
+0.275.92: Limit how much rendered artwork Studio keeps between screens, and reuse recent saved Calendar previews without downloading them twice.
+
+0.275.91: On phones, off-screen artwork that was waiting to load no longer delays visible cards. Scrolling back lets those earlier previews load normally.
+
+0.275.90: Mobile artwork cards load a smaller private PNG or JPEG preview where the host supports it. Viewing the original, editing and publishing still use full quality.
+
+0.275.89: Keep mobile campaign and saved-post cards the same size while known artwork loads. Cards without saved artwork keep their compact layout.
+
+0.275.88: Prioritise visible artwork on phones; cards off-screen wait until you reach them. Saving, downloading and publishing still use the original image.
+
+0.275.87: Reuse recent private artwork reads between mobile previews and the media library in a small, short-lived tab cache. No artwork is stored on the device for offline use.
+
+0.275.86: Start a mobile campaign with a name and a type. Keep the next step above optional fields and reveal any invalid field that was folded away.
+
+0.275.85: Keep the platform tiles and the draft button together on mobile. Timing, group name and audience remain optional, and the button explains that nothing will publish.
+
+0.275.84: Save a newsletter for later without opening the test screen, then resume the named draft from Email marketing. Studio warns before leaving unsaved edits through its navigation.
+
+0.275.83: On returning from a private newsletter test, the saved email folds away so the inbox check is easy to find. Studio explains what to check and offers a direct repair link when the saved image is unavailable.
+
+0.275.82: Newsletters and welcome emails include a public Subscribe link and a private Unsubscribe link. Signups still need email confirmation, and visiting an unsubscribe link alone does not change a subscription.
+
+0.275.81: When you save a phone draft for later, Today offers to reopen that exact post and step after WordPress confirms the save. Existing publishing attempts still take priority.
+
+0.275.80: The phone calendar puts one guided next action and three large views first, with date and campaign filters under More filters. Suggested dates remain separate from actual bookings.
+
+0.275.79: Reuse social post artwork in newsletters, add or remove an email image, and choose its placement. Mobile saved posts and campaigns show larger artwork with text on its own line.
+
+0.275.78: Makes saved posts easier to find on phones: search first, resume a saved step directly, and keep optional platform and layout controls one tap away.
+
+0.275.77: Shows one recommended publishing method on phones, with honest Buffer setup guidance and other ways to publish one tap away.
+
+0.275.76: Simplifies phone review for image posts: preview the artwork, caption and link together, edit directly, and choose how to publish only after approval.
+
+0.275.75: Makes phone post setup simpler: two basics up front, feed platforms first, and optional formats and timing one tap away.
+
+0.275.74: Simplifies Today on phones with one guided next action, larger social and newsletter tiles, and optional progress and tools.
+
+0.275.73: Find a replacement if the weekly WooCommerce suggestion is no longer eligible. No drafts are saved until selected.
+
+0.275.72: Dex can suggest recently added WooCommerce products with options, checks for a purchasable in-stock option again before saving, and leaves posts as drafts.
+
+0.275.71: Keeps the wizard’s main action visible on narrow screens and moves optional social choices out of the way.
+
+0.275.70: Guided first-time Studio setup for a brand, reusable logo and links, then optional Buffer/phone publishing and newsletter setup. Existing workspaces can open it from Help & settings. Nothing is posted or emailed during setup.
+
+0.275.69: Keeps the exact saved Buffer receipt through calendar refreshes and recovers it if its calendar entry is missing. Separate drafts remain available.
+
+0.275.68: Opt-in weekly WooCommerce suggestions prioritise a public, in-stock sale ending within seven days, with recent additions as a fallback. Rechecks the sale, price and product before saving a draft.
+
+0.275.67: Adds a guided editor and private preview for the existing post-confirmation welcome email. Keeps subscriber interests and the unsubscribe link intact.
+
+0.275.66: Assembles an editable weekly email from up to three approved Dex promotions over the next seven days. Does not save or send until the operator acts.
+
+0.275.65: Adds a no-send check of every saved platform in a promotion, showing which drafts need review, are already planned, or have a previous attempt to check.
+
+0.275.64: Includes reported zero-click posts in comparable weekly results, while keeping missing figures and posts with a known content mismatch out of recommendations.
+
+0.275.63: Shows a due manual phone reminder in the saved promotion and checks the exact post before opening its publishing choices.
+
+0.275.62: Flags exact overdue automatic Buffer bookings in Dex promotions and lets you check the existing post without sending again.
+
+0.275.61: Names the platform that still needs attention after another post is recorded or accepted, with a shortcut to its saved promotion.
+
+0.275.60: Rechecks fresh publishing records after recording a manual Dex post. Keeps the confirmation and gives a way back to the promotion if the check fails.
+
+0.275.59: Confirm current publishing records before offering the next saved platform after a Buffer send, with a direct route back when records are unavailable.
+
+0.275.58: Keeps one video preview open at a time, stops hidden playback, and restores the recovery options when a render retry is cancelled.
+
+0.275.57: Adds Prism Tide, a locally rendered iridescent water style, and real renderer stills in the mobile video style picker.
+
+0.275.56: Dex identifies an earlier phone handover, a due manual reminder, or a Buffer reminder or approval, with a direct next step for the saved post.
+0.275.55: Reopen the saved test from sending setup and keep safe troubleshooting for a failed private test.
+0.275.54: Recover from video creation failure without losing the previous video or changing settings before a replacement succeeds.
+0.275.53: Go straight to a saved phone handover from Today, and enlarge product photos before importing.
+0.275.52: Check an overdue Buffer post from Dex; refresh saved newsletter previews and queue results without repeating actions.
+0.275.51: Refreshing after a private test or receipt returns to a safe read-only preview.
+0.275.50: Separate private test and audience checks; confirm a test arrived without encouraging a repeat send.
+0.275.49: Start writing straight away. Open Start with Dex to reuse content without crowding the editor.
+0.275.48: Email marketing setup opens the saved step at its own address, so refreshing does not save settings again.
+0.275.47: Dex Weekly review separates confirmed, manually recorded, booked, and unfinished posts.
+0.275.46: After the last post in a Dex promotion is recorded or booked, open the next saved campaign without sending.
+0.275.45: Dex flags missed suggested days and lets you review a new date without rescheduling or publishing.
+0.275.44: Dex weekly review surfaces unfinished publishing checks without suggesting that you resend.
+0.275.43: Weekly review points to approved promotions to publish without acting on pending or incomplete publishing records.
+0.275.42: Reopen weekly review to continue the next unchecked saved promotion when the publishing history is complete.
+0.275.41: Weekly saves show one recommended promotion to review; other saved promotions and the optional newsletter remain available.
+0.275.40: Reuse a finished vertical video already approved in the same campaign for a new Dex weekly TikTok draft, with a fresh review.
+0.275.39: Dex uses the saved campaign identity and adds the saved public link to Facebook suggestions, with wording tailored to each format.
+0.275.38: Optional weekly TikTok draft groups have separate captions and private video plans, so unfinished video never holds up feed posts.
+0.275.37: Optional weekly vertical Story drafts join the same review without changing normal feed drafts or publishing automatically.
+0.275.36: Reopening the weekly review and daily background checks pick up newly saved or rescheduled campaigns without changing saved drafts or this week’s skips.
+0.275.35: Wait for the publishing check before offering review or publishing actions.
+0.275.34: After confirming manual publication in Dex, continue directly to the next saved platform’s publishing choices or draft review.
+0.275.33: From an approved Dex promotion, choose how to publish the next ready post without leaving the guide or sending automatically.
+0.275.32: Approve and save a Dex post, then review the next draft in the same promotion without publishing.
+0.275.31: Reuse the saved private image from the other platform in a weekly Dex promotion without copying the caption or approval.
+0.275.30: Reopen saved Dex promotions from this week or last week, even with weekly preparation paused.
+0.275.29: Turn saved weekly Dex promotions into a newsletter draft or roundup. Confirm before replacing existing email copy.
+0.275.28: Dex explains what worked last week, shows the original saved submission when available, and gives a clear next promotion.
+0.275.27: Optional WooCommerce product suggestions in Dex’s weekly review, with availability rechecked before saving.
+0.275.26: Opt-in weekly Dex background drafts for Facebook and Instagram, with one review before saving anything to campaigns.
+0.275.25: Continue to the next saved platform post from the Buffer receipt, without closing the publish window or sending automatically.
+0.275.24: Guided newsletter setup, local checkout detection, optional Elementor footer placement, and separate compose and test screens.
+0.275.23: Load DTR thumbnails through Studio, enlarge product images and return from campaign review to the same search results.
+
+0.275.22: Public shop results show product thumbnails and let you browse later pages.
+
+0.275.21: Paste a shop or item link to find public content without choosing a content type first.
+
+0.275.20: TikTok and short video guides show the cover first, tuck optional settings away and remove the sticky button tray.
+0.275.19: distinctive colours across Today, Content, Calendar, Campaigns and Dex, with larger touch controls in wide portrait browsers.
+
+0.275.18: redesigned Today with a clear first action, compact publishing counts and an easy-to-reach Dex tab.
+
+0.275.17: one main phone publishing action per step, readable mobile tiles, compact recovery panels and manual Facebook posting without opening its photo picker from Studio.
+
+0.275.16: review the saved audience and mailing limits together, and record when your own test actually arrives.
+
+0.275.15: optional, unchecked newsletter sign-up for the WooCommerce Checkout Block with email confirmation. Classic checkout stays separate.
+
+0.275.14: edit each public caption inside the Dex group review, add the saved campaign URL to Facebook, and keep edits when calendar checks fail.
+
+0.275.13: review background captions together, save selected new platforms as one group, and keep existing campaign posts unchanged.
+
+0.275.12: search the local WooCommerce catalogue by product name or exact SKU directly from Dex’s plan. Results require selection, and stale products are rejected before creating drafts. Refresh attributed sales when a partial refund is removed in WooCommerce.
+
+0.275.11: review interrupted phone sharing without resending, with a clear route to verify and record or safely retry.
+
+0.275.10: show the WordPress preview recipient before saving and reject test requests if the account address or saved draft changed.
+
+0.275.9: declare UTF-8 in the newsletter pages themselves, including the editor, preview and subscriber preferences.
 
 0.234.0: product review on mobile, unpublished product link protection, automatic AI cooldown after rate limits and conservative publishing recovery when history is incomplete.
 

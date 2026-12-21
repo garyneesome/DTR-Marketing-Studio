@@ -1,8 +1,23 @@
 # DTR Marketing Studio — release acceptance checklist
 
-Candidate: 0.275.0. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
+Candidate: 0.275.122. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. On a physical phone, open Dex from a scrolled Today screen, close it, and confirm you return to the same position. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 Record site, installed version, CI run, tester/date, WordPress/PHP versions, phone/OS/browser, backup and rollback reference. Record each outcome as pass, fail, blocked or not applicable (reason required). Keep the record private and omit credentials.
+
+## Start here: Android staging rehearsal
+
+Start on a separate, known-clean staging site as **Marketing Studio Manager**, using a fictional campaign and non-private sample artwork. Install the candidate only after backing up that staging site. Record the phone, browser, Studio version and the first step that fails. Keep the signed-in profile, test data and any screenshots private.
+
+1. **Start and resume.** On a physical Android phone, open Today, scroll down, open Dex from the bottom bar and close it. You should land where you started. Open **Dex → Review my week**, prepare a fictional draft and reopen it after a refresh. The caption and artwork step should be where you left them.
+2. **Catch an old invitation.** If staging already has a saved Dex invitation whose fictional event has passed, reopen it. Tap **Review wording and link**. Under **See a suggested follow-up**, preview and try the sample, check that the old destination clears, then tap **Undo** before editing. The previous wording and link should return. Leave without saving; the original campaign and saved draft should be unchanged. If there is no suitable draft, mark this step blocked rather than changing a real event or the phone clock.
+3. **Rehearse the two-channel handoff.** With fictional Instagram and Facebook drafts, review and save each without publishing. Open the publishing choices, then cancel. Studio should preserve both drafts with no new published or scheduled record. If testing the Facebook download handoff, verify that Studio does not open the native app or photo picker. Do not mark it published.
+
+### What this rehearsal does not prove
+
+- **Buffer:** Separately approve a harmless test on a test channel. Check that a booking appears once, that Studio does not offer to send it again, and that it is only marked published when confirmed. If unclear, inspect the existing booking; don't resend.
+- **Email:** Separately approve one private preview to a controlled inbox, not a list. Verify actual inbox arrival through the site's mail configuration, then exercise sign-up confirmation, unsubscribe and preferences using only a test address. A successful WordPress send response does not prove delivery.
+- **WooCommerce and Elementor:** Check checkout detection, the unticked opt-in and the footer on the actual staging theme and checkout type. Use test data; do not change the live site's settings.
+- **Release:** Leave any untested routes marked pending. Staging checks do not authorize publishing, sending to subscribers or installing on production.
 
 ## Administrator gate
 - [ ] Latest CI succeeds, including packaged ZIP, PHP compatibility, browser and WordPress upgrade/recovery. Verify release checksum.
@@ -15,9 +30,14 @@ Record site, installed version, CI run, tester/date, WordPress/PHP versions, pho
 ## Operator gate (repeat on intended physical iPhone and Android)
 - [ ] Sign in and install Studio if desired; open Today, create a harmless campaign, choose multiple platforms and resume after saving.
 - [ ] Review caption, links and artwork; test free design, approved AI fallback if enabled, library reuse and full-size export.
+- [ ] Open Today on a phone with a cold tab. Scroll to a saved campaign and check its artwork appears without pushing the card text down.
 - [ ] Generate and watch a local music video; confirm sound, movement, legibility and file compatibility. Try Lightweight on a slower device.
+- [ ] As a Studio Manager, run **Dex → Review my week** on a fictional campaign. Save both social drafts, use a private image, and confirm **Approve & save** offers the next draft. Pause weekly preparation, reopen it, and confirm the saved group is still there.
+- [ ] In a saved promotion, open **More campaign tools → Check before publishing**. Confirm it distinguishes ready, unfinished and booked posts without changing them.
+- [ ] On staging, start **Choose how to publish**, cancel before sending, and confirm no publication is recorded. Open **Prepare a newsletter** if available; confirm the existing mail draft is untouched, then close without sending.
 - [ ] Reuse a saved post across platforms; check format, caption, original draft and approval independently.
 - [ ] Test phone sharing and download with a dry run; copy caption, preview file, check destination. Confirm cancelling safely; verify uncertain handovers prevent repeat sends.
+- [ ] On Android, prepare a Facebook feed post. Confirm Studio copies the caption and downloads the exact image without launching Facebook or a picker. Switch back from Facebook, and check that Close leaves the saved post recoverable. Check the Today and More labels on the installed theme.
 - [ ] Test manual reminders, calendar time, actual account confirmation and next-platform continuation.
 - [ ] Test keyboard navigation, custom colours, portrait/landscape, text sizing and responsiveness. Record actual mobile performance observations.
 - [ ] Test save interruption, session expiry, stale revision, missing media and provider outage; preserve existing work.
@@ -83,4 +103,24 @@ For each failed or blocked check, record the specific checklist item, device/bro
 
 - [ ] On staging, choose an account with an existing scheduled Buffer post. Select its time and tap Check times without scheduling. Verify the conflict, move the duplicate and check again. Close without scheduling and verify the Buffer queue is unchanged.
 
-- [ ] Verify newsletter opt-in, cached signup pages, manager privacy, confirmation, unsubscribe, test delivery and classic checkout on staging. Check that no email is sent to the list.
+- [ ] Verify newsletter opt-in, cached signup pages, manager privacy, confirmation, unsubscribe, test delivery and the shop’s actual checkout on staging. For Checkout Blocks, verify the unchecked box under Additional information for guests and returning customers, no email when skipped, and one confirmation when checked. Mark the preview test received only after checking the inbox. Confirm the note resets on another test or draft edit and no email is sent to the list.
+
+- [ ] With subscriber sending off on staging, send the saved preview to the operator’s controlled account email. Verify inbox or junk delivery and no subscriber queue. Confirm a rejected test shows guidance, without revealing provider details or changing subscriber status.
+
+## Staging walkthrough for Mike and Gary
+
+1. **Newsletter, sending off:** From a private staging page, join with a mailbox you control, confirm the email and check the local interest and consent record. Check the displayed test recipient against the account mailbox before saving. Save a recognisable preview and email it to yourself. Verify an old preview tab cannot send after the account email or draft changes. Reload and check the recorded result and time, then confirm actual inbox arrival and the matching FluentSMTP log. Edit the saved draft and verify the old test is not shown for this version. Unsubscribe the fixture; do not send a campaign to the live list.
+2. **Queue recovery, isolated test only:** With two controlled test subscribers and no customer addresses, check that a rejected or interrupted handoff pauses the remaining queue and records the outcome correctly. Confirm Resume only processes the still-waiting recipient. Use the intercepted CI fixture when no isolated mail setup is available.
+3. **Dex and mobile, no publishing:** Open Today → Weekly review on the intended phone. With permission, check a real Buffer account that has sent posts from the previous complete week; refresh figures and compare the result with the saved receipt. Plan the recommendation, save it and resume the same draft after reload. Repeat the draft workflow for a deliberately selected hidden WooCommerce product. Adapt one saved Facebook post to TikTok, check its public caption, then cancel a phone share and return to Studio. Do not send or schedule as part of this walkthrough.
+
+- [ ] In Dex’s plan, search for an older published hidden product by exact SKU. Confirm other campaigns are not suggested in the filtered view, the item is unchecked, and stock/visibility changes prevent saving. Return to all ideas and verify only explicitly selected drafts were prepared.
+
+- [ ] Review Dex background captions for an upcoming campaign. Keep an existing platform post intact, save two new platforms together, reload and reopen the group. Verify the two drafts are unapproved, protected posts are unchanged and TikTok copy is separate from the video plan.
+
+- [ ] Edit selected platform captions in the Dex group before saving. Check Facebook link insertion does not duplicate or replace a link, a failed calendar check preserves edits, and the saved TikTok wording is the public caption only.
+
+- [ ] On a WooCommerce staging site with a newly added public simple product, open **Review my week → Suggest a shop product** as a Studio manager. Check that both captions start unchecked. Sell out the product or change its link before saving and confirm no draft was created. Reopen with an eligible product and confirm one unapproved draft campaign with the selected captions and no external sending.
+
+- [ ] As a Studio manager, open **Weekly review** with comparable saved Buffer figures. Check that Dex explains the leading post and next action separately, and that **View submitted post** shows the original submission without edit or publish controls. Repeat with missing figures; Dex must not display a winner or report missing as zero.
+
+- [ ] From **Review my week**, save two local weekly promotions and open **Prepare a newsletter**. Check the individual draft and the roundup. Verify that an existing draft is untouched on opening, requires explicit replacement on save, and is protected if another tab saves changes first. Do not send to subscribers during this check.

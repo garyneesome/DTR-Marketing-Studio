@@ -12,6 +12,28 @@ function readResume(){try{return M.resumeWorkspace(state.campaigns,resumeKey?JSO
 let resumePointer=readResume();current=resumePointer.campaignId||null;
 function rememberWorkspace(){if(!current||view==='training')return;const previous=resumePointer.campaignId===current?resumePointer.batchId:'',next=M.resumeWorkspace(state.campaigns,{campaignId:current,batchId:view==='batch'?activeBatch:previous});if(!next.campaignId)return;resumePointer=next;try{if(resumeKey)localStorage.setItem(resumeKey,JSON.stringify(next));}catch{}}
 function resumeGroup(){const pointer=M.resumeWorkspace(state.campaigns,resumePointer),x=state.campaigns.find(c=>c.id===pointer.campaignId),g=x&&M.batchGroups(x).find(g=>g.id===pointer.batchId);if(!g)return null;const journey=M.batchJourney(x,g,calendarRecords,calendarLoaded,calendarLimited);return journey.action==='done'?null:{x,g,journey};}
+const pausedPostKey=front&&resumeKey?resumeKey+':paused-post':'';
+// Keep a short history on this device. Existing single-draft shortcuts still work.
+const MAX_PAUSED_POSTS=5;
+let pausedPosts=[];
+try{
+ const saved=pausedPostKey?JSON.parse(localStorage.getItem(pausedPostKey)||'null'):null;
+ pausedPosts=(Array.isArray(saved)?saved.slice(0,MAX_PAUSED_POSTS):saved?[saved]:[]).filter(row=>typeof row?.campaignId==='string'&&typeof row?.draftId==='string');
+}catch{}
+function rememberPausedPost(campaignId,draftId){
+ pausedPosts=[{campaignId,draftId},...pausedPosts.filter(row=>row.campaignId!==campaignId||row.draftId!==draftId)].slice(0,MAX_PAUSED_POSTS);
+ try{if(pausedPostKey)localStorage.setItem(pausedPostKey,JSON.stringify(pausedPosts));}catch{}
+}
+function pausedPhoneDrafts(){
+ if(!pausedPosts.length||!calendarLoaded||calendarLimited||calendarBusy||busy||dirty||err||sessionMismatch)return [];
+ const seen=new Set();
+ return pausedPosts.flatMap(row=>{
+  const campaign=state.campaigns.find(x=>x.id===row.campaignId),d=campaign?.drafts.find(d=>d.id===row.draftId),step=M.savedDraftStep(d);
+  if(!step||!phoneStatus(campaign,d).review)return [];
+  const key=JSON.stringify([campaign.id,d.id]);if(seen.has(key))return [];seen.add(key);
+  return [{campaignId:campaign.id,draftId:d.id,campaignName:campaign.name,kind:d.kind,step}];
+ });
+}
 let sessionIssue='',sessionChecking=false,connectionNote='',sessionMismatch=false;
 const providerLabels={gemini:'Gemini AI',groq:'Groq AI',cloudflare:'Cloudflare AI',tavily:'Tavily web search',cloudflare_image:'Cloudflare artwork',pollinations_image:'Pollinations artwork'};
 const configuredWriting=()=>['gemini','groq','cloudflare'].filter(p=>cfg.providers?!!(cfg.providers[p]?.configured||cfg.providers[p]?.ready):cfg.aiReady&&p==='gemini');
@@ -60,6 +82,49 @@ function providerId(label){return configuredWriting().find(p=>providerLabels[p]=
 let searchBusy=false;
 const c=()=>state.campaigns.find(x=>x.id===current),defaultBrand=()=>state.brand||'Dark Trooper Recordings',brand=(x=c())=>x?.identity?.name?M.campaignIdentity(x.identity,defaultBrand()).name:defaultBrand();
 const studioDefault='#137855';
+const defaultStudioBackground='#f1f5f9',defaultStudioText='#162333';
+const studioPalettes={
+ 'dtr':['DTR Green',studioDefault,defaultStudioBackground,defaultStudioText,'sections'],
+ 'ocean':['Ocean Blue','#175dc3','#dbeafe','#122744','brand'],
+ 'plum':['Plum','#753aa0','#f3e8ff','#2e1646','brand'],
+ 'sunset':['Sunset','#a04429','#ffeadb','#38211a','brand'],
+ 'slate':['Slate','#3e526d','#e2e8f0','#172536','brand']
+};
+function studioThemeValues(prefs){return [studioColour(prefs?.accent),studioColour(prefs?.background,defaultStudioBackground),studioColour(prefs?.text,defaultStudioText),prefs?.sections==='brand'?'brand':'sections'];}
+function studioPaletteId(values){return Object.keys(studioPalettes).find(id=>studioPalettes[id].slice(1).every((value,i)=>value===values[i]))||'custom';}
+function studioThemeSettings(){
+ const id=studioPaletteId(studioThemeValues(state.studioTheme));
+ return '<label class="ms-field"><span>Colour scheme</span><select name="palette" aria-label="Colour scheme">'+Object.entries(studioPalettes).map(([key,p])=>'<option value="'+key+'"'+(id===key?' selected':'')+'>'+p[0]+'</option>').join('')+'<option value="custom"'+(id==='custom'?' selected':'')+'>Custom colours</option></select></label><details class="ms-theme-custom" data-tool-group="settings-custom-colours"'+(id==='custom'?' open':'')+'><summary>Fine-tune colours</summary>';
+}
+function previewStudioSettings(form,field){
+ const f=form.elements,palette=studioPalettes[f.palette.value];
+ if(field==='palette'&&palette){[f.accent.value,f.background.value,f.textColour.value,f.sections.value]=palette.slice(1);}
+ if(field==='palette'&&!palette)form.querySelector('.ms-theme-custom').open=true;
+ const values=[f.accent.value,f.background.value,f.textColour.value,f.sections.value];
+ if(field!=='palette')f.palette.value=studioPaletteId(values);
+ studioTheme({accent:values[0],background:values[1],text:values[2],sections:values[3]});
+}
+function showLogoIn(el,id,onError){
+ if(!el)return;
+ const image=el.querySelector('img'),fallback=el.querySelector('[data-logo-fallback]');
+ el.dataset.logoRef=id;
+ image.hidden=true;image.removeAttribute('src');if(fallback)fallback.hidden=false;
+ if(!id)return;
+ const apply=data=>{
+  if(!el.isConnected||el.dataset.logoRef!==id||sessionMismatch)return;
+  image.onload=()=>{if(el.dataset.logoRef===id){image.hidden=false;if(fallback)fallback.hidden=true;}};
+  image.onerror=()=>{if(el.dataset.logoRef===id)onError?.();};
+  image.src=data;
+ };
+ const first=cfg.workspaceLogo;if(first?.id===id&&first.data&&!sessionIssue)apply(first.data);
+ else loadPreviewImage(id).then(r=>apply(r.data)).catch(()=>{if(el.isConnected&&el.dataset.logoRef===id)onError?.();});
+}
+function brandSettingsLogo(){
+ const form=root.querySelector('#ms-settings-form');if(!form)return;
+ const el=form.querySelector('[data-brand-logo-preview]'),id=M.validLogoId(form.elements.defaultLogoId.value),label=el.querySelector('[data-logo-fallback]');
+ label.textContent=id?'Opening logo…':'No brand logo selected';
+ showLogoIn(el,id,()=>{label.textContent='Logo unavailable. Choose another image or upload it again.';});
+}
 function studioColour(value,fallback=studioDefault){return /^#[0-9a-f]{6}$/i.test(value||'')?value.toLowerCase():fallback;}
 function themeRGB(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));}
 function themeHex(rgb){return '#'+rgb.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');}
@@ -72,6 +137,7 @@ function readableRGB(rgb,background=[255,255,255]){
  return rgb;
 }
 function studioTheme(prefs=state.studioTheme||{}){
+ root.dataset.studioPalette=prefs.sections==='brand'?'brand':'sections';
  const chosen=studioColour(prefs.accent),bg=studioColour(prefs.background,'#f1f5f9'),ink=studioColour(prefs.text,'#162333');
  const rgb=readableRGB(themeRGB(chosen)),mix=(a,b,f)=>themeHex(a.map((v,i)=>v*(1-f)+b[i]*f)),white=[255,255,255];
  const accent=themeHex(rgb),deep=themeHex(rgb.map(v=>v*.57)),surface=mix(white,themeRGB(bg),.34);
@@ -187,14 +253,22 @@ function status(){connectionStatus();appUpdateStatus();updateRecoveryControls();
 
 function mediaFormData(action,data){const f=new FormData();for(const [k,v] of Object.entries({action,nonce:cfg.nonce,...data}))f.append(k,v);return f;}
 async function storeMedia(data){if(!data)return '';const r=await request('dtrms_media_store',{image:data});if(!/^[a-f0-9]{64}$/.test(r.id||''))throw Error('The server did not return a valid artwork reference.');return r.id;}
-async function loadMedia(id){if(!id)return {data:'',image:null};const r=await request('dtrms_media_read',{id});const image=await window.DTRMSArt.imageFromData(r.data);return {data:r.data,image};}
+async function readMedia(id,options){if(!id)return {data:'',image:null};const r=await request('dtrms_media_read',{id,...options});const image=await window.DTRMSArt.imageFromData(r.data);return {data:r.data,image};}
+function loadMedia(id){return readMedia(id);}
+// Editing, full-size viewing, downloads and publishing still request the original.
+const privatePreviewImages=M.previewImageCache({limit:8,ttl:90000});
+function loadPreviewImage(id){
+ if(!front||!id||sessionMismatch||sessionIssue||document.hidden||navigator.onLine===false||view==='training')return loadMedia(id);
+ return privatePreviewImages.get(id,()=>readMedia(id,{variant:'card'}),r=>r.data.length*2+r.image.naturalWidth*r.image.naturalHeight*4);
+}
+
 function lockMediaForm(f,locked){for(const el of f.querySelectorAll('button,input,select,textarea')){if(locked){if(!('mediaDisabled' in el.dataset))el.dataset.mediaDisabled=el.disabled?'1':'0';el.disabled=true;}else if('mediaDisabled' in el.dataset){el.disabled=el.dataset.mediaDisabled==='1';delete el.dataset.mediaDisabled;}}if(f.isConnected&&f.id==='ms-draft-form'){if(!locked)updateVideoReview();else updateWizardGuide();}}
 let mediaSaving=false;
 async function savePostImage(ref,f){if(ref.identityLogoError&&f.elements.postImageMode.value!=='Image only')throw Error('Campaign logo unavailable. Reopen the draft to retry, or use your own complete image without overlay.');if(ref.igLoading||ref.igLoadError)throw Error('Restore the saved image or choose Switch to free design before saving.');if(!ref.igData)return '';if(ref.igStoredData===ref.igData&&ref.igStoredId)return ref.igStoredId;const data=ref.igData,id=await storeMedia(data);ref.igStoredData=data;ref.igStoredId=id;return id;}
 async function restorePostImage(ref,id){if(!id)return;const f=root.querySelector('#ms-draft-form'),s=root.querySelector('#ms-instagram-image-status');ref.igLoading=true;clearRecovery(s,'media-read');lockMediaForm(f,true);s.textContent='Opening your saved private artwork…';try{const r=await loadMedia(id);if(modal!==ref)return;ref.igData=r.data;ref.igImage=r.image;ref.igStoredData=r.data;ref.igStoredId=id;ref.igProjectSaved=true;instagramDraw();s.textContent='Saved artwork restored.';}catch(ex){if(modal===ref){ref.igLoadError=true;artworkChoice(ref);s.textContent='Saved artwork could not be opened.';recoveryInline(s,'media-read',ex.message);}}finally{ref.igLoading=false;if(f.isConnected)lockMediaForm(f,false);}}
 async function restoreArtImages(session,record){const f=root.querySelector('#ms-art-form');if(!record?.backgroundId&&!record?.logoId)return;session.loading=true;lockMediaForm(f,true);artStatus('Opening saved artwork layers…');try{for(const key of ['background','logo']){if(!record[key+'Id'])continue;const r=await loadMedia(record[key+'Id']);if(artSession!==session)return;session[key]=r.image;session[key+'Data']=r.data;session[key+'StoredData']=r.data;session[key+'StoredId']=record[key+'Id'];}session.projectSaved=true;artDraw();artStatus('Saved artwork layers restored.');}catch(ex){if(artSession===session){session.loadError=true;artStatus(ex.message+' Close and reopen, or replace the missing layers before saving.');}}finally{session.loading=false;if(f.isConnected)lockMediaForm(f,false);}}
 async function persistArtLayer(session,key){const data=session[key+'Data'];if(!data)return '';if(data===session[key+'StoredData']&&session[key+'StoredId'])return session[key+'StoredId'];const id=await storeMedia(data);session[key+'StoredData']=data;session[key+'StoredId']=id;return id;}
-async function cleanupArtwork(){if(busy||dirty||mediaSaving){studioAlert('Finish saving your workspace before clearing unused images.');return;}if(!await studioConfirm('Remove unused private images older than one day? Images referenced by saved campaigns or favourites are kept. Download any image projects you want to preserve before continuing.'))return;try{const r=await request('dtrms_media_cleanup',{});draftPreviewCache.clear();calendarPreviewCache.clear();studioAlert(r.removed+' unused image(s) removed. Saved draft artwork was kept.');}catch(ex){studioAlert(ex.message);}}
+async function cleanupArtwork(){if(busy||dirty||mediaSaving){studioAlert('Finish saving your workspace before clearing unused images.');return;}if(!await studioConfirm('Remove unused private images older than one day? Images referenced by saved campaigns or favourites are kept. Download any image projects you want to preserve before continuing.'))return;try{const r=await request('dtrms_media_cleanup',{});clearPrivatePreviewImages();studioAlert(r.removed+' unused image(s) removed. Saved draft artwork was kept.');}catch(ex){studioAlert(ex.message);}}
 
 
 let publishingSession=null,publishingBusy=false;
@@ -265,7 +339,7 @@ async function submitPublishing(f,d){
  if(session.kind==='Instagram / Facebook Story'&&d.storyArtworkOnly!=='yes'){s.textContent='Confirm that only the finished artwork will be published.';return;}
  if(d.approved!=='yes'){s.textContent='Confirm the final media, caption and destination account first.';return;}
  if(modal!==ref||publishingSession!==session||publishingBusy||busy||dirty||err||session.uncertainChannel)return;publishingBusy=true;lockMediaForm(f,true);
- let attempted=false;try{s.textContent='Checking for an existing publishing attempt…';const r=await request('dtrms_pub_receipt',{campaign:session.campaign,draft:session.draft,channel:ch.id});if(r.receipt){publishingReceipt(r.receipt);return;}s.textContent='Uploading your approved artwork and scheduling with Buffer…';attempted=true;const result=await request('dtrms_pub_schedule',{campaign:session.campaign,draft:session.draft,org:session.org,channel:ch.id,delivery,due,...(now?{sendNow:'yes'}:{}),revision:String(state.revision||0),approved:'yes',storyArtworkOnly:d.storyArtworkOnly||'',text:session.text,image:session.image,preview:session.preview||'',videoId:session.videoId||'',brandOrganic:d.brandOrganic||'',brandedContent:d.brandedContent||'',aiGenerated:d.aiGenerated||''});if(modal===ref)publishingReceipt(result.receipt);}
+ let attempted=false;try{s.textContent='Checking for an existing publishing attempt…';const r=await request('dtrms_pub_receipt',{campaign:session.campaign,draft:session.draft,channel:ch.id});if(r.receipt){rememberBufferReceipt(r.record,session,ch.id);if(modal===ref)publishingReceipt(r.receipt);return;}s.textContent='Uploading your approved artwork and scheduling with Buffer…';attempted=true;const result=await request('dtrms_pub_schedule',{campaign:session.campaign,draft:session.draft,org:session.org,channel:ch.id,delivery,due,...(now?{sendNow:'yes'}:{}),revision:String(state.revision||0),approved:'yes',storyArtworkOnly:d.storyArtworkOnly||'',text:session.text,image:session.image,preview:session.preview||'',videoId:session.videoId||'',brandOrganic:d.brandOrganic||'',brandedContent:d.brandedContent||'',aiGenerated:d.aiGenerated||''});rememberBufferReceipt(result.record,session,ch.id);if(modal===ref)publishingReceipt(result.receipt);}
  catch(ex){if(attempted&&!ex.retrySafe){session.uncertainChannel=ch.id;calendarLoaded=false;}if(modal===ref){s.textContent=attempted?(ex.retrySafe?'Not published. '+ex.message:'Publishing outcome not confirmed.'):'Publishing records could not be checked.';if(attempted&&ex.retrySafe){clearRecovery(s,'publish-uncertain');}else{recoveryInline(s,attempted?'publish-uncertain':'publishing-read',ex.message);if(attempted){s.insertAdjacentHTML('beforeend',' '+btn('Check attempt','pub-check-attempt','primary'));}}}}finally{publishingBusy=false;if(f.isConnected)lockMediaForm(f,false);}
 }
 async function checkPublishingAttempt(session){
@@ -289,14 +363,46 @@ async function resolveBufferAttempt(key,absent){
  else if(result.receipt){item.receipt=result.receipt;publishingReceipt(result.receipt);}
  }catch(ex){if(s?.isConnected)s.textContent=ex.message;}finally{publishingBusy=false;}
 }
-function publishingReceipt(r){calendarLoaded=false;const sourceCampaign=state.campaigns.find(x=>x.id===publishingSession?.campaign),source=sourceCampaign?.drafts.find(d=>d.id===publishingSession?.draft);show(r.state==='queued'?'Sent to Buffer':'Check your Buffer queue',`<p>${r.state==='queued'?'Buffer has accepted the post. This is a scheduling receipt, not confirmation that it is live.':'An earlier attempt has not been confirmed. Do not create another post until you check Buffer.'}</p>${r.contentVerified===false?'<p><strong>Check the post in Buffer:</strong> the returned caption or artwork did not match the submitted content. Do not send it again.</p>':''}${r.id?'<p>Reference: '+e(r.id)+'</p>':''}${r.dueAt?'<p>Scheduled time: '+e(new Date(r.dueAt).toLocaleString())+'</p>':''}<p>${r.delivery==='notification'?'You will need to finish publishing through your Buffer mobile reminder.':''}</p><p><a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer">Open Buffer to check, reschedule or cancel ↗</a></p>`,(r.state==='pending'&&publishingSession?btn('Resolve previous attempt','pub-check-attempt','primary'):btn(source?.crossBatch?'Continue promotion':'Finish','close','primary'))+((r.state==='queued'&&r.id&&r.contentVerified!==false)?crossPlatformButton(sourceCampaign,source):'')+btn('Open publishing calendar','nav:publishing'),{lesson:false,publishing:true,simpleGuide:true});}
+function publishingReceipt(r){
+ const session=publishingSession,sourceCampaign=state.campaigns.find(x=>x.id===session?.campaign),source=sourceCampaign?.drafts.find(d=>d.id===session?.draft);
+ const accepted=r.state==='queued'&&!!r.id&&r.contentVerified!==false;
+ const weekly=!!(source?.batchId&&isWeeklyDexGroup(source.batchLabel)&&Object.hasOwn(cfg,'dexWeekly'));
+ const check=accepted&&!!source&&!source.contactId;
+ const body='<p>'+(r.state==='queued'?'Buffer has accepted the post. This is a scheduling receipt, not confirmation that it is live.':'An earlier attempt has not been confirmed. Do not create another post until you check Buffer.')+'</p>'+
+  (r.contentVerified===false?'<p><strong>Check the post in Buffer:</strong> the returned caption or artwork did not match the submitted content. Do not send it again.</p>':'')+
+  (r.id?'<p>Reference: '+e(r.id)+'</p>':'')+(r.dueAt?'<p>Scheduled time: '+e(new Date(r.dueAt).toLocaleString())+'</p>':'')+
+  (r.delivery==='notification'?'<p>You will need to finish publishing through your Buffer mobile reminder.</p>':'')+
+  '<p><a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer">Open Buffer to check, reschedule or cancel ↗</a></p>';
+ const display=(next,checking=false,following=null,historyIssue=false,blocked=null)=>{
+  const nextAction=blocked?completionCheckButton(blocked):next?btn((next.action==='review'?'Review ':'Continue to ')+next.kind,'phone-next-platform:'+sourceCampaign.id+'|'+source.id+'|'+next.draftId,'primary'):dexFollowingButton(following);
+  const back=historyIssue&&source?.batchId?btn('Open saved promotion','flow-open:'+sourceCampaign.id+'|'+source.batchId,'primary'):'';
+  const footer=r.state==='pending'&&session?btn('Resolve previous attempt','pub-check-attempt','primary'):nextAction+back+btn('Finish','close',next||following||back||blocked?'quiet':'primary');
+  show(r.state==='queued'?'Sent to Buffer':'Check your Buffer queue',body+
+   (next?'<p class="ms-context-guide"><strong>Next up: '+e(next.kind)+'</strong><br>Continue with the saved post. You will review it before sending.</p>':checking?'<p role="status">Checking your saved promotions…</p>':historyIssue?'<p class="ms-context-guide">Studio could not check all saved publishing records. Your Buffer receipt is still saved. Open the promotion or calendar to check before continuing.</p>':blocked?completionCheckSummary(blocked):dexFollowingSummary(following)),footer+
+   (accepted&&!source?.batchId&&!next&&!checking&&!historyIssue?crossPlatformButton(sourceCampaign,source):'')+btn('Open publishing calendar','nav:publishing','quiet'),{lesson:false,publishing:true,simpleGuide:true});
+ };
+ calendarLoaded=false;
+ display(null,check);
+ if(check){
+  const ref=modal;
+  request('dtrms_pub_calendar',{revision:String(state.revision||0)}).then(data=>{
+   if(modal!==ref||sessionMismatch)return;
+   applyCalendarSnapshot(data);
+   if(!calendarLoaded||calendarLimited){display(null,false,null,true);return;}
+   const next=M.nextPlatformDraft(sourceCampaign,source,calendarRecords,true,false);
+   const blocked=next?null:completionCheck(sourceCampaign,source);
+   display(next,false,weekly&&!next&&!blocked?dexFollowing(sourceCampaign,source):null,false,blocked);
+  }).catch(()=>{if(modal===ref)display(null,false,null,true);});
+ }
+
+}
 async function publishingDisconnect(){if(publishingBusy||!await studioConfirm('Remove the saved Buffer key? Scheduled posts remain in Buffer.'))return;try{await request('dtrms_pub_settings',{disconnect:'yes'});publishingSetup();}catch(ex){studioAlert(ex.message);}}
 
-async function renewStudioSession(){if(!front||!cfg.sessionUser||sessionChecking)return;sessionChecking=true;connectionStatus();try{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);let response,result;try{response=await fetch(cfg.ajax,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action:'dtrms_session'}),signal:controller.signal});result=await response.json();}finally{clearTimeout(timer);}if(!response.ok||!result.success)throw Error('Sign in with your original WordPress account, then check the session again.');if(Number(result.data?.user)!==Number(cfg.sessionUser)){sessionMismatch=true;draftPreviewCache.clear();calendarPreviewCache.clear();throw Error('A different WordPress account is signed in. Sign in with the original account before saving.');}if(typeof result.data?.nonce!=='string'||!result.data.nonce)throw Error('The session could not be renewed.');cfg.nonce=result.data.nonce;sessionMismatch=false;sessionIssue='';connectionNote='Session restored. Retry your save or the interrupted action. No publishing request has been repeated.';}catch(ex){sessionIssue=ex.message||'Session check failed. Keep your work open.';}finally{sessionChecking=false;status();}}
-function sessionError(message){sessionIssue=message;status();return Error(message);}
-async function request(action,data){if(front&&sessionMismatch)throw sessionError('A different WordPress account is signed in. Sign in with the original account and check your session.');if(front&&navigator.onLine===false)throw Error('You are offline. Reconnect, then retry.');if(view==='training'&&action!=='dtrms_save')throw Error('External services are disabled in practice mode.');const geminiLong=(action==='dtrms_ai'&&JSON.parse(data.context||'{}').provider==='gemini')||(action==='dtrms_config_test'&&data.provider==='gemini'&&data.generation==='yes');const safeRead=['dtrms_shop_products','dtrms_shop_product_review','dtrms_provider_status','dtrms_stock_search','dtrms_diagnostics','dtrms_config_read','dtrms_pub_calendar','dtrms_pub_refresh','dtrms_pub_preview','dtrms_pub_receipt','dtrms_pub_orgs','dtrms_pub_channels','dtrms_pub_slots','dtrms_media_read','dtrms_av_info','dtrms_av_read'].includes(action),privateTransfer=['dtrms_media_store','dtrms_av_begin','dtrms_av_put','dtrms_av_finish'].includes(action);const deadline=action==='dtrms_artwork'?100000:geminiLong?35000:privateTransfer?45000:safeRead?30000:18000;const controller=(safeRead||privateTransfer||['dtrms_artwork','dtrms_ai','dtrms_config_test','dtrms_save'].includes(action))?new AbortController():null;const timer=controller?setTimeout(()=>controller.abort(),deadline):null;let res,raw;try{res=await fetch(cfg.ajax,{method:'POST',credentials:'same-origin',...(['dtrms_media_store','dtrms_pub_schedule'].includes(action)?{body:mediaFormData(action,data)}:{headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,nonce:cfg.nonce,...data})}),...(controller?{signal:controller.signal}:{})});raw=await res.text();}catch(error){if(controller?.signal.aborted){const ex=Error('The WordPress request exceeded the '+deadline/1000+'-second browser limit. It may still be processed by the server.');ex.tryNext=action==='dtrms_ai';ex.retryTransfer=privateTransfer||safeRead;throw ex;}if((privateTransfer||safeRead)&&error instanceof TypeError){const ex=Error('The connection was interrupted. Retry this private transfer or read.');ex.retryTransfer=true;throw ex;}if(action==='dtrms_ai'&&error instanceof TypeError){const ex=Error('The connection ended before a response arrived. The provider may have processed the request.');ex.tryNext=true;throw ex;}throw error;}finally{if(timer!==null)clearTimeout(timer);}let r;try{r=JSON.parse(raw);}catch{}if(raw.trim()==='-1'){if(front&&cfg.sessionUser)throw sessionError('Your WordPress session or security token has expired. Sign in again in a separate tab, then check your session here. Keep this editor open.');throw Error('WordPress rejected the security token (HTTP '+res.status+'). Reload the page and try once more.');}if(raw.trim()==='0'){if(front&&cfg.sessionUser)throw sessionError('WordPress did not recognise the request. Check your login session before retrying.');throw Error('WordPress AJAX action is unavailable (HTTP '+res.status+'). Check the installed plugin version.');}if(!r||typeof r!=='object'||typeof r.success!=='boolean'){const hint=res.status===403||res.status===406?' A firewall or security plugin may have blocked the request.':res.status>=500?' Check the hosting PHP error log or gateway timeout.':res.status===200?' PHP warnings, login HTML or a security challenge may have interrupted the response.':'';const ex=Error('WordPress returned a non-JSON response (HTTP '+res.status+').'+hint+' No response body or credentials are displayed.');ex.tryNext=action==='dtrms_ai'&&[500,502,503,504].includes(res.status);ex.retryTransfer=(privateTransfer||safeRead)&&[502,503,504].includes(res.status);throw ex;}updateProviders(r.data);if(!res.ok||!r.success){if(front&&cfg.sessionUser&&res.status===401)throw sessionError('Sign in again in a separate tab, then check your session.');const ex=Error(r.data?.message||'Request failed (HTTP '+res.status+').');ex.httpStatus=res.status;ex.retrySafe=r.data?.retrySafe===true;ex.tryNext=r.data?.tryNext===true;ex.retryTransfer=(privateTransfer||safeRead)&&[502,503,504].includes(res.status);throw ex;}return r.data;}
+async function renewStudioSession(){if(!front||!cfg.sessionUser||sessionChecking)return;sessionChecking=true;connectionStatus();try{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);let response,result;try{response=await fetch(cfg.ajax,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action:'dtrms_session'}),signal:controller.signal});result=await response.json();}finally{clearTimeout(timer);}if(!response.ok||!result.success)throw Error('Sign in with your original WordPress account, then check the session again.');if(Number(result.data?.user)!==Number(cfg.sessionUser)){sessionMismatch=true;recentBufferReceipts.clear();calendarRecords=[];calendarLoaded=false;clearPrivatePreviewImages();throw Error('A different WordPress account is signed in. Sign in with the original account before saving.');}if(typeof result.data?.nonce!=='string'||!result.data.nonce)throw Error('The session could not be renewed.');cfg.nonce=result.data.nonce;sessionMismatch=false;sessionIssue='';connectionNote='Session restored. Retry your save or the interrupted action. No publishing request has been repeated.';}catch(ex){sessionIssue=ex.message||'Session check failed. Keep your work open.';}finally{sessionChecking=false;status();}}
+function sessionError(message){clearPrivatePreviewImages();sessionIssue=message;status();return Error(message);}
+async function request(action,data){if(front&&sessionMismatch)throw sessionError('A different WordPress account is signed in. Sign in with the original account and check your session.');if(front&&navigator.onLine===false)throw Error('You are offline. Reconnect, then retry.');if(view==='training'&&action!=='dtrms_save')throw Error('External services are disabled in practice mode.');const geminiLong=(action==='dtrms_ai'&&JSON.parse(data.context||'{}').provider==='gemini')||(action==='dtrms_config_test'&&data.provider==='gemini'&&data.generation==='yes');const safeRead=['dtrms_dex_weekly_status','dtrms_shop_products','dtrms_shop_product_review','dtrms_public_shop_products','dtrms_provider_status','dtrms_stock_search','dtrms_diagnostics','dtrms_config_read','dtrms_pub_calendar','dtrms_pub_refresh','dtrms_pub_preview','dtrms_pub_receipt','dtrms_pub_orgs','dtrms_pub_channels','dtrms_pub_slots','dtrms_media_read','dtrms_av_info','dtrms_av_read'].includes(action),privateTransfer=['dtrms_media_store','dtrms_av_begin','dtrms_av_put','dtrms_av_finish'].includes(action);const deadline=action==='dtrms_artwork'?100000:geminiLong?35000:privateTransfer?45000:action==='dtrms_public_shop_products'?12000:safeRead?30000:18000;const controller=(safeRead||privateTransfer||['dtrms_artwork','dtrms_ai','dtrms_config_test','dtrms_save','dtrms_install_icon_save'].includes(action))?new AbortController():null;const timer=controller?setTimeout(()=>controller.abort(),deadline):null;let res,raw;try{res=await fetch(cfg.ajax,{method:'POST',credentials:'same-origin',...(['dtrms_media_store','dtrms_pub_schedule','dtrms_install_icon_save'].includes(action)?{body:mediaFormData(action,data)}:{headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,nonce:cfg.nonce,...data})}),...(controller?{signal:controller.signal}:{})});raw=await res.text();}catch(error){if(controller?.signal.aborted){const ex=Error('The WordPress request exceeded the '+deadline/1000+'-second browser limit. It may still be processed by the server.');ex.tryNext=action==='dtrms_ai';ex.retryTransfer=privateTransfer||safeRead;throw ex;}if((privateTransfer||safeRead)&&error instanceof TypeError){const ex=Error('The connection was interrupted. Retry this private transfer or read.');ex.retryTransfer=true;throw ex;}if(action==='dtrms_ai'&&error instanceof TypeError){const ex=Error('The connection ended before a response arrived. The provider may have processed the request.');ex.tryNext=true;throw ex;}throw error;}finally{if(timer!==null)clearTimeout(timer);}let r;try{r=JSON.parse(raw);}catch{}if(raw.trim()==='-1'){if(front&&cfg.sessionUser)throw sessionError('Your WordPress session or security token has expired. Sign in again in a separate tab, then check your session here. Keep this editor open.');throw Error('WordPress rejected the security token (HTTP '+res.status+'). Reload the page and try once more.');}if(raw.trim()==='0'){if(front&&cfg.sessionUser)throw sessionError('WordPress did not recognise the request. Check your login session before retrying.');throw Error('WordPress AJAX action is unavailable (HTTP '+res.status+'). Check the installed plugin version.');}if(!r||typeof r!=='object'||typeof r.success!=='boolean'){const hint=res.status===403||res.status===406?' A firewall or security plugin may have blocked the request.':res.status>=500?' Check the hosting PHP error log or gateway timeout.':res.status===200?' PHP warnings, login HTML or a security challenge may have interrupted the response.':'';const ex=Error('WordPress returned a non-JSON response (HTTP '+res.status+').'+hint+' No response body or credentials are displayed.');ex.tryNext=action==='dtrms_ai'&&[500,502,503,504].includes(res.status);ex.retryTransfer=(privateTransfer||safeRead)&&[502,503,504].includes(res.status);throw ex;}updateProviders(r.data);if(!res.ok||!r.success){if(front&&cfg.sessionUser&&res.status===401)throw sessionError('Sign in again in a separate tab, then check your session.');const ex=Error(r.data?.message||'Request failed (HTTP '+res.status+').');ex.httpStatus=res.status;ex.retrySafe=r.data?.retrySafe===true;ex.tryNext=r.data?.tryNext===true;ex.retryTransfer=(privateTransfer||safeRead)&&[502,503,504].includes(res.status);throw ex;}return r.data;}
 let saveFlight=null,pendingSave=null,saveErrorCode=0,saveConflict=false;
-function save(){M.applyContactRestrictions(state.campaigns);dirty=true;calendarPreviewCache.clear();if(saveConflict){status();return Promise.resolve(false);}if(saveFlight){status();return saveFlight;}busy=true;err='';saveErrorCode=0;status();saveFlight=(async()=>{try{while(dirty||pendingSave){dirty=false;const latest=JSON.stringify(state);if(!pendingSave)pendingSave={raw:latest,revision:Number(state.revision||0)+1};const attempt=pendingSave;const changed=latest!==attempt.raw;const r=await request('dtrms_save',{state:attempt.raw});if(r.revision!==attempt.revision){const ex=Error('The server did not confirm the expected workspace revision. Export your work before reloading.');ex.revisionConflict=true;throw ex;}state.revision=r.revision;pendingSave=null;if(changed)dirty=true;}return true;}catch(ex){saveErrorCode=ex.httpStatus||0;saveConflict=saveErrorCode===409||ex.revisionConflict===true;if([400,413].includes(ex.httpStatus))pendingSave=null;dirty=true;err=ex.message||'The connection failed. Your work is still in this tab.';return false;}finally{busy=false;saveFlight=null;status();}})();return saveFlight;}
+function save(){M.applyContactRestrictions(state.campaigns);dirty=true;clearReceiptPreviews();if(saveConflict){status();return Promise.resolve(false);}if(saveFlight){status();return saveFlight;}busy=true;err='';saveErrorCode=0;status();saveFlight=(async()=>{try{while(dirty||pendingSave){dirty=false;const latest=JSON.stringify(state);if(!pendingSave)pendingSave={raw:latest,revision:Number(state.revision||0)+1};const attempt=pendingSave;const changed=latest!==attempt.raw;const r=await request('dtrms_save',{state:attempt.raw});if(r.revision!==attempt.revision){const ex=Error('The server did not confirm the expected workspace revision. Export your work before reloading.');ex.revisionConflict=true;throw ex;}state.revision=r.revision;pendingSave=null;if(changed)dirty=true;}return true;}catch(ex){saveErrorCode=ex.httpStatus||0;saveConflict=saveErrorCode===409||ex.revisionConflict===true;if([400,413].includes(ex.httpStatus))pendingSave=null;dirty=true;err=ex.message||'The connection failed. Your work is still in this tab.';return false;}finally{busy=false;saveFlight=null;status();}})();return saveFlight;}
 function change(){const pending=save();render();return pending;}
 let saveContinuation=null;
 async function confirmedChange(next){
@@ -315,10 +421,25 @@ function workspaceBack(){
  if(['weekly','performance','settings','training','help','daily'].includes(view))return [front?'More':'Home',front?'more':'home'];
  return null;
 }
-function workspaceBackMarkup(){const back=workspaceBack();if(!back||view==='help'&&helpReturn)return '';return '<div class="ms-workspace-back">'+btn(back[1]==='campaigns'?'← Campaign list':back[1]==='overview'?'← Campaign overview':'← Back to '+back[0],back[1]==='overview'?'step:overview':'nav:'+back[1],'quiet')+'</div>';}
+let calendarFromDex=null;
+function workspaceBackMarkup(){if(view==='publishing'&&calendarFromDex)return '<div class="ms-workspace-back">'+btn('← Back to weekly review','dex-calendar-back','quiet')+'</div>';const back=workspaceBack();if(!back||view==='help'&&helpReturn)return '';return '<div class="ms-workspace-back">'+btn(back[1]==='campaigns'?'← Campaign list':back[1]==='overview'?'← Campaign overview':'← Back to '+back[0],back[1]==='overview'?'step:overview':'nav:'+back[1],'quiet')+'</div>';}
 const phoneScrollPositions=new Map();
 function phoneScrollKey(v,id){return ['studio','batch','overview','content','plan','research','artwork','outreach','review','opportunities'].includes(v)?v+'|'+(id||''):v;}
-function go(v){if(front&&renderedView){phoneScrollPositions.set(phoneScrollKey(renderedView,renderedCampaign),window.scrollY);if(phoneScrollPositions.size>80)phoneScrollPositions.delete(phoneScrollPositions.keys().next().value);}view=v;render();if(front&&renderedView===v)root.querySelector('.ms-shell')?.classList.add('ms-page-enter');root.querySelector('#ms-main-title')?.focus({preventScroll:front});if(front)window.scrollTo(0,phoneScrollPositions.get(phoneScrollKey(view,renderedCampaign))||0);}
+function go(v){
+ const leavingDexCalendar=renderedView==='publishing'&&calendarFromDex&&v!=='publishing';
+ if(front&&renderedView&&!leavingDexCalendar){
+  phoneScrollPositions.set(phoneScrollKey(renderedView,renderedCampaign),window.scrollY);
+  if(phoneScrollPositions.size>80)phoneScrollPositions.delete(phoneScrollPositions.keys().next().value);
+ }
+ if(leavingDexCalendar){
+  ({calendarCampaignFilter,calendarFilter,phoneCalendarFilter,phoneCalendarRange,calendarWeek}=calendarFromDex);
+  calendarFromDex=null;
+ }
+ view=v;render();
+ if(front&&renderedView===v)root.querySelector('.ms-shell')?.classList.add('ms-page-enter');
+ root.querySelector('#ms-main-title')?.focus({preventScroll:front});
+ if(front)window.scrollTo(0,view==='publishing'&&calendarFromDex?0:phoneScrollPositions.get(phoneScrollKey(view,renderedCampaign))||0);
+}
 function show(title,body,footer='',extra={}){stopMarketingVoice();disposePhonePreview(modal);modal?.websiteController?.abort();if(!modal)returnFocus=document.activeElement;modal={title,body,footer,...extra};drawModal();if(front)root.querySelector('#ms-modal .ms-dialog')?.classList.add('ms-dialog-enter');}
 function lessonMarkup(kind,compact=false){
  const l=M.marketingLesson(kind);if(!l)return '';
@@ -369,8 +490,8 @@ function aiProgressPopup(title,message,onCancel=null,compact=false){
 const studioConfirm=message=>studioQuestion(message);
 const studioAlert=message=>{void studioQuestion(message,true);};
 
-function drawModal(){const el=root.querySelector('#ms-modal');if(!el)return;disposePhonePreview(modal);el.classList.toggle('ms-mobile-sheet-overlay',!!(front&&modal?.mobileSheet));if(!modal){el.innerHTML='';el.hidden=true;root.querySelector('.ms-shell')?.removeAttribute('inert');return;}el.hidden=false;root.querySelector('.ms-shell')?.setAttribute('inert','');el.innerHTML=`<div class="ms-dialog ${modal.simpleGuide?'ms-dialog-simple':''}${modal.phonePreview||modal.previewGallery?' ms-mobile-preview-dialog':''}${front&&modal.mobileSheet?' ms-mobile-sheet':''}${modal.saveProgress?' ms-saving-dialog':''}" role="dialog" aria-modal="true" aria-labelledby="ms-dialog-title">${front&&modal.mobileSheet?'<div class="ms-sheet-handle" aria-hidden="true"></div>':''}<div class="ms-dialog-head">${modal.simpleGuide?'<h2 id="ms-dialog-title" tabindex="-1">'+e(modal.title)+'</h2>':'<span class="ms-eyebrow">YOUR MARKETING GUIDE</span>'}<div class="ms-dialog-head-actions">${!modal.saveProgress&&!modal.saveRecovery?btn('Step help','screen-help','quiet','aria-label="Step help"'):''}${btn('✕','close','quiet','aria-label="Close guide"'+(modal.saveProgress&&busy?' disabled':''))}</div></div>${modal.simpleGuide?'':'<h2 id="ms-dialog-title" tabindex="-1">'+e(modal.title)+'</h2>'}${connectionMarkup()}<div class="ms-dialog-body">${modalLesson(modal)?front?'<details class="ms-phone-lesson"><summary>Help with this step</summary>'+lessonMarkup(modalLesson(modal),true)+'</details>':lessonMarkup(modalLesson(modal),true):''}${modal.body}</div><div id="ms-dialog-save" class="ms-dialog-save" hidden><p data-save-message role="status" aria-live="polite"></p><p class="ms-save-help">Keep this tab open until your changes are confirmed.</p>${btn('Retry save','retry','quiet')}${btn('Export backup','export','quiet')}</div><div class="ms-dialog-foot">${modal.footer}</div></div>`;status();el.querySelector('h2').focus({preventScroll:front});}
-async function close(force=false){stopMarketingVoice();if((modal?.crossBusy||modal?.quickBusy)&&!force){studioAlert('Finish saving your selected posts first.');return false;}if(modal?.nativeShareAttempt&&!force)recoverNativeShare(modal);if(modal?.shareBusy&&!force){studioAlert('Finish or cancel the phone share sheet first.');return false;}if(modal?.saveProgress&&!force&&busy)return false;if(modal?.saveRecovery&&!force){saveContinuation=null;}if(modal?.music?.controller&&!force){studioAlert('Cancel video creation or finish the render before leaving.');return false;}if(publishingBusy&&!force){studioAlert('Publishing is being checked. Keep this window open until the result is known.');return false;}if((modal?.footagePreparing||modal?.videoImporting||modal?.igLoading||modal?.musicRestoring)&&!force){studioAlert('Finish opening your media before closing this window.');return false;}if(mediaSaving&&!force){studioAlert('Artwork is being saved. Finish saving before closing this window.');return false;}if(!force&&(root.querySelector('.ms-dialog form[data-edited]')||adviceEdited())&&!await studioQuestion('Discard unsaved changes in this window?',false,!!unsavedRecovery()))return false;const wasArt=modal?.art;modal?.websiteController?.abort();if(modal?.publishing){if(publishingSession?.videoUrl)URL.revokeObjectURL(publishingSession.videoUrl);publishingSession=null;}reusePreviewDispose(modal);disposePhonePreview(modal);musicDispose(modal);modal=null;if(wasArt){artSession=null;render();}else drawModal();if(returnFocus?.isConnected)returnFocus.focus({preventScroll:front});else root.querySelector('#ms-main-title')?.focus({preventScroll:front});returnFocus=null;queueDeferredCalendar();return true;}
+function drawModal(){const el=root.querySelector('#ms-modal');if(!el)return;closeWebsiteQuickLook();disposePhonePreview(modal);el.classList.toggle('ms-mobile-sheet-overlay',!!(front&&modal?.mobileSheet));if(!modal){el.innerHTML='';el.hidden=true;root.querySelector('.ms-shell')?.removeAttribute('inert');return;}el.hidden=false;root.querySelector('.ms-shell')?.setAttribute('inert','');el.innerHTML=`<div class="ms-dialog ${modal.simpleGuide?'ms-dialog-simple':''}${modal.phonePreview||modal.previewGallery?' ms-mobile-preview-dialog':''}${front&&modal.mobileSheet?' ms-mobile-sheet':''}${modal.saveProgress?' ms-saving-dialog':''}${modal.simpleVideo?' ms-simple-video-dialog':''}${modal.launchStep?' ms-launch-dialog':''}" role="dialog" aria-modal="true" aria-labelledby="ms-dialog-title">${front&&modal.mobileSheet?'<div class="ms-sheet-handle" aria-hidden="true"></div>':''}<div class="ms-dialog-head">${modal.simpleGuide?'<h2 id="ms-dialog-title" tabindex="-1">'+e(modal.title)+'</h2>':'<span class="ms-eyebrow">YOUR MARKETING GUIDE</span>'}<div class="ms-dialog-head-actions">${!modal.saveProgress&&!modal.saveRecovery&&!modal.dexDock&&!modal.launchStep&&!modal.noStepHelp?btn('Step help','screen-help','quiet','aria-label="Step help"'):''}${btn('✕','close','quiet','aria-label="Close guide"'+(modal.saveProgress&&busy?' disabled':''))}</div></div>${modal.simpleGuide?'':'<h2 id="ms-dialog-title" tabindex="-1">'+e(modal.title)+'</h2>'}${connectionMarkup()}<div class="ms-dialog-body">${modalLesson(modal)?front?'<details class="ms-phone-lesson"><summary>Help with this step</summary>'+lessonMarkup(modalLesson(modal),true)+'</details>':lessonMarkup(modalLesson(modal),true):''}${modal.body}</div><div id="ms-dialog-save" class="ms-dialog-save" hidden><p data-save-message role="status" aria-live="polite"></p><p class="ms-save-help">Keep this tab open until your changes are confirmed.</p>${btn('Retry save','retry','quiet')}${btn('Export backup','export','quiet')}</div><div class="ms-dialog-foot">${modal.footer}</div></div>`;status();if(modal.shareReserved)phoneShareControls(modal);el.querySelector('h2').focus({preventScroll:front});}
+async function close(force=false){stopMarketingVoice();if((modal?.crossBusy||modal?.quickBusy)&&!force){studioAlert('Finish saving your selected posts first.');return false;}if(modal?.nativeShareAttempt&&!force)recoverNativeShare(modal);if(modal?.shareBusy&&!force){studioAlert('Finish or cancel the phone share sheet first.');return false;}if(modal?.saveProgress&&!force&&busy)return false;if(modal?.saveRecovery&&!force){saveContinuation=null;}if(modal?.music?.controller&&!force){studioAlert('Cancel video creation or finish the render before leaving.');return false;}if(publishingBusy&&!force){studioAlert('Publishing is being checked. Keep this window open until the result is known.');return false;}if((modal?.footagePreparing||modal?.videoImporting||modal?.igLoading||modal?.musicRestoring)&&!force){studioAlert('Finish opening your media before closing this window.');return false;}if(mediaSaving&&!force){studioAlert('Artwork is being saved. Finish saving before closing this window.');return false;}if(!force&&(root.querySelector('.ms-dialog form[data-edited]')||adviceEdited())&&!await studioQuestion('Discard unsaved changes in this window?',false,!!unsavedRecovery()))return false;const wasArt=modal?.art;modal?.websiteController?.abort();if(modal?.publishing){if(publishingSession?.videoUrl)URL.revokeObjectURL(publishingSession.videoUrl);publishingSession=null;}reusePreviewDispose(modal);disposePhonePreview(modal);musicDispose(modal);modal=null;if(wasArt){artSession=null;render();}else drawModal();if(returnFocus?.isConnected)returnFocus.focus({preventScroll:front});else root.querySelector(returnFocus?.matches('.ms-dex-tab')?'.ms-dex-tab':'#ms-main-title')?.focus({preventScroll:front});returnFocus=null;queueDeferredCalendar();return true;}
 let guidedCampaign=null;
 function guidedHere(stage){return !!guidedCampaign&&guidedCampaign.campaignId===c()?.id&&guidedCampaign.stage===stage;}
 function guide(s){const x=c();if(!s||!x)return;const a=M.guidedNext(x,s.id),action=M.guideAction(x,a),list=M.taskList(x,s.id),done=list.filter(t=>t.done).length,canConfirm=a.taskId&&!(s.id==='research'&&x.contacts.length),lesson=lessonMarkup(a.kind);show(s.title,`<div class="ms-guide-simple">${stagePosition(x,s.id)}<div class="ms-guide-focus"><span class="ms-eyebrow">YOUR NEXT ACTION · ${done} OF ${list.length} COMPLETE</span><h3>${e(a.title)}</h3><p>${e(action.detail)}</p>${a.date?'<small>Suggested date: '+e(date(a.date))+'</small>':''}</div><div class="ms-guide-primary">${btn(action.label,'guided-do:'+s.id,'primary')}</div>${canConfirm?'<div class="ms-guide-secondary">'+btn('I’ve already done this','guided-confirm:'+s.id,'text-link')+'</div>':''}<details class="ms-guide-details"><summary>Need help with this step?</summary>${lesson||'<p>'+e(a.detail)+'</p>'}<p>Only mark an action complete after actually doing or reviewing it.</p>${btn('Open the full workspace','step:'+s.id,'text-link')}${btn('Ask the assistant for more help','assist:'+s.id,'text-link')}</details></div>`,'',{lesson:false,simpleGuide:true});}
@@ -451,10 +572,10 @@ const campaignHints={name:['Enter the actual release, radio show, product or ser
 function guidanceField(markup,key,help,example,scope){return `<div class="ms-guided-field" data-guided-key="${e(key)}">${markup}<div class="ms-field-guide"><p>${e(help)}</p>${example!==undefined&&example!==''?`<p class="ms-field-example"><strong>Example:</strong> ${e(example)}</p>${btn('Use this example',scope+'-field:'+key,'quiet','aria-label="Use example for '+e(key)+'"')}`:''}</div></div>`;}
 function campaignField(markup,key){const data=campaignHints[key];return guidanceField(markup,key,data[0],data[1],'campaign');}
 async function fillGuidedField(scope,key){const form=root.querySelector(scope==='training'?'#ms-training-form':'#ms-campaign-form');if(!form)return;const el=form.elements[key];const value=scope==='training'?T.example(trainingState())[key]:campaignHints[key]?.[1];if(!el||value===undefined||value==='')return;if(el.type!=='checkbox'&&el.value&&el.value!==String(value)&&!await studioConfirm('Replace the current answer in this field with the example?'))return;assignAnswer(el,value);form.dataset.edited='1';const multi=el.closest('.ms-multi');const box=el.closest('.ms-choice');if(multi)multi.querySelector('summary').focus();else if(box?.querySelector('[data-choice-custom]').hidden)box.querySelector('[data-choice-picker]').focus();else el.focus();if(scope==='training')trainingPreview();}
-function formCampaign(old){show(old?'Edit campaign':'What are we promoting?',`<p>Choose a suggested answer wherever possible. Select Add your own if none fits. You can remember useful custom choices for future campaigns. Replace fictional details before creating a real campaign.</p><form id="ms-campaign-form">${campaignField(field('Campaign name','name',old?.name,'text','required maxlength="120" placeholder="e.g. Underground Frequencies EP"'),'name')}${campaignField(choiceField('What are you promoting?','type',old?.type,'required maxlength="150"'),'type')}<div class="ms-fields">${campaignField(field('Launch or release date','date',old?.date||M.today(),'date','required'),'date')}${campaignField(choiceField('Total budget (£)','budget',old?.budget??'','required min="0" max="1000000" step="0.01"','number'),'budget')}</div>${campaignField(multiField('Genre or topic','genre',old?.genre),'genre')}${campaignField(multiField('Who is it for?','audience',old?.audience),'audience')}${campaignField(choiceField('Main goal','goal',old?.goal,'required maxlength="200"'),'goal')}<p class="ms-muted">Choose one goal: awareness (views), interest (link clicks), or action (sales/enquiries).</p>${campaignField(field('Release or website link (optional)','link',old?.link,'url','maxlength="1000"'),'link')}${campaignField(area('Anything else? (optional)','notes',old?.notes,'maxlength="3000"'),'notes')}${old?'':identityFields()}<div class="ms-form-actions">${btn('Fill example','example')}${submit(old?'Save changes':'Create my campaign')}</div></form>`,'',{campaignId:old?.id});}
+function formCampaign(old){show(old?'Edit campaign':'What are we promoting?',`<p>Choose a suggested answer wherever possible. Select Add your own if none fits. You can remember useful custom choices for future campaigns. Replace fictional details before creating a real campaign.</p><form id="ms-campaign-form">${campaignField(field('Campaign name','name',old?.name,'text','required maxlength="120" placeholder="e.g. Underground Frequencies EP"'),'name')}${campaignField(choiceField('What are you promoting?','type',old?.type,'required maxlength="150"'),'type')}<div class="ms-fields">${campaignField(field('Launch or release date','date',old?.date||M.today(),'date','required'),'date')}${campaignField(choiceField('Total budget (£)','budget',old?.budget??'','required min="0" max="1000000" step="0.01"','number'),'budget')}</div>${campaignField(multiField('Genre or topic','genre',old?.genre),'genre')}${campaignField(multiField('Who is it for?','audience',old?.audience),'audience')}${campaignField(choiceField('Main goal','goal',old?.goal,'required maxlength="200"'),'goal')}<p class="ms-muted">Choose one goal: awareness (views), interest (link clicks), or action (sales/enquiries).</p>${campaignField(field('Release or website link (optional)','link',(old?old.link:state.defaultPromotionUrl||''),'url','maxlength="1000"'),'link')}${campaignField(area('Anything else? (optional)','notes',old?.notes,'maxlength="3000"'),'notes')}${old?'':identityFields()}<div class="ms-form-actions">${btn('Fill example','example')}${submit(old?'Save changes':'Create my campaign')}</div></form>`,'',{campaignId:old?.id});}
 function tasks(x,step){return panel(step?'Your checklist':'Campaign calendar',`<p class="ms-muted">Dates follow your launch date.</p>${M.taskList(x,step).map(t=>`<label class="ms-task ${t.done?'done':''}"><input type="checkbox" data-task="${e(t.id)}" ${t.done?'checked':''}><span>${e(t.text)}${t.done&&x.skippedActions?.[t.id]?'<small>Not required — '+e(x.skippedActions[t.id])+'</small>':''}</span><small>${e(date(t.date))}</small></label>`).join('')}`);}
 function stepEnd(x,s){const ready=M.taskList(x,s).every(t=>t.done);return `<div class="ms-nextbar"><div><strong>${x.done[s]?'Step completed':ready?'Ready for the next step?':'Finish the checklist first'}</strong><small>Mark completed tasks only.</small></div>${x.done[s]?btn('Reopen step','reopen:'+s):btn('Finish & continue','finish:'+s,'primary',ready?'':'disabled')}</div>`;}
-let campaignQuery='',campaignFilter='all';
+let campaignQuery='',campaignFilter='all',campaignPicker='';
 function campaignPromotion(x){
  const choices=M.batchGroups(x).slice().reverse().map(g=>({g,journey:M.batchJourney(x,g,calendarRecords,calendarLoaded,calendarLimited)}));
  const selected=choices.find(v=>v.journey.action==='check-post')||choices.find(v=>v.journey.action!=='done');
@@ -478,16 +599,20 @@ function campaignNextAction(x){
  const n=M.next(x);
  return {title:n?n.title:'Campaign complete',detail:n?n.desc:'Review results or create another promotion.',label:n?'Take me through it':'View results',action:n?'guide:'+n.id:'step:review'};
 }
+function campaignTone(type){return type==='Music release'?'release':type==='Education course'?'course':/event|live|show/i.test(type)?'event':'general';}
 function campaignCards(){
- const q=campaignQuery.trim().toLowerCase(),items=state.campaigns.slice().reverse().filter(x=>(campaignFilter==='all'||(campaignFilter==='complete'?!M.next(x):!!M.next(x)))&&(!q||[x.name,x.type,x.genre].some(v=>String(v||'').toLowerCase().includes(q))));
- return {count:items.length,html:items.map(x=>{const next=campaignNextAction(x),progress=M.progress(x);return '<article class="ms-campaign-mobile-card"><div class="ms-campaign-card-heading"><span class="ms-campaign-card-icon" aria-hidden="true">'+(x.type==='Music release'?'♫':'▣')+'</span><div><small>'+e(x.type)+' · '+e(date(x.date))+'</small><h3>'+e(x.name)+'</h3></div></div><div class="ms-campaign-card-progress"><span>Campaign stages</span><strong>'+progress+'%</strong></div><div class="ms-progress" role="progressbar" aria-label="Campaign stage progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+progress+'"><i style="width:'+progress+'%"></i></div><p class="ms-campaign-card-next">'+e(next.title)+'</p><div class="ms-campaign-card-actions">'+btn('Open','open:'+x.id,'primary')+'</div></article>';}).join('')||'<p class="ms-muted">No matching campaigns. Try another search or filter.</p>'};
+ const q=campaignPicker==='custom'?campaignQuery.trim().toLowerCase():'',items=state.campaigns.slice().reverse().filter(x=>(campaignPicker.startsWith('id:')?campaignPicker==='id:'+x.id:(!q||[x.name,x.type,x.genre].some(v=>String(v||'').toLowerCase().includes(q))))&&(campaignFilter==='all'||(campaignFilter==='complete'?!M.next(x):!!M.next(x))));
+ return {count:items.length,html:items.map(x=>{const next=campaignNextAction(x),progress=M.progress(x);return '<article class="ms-campaign-mobile-card" data-campaign-tone="'+campaignTone(x.type)+'"><div class="ms-campaign-card-heading"><span class="ms-campaign-card-icon" aria-hidden="true">'+campaignGlyph(x.type)+'</span><div><small>'+e(x.type)+' · '+e(date(x.date))+'</small><h3>'+e(x.name)+'</h3></div></div>'+campaignCover(x,'ms-campaign-card-cover')+'<div class="ms-campaign-card-progress"><span>Campaign stages</span><strong>'+progress+'%</strong></div><div class="ms-progress" role="progressbar" aria-label="Campaign stage progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+progress+'"><i style="width:'+progress+'%"></i></div><p class="ms-campaign-card-next">'+e(next.title)+'</p><div class="ms-campaign-card-actions">'+btn('Open','open:'+x.id,'primary')+'</div></article>';}).join('')||'<p class="ms-muted">No matching campaigns. Try another search or filter.</p>'};
 }
 function mobileCampaigns(){
- const cards=campaignCards();
- return '<section class="ms-campaign-launch">'+btn('＋ New campaign','new','primary')+'</section><section class="ms-campaign-browser" aria-label="Find campaigns"><label class="ms-field"><span>Search campaigns</span><input type="search" id="ms-campaign-search" placeholder="Name, type or genre" value="'+e(campaignQuery)+'"></label><div class="ms-campaign-filters" aria-label="Filter campaign stages">'+[['all','All'],['active','In progress'],['complete','Stages complete']].map(([value,label])=>btn(label,'campaign-filter:'+value,'quiet','aria-pressed="'+(campaignFilter===value)+'"')).join('')+'</div><p id="ms-campaign-count" role="status">'+cards.count+' campaign'+(cards.count===1?'':'s')+'</p><div id="ms-campaign-cards">'+cards.html+'</div></section>';
+ if(campaignPicker.startsWith('id:')&&!state.campaigns.some(x=>'id:'+x.id===campaignPicker))campaignPicker='';
+ const cards=campaignCards(),custom=campaignPicker==='custom';
+ const options=state.campaigns.slice().reverse().map(x=>'<option value="id:'+e(x.id)+'" '+(campaignPicker==='id:'+x.id?'selected':'')+'>'+e(x.name)+' · '+e(date(x.date))+'</option>').join('');
+ const picker='<label class="ms-field"><span>Search campaigns</span><select id="ms-campaign-picker" aria-describedby="ms-campaign-picker-hint"><option value="">All campaigns</option>'+(options?'<optgroup label="Saved campaigns">'+options+'</optgroup>':'')+'<option value="custom" '+(custom?'selected':'')+'>Enter my own search…</option></select></label><small class="ms-muted" id="ms-campaign-picker-hint">Choose a campaign or enter your own search.</small><label class="ms-field ms-campaign-custom" id="ms-campaign-custom" '+(custom?'':'hidden')+'><span>Search by name, type or genre</span><input type="search" id="ms-campaign-search" maxlength="120" placeholder="e.g. Drum & bass" value="'+e(campaignQuery)+'"></label>';
+ return '<section class="ms-campaign-launch">'+btn('＋ New campaign','new','primary')+'</section><section class="ms-campaign-browser" aria-label="Find campaigns">'+picker+'<div class="ms-campaign-filters" aria-label="Filter campaign stages">'+[['all','All'],['active','In progress'],['complete','Stages complete']].map(([value,label])=>btn(label,'campaign-filter:'+value,'quiet','aria-pressed="'+(campaignFilter===value)+'"')).join('')+'</div><p id="ms-campaign-count" role="status">'+cards.count+' campaign'+(cards.count===1?'':'s')+'</p><div id="ms-campaign-cards">'+cards.html+'</div></section>';
 }
 function updateCampaignCards(){
- const host=root.querySelector('#ms-campaign-cards'),count=root.querySelector('#ms-campaign-count');if(!host||!count)return;const cards=campaignCards();replaceResults(host,cards.html);const label=cards.count+' campaign'+(cards.count===1?'':'s');if(count.textContent!==label)count.textContent=label;for(const b of root.querySelectorAll('[data-action^="campaign-filter:"]'))b.setAttribute('aria-pressed',String(b.dataset.action==='campaign-filter:'+campaignFilter));
+ const host=root.querySelector('#ms-campaign-cards'),count=root.querySelector('#ms-campaign-count');if(!host||!count)return;const cards=campaignCards();if(replaceResults(host,cards.html))hydrateAgendaThumbs();const label=cards.count+' campaign'+(cards.count===1?'':'s');if(count.textContent!==label)count.textContent=label;for(const b of root.querySelectorAll('[data-action^="campaign-filter:"]'))b.setAttribute('aria-pressed',String(b.dataset.action==='campaign-filter:'+campaignFilter));
 }
 function phoneCampaignOverview(x){
  const action=campaignNextAction(x);
@@ -547,7 +672,8 @@ function contextualHelp(){const area=view,rows=visibleHelp('',area);if(!rows.len
 async function diagnostics(){if(!canConfigure||diagnosticBusy)return;show('System health','<p id="ms-diagnostic-status" role="status">Checking your WordPress connection and configuration… No AI requests are being made.</p>',btn('Close','close'));const ref=modal;diagnosticBusy=true;try{const r=await request('dtrms_diagnostics',{});if(modal!==ref)return;const rows=[['WordPress connection','Connected'],['Plugin version',r.version||'Unknown'],['WordPress',r.wordpress||'Unknown'],['PHP',r.php||'Unknown'],['HTTPS',r.https?'Enabled':'Not detected — check hosting'],['Image validation',r.imageValidation?'Available':'Unavailable'],['Saved server revision',String(r.revision)],['Local revision',String(state.revision)],['Workspace save status',err?'Save failed':busy||dirty?'Pending':'No pending changes']];show('System health',`<p>Configuration check only. No external API request or billing check was made.</p><dl class="ms-health">${rows.map(([a,b])=>'<dt>'+e(a)+'</dt><dd>'+e(b)+'</dd>').join('')}</dl><h3>Optional services</h3><dl class="ms-health">${Object.entries(r.providers||{}).map(([k,v])=>'<dt>'+e(providerLabels[k]||k)+'</dt><dd>'+e(v.configured?(v.ready?'Configured · ':'Local cap reached · ')+v.used+(v.limit===0?' (provider-managed limit)':'/'+v.limit)+' attempts this '+v.period:'Not configured')+'</dd>').join('')}</dl><p>Configured does not mean credentials or free-plan allowance have been verified. No keys, contact details or campaign text are displayed.</p>`,btn('Check again','diagnostics')+btn('Close','close','primary'));}catch(ex){if(modal===ref)show('System health',`<p role="alert">${e(ex.message)}</p><p>Keep your workspace open if you have unsaved changes. Export a backup before reloading.</p>`,btn('Check again','diagnostics','primary')+btn('Export workspace','export')+btn('Close','close'));}finally{diagnosticBusy=false;}}
 function stageSummary(x){const stage=M.steps.find(s=>s.id===view)||M.next(x),a=stage?M.guidedNext(x,stage.id):null,ts=stage?M.taskList(x,stage.id):[],done=ts.filter(t=>t.done).length;return `<section class="ms-stage-summary ms-guided-next"><div><span class="ms-eyebrow">NEXT ACTION</span><strong>${e(stage&&x.done[stage.id]?'Stage completed':a?.title||'All campaign stages completed')}</strong><small>${e(stage&&x.done[stage.id]?'Continue when ready.':a?.detail||'Review results or start another campaign')}</small>${stage?stagePosition(x,stage.id):''}<small>${stage?e(done+' of '+ts.length+' tasks complete') : ''}</small></div><div class="ms-stage-actions">${stage&&x.done[stage.id]?btn('Continue campaign','resume-campaign','primary'):stage?btn(M.guideAction(x,a).label,'guided-do:'+stage.id,'primary'):btn('Review results','step:review','primary')}${stage?btn('Guide me through this stage','guide:'+stage.id,'quiet'):''}<details><summary>Other options</summary>${stage&&a.taskId&&!(stage.id==='research'&&x.contacts.length)?btn('I have completed this action','guided-confirm:'+stage.id):''}${btn('Campaign overview','step:overview')}${btn('Help with this screen','help')}</details></div></section>`;}
 
-let calendarRecords=[],calendarLoaded=false,calendarLimited=false,calendarBusy=false,calendarError='',calendarFilter='priority',calendarWeek=0,phoneCalendarFilter='all',phoneCalendarRange='agenda';
+const recentBufferReceipts=new Map();
+let calendarRecords=[],calendarLoaded=false,calendarLimited=false,bufferConfigured=null,calendarBusy=false,calendarError='',calendarFilter='priority',calendarWeek=0,phoneCalendarFilter='all',phoneCalendarRange='agenda';
 const pubLabels={draft:'Needs your review',ready:'Ready to schedule',scheduled:'Scheduled',sending:'Buffer is sending',published:'Published by Buffer',marked:'Marked published in Buffer',reminder:'Mobile reminder — action needed',approval:'Awaiting approval in Buffer',error:'Publishing problem',uncertain:'Check publishing status',manual:'Ready for manual publication',manualPlanned:'Manual reminder planned',manualCheck:'Phone handover — check publication',manualDone:'Manually recorded as published'};
 const pubAdvice={draft:'Open the draft, review the caption and media, and approve it.',ready:'Your content is approved. Choose an account and publishing time.',scheduled:'Buffer has scheduled this post. Check its status after the due time.',sending:'Buffer is processing this post. Check again before taking further action.',published:'Buffer reports successful automatic publication. Next, review actual performance.',marked:'Someone marked this reminder as published in Buffer. Check the live post if unsure.',reminder:'Open the Buffer mobile notification and finish publishing on your phone.',approval:'Open Buffer and approve the draft if appropriate.',error:'Open Buffer to investigate the error. Do not create a duplicate post.',uncertain:'Check Buffer before attempting publication again. The previous outcome is not confirmed.',manual:'Download the approved Story artwork, add the link sticker and publish in the social app. Record completion only after checking the live Story.',manualCheck:'Check whether the earlier phone post is live before publishing again.',manualPlanned:'Publish using your phone at the planned time. Add a calendar alert if needed; Studio does not send a notification itself.',manualDone:'You recorded manual publication. This is not a platform verification.'};
 function calendarDate(v){const d=new Date(v);return v&&Number.isFinite(+d)?d.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'No confirmed date';}
@@ -561,9 +687,11 @@ function smartScheduleMarkup(){
 }
 function reviewSuggestedDay(arg){
  if(busy||dirty||err||calendarBusy||publishingBusy||mediaSaving)return studioAlert('Finish saving or checking your workspace first.');
- const [cid,did]=arg.split('|'),p=M.schedulingInsights(state.campaigns,calendarRecords,M.today(),calendarLoaded&&!calendarLimited),r=p.issues.find(z=>z.campaignId===cid&&z.draftId===did&&z.alternative),x=state.campaigns.find(c=>c.id===cid),d=x?.drafts.find(z=>z.id===did);
- if(!r||!M.canChangeSuggestedDay(x,d,calendarRecords,p.known))return studioAlert('This suggestion is no longer available. Reload the publishing calendar.');
- show('Change suggested publishing day','<div class="ms-context-guide"><strong>'+e(x.name)+' · '+e(d.kind)+'</strong><p>Current plan: '+e(r.date?date(r.date):'No date chosen')+'</p><p>Suggested day: <strong>'+e(date(r.alternative))+'</strong></p></div><p>This changes one draft’s suggested day only. It does not schedule a post, move any other draft, change approval or edit its caption. Check time-sensitive wording before publishing.</p><p data-suggestion-status role="status"></p>',btn('Save suggested day','schedule-accept','primary')+btn('Cancel','close','quiet'),{lesson:false,simpleGuide:true,scheduleSuggestion:{cid,did,expected:String(d.packageDate||''),proposed:r.alternative}});
+ const [cid,did,bid]=arg.split('|'),day=M.today(),known=calendarLoaded&&!calendarLimited,x=state.campaigns.find(c=>c.id===cid),d=x?.drafts.find(z=>z.id===did);
+ const missed=bid&&x?M.dexMissedDay(state.campaigns,calendarRecords,x,M.batchGroups(x).find(g=>g.id===bid),day,known):null;
+ const r=bid?(missed?.draft.id===did&&missed.alternative?{date:d.packageDate,alternative:missed.alternative}:null):M.schedulingInsights(state.campaigns,calendarRecords,day,known,{campaignId:cid,draftId:did}).issues.find(z=>z.alternative);
+ if(!r||!M.canChangeSuggestedDay(x,d,calendarRecords,known))return studioAlert('This suggestion is no longer available. Reload the publishing calendar.');
+ show('Change suggested publishing day','<div class="ms-context-guide"><strong>'+e(x.name)+' · '+e(d.kind)+'</strong><p>Current plan: '+e(r.date?date(r.date):'No date chosen')+'</p><p>Suggested day: <strong>'+e(date(r.alternative))+'</strong></p></div><p>This changes one draft’s suggested day only. It does not schedule a post, move any other draft, change approval or edit its caption. Check time-sensitive wording before publishing.</p><p data-suggestion-status role="status"></p>',btn('Save suggested day','schedule-accept','primary')+btn('Cancel','close','quiet'),{lesson:false,simpleGuide:true,scheduleSuggestion:{cid,did,bid,expected:String(d.packageDate||''),proposed:r.alternative}});
 }
 async function acceptSuggestedDay(){
  const ref=modal,v=ref?.scheduleSuggestion;if(!v||ref.scheduleChecking||busy||dirty||err||calendarBusy||publishingBusy||mediaSaving)return;
@@ -572,8 +700,11 @@ async function acceptSuggestedDay(){
  try{
   const r=await request('dtrms_pub_calendar',{revision:String(state.revision||0)});if(modal!==ref)return;
   applyCalendarSnapshot(r);
-  if(busy||dirty||err||publishingBusy||mediaSaving||!M.suggestedDayChange(state.campaigns,calendarRecords,v.cid,v.did,v.expected,v.proposed,M.today(),calendarLoaded&&!calendarLimited)){st.textContent='The suggestion has changed or the post has a publishing record or reminder. Nothing was changed. Close and review the calendar again.';return;}
-  const x=state.campaigns.find(c=>c.id===v.cid),d=x.drafts.find(z=>z.id===v.did);d.packageDate=v.proposed;
+  const day=M.today(),known=calendarLoaded&&!calendarLimited,x=state.campaigns.find(c=>c.id===v.cid),d=x?.drafts.find(z=>z.id===v.did);
+  const missed=v.bid&&x?M.dexMissedDay(state.campaigns,calendarRecords,x,M.batchGroups(x).find(g=>g.id===v.bid),day,known):null;
+  const valid=v.bid?missed?.draft.id===v.did&&missed.alternative===v.proposed&&d?.packageDate===v.expected:M.suggestedDayChange(state.campaigns,calendarRecords,v.cid,v.did,v.expected,v.proposed,day,known);
+  if(busy||dirty||err||publishingBusy||mediaSaving||!valid){st.textContent='The suggestion has changed or the post has a publishing record or reminder. Nothing was changed. Close and review the promotion or calendar again.';return;}
+  d.packageDate=v.proposed;
   close(true);await confirmedChange(()=>show('Suggested day saved','<p>'+e(d.kind)+' · '+e(date(v.proposed))+'</p><p>Your draft plan has been updated. No post was published or scheduled.</p>',btn('Done','close','primary'),{lesson:false,simpleGuide:true}));
  }catch(ex){if(modal===ref){calendarLoaded=false;st.textContent='Could not verify publishing records. No date was changed. '+ex.message;}}
  finally{ref.scheduleChecking=false;if(button.isConnected)button.disabled=false;}
@@ -616,12 +747,14 @@ async function openPreferredPublishing(arg){
  if(route==='server'&&!M.manualReminder(d)){current=cid;show('Checking your post','<p role="status">Checking existing publishing records…</p>',btn('Cancel','close'),{lesson:false,simpleGuide:true});if(await freshPublishingChoice(cid,did,'server'))await phoneStartScheduling(arg,true);return;}
  await publishingChoice(arg);
 }
-function phoneCalendarAction(r){
+function phoneCalendarAction(r,one=false){
  if((!calendarLoaded||calendarLimited)&&!r.receipt)return btn('Check publishing records','phone-preview-check','primary',calendarBusy?'disabled':'');
  if(r.receipt)return r.receipt.id?btn('Check live status','phone-cal-refresh:'+r.key,['published','marked'].includes(r.status)?'quiet':'primary',calendarBusy?'disabled':''):btn('Resolve previous attempt','pub-recover:'+r.key,'primary');
  const id=r.campaign+'|'+r.draft;
  if(r.status==='manualCheck')return btn('Check phone publication','publish-choice:'+id,'primary');
+ if(r.status==='manualPlanned'&&one)return btn('Open phone reminder','phone-cal-preview:d|'+id,'primary');
  if(r.status==='manualPlanned')return btn('Publish using my phone','phone-share-direct:'+id,'primary')+btn('Manage reminder','manual-plan:'+id,'quiet');
+ if((r.status==='ready'||r.status==='manual')&&one)return btn('Choose how to publish','publish-choice:'+id,'primary');
  if(r.status==='ready'||r.status==='manual'){const x=state.campaigns.find(z=>z.id===r.campaign),d=x?.drafts.find(z=>z.id===r.draft);return x&&d&&!calendarBusy?preferredPublishButton(x,d,'Choose how to publish'):btn('Choose how to publish','publish-choice:'+id,'primary',calendarBusy?'disabled':'');}
  if(r.status==='draft')return btn('Review draft','phone-cal-draft:'+id,'primary');
 
@@ -637,19 +770,52 @@ function platformMark(kind){
  const colour=name.includes('instagram')?'#ae2365':name.includes('facebook')?'#1759bc':'#192335';
  return '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:5px;color:'+colour+'">'+icon+'</svg>';
 }
+function campaignGlyph(type){const shapes={release:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M6 12a6 6 0 0 1 6-6m0 12a6 6 0 0 0 6-6"/>',course:'<path d="m3 8 9-5 9 5-9 5-9-5zm4 3v6c3 3 7 3 10 0v-6m4-3v8"/>',event:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/>',general:'<path d="m3 10 18-7-7 18-3-8-8-3zm8 3L21 3"/>'};return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+shapes[campaignTone(type)]+'</svg>';}
 function nextCampaignCard(){
  const today=M.today(),until=M.offsetDate(today,30);
  const next=state.campaigns.filter(x=>x.date>=today&&x.date<=until&&M.next(x)).sort((a,b)=>a.date.localeCompare(b.date))[0];
  if(!next)return '';
  const days=Math.round((Date.parse(next.date)-Date.parse(today))/86400000);
  const when=days===0?'Today':days===1?'Tomorrow':'In '+days+' days';
- return `<button type="button" class="ms-upcoming" data-action="open:${e(next.id)}"><span><small>${e(next.type)} · ${when}</small><strong>${e(next.name)}</strong><small>${e(date(next.date))} · ${e(M.next(next).title)}</small></span><span aria-hidden="true">›</span></button>`;
+ return `<button type="button" class="ms-upcoming" data-campaign-tone="${campaignTone(next.type)}" data-action="open:${e(next.id)}">${front?'<span class="ms-upcoming-icon">'+campaignGlyph(next.type)+'</span>':''}<span class="ms-upcoming-copy"><small>${e(next.type)} · ${when}</small><strong>${e(next.name)}</strong><small>${e(date(next.date))} · ${e(M.next(next).title)}</small></span><span aria-hidden="true">›</span></button>`;
+}
+const phoneCalendarViews=[
+ ['priority','Needs action','Review or check a post','attention'],
+ ['planned','Scheduled','Buffer and phone reminders','planned'],
+ ['all','All posts','Drafts and publishing history','all']
+];
+const phoneCalendarExtra=[['check','Check status'],['review','Review drafts'],['ready','Ready to publish'],['scheduled','Buffer queue'],['manual','Phone reminders'],['published','Published']];
+function phoneCalendarFilters(count,campaign,start,end){
+ const tiles=phoneCalendarViews.map(([k,label,help,tone])=>`<button type="button" class="ms-agenda-tile" data-agenda-tone="${tone}" data-action="phone-cal-filter:${k}" aria-pressed="${phoneCalendarFilter===k}"><strong>${label}</strong><span class="ms-agenda-total">${count(k)}</span><small>${help}</small></button>`).join('');
+ const narrowed=!!campaign||phoneCalendarRange==='week'||phoneCalendarExtra.some(([k])=>k===phoneCalendarFilter);
+ const week=phoneCalendarRange==='week'?'<div class="ms-week-swipe" data-week-swipe><div class="ms-links">'+btn('Previous','calendar-week:-1')+btn('This week','calendar-week:0')+btn('Next','calendar-week:1')+'</div><p>'+e(date(start))+' – '+e(date(end))+'</p><small>Swipe left or right to change week</small></div>':'';
+ return '<div class="ms-agenda-tiles" role="group" aria-label="Quick views">'+tiles+'</div><details class="ms-agenda-options" data-tool-group="calendar-filters"'+(narrowed?' open':'')+'><summary>More filters'+(narrowed?' <small>Filters on</small>':'')+'</summary>'+calendarCampaignPicker()+
+ '<div class="ms-phone-filters" role="group" aria-label="Date range">'+btn('All dates','phone-cal-range:agenda',phoneCalendarRange==='agenda'?'primary':'quiet','aria-pressed="'+String(phoneCalendarRange==='agenda')+'"')+btn('Week view','phone-cal-range:week',phoneCalendarRange==='week'?'primary':'quiet','aria-pressed="'+String(phoneCalendarRange==='week')+'"')+'</div>'+week+
+ '<div class="ms-phone-filters ms-agenda-statuses" role="group" aria-label="Filter by exact status">'+phoneCalendarExtra.map(([k,label])=>btn(label+' ('+count(k)+')','phone-cal-filter:'+k,phoneCalendarFilter===k?'primary':'quiet','aria-pressed="'+String(phoneCalendarFilter===k)+'"')).join('')+'</div>'+(narrowed?btn('Reset calendar filters','phone-cal-reset','quiet'):'')+'</details>';
+}
+function phoneCalendarEmpty(rows,known){
+ if(!known)return '<p>Check saved records above to see which posts need attention.</p>';
+ if(!rows.length&&!calendarCampaignFilter)return '<p>No social posts yet. Create a draft first; it will appear here when saved.</p>'+btn('Create a post',state.campaigns.length?'flow-start':'flow-new','primary');
+ if(phoneCalendarRange==='week'||calendarCampaignFilter||phoneCalendarExtra.some(([k])=>k===phoneCalendarFilter))return '<p>No posts match these filters.</p>'+btn('Reset calendar filters','phone-cal-reset','quiet');
+ if(phoneCalendarFilter==='priority')return '<p>Nothing needs attention here. See what’s scheduled or browse all posts.</p>'+btn('View all posts','phone-cal-filter:all','quiet');
+ if(phoneCalendarFilter==='planned')return '<p>Nothing scheduled yet. Suggested dates are plans, not bookings.</p>'+btn('View all posts','phone-cal-filter:all','quiet');
+ return '<p>No posts in this view.</p>';
 }
 function phoneCalendarPage(){
- const rows=M.publishingRows(state.campaigns,calendarRecords).filter(r=>!calendarCampaignFilter||r.campaign===calendarCampaignFilter),priority=M.nextPublishingAction(rows),groups=M.publishingAgenda(rows,phoneCalendarFilter),start=M.offsetDate(M.today(),-((new Date().getDay()+6)%7)+calendarWeek*7),end=M.offsetDate(start,6);
- const visible=phoneCalendarRange==='week'?groups.filter(g=>g.day&&g.day>=start&&g.day<=end):groups;
- const count=k=>calendarLoaded&&!calendarLimited&&!calendarBusy?M.publishingAgenda(rows,k).filter(g=>phoneCalendarRange!=='week'||g.day&&g.day>=start&&g.day<=end).reduce((n,g)=>n+g.items.length,0):'—';
- return campaignWorkspaceLinks(state.campaigns.find(z=>z.id===calendarCampaignFilter),'calendar')+panel('Your next publishing action',`<p role="status" id="ms-phone-calendar-status">${e(calendarError||(calendarBusy?'Loading saved records…':calendarLoaded?'Saved records loaded.':'Publishing records not loaded.'))}</p>${calendarBusy?'':!calendarLoaded||calendarLimited?btn('Load publishing records','calendar-load','primary'):priority?`<h3>${e(M.publishingReceiptNeedsCheck(priority)&&['scheduled','sending'].includes(priority.status)?'Check scheduled post status':pubLabels[priority.status])}</h3><p>${e(priority.kind)} · ${e(priority.campaignName)}</p>${phoneCalendarAction(priority)}`:'<p>No outstanding publishing decisions.</p>'}${calendarBulkButton()}${calendarLimited?'<p>Older records are not loaded. Check Buffer before scheduling.</p>':''}<details><summary>Connection and calendar settings</summary>${btn('Reload saved records','calendar-load','quiet',calendarBusy?'disabled':'')}${btn('Connect or check Buffer','pub-setup','quiet')}<p><a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer">Manage actual schedules in Buffer ↗</a></p></details>`,'ms-guide ms-phone-calendar-guide')+panel('Your publishing agenda',`${calendarCampaignPicker()}<div class="ms-phone-filters ms-agenda-statuses">${[['all','All'],['check','Check'],['review','Review'],['ready','Ready'],['scheduled','Queued'],['manual','Reminders'],['published','Published']].map(([k,label])=>btn(label+' ('+count(k)+')','phone-cal-filter:'+k,phoneCalendarFilter===k?'primary':'quiet','aria-pressed="'+String(phoneCalendarFilter===k)+'"')).join('')}</div><div class="ms-phone-filters">${btn('All dates','phone-cal-range:agenda',phoneCalendarRange==='agenda'?'primary':'quiet','aria-pressed="'+String(phoneCalendarRange==='agenda')+'"')}${btn('Week view','phone-cal-range:week',phoneCalendarRange==='week'?'primary':'quiet','aria-pressed="'+String(phoneCalendarRange==='week')+'"')}</div>${phoneCalendarRange==='week'?'<div class="ms-week-swipe" data-week-swipe><div class="ms-links">'+btn('Previous','calendar-week:-1')+btn('This week','calendar-week:0')+btn('Next','calendar-week:1')+'</div><p>'+e(date(start))+' – '+e(date(end))+'</p><small>Swipe left or right to change week</small></div>':''}<p class="ms-muted">Local time. Suggested dates are not bookings.</p><div class="ms-calendar-days ms-phone-agenda">${visible.map(g=>`<section><h3>${g.day?e(date(g.day))+(g.day===M.today()?' · Today':''):'No date yet'}</h3>${g.items.map(r=>`<button type="button" class="ms-phone-agenda-post" data-stage="${e(r.status)}" data-action="phone-cal-preview:${e(r.receipt?'r|'+r.key:'d|'+r.campaign+'|'+r.draft)}"><span class="ms-phone-thumb" data-agenda-thumb data-campaign="${e(r.campaign)}" data-draft="${e(r.draft)}" data-receipt="${e(r.receipt?r.key:'')}" data-snapshot="${r.receipt?.hasPreview?'yes':'no'}"><span aria-hidden="true">${isMusicKind(r.kind)?'▶':'▧'}</span><img alt="" hidden></span><span class="ms-phone-post-copy"><strong>${platformMark(r.kind)}${e(r.kind)}</strong><small>${e(r.campaignName)}${r.channel?' · '+e(r.channel):''}</small><small>${r.due?e(calendarDate(r.due))+(r.status==='manualPlanned'?' · manual reminder':''):r.manualPublishedOn?'Recorded manually':r.suggested?'Suggested — not scheduled':'No time chosen'}</small><span class="ms-publish-state ms-publish-${e(r.status)}">${e(pubLabels[r.status])}</span></span><span aria-hidden="true">›</span></button>`).join('')}</section>`).join('')||'<p>No posts in this view.</p>'}</div>`,'ms-agenda-panel')+smartSchedulePanel();
+ const campaign=state.campaigns.find(z=>z.id===calendarCampaignFilter),rows=M.publishingRows(state.campaigns,calendarRecords).filter(r=>!campaign||r.campaign===campaign.id),known=calendarLoaded&&!calendarLimited&&!calendarBusy,priority=known?M.nextPublishingAction(rows):null;
+ const start=M.offsetDate(M.today(),-((new Date().getDay()+6)%7)+calendarWeek*7),end=M.offsetDate(start,6);
+ const day=M.today(),now=Date.now(),cached=new Map(),showRows=k=>{
+  if(!cached.has(k))cached.set(k,M.publishingAgenda(rows,k,day,now).filter(g=>phoneCalendarRange!=='week'||g.day&&g.day>=start&&g.day<=end));
+  return cached.get(k);
+ };
+ const visible=showRows(phoneCalendarFilter),count=k=>known?showRows(k).reduce((n,g)=>n+g.items.length,0):'—';
+ const viewLabel=[...phoneCalendarViews,...phoneCalendarExtra].find(([k])=>k===phoneCalendarFilter)?.[1]||'All posts';
+ const next=calendarBusy?'<p>Checking your saved posts. Nothing is sent.</p>':!known?'<p>Check for earlier posts before publishing again. This won’t send anything.</p>'+btn('Load publishing records','calendar-load','primary'):priority?`<h3>${e(M.publishingReceiptNeedsCheck(priority)&&['scheduled','sending'].includes(priority.status)?'Check scheduled post status':pubLabels[priority.status])}</h3><p><strong>${e(priority.kind)}</strong> · ${e(priority.campaignName)}</p><p>${e(pubAdvice[priority.status])}</p>${phoneCalendarAction(priority,true)}`:'<p>No outstanding publishing decisions.</p>';
+ const guide=panel('Your next publishing action',`<div class="ms-agenda-next" data-agenda-lead="${priority&&M.publishingWorkRows([priority],'check').length?'check':'next'}">${next}</div><small role="status" id="ms-phone-calendar-status">${e(calendarError||(calendarBusy?'Loading saved records…':calendarLoaded?'Saved records loaded.':'Publishing records not loaded.'))}</small>${calendarLimited?'<p>Older records are not loaded. Check Buffer before scheduling.</p>':''}`,'ms-guide ms-phone-calendar-guide');
+ const connection=`<details class="ms-panel ms-agenda-connection" data-tool-group="calendar-connection"><summary>Connection and calendar settings</summary>${btn('Reload saved records','calendar-load','quiet',calendarBusy?'disabled':'')}${calendarBulkButton()}${btn('Connect or check Buffer','pub-setup','quiet')}<p><a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer">Manage actual schedules in Buffer ↗</a></p></details>`;
+ const resultCount=count(phoneCalendarFilter);
+ const result=known?resultCount+' '+(resultCount===1?'post':'posts')+' · '+viewLabel+(campaign?' · '+campaign.name:'')+(phoneCalendarRange==='week'?' · '+date(start)+' to '+date(end):''):'Counts available after records are checked.';
+ return campaignWorkspaceLinks(campaign,'calendar')+guide+panel('Your publishing agenda',`${phoneCalendarFilters(count,campaign,start,end)}<p class="ms-agenda-result" role="status">${e(result)}</p><p class="ms-muted">Suggested dates are not bookings. Times are shown in your local time.</p><div class="ms-calendar-days ms-phone-agenda">${visible.map(g=>`<section><h3>${g.day?e(date(g.day))+(g.day===M.today()?' · Today':''):'No date yet'}</h3>${g.items.map(r=>`<button type="button" class="ms-phone-agenda-post" data-stage="${e(r.status)}" data-action="phone-cal-preview:${e(r.receipt?'r|'+r.key:'d|'+r.campaign+'|'+r.draft)}"><span class="ms-phone-thumb" data-agenda-thumb data-campaign="${e(r.campaign)}" data-draft="${e(r.draft)}" data-receipt="${e(r.receipt?r.key:'')}" data-snapshot="${r.receipt?.hasPreview?'yes':'no'}"><span aria-hidden="true">${isMusicKind(r.kind)?'▶':'▧'}</span><img alt="" hidden></span><span class="ms-phone-post-copy"><strong>${platformMark(r.kind)}${e(r.kind)}</strong><small>${e(r.campaignName)}${r.channel?' · '+e(r.channel):''}</small><small>${r.due?e(calendarDate(r.due))+(r.status==='manualPlanned'?' · manual reminder':''):r.manualPublishedOn?'Recorded manually':r.suggested?'Suggested — not scheduled':'No time chosen'}</small><span class="ms-publish-state ms-publish-${e(r.status)}">${e(pubLabels[r.status])}</span></span><span aria-hidden="true">›</span></button>`).join('')}</section>`).join('')||'<div class="ms-agenda-empty">'+phoneCalendarEmpty(rows,known)+'</div>'}</div>`,'ms-agenda-panel')+connection+smartSchedulePanel();
 }
 // Native swipe is deliberately scoped to the week label, never an editor or publish control.
 let weekSwipe=null;
@@ -662,37 +828,94 @@ async function phoneCalendarPreview(id,gallery=null){
  show(r.kind,`${galleryMarkup(gallery)}<div class="ms-phone-full-preview"><p class="ms-eyebrow">${e(r.campaignName)} · ${e(pubLabels[r.status])}</p><p>${r.channel?e(r.channel)+' · ':''}${r.due?e(calendarDate(r.due))+(r.status==='manualPlanned'?' · manual reminder':''):r.manualPublishedOn?'Recorded on '+e(date(r.manualPublishedOn)):r.suggested?'Suggested '+e(date(r.suggested))+' — not scheduled':'No publishing time selected'}</p><div class="ms-phone-preview-image" data-post-swipe><img id="ms-agenda-image" alt="Post artwork" hidden><p id="ms-agenda-status" role="status">Opening preview…</p></div>${!r.receipt&&isMusicKind(d?.kind)?savedVideoMarkup(d):''}<p class="ms-phone-caption" data-post-swipe id="ms-agenda-caption"></p>${link?'<p>Destination: <a href="'+e(link)+'" target="_blank" rel="noopener noreferrer">'+e(link)+'</a></p>':''}<p>${e(pubAdvice[r.status])}</p></div><div class="ms-phone-preview-actions">${front?'':phoneCalendarAction(r)}${crossPlatformButton(state.campaigns.find(x=>x.id===r.campaign),d)}<details><summary>Other options</summary>${r.receipt?'<a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer">Open Buffer to change date or cancel ↗</a>':''}${r.exists&&!['manualDone','published','marked'].includes(r.status)?btn('Open saved draft','phone-cal-draft:'+r.campaign+'|'+r.draft):''}${r.status==='manual'?btn('Record manual publication','phone-cal-manual:'+r.campaign+'|'+r.draft):''}</details></div>`,front?phoneCalendarAction(r):'',{lesson:false,simpleGuide:true,phonePreview:true,previewGallery:gallery,previewMedia:!r.receipt&&isMusicKind(d?.kind)&&d.videoId?{id:d.videoId,kind:'Finished video',name:d.kind}:null});
  const ref=modal;try{const v=await calendarPreviewData({dataset:{campaign:r.campaign,draft:r.draft,receipt:r.receipt?r.key:'',snapshot:r.receipt?.hasPreview?'yes':'no'}});if(modal!==ref)return;const img=root.querySelector('#ms-agenda-image');if(v.image){img.src=v.image;img.hidden=false;}root.querySelector('#ms-agenda-caption').textContent=v.text;root.querySelector('#ms-agenda-status').textContent=v.label;}catch(ex){if(modal===ref)root.querySelector('#ms-agenda-status').textContent='Preview unavailable. Reopen to retry or check Buffer.';}
 }
+// A card may leave the screen while waiting behind two slow artwork reads.
+// Keep observing until its job really begins, so scrolling back can queue it again.
+function observeCardArtwork(nodes,load,phoneLead=0){
+ if(typeof IntersectionObserver==='undefined'){nodes.slice(0,12).forEach(el=>backgroundPreview(el,()=>load(el)));return null;}
+ const narrow=front&&window.matchMedia('(max-width: 740px)').matches;
+ const targets=new Map(nodes.map(el=>[narrow?el.closest('.ms-mobile-campaign-tile,.ms-campaign-mobile-card')||el:el,{el,visible:false,pending:false}]));
+ let connected=true;
+ const observer=new IntersectionObserver(entries=>{
+  for(const entry of entries){
+   const target=entry.target,card=targets.get(target);
+   if(!connected||!card)continue;
+   card.visible=entry.isIntersecting&&entry.intersectionRatio>0;
+   if(!card.visible||card.pending||!target.isConnected)continue;
+   card.pending=true;
+   let started=false;
+   const valid=()=>{
+    if(!connected||!card.el.isConnected||sessionMismatch)return false;
+    if(!narrow)return true;
+    if(!card.visible)return false;
+    // The scroll position can change before IntersectionObserver delivers the exit event.
+    const rect=target.getBoundingClientRect();
+    return rect.bottom>0&&rect.top<window.innerHeight+phoneLead&&rect.right>0&&rect.left<window.innerWidth;
+   };
+   const finish=()=>{
+    card.pending=false;
+    if(!started&&connected&&card.visible&&target.isConnected&&!sessionMismatch){
+     // Refresh a previously intersecting target when layout beat the observer callback.
+     card.visible=false;observer.unobserve(target);observer.observe(target);
+    }
+   };
+   queuePreview(()=>{
+    started=true;observer.unobserve(target);targets.delete(target);return load(card.el);
+   },valid).then(finish,finish);
+  }
+ },{rootMargin:narrow?'0px 0px '+phoneLead+'px 0px':'100px',threshold:0.001});
+ targets.forEach((card,target)=>observer.observe(target));
+ return {disconnect(){connected=false;observer.disconnect();targets.clear();}};
+}
 let agendaObserver=null,desktopCalendarObserver=null;
-function hydrateAgendaThumbs(){agendaObserver?.disconnect();agendaObserver=null;const nodes=[...root.querySelectorAll('[data-agenda-thumb]')];const load=async el=>{try{const key=el.dataset.receipt?'agenda-r:'+el.dataset.receipt:'agenda-d:'+el.dataset.campaign+'|'+el.dataset.draft;const v=await backgroundPreview(el,()=>el.dataset.receipt&&el.dataset.snapshot==='yes'?rememberCalendarPreview(key,()=>calendarPreviewData(el)):calendarPreviewData(el));if(!el.isConnected||sessionMismatch||!v?.image)return;const img=el.querySelector('img');img.decoding='async';img.src=v.image;img.hidden=false;el.querySelector('span').hidden=true;el.title=v.label||'Saved artwork';}catch(ex){if(el.isConnected)el.title='Open post to retry preview.';}};if(typeof IntersectionObserver!=='undefined'){agendaObserver=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){agendaObserver?.unobserve(entry.target);load(entry.target);}}, {rootMargin:'100px'});nodes.forEach(el=>agendaObserver.observe(el));}else nodes.slice(0,12).forEach(load);}
-const calendarPreviewCache=new Map(),draftPreviewCache=new Map();
-const MAX_DRAFT_PREVIEWS=24,queuePreview=M.previewQueue(2);
+function hydrateAgendaThumbs(){agendaObserver?.disconnect();agendaObserver=null;const nodes=[...root.querySelectorAll('[data-agenda-thumb]')];const load=async el=>{try{const v=await calendarPreviewData(el);if(!el.isConnected||sessionMismatch||!v?.image)return;const img=el.querySelector('img');img.decoding='async';img.src=v.image;img.hidden=false;el.querySelector('span').hidden=true;el.title=v.label||'Saved artwork';}catch(ex){thumbnailUnavailable(el,'Open the post to retry the preview.');}};agendaObserver=observeCardArtwork(nodes,load,view==='home'?160:0);}
+// One byte budget for rendered cards and saved submission previews. Source images
+// still have their own short-lived cache; neither cache writes to the device.
+const renderedPreviewCache=M.previewImageCache({limit:24,maxBytes:1024*1024,ttl:90000});
+function clearReceiptPreviews(){renderedPreviewCache.clear(key=>key.startsWith('receipt:'));}
+function clearPrivatePreviewImages(){privatePreviewImages.clear();renderedPreviewCache.clear();}
+window.addEventListener('pagehide',clearPrivatePreviewImages);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearPrivatePreviewImages();});
+
+const queuePreview=M.previewQueue(2);
 function backgroundPreview(el,run){return queuePreview(run,()=>el.isConnected&&!sessionMismatch);}
-function rememberCalendarPreview(key,create){let pending=calendarPreviewCache.get(key);if(pending){calendarPreviewCache.delete(key);calendarPreviewCache.set(key,pending);return pending;}pending=Promise.resolve().then(create);calendarPreviewCache.set(key,pending);while(calendarPreviewCache.size>MAX_DRAFT_PREVIEWS)calendarPreviewCache.delete(calendarPreviewCache.keys().next().value);pending.catch(()=>{if(calendarPreviewCache.get(key)===pending)calendarPreviewCache.delete(key);});return pending;}
-function cachedDraftPreview(key,create){let pending=draftPreviewCache.get(key);if(pending){draftPreviewCache.delete(key);draftPreviewCache.set(key,pending);return pending;}pending=Promise.resolve().then(create);draftPreviewCache.set(key,pending);while(draftPreviewCache.size>MAX_DRAFT_PREVIEWS)draftPreviewCache.delete(draftPreviewCache.keys().next().value);pending.catch(()=>{if(draftPreviewCache.get(key)===pending)draftPreviewCache.delete(key);});return pending;}
+function cachedRenderedPreview(key,create){
+ if(document.hidden||sessionMismatch||sessionIssue)return create();
+ return renderedPreviewCache.get(key,create,v=>v.image?2*(key.length+v.image.length+(v.text||'').length+(v.label||'').length):0);
+}
 function previewThumbnail(canvas,releaseSource=false){const out=document.createElement('canvas'),scale=Math.min(1,480/Math.max(canvas.width,canvas.height));try{out.width=Math.max(1,Math.round(canvas.width*scale));out.height=Math.max(1,Math.round(canvas.height*scale));out.getContext('2d').drawImage(canvas,0,0,out.width,out.height);return out.toDataURL('image/jpeg',0.72);}finally{out.width=out.height=1;if(releaseSource)canvas.width=canvas.height=1;}}
-async function campaignLogo(x){const id=M.validLogoId(x?.identity?.logoId);return id?(await loadMedia(id)).image:null;}
-async function savedPostCanvas(x,d,previewBrand=brand(x),maxEdge){
- const o=M.promotionOptions(x,d,d.kind),A=window.DTRMSArt,canvas=document.createElement('canvas'),image=d.imageId?(await loadMedia(d.imageId)).image:null,design={...A.defaults(x,previewBrand),format:o.postFormat,theme:o.postTheme,fit:o.postImageFit,cta:o.postPhase===M.instagramPhases[0]?'Coming soon':o.postPhase===M.instagramPhases[1]?'Out now':'Discover more'};
- if(image&&o.postImageMode==='Image only')A.drawImageOnly(canvas,o.postFormat,o.postTheme,image,o.postImageFit,maxEdge);else A.draw(canvas,design,image,await campaignLogo(x),maxEdge);
+async function campaignLogo(x,readImage=loadMedia){const id=M.validLogoId(x?.identity?.logoId);return id?(await readImage(id)).image:null;}
+async function savedPostCanvas(x,d,previewBrand=brand(x),maxEdge,readImage=loadMedia){
+ const o=M.promotionOptions(x,d,d.kind),A=window.DTRMSArt,canvas=document.createElement('canvas'),useLogo=o.postImageMode!=='Image only'||!d.imageId,[image,logo]=await Promise.all([d.imageId?readImage(d.imageId).then(result=>result.image):null,useLogo?campaignLogo(x,readImage):null]),design={...A.defaults(x,previewBrand),format:o.postFormat,theme:o.postTheme,fit:o.postImageFit,cta:o.postPhase===M.instagramPhases[0]?'Coming soon':o.postPhase===M.instagramPhases[1]?'Out now':'Discover more'};
+ if(image&&o.postImageMode==='Image only')A.drawImageOnly(canvas,o.postFormat,o.postTheme,image,o.postImageFit,maxEdge);else A.draw(canvas,design,image,logo,maxEdge);
  return canvas;
 }
 async function calendarPreviewData(el){
  if(sessionMismatch)throw Error('Sign in with the original account before opening previews.');
  const {campaign,draft,receipt,snapshot}=el.dataset,x=state.campaigns.find(z=>z.id===campaign),d=x?.drafts.find(z=>z.id===draft);
- if(receipt&&snapshot==='yes'){try{const r=await request('dtrms_pub_preview',{key:receipt});if(r.image||!d)return {image:r.image||'',text:r.text||'',label:r.video?'Submitted video cover (not a video frame); check Buffer for live content.':'Artwork and caption at submission; later Buffer edits are not reflected.'};}catch(ex){if(sessionMismatch||!d||![404,400].includes(ex.httpStatus))throw ex;}/* Legacy/missing snapshot: explicitly labelled current draft fallback below. */}
+ if(receipt&&snapshot==='yes'){
+  try{
+   const receiptId=calendarRecords.find(row=>row.key===receipt)?.receipt?.id;
+   const read=async()=>{
+    const r=await request('dtrms_pub_preview',{key:receipt});
+    return {image:r.image||'',text:r.text||'',label:r.video?'Submitted video cover (not a video frame); check Buffer for live content.':'Artwork and caption at submission; later Buffer edits are not reflected.'};
+   };
+   const saved=await (receiptId?cachedRenderedPreview('receipt:'+JSON.stringify([receipt,receiptId]),read):read());
+   if(saved.image||!d)return saved;
+  }catch(ex){if(sessionMismatch||!d||![404,400].includes(ex.httpStatus))throw ex;}
+  // A missing submission snapshot is never replaced in the cache by today's draft.
+ }
  if(!d||!M.promotionProfile(d.kind))return {image:'',text:'',label:'No saved preview. Open Buffer to see the queued post.'};
  if(sessionMismatch)throw Error('Sign in with the original account before opening previews.');
  const campaignCopy={id:x.id,name:x.name,type:x.type,genre:x.genre,date:x.date,identity:x.identity},draftCopy={...d,post:{...d.post}},previewBrand=brand(x),o=M.promotionOptions(x,d,d.kind),caption=M.publicCaption(d)||'';
  // Cache only the rendered image, not wording or post identity. Each preview
  // receives its own caption; identical artwork across reused drafts shares work.
  const key=JSON.stringify(['draft-art',campaignCopy,d.imageId||'',previewBrand,o.postFormat,o.postTheme,o.postPhase,o.postImageMode,o.postImageFit]);
- const v=await cachedDraftPreview(key,async()=>{const canvas=await savedPostCanvas(campaignCopy,draftCopy,previewBrand,480);try{return {image:canvas.toDataURL('image/jpeg',.72)};}finally{canvas.width=canvas.height=1;}});
+ const v=await cachedRenderedPreview(key,async()=>{const canvas=await savedPostCanvas(campaignCopy,draftCopy,previewBrand,480,loadPreviewImage);try{return {image:canvas.toDataURL('image/jpeg',.72)};}finally{canvas.width=canvas.height=1;}});
  return {...v,text:caption,label:receipt?'Current draft only — not a verified copy of the queued post.':isMusicKind(d.kind)?'Planned video cover and wording.':'Current planned artwork and wording.'};
 }
 async function loadCalendarPreview(el){
  if(el.dataset.loaded)return;el.dataset.loaded='loading';const status=el.querySelector('.ms-cal-status');status.textContent='Loading preview…';
- const key=el.dataset.receipt?(el.dataset.snapshot==='yes'?'receipt:':'legacy:')+el.dataset.receipt:'draft:'+el.dataset.campaign+'|'+el.dataset.draft;let pending;
- try{const v=await backgroundPreview(el,()=>{pending=el.dataset.receipt&&el.dataset.snapshot==='yes'?rememberCalendarPreview(key,()=>calendarPreviewData(el)):calendarPreviewData(el);return pending;});if(!el.isConnected||sessionMismatch||!v){delete el.dataset.loaded;return;}for(const img of el.querySelectorAll('img')){if(v.image){img.decoding='async';img.src=v.image;img.hidden=false;}}if(v.image)el.querySelector('.ms-cal-thumb span').hidden=true;el.querySelector('.ms-cal-caption').textContent=v.text;status.textContent=v.label;el.dataset.loaded='yes';}catch(ex){if(calendarPreviewCache.get(key)===pending)calendarPreviewCache.delete(key);if(el.isConnected){status.textContent='Preview unavailable. Close and reopen the preview to retry, or open the saved draft or Buffer.';delete el.dataset.loaded;}}}
+ try{const v=await backgroundPreview(el,()=>calendarPreviewData(el));if(!el.isConnected||sessionMismatch||!v){delete el.dataset.loaded;return;}for(const img of el.querySelectorAll('img')){if(v.image){img.decoding='async';img.src=v.image;img.hidden=false;}}if(v.image)el.querySelector('.ms-cal-thumb span').hidden=true;el.querySelector('.ms-cal-caption').textContent=v.text;status.textContent=v.label;el.dataset.loaded='yes';}catch(ex){if(el.isConnected){status.textContent='Preview unavailable. Close and reopen the preview to retry, or open the saved draft or Buffer.';delete el.dataset.loaded;}}}
 function hydrateCalendarPreviews(){if(front){hydrateAgendaThumbs();return;}desktopCalendarObserver?.disconnect();const items=[...root.querySelectorAll('.ms-calendar-days .ms-cal-preview')];if(typeof IntersectionObserver!=='undefined'){desktopCalendarObserver=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){desktopCalendarObserver?.unobserve(entry.target);loadCalendarPreview(entry.target);}}, {rootMargin:'100px'});items.forEach(el=>desktopCalendarObserver.observe(el));}else items.slice(0,12).forEach(loadCalendarPreview);}
 function toggleCalPreview(el,open){el.querySelector('.ms-cal-pop').hidden=!open;el.querySelector('.ms-cal-thumb').setAttribute('aria-expanded',String(open));if(open)loadCalendarPreview(el);}
 root.addEventListener('pointerover',ev=>{if(ev.pointerType!=='mouse')return;const el=ev.target.closest('.ms-cal-preview');if(el&&!el.contains(ev.relatedTarget))toggleCalPreview(el,true);});
@@ -711,10 +934,24 @@ function queueDeferredCalendar(){
 }
 root.addEventListener('focusout',queueDeferredCalendar);
 root.addEventListener('close',queueDeferredCalendar,true);
+// A later list response is not a cancellation. Keep the exact confirmed
+// record if an overlapping history request omitted it or still shows it pending.
+function rememberBufferReceipt(record,session,channelId){
+ if(sessionMismatch||!record?.receipt?.id||record.receipt.state!=='queued'||record.campaign!==session.campaign||record.draft!==session.draft||record.channelId!==channelId||!M.calendarSnapshot({items:[record],limited:false}))return;
+ recentBufferReceipts.set(record.key,record);
+ const existing=calendarRecords.findIndex(r=>r.key===record.key);
+ if(existing<0)calendarRecords.push(record);else calendarRecords[existing]=record;
+}
 function applyCalendarSnapshot(value){
  const snapshot=M.calendarSnapshot(value);
  if(!snapshot){calendarLoaded=false;calendarLimited=true;throw Error('Publishing history response was incomplete. Previous records retained; check again before publishing.');}
- calendarRecords=snapshot.items;calendarLoaded=true;calendarLimited=snapshot.limited;
+ const items=new Map(snapshot.items.map(row=>[row.key,row]));
+ for(const [key,local] of recentBufferReceipts){
+  const row=items.get(key);
+  if(row?.receipt?.id===local.receipt.id&&(Date.parse(row.receipt.checkedAt)||0)>=(Date.parse(local.receipt.checkedAt)||0))recentBufferReceipts.set(key,row);
+  else items.set(key,local);
+ }
+ calendarRecords=[...items.values()];calendarLoaded=true;calendarLimited=snapshot.limited;bufferConfigured=typeof value.bufferConfigured==='boolean'?value.bufferConfigured:null;
 }
 function bufferFigures(r){
  if(r?.status!=='sent'||!r.bufferCounts)return '';
@@ -743,7 +980,7 @@ async function collectBufferFigures(){
  }catch{/* Keep saved figures until a later check succeeds. */}
  finally{bufferStatsBusy=false;if(view==='publishing'&&calendarCanRender())render();}
 }
-async function calendarLoad(){if(calendarBusy)return;calendarBusy=true;calendarError='';calendarPreviewCache.clear();if(calendarCanRender())render();try{const r=await request('dtrms_pub_calendar',{});applyCalendarSnapshot(r);}catch(ex){calendarLoaded=false;calendarError=recoveryAdvice('publishing-read').next+' Technical details: '+ex.message;}finally{calendarBusy=false;if(calendarCanRender())render();else{calendarDeferred=true;status();queueDeferredCalendar();}void collectBufferFigures();}}
+async function calendarLoad(collectFigures=true){if(calendarBusy)return;calendarBusy=true;calendarError='';clearReceiptPreviews();if(calendarCanRender())render();try{const r=await request('dtrms_pub_calendar',{});applyCalendarSnapshot(r);}catch(ex){calendarLoaded=false;calendarError=recoveryAdvice('publishing-read').next+' Technical details: '+ex.message;}finally{calendarBusy=false;if(calendarCanRender())render();else{calendarDeferred=true;status();queueDeferredCalendar();}if(collectFigures)void collectBufferFigures();}}
 function dueCalendarChecks(){
  if(!calendarLoaded||calendarLimited||calendarBusy)return [];
  const rows=M.publishingRows(state.campaigns,calendarRecords).filter(r=>!calendarCampaignFilter||r.campaign===calendarCampaignFilter);
@@ -756,7 +993,7 @@ async function refreshSavedReceipt(item){
  if(!r?.receipt||r.receipt.id!==id||typeof r.receipt.state!=='string'||!r.receipt.state)throw Error('Buffer did not confirm this post reference.');
  const latest=calendarRecords.find(z=>z.key===item.key);
  if(!latest||latest.receipt?.id!==id)throw Error('The saved publishing reference changed. Reload the calendar.');
- latest.receipt=r.receipt;item.receipt=r.receipt;calendarPreviewCache.clear();return r.receipt;
+ latest.receipt=r.receipt;item.receipt=r.receipt;if(recentBufferReceipts.has(item.key))recentBufferReceipts.set(item.key,latest);clearReceiptPreviews();return r.receipt;
 }
 async function calendarBulkCheck(){
  const items=dueCalendarChecks();if(!items.length||busy||dirty||err||publishingBusy||sessionMismatch)return;
@@ -779,9 +1016,10 @@ async function calendarBulkCheck(){
   else if(calendarCanRender())render();else{calendarDeferred=true;queueDeferredCalendar();}
  }
 }
-async function calendarRefresh(key){
+async function calendarRefresh(key,weeklyPost=''){
  if(calendarBusy)return;
  const item=calendarRecords.find(r=>r.key===key);if(!item?.receipt?.id){studioAlert('No confirmed Buffer post reference is available.');return;}
+ const back=weeklyPost?btn('Back to weekly review','dex-week-queue','primary'):btn('Done','close','primary');
  calendarBusy=true;calendarError='';
  show('Checking Buffer status','<p role="status" aria-live="polite" aria-busy="true">Checking the latest status of this post…</p>',btn('Close','close','quiet'),{lesson:false,simpleGuide:true,statusCheck:true});
  const ref=modal;let failure='';
@@ -792,8 +1030,8 @@ async function calendarRefresh(key){
   calendarBusy=false;
   if(modal===ref){
    render();
-   if(failure)show('Could not check Buffer','<p>Your previous saved status has been kept.</p><details><summary>What happened?</summary><p>'+e(failure)+'</p></details><p><a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer">Open Buffer</a></p>',btn('Try again','calendar-refresh:'+key,'primary')+btn('Done','close','quiet'),{lesson:false,simpleGuide:true,statusCheck:true});
-   else{const r=item.receipt,status=M.publicationStatus(r);show('Buffer status updated','<p><strong>'+e(pubLabels[status]||'Status not confirmed')+'</strong></p><p>'+e(item.channel||r.channel||item.kind||'Social post')+'</p>'+bufferFigures(r)+'<p>Checked '+e(calendarDate(r.checkedAt))+'</p>'+(r.sentAt?'<p>Sent: '+e(calendarDate(r.sentAt))+'</p>':r.dueAt?'<p>Scheduled: '+e(calendarDate(r.dueAt))+'</p>':'')+'<p><a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer">View in Buffer</a></p>',btn('Done','close','primary'),{lesson:false,simpleGuide:true,statusCheck:true});}
+   if(failure)show('Could not check Buffer','<p>Your previous saved status has been kept.</p><details><summary>What happened?</summary><p>'+e(failure)+'</p></details><p><a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer">Open Buffer</a></p>',weeklyPost?back:btn('Try again','calendar-refresh:'+key,'primary')+btn('Done','close','quiet'),{lesson:false,simpleGuide:true,statusCheck:true});
+   else{const r=item.receipt,status=M.publicationStatus(r);show('Buffer status updated','<p><strong>'+e(pubLabels[status]||'Status not confirmed')+'</strong></p><p>'+e(weeklyPost||item.channel||r.channel||item.kind||'Social post')+'</p>'+bufferFigures(r)+'<p>Checked '+e(calendarDate(r.checkedAt))+'</p>'+(r.sentAt?'<p>Sent: '+e(calendarDate(r.sentAt))+'</p>':r.dueAt?'<p>Scheduled: '+e(calendarDate(r.dueAt))+'</p>':'')+'<p><a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer">View in Buffer</a></p>',back,{lesson:false,simpleGuide:true,statusCheck:true});}
   }else if(!modal)render();
  }
 }
@@ -801,50 +1039,801 @@ async function calendarManual(arg){await recordPhonePublication(arg);}
 function calendarOpenDraft(arg){const [cid,did]=arg.split('|'),x=state.campaigns.find(c=>c.id===cid),d=x?.drafts.find(d=>d.id===did);if(!d)return;current=cid;if(M.promotionProfile(d.kind)){const status=phoneStatus(x,d);if(status.protected||!status.known){phonePostPreview(d.id,true);return;}}go('content');draftForm(d.kind,d);}
 
 function weeklyData(){return M.weeklyReview(state.campaigns,calendarRecords,M.today(),calendarLoaded);}
-function weeklyBufferLines(w){
- if(!w.loaded||calendarLimited)return ['Check the publishing calendar for a complete weekly summary.'];
- const b=M.weeklyBuffer(state.campaigns,calendarRecords,w.start);
- return [date(b.from)+' – '+date(b.to)+' · '+b.sent+' confirmed automatic posts · '+b.counted+' with saved figures.',
- ...b.leaders.slice(0,5),b.leaders.length?'Try a variation of a leading post and compare the results.':'No clear lead among comparable posts yet.',
- 'Saved totals can change. Comparisons require the same account and format, at least 100 impressions and a reported positive post click count.'];
+function weeklyBufferData(w){
+ return w.loaded&&!calendarLimited?M.weeklyBuffer(state.campaigns,calendarRecords,w.start):null;
 }
-let backgroundBusy=false,backgroundCopy=cfg.background||{};
+function weeklyBufferRange(b){return date(b.from)+' – '+date(b.to);}
+function weeklyBufferCoverage(b){
+ return b.counted+' of '+b.sent+' automatic Buffer '+(b.sent===1?'post has':'posts have')+' saved figures.';
+}
+function weeklyNoLead(b){
+ if(!b)return 'Check the publishing calendar before comparing results.';
+ if(!b.sent)return 'No confirmed automatic Buffer posts last week. Manual posts aren’t included.';
+ if(!b.counted)return 'No results saved yet. Refresh the figures rather than treating missing data as zero.';
+ if(b.eligible<2)return 'Not enough posts with comparable clicks and impressions yet.';
+ return 'No clear leader. Results may be tied or there may not be enough posts on the same account in the same format.';
+}
+function weeklyBufferLines(w){
+ const b=weeklyBufferData(w);
+ if(!b)return [weeklyNoLead(b)];
+ return [weeklyBufferRange(b)+' · '+weeklyBufferCoverage(b),...b.leaders.slice(0,5),
+  b.leaders.length?'Try a different opening on a similar new post and compare the results.':weeklyNoLead(b),
+  'Totals are cumulative and come from saved Buffer figures. Post clicks aren’t necessarily website visits. Only compare the same account and format (at least 100 impressions and a reported click count; an unavailable figure is not a zero).'];
+}
+async function bufferMetricsSettings(mode=''){
+ if(publishingBusy||modal?.working)return;
+ const options={lesson:false,simpleGuide:true,mobileSheet:front};
+ if(!mode&&modal&&!await close())return;
+ show('Automatic Buffer figures','<p role="status">Checking collection settings…</p>',btn('Close','close','quiet'),options);
+ const ref=modal;ref.working=true;
+ try{
+  const r=await request('dtrms_pub_metrics_settings',{mode});
+  if(modal!==ref)return;
+  if(typeof r.enabled!=='boolean'||typeof r.connected!=='boolean')throw Error('Collection settings are unavailable.');
+  const intro='<p>Let WordPress check up to three recent Buffer posts a day, even when Studio is closed. This only reads figures. It never sends posts.</p>';
+  const limit='<p>Buffer figures are experimental and vary by network. Post clicks are not necessarily visits to your website. Your saved campaign totals aren’t changed.</p>';
+  const last=r.last?'<p><strong>Last check:</strong> '+e(calendarDate(r.last))+' · '+(r.outcome==='unavailable'?'Buffer couldn’t finish the check. Saved figures were kept.':(Number(r.checked)||0)+' checked.')+'</p>':'';
+  show('Automatic Buffer figures','<p role="status"><strong>'+(!r.connected?'Buffer is not connected':r.enabled?'Collection is on':'Collection is off')+'</strong></p>'+intro+limit+last,
+   (r.enabled?btn('Pause automatic collection','buffer-figures:off','primary'):r.connected?btn('Turn on automatic collection','buffer-figures:on','primary'):btn('Connect Buffer','pub-setup','primary'))+btn('Close','close','quiet'),options);
+ }catch(ex){if(modal===ref)show('Automatic Buffer figures','<p role="status">'+e(ex.message)+'</p>',btn('Check settings again','buffer-figures','primary')+btn('Close','close','quiet'),options);}
+ finally{ref.working=false;}
+}
+let weeklyFiguresNotice={week:'',text:''};
+function weeklyFiguresControls(w){
+ if(!w.loaded||calendarLimited)return '';
+ const b=M.weeklyBuffer(state.campaigns,calendarRecords,w.start);
+ const setting=bufferConfigured===true?btn('Automatic Buffer figures','buffer-figures','quiet'):'';
+ const refresh=b.sent?btn('Refresh last week’s figures','dex-week-figures','quiet',calendarBusy||bufferStatsBusy?'disabled':''):'';
+ if(!refresh&&!setting)return '';
+ return '<details class="ms-dex-figure-tools" data-tool-group="dex-figures"><summary>Buffer figure tools</summary><div class="ms-dex-figure-actions">'+refresh+setting+'</div>'+
+ (refresh?'<p id="ms-dex-figures-status" role="status">'+e(weeklyFiguresNotice.week===w.start?weeklyFiguresNotice.text:'')+'</p>':'')+'</details>';
+}
+async function dexRefreshWeeklyFigures(){
+ if(view!=='weekly'||modal||calendarBusy||bufferStatsBusy||!calendarLoaded||calendarLimited||busy||dirty||err||publishingBusy||sessionMismatch)return;
+ const week=weeklyData().start,ready=M.weeklyBufferRefreshRows(calendarRecords,week),items=ready.slice(0,5);
+ const notice=text=>{
+  weeklyFiguresNotice={week,text};
+  const status=root.querySelector('#ms-dex-figures-status');
+  if(view==='weekly'&&status)status.textContent=text;
+ };
+ if(!items.length){notice('No posts to refresh now. Recently checked posts can be refreshed after ten minutes.');return;}
+ const button=root.querySelector('[data-action="dex-week-figures"]'),wasFocused=document.activeElement===button;
+ if(button)button.disabled=true;
+ calendarBusy=bufferStatsBusy=true;
+ let checked=0,updated=0,failed=false;
+ try{
+  for(const item of items){
+   if(view!=='weekly'||modal||weeklyData().start!==week||sessionMismatch||busy||dirty||err||publishingBusy||document.hidden)break;
+   notice('Checking post '+(checked+1)+' of '+items.length+'…');
+   const before=item.receipt.countsAt;
+   try{
+    const r=await refreshSavedReceipt(item);
+    checked++;
+    if(r.status==='sent'&&r.delivery==='automatic'&&r.countsAt&&r.countsAt!==before)updated++;
+   }catch{failed=true;break;}
+  }
+  const remaining=ready.length-checked;
+  notice('Checked '+checked+' '+(checked===1?'post':'posts')+'; '+updated+' '+(updated===1?'has':'have')+' newly saved figures.'+
+   (failed?' A Buffer check didn’t complete. Existing figures were kept.':remaining?' '+remaining+' '+(remaining===1?'post is':'posts are')+' still to check.':''));
+ }finally{
+  calendarBusy=bufferStatsBusy=false;
+  if(calendarCanRender()){
+   const restore=wasFocused&&(document.activeElement===button||document.activeElement===document.body)&&view==='weekly';
+   render();
+   if(restore)root.querySelector('[data-action="dex-week-figures"]')?.focus({preventScroll:true});
+  }else{calendarDeferred=true;queueDeferredCalendar();}
+ }
+}
+let backgroundBusy=false,backgroundCopy=cfg.background||{},backgroundOpen=false,backgroundNotice='';
+function dexCurrentBackgroundItems(){
+ return (backgroundCopy.items||[]).filter(i=>i.date>=M.today()&&state.campaigns.some(c=>c.id===i.id&&c.name===i.name&&c.date===i.date&&(!i.type||c.type===i.type)&&!c.nativeProductId));
+}
+const dexCaptionKinds={Facebook:'Facebook post',Instagram:'Instagram post',Story:'Instagram / Facebook Story',TikTok:'TikTok video'};
+function dexSavedCaption(x,kind){
+ return x?.drafts.find(d=>d.kind===kind&&d.dexBackground===true);
+}
+function dexCaptionLocked(x,d){
+ return !!(d.approved||d.manualPublishedOn||d.manualHandoffAt||M.manualReminder(d)||calendarRecords.some(r=>r.campaign===x.id&&r.draft===d.id));
+}
+function dexCaptionActions(item,platform,copy){
+ if(!copy)return '';
+ const key=item.id+'|'+platform,x=state.campaigns.find(c=>c.id===item.id),saved=dexSavedCaption(x,dexCaptionKinds[platform]);
+ const locked=saved&&dexCaptionLocked(x,saved);
+ const label=locked?'View saved '+platform+' post':saved?'Continue '+platform+' draft':'Use '+platform+' caption';
+ const note=saved?'<small>'+(locked?'Saved post · view only here':'Draft saved · your edits are kept')+'</small>':'';
+ return '<p>'+e(copy)+'</p>'+note+btn(label,'dex-draft:'+key,'primary')+btn('Copy '+platform+' caption','dex-copy:'+key,'quiet');
+}
+async function dexOpenCaption(arg){
+ const [cid,platform]=arg.split('|');
+ if(!Object.hasOwn(dexCaptionKinds,platform)||view!=='weekly'||modal)return;
+ if(busy||dirty||err||sessionMismatch||publishingBusy||mediaSaving||backgroundBusy){studioAlert('Finish the current action before opening a draft.');return;}
+ const x=state.campaigns.find(c=>c.id===cid),item=dexCurrentBackgroundItems().find(i=>i.id===cid);
+ const copy=platform==='Facebook'?item?.copy:item?.social?.[platform];
+ if(!x||typeof copy!=='string'||!copy.trim()){studioAlert('This caption is no longer available. Refresh the background captions and try again.');return;}
+ const kind=dexCaptionKinds[platform],saved=dexSavedCaption(x,kind);
+ backgroundOpen=true;
+ if(saved){
+  if(dexCaptionLocked(x,saved)){current=x.id;await phonePostPreview(saved.id,true);}
+  else if(calendarBusy)studioAlert('Publishing records are still loading. Try opening the draft again in a moment.');
+  else await resumeSavedDraft(x.id+'|'+saved.id);
+  return;
+ }
+ if(x.drafts.length>=100){studioAlert('Draft limit reached. Remove an unused draft before preparing another.');return;}
+ current=x.id;
+ instagramForm(kind==='TikTok video'?{videoCaption:copy,dexCaption:true}:{text:copy,dexCaption:true},kind,true);
+ modal.phoneIndividual=true;
+ modal.dexNewDraft=true;
+}
+const dexBackgroundBatchLabel='Dex background captions';
+function dexBatchChoices(x,item){
+ const phase=x.date>M.today()?M.instagramPhases[0]:M.instagramPhases[1];
+ return Object.entries(dexCaptionKinds).flatMap(([platform,kind])=>{
+  const value=platform==='Facebook'?item.copy:item.social?.[platform];
+  const text=typeof value==='string'?value.trim():'';
+  if(!text||text.length>2200||M.captionIssue(text,phase)||x.drafts.some(d=>d.kind===kind&&!d.contactId))return [];
+  return [{platform,kind,text,phase}];
+ });
+}
+function dexBackgroundBatchAction(item){
+ const x=state.campaigns.find(c=>c.id===item.id);
+ if(!x)return '';
+ const batch=M.batchGroups(x).find(g=>g.label===dexBackgroundBatchLabel&&g.items.every(d=>d.dexBackground===true));
+ const available=dexBatchChoices(x,item).length>0;
+ return (available?btn('Review captions together','dex-batch:'+item.id,'primary'):'')+(batch?btn('Open saved caption group','flow-open:'+x.id+'|'+batch.id,available?'quiet':'primary'):'');
+}
+function dexBatchCard({platform,text},link){
+ const guide={Facebook:'Add the saved campaign link if you want it in the post.',Instagram:'For a clickable destination, check the linked profile.',Story:'Add the link sticker in the social app.',TikTok:'Check the profile or a supported link field.'};
+ return '<article class="ms-dex-caption-card"><label class="ms-task"><input type="checkbox" name="platform" value="'+e(platform)+'" checked><strong>'+e(platform)+'</strong></label><p data-dex-caption-preview>'+e(text)+'</p><details><summary>Edit '+e(platform)+' caption</summary>'+area(platform+' public caption','caption_'+platform,text,'rows="4" maxlength="2200" data-dex-caption')+(link?'<p class="ms-muted">'+e(guide[platform])+'</p>':'')+(link&&platform==='Facebook'?btn('Add campaign link to Facebook','dex-batch-link','quiet'):'')+'</details></article>';
+}
+function dexBatchLink(){
+ const ref=modal,f=root.querySelector('#ms-dex-caption-batch'),field=f?.elements.caption_Facebook;
+ if(!ref?.dexBatchLink||!field||ref.dexBatchBusy)return;
+ const status=f.querySelector('#ms-dex-caption-status'),text=field.value.trim();
+ if(/https?:\/\//i.test(text)){status.textContent='Facebook already has a link. Check or replace it in the caption.';field.focus();return;}
+ const withLink=[text,ref.dexBatchLink].filter(Boolean).join('\n\n');
+ if(withLink.length>2200){status.textContent='Shorten the Facebook caption before adding the campaign link.';field.focus();return;}
+ field.value=withLink;
+ field.dispatchEvent(new Event('input',{bubbles:true}));
+ status.textContent='Campaign link added to the Facebook caption.';
+ field.focus();
+}
+function dexUpdateBatchCaption(field,form){
+ const original=modal?.dexBatchChoices?.find(row=>'caption_'+row.platform===field.name);
+ if(!original)return;
+ const card=field.closest('.ms-dex-caption-card'),preview=card?.querySelector('[data-dex-caption-preview]');
+ if(preview)preview.textContent=field.value;
+ field.removeAttribute('aria-invalid');
+ form.querySelector('#ms-dex-caption-status').textContent='';
+ if(modal.dexBatchChoices.some(row=>form.elements['caption_'+row.platform]?.value!==row.text))form.dataset.edited='1';else delete form.dataset.edited;
+}
+function dexOpenBatch(id){
+ if(view!=='weekly'||modal)return;
+ if(busy||dirty||err||sessionMismatch||publishingBusy||mediaSaving||backgroundBusy){studioAlert('Finish the current action before preparing captions.');return;}
+ const x=state.campaigns.find(c=>c.id===id),item=dexCurrentBackgroundItems().find(i=>i.id===id);
+ const choices=x&&item?dexBatchChoices(x,item):[];
+ if(!choices.length){studioAlert('No new captions are available. Saved posts are unchanged.');return;}
+ backgroundOpen=true;
+ const omitted=Object.values(dexCaptionKinds).filter(kind=>x.drafts.some(d=>d.kind===kind&&!d.contactId));
+ const link=M.instagramLink(x.link),cards=choices.map(row=>dexBatchCard(row,link)).join('');
+ show('Review Dex captions','<div class="ms-context-guide"><strong>'+e(x.name)+'</strong><p>Edit any caption, then save the selected platforms as one group of drafts. Nothing is approved or scheduled.</p>'+ (omitted.length?'<p>Already in this campaign and left unchanged: '+e(omitted.join(', '))+'.</p>':'')+'</div><form id="ms-dex-caption-batch"><div class="ms-autopilot-grid">'+cards+'</div><p class="ms-muted">Check each draft’s artwork. TikTok still needs a finished video.</p><p id="ms-dex-caption-status" role="status"></p>'+submit('Save selected drafts')+'</form>',btn('Cancel','close','quiet'),{lesson:false,simpleGuide:true,dexBatchId:id,dexBatchChoices:choices,dexBatchLink:link});
+}
+async function dexSaveBatch(f){
+ const ref=modal,id=ref?.dexBatchId;
+ if(!id||ref.dexBatchBusy||view!=='weekly'||busy||dirty||err||sessionMismatch||publishingBusy||mediaSaving||backgroundBusy)return;
+ const data=new FormData(f),selected=new Set(data.getAll('platform')),expected=ref.dexBatchChoices.filter(row=>selected.has(row.platform));
+ const status=f.querySelector('#ms-dex-caption-status');
+ if(!expected.length){status.textContent='Choose at least one caption.';return;}
+ const edits=new Map();
+ for(const row of expected){
+  const name='caption_'+row.platform,field=f.elements[name],text=String(data.get(name)||'').trim();
+  const issue=!text?'Enter the public wording.':text.length>2200?'Use no more than 2,200 characters.':M.captionIssue(text,row.phase);
+  if(issue){status.textContent=row.platform+': '+issue;field.closest('details').open=true;field.setAttribute('aria-invalid','true');field.focus();return;}
+  edits.set(row.kind,text);
+ }
+ ref.dexBatchBusy=true;lockMediaForm(f,true);
+ try{
+  status.textContent='Checking saved publishing records…';
+  const revision=state.revision||0;
+  const snapshot=M.calendarSnapshot(await request('dtrms_pub_calendar',{revision:String(revision)}));
+  if(modal!==ref||!f.isConnected||view!=='weekly'||busy||dirty||err||sessionMismatch||publishingBusy||mediaSaving||backgroundBusy||revision!==(state.revision||0))return;
+  if(!snapshot||snapshot.limited)throw Error('Publishing records are incomplete. No drafts were saved. Try again.');
+  const x=state.campaigns.find(c=>c.id===id),item=dexCurrentBackgroundItems().find(i=>i.id===id);
+  const choices=x&&item?dexBatchChoices(x,item):[];
+  if(M.instagramLink(x?.link)!==ref.dexBatchLink||expected.some(row=>!choices.some(current=>JSON.stringify(current)===JSON.stringify(row))))throw Error('The campaign or saved posts changed. Close and review the current captions.');
+  if(x.drafts.length+expected.length>100)throw Error('Draft limit reached. Select fewer captions.');
+  const phase=expected[0].phase;
+  const drafts=M.promotionBatch(x,brand(x),{kinds:expected.map(row=>row.kind),date:M.today(),phase,label:dexBackgroundBatchLabel,defaults:savedCreationDefaults(x)});
+  if(drafts.length!==expected.length)throw Error('Could not prepare those captions. No drafts were saved.');
+  for(const d of drafts){
+   const text=edits.get(d.kind);
+   if(d.kind==='TikTok video')d.videoCaption=text;else d.text=text;
+   // Keep each verified caption; approving the first draft must not reseed it.
+   d.batchMaster=false;d.batchWaiting=false;d.dexBackground=true;
+  }
+  current=id;
+  x.drafts.push(...drafts);delete x.checked.c1;delete x.done.content;
+  const batchId=drafts[0].batchId;
+  await close(true);
+  await confirmedChange(()=>openFlowBatch(id+'|'+batchId));
+ }catch(ex){if(modal===ref)status.textContent=ex.message||'Could not save the selected captions.';}
+ finally{ref.dexBatchBusy=false;if(f.isConnected)lockMediaForm(f,false);}
+}
 function dexBackgroundPanel(){
- const b=backgroundCopy,items=(b.items||[]).filter(i=>i.date>=M.today()&&state.campaigns.some(c=>c.id===i.id&&c.name===i.name&&c.date===i.date&&!c.nativeProductId));
- return '<details class="ms-panel"><summary>Dex · Background captions'+(b.mode?' · '+items.length+' ready':'')+'</summary><p>WordPress can write up to three captions for upcoming releases or radio shows while Studio is closed. Review dates and bookings before use. Nothing is sent.</p>'+(b.mode?'<p>Next '+e(b.mode)+' check from '+e(date(b.next))+'</p>'+items.map(i=>'<p>'+e(i.copy)+'</p>'+btn('Copy Facebook caption','dex-copy:'+i.id)+(i.social?'<details><summary>Instagram, Story and TikTok</summary>'+Object.entries(i.social).map(([k,v])=>'<p>'+e(v)+'</p>'+btn('Copy '+k,'dex-copy:'+i.id+'|'+k)).join('')+'</details>':'')+btn('Check plan','dex-week-plan:'+i.id)).join('')+btn('Stop and clear captions','dex-background:off','quiet'):btn('Start weekly','dex-background:weekly')+btn('Start monthly','dex-background:monthly'))+'</details>';
+ const b=backgroundCopy,items=dexCurrentBackgroundItems();
+ return '<details id="ms-dex-background" class="ms-panel"'+(backgroundOpen?' open':'')+'><summary>Dex · Background captions'+(b.mode?' · '+items.length+' ready':'')+'</summary><p>Dex prepares copy for up to three upcoming campaigns while Studio is closed. Review before use. Nothing is sent.</p><p id="ms-dex-background-status" role="status">'+e(backgroundNotice)+'</p>'+(b.mode?'<p>Next '+e(b.mode)+' check from '+e(date(b.next))+'</p>'+btn('Refresh captions now','dex-background:refresh')+(!items.length?'<p>No saved campaigns in this caption window.</p>':'')+items.map(i=>'<article class="ms-campaign-row"><div><strong>'+e(i.name)+'</strong><small>'+e(date(i.date))+'</small>'+dexBackgroundBatchAction(i)+dexCaptionActions(i,'Facebook',i.copy)+(i.social?'<details data-tool-group="dex-platforms-'+e(i.id)+'"><summary>Instagram, Story and TikTok</summary>'+['Instagram','Story','TikTok'].map(k=>dexCaptionActions(i,k,i.social[k])).join('')+'</details>':'')+btn('Check plan','dex-week-plan:'+i.id,'quiet')+'</div></article>').join('')+btn('Stop and clear captions','dex-background:off','quiet'):btn('Start weekly','dex-background:weekly')+btn('Start monthly','dex-background:monthly'))+'</details>';
 }
 async function dexBackgroundChange(mode){
  if(backgroundBusy)return;
+ if(mode==='refresh'&&(busy||dirty||err)){studioAlert('Finish saving your campaign changes before refreshing captions.');return;}
+ const button=root.querySelector('[data-action="dex-background:'+mode+'"]'),wasFocused=document.activeElement===button;
+ const status=root.querySelector('#ms-dex-background-status');
+ if(button)button.disabled=true;
+ if(status)status.textContent=mode==='refresh'?'Refreshing captions…':'Updating background captions…';
  backgroundBusy=true;
- try{backgroundCopy=(await request('dtrms_background',{mode})).background||{};if(view==='weekly'&&!modal)render();}
- catch(ex){studioAlert(ex.message);}finally{backgroundBusy=false;}
+ try{
+  backgroundCopy=(await request('dtrms_background',{mode})).background||{};
+  backgroundOpen=true;
+  const count=dexCurrentBackgroundItems().length;
+  backgroundNotice=mode==='refresh'?(count?'Captions refreshed from saved campaigns.':'No eligible saved campaigns in this caption window.'):mode==='off'?'Background captions stopped and cleared.':'Background captions started.';
+  if(view==='weekly'&&!modal){
+   render();
+   if(wasFocused)(root.querySelector('[data-action="dex-background:'+mode+'"]')||root.querySelector('#ms-dex-background summary'))?.focus();
+  }
+ }catch(ex){if(status)status.textContent='';studioAlert(ex.message);}
+ finally{backgroundBusy=false;if(button)button.disabled=false;}
 }
-function dexNext(w){
- if(!w.loaded||calendarLimited)return {text:'Check the full publishing calendar first.'};
- if(w.issues.length)return {text:'Check outstanding publishing issues before planning another post.'};
- const plans=M.autopilotPlan(state.campaigns,[],calendarRecords,{start:M.today(),days:7},savedCreationDefaults(null));
- const p=M.weeklyPick(plans,M.weeklyBuffer(state.campaigns,calendarRecords,w.start).wins,M.today());
- return p?{id:p.campaignId,text:(p.release>=M.today()?'Highlight the upcoming launch of “':'Bring back “')+p.title+'” on '+date(p.date)+' with a fresh '+(p.learned||p.platforms[0])+'.'+(p.learned?' This format led its group for this campaign last week. Try a different opening.':'')}:{text:'Check your shop or add a campaign. No suitable gap found for a saved non-shop campaign.'};
+function dexNext(w,records=calendarRecords,limited=calendarLimited,day=M.today()){
+ if(!w.loaded||limited)return {calendar:'all',text:'Check the full publishing calendar first.'};
+ if(w.issues.length)return {calendar:'check',text:'Check outstanding publishing issues before planning another post.'};
+ const plans=M.autopilotPlan(state.campaigns,[],records,{start:day,days:7},savedCreationDefaults(null),day);
+ const p=M.weeklyPick(plans,M.weeklyBuffer(state.campaigns,records,w.start).wins,day);
+ if(!p)return {text:'Check your shop or add a campaign. No suitable gap found for a saved non-shop campaign.'};
+ const kind=p.learned||p.platforms[0],timing=M.weeklyPromotionTiming(p);
+ return {id:p.campaignId,day:p.date,kind,timing,token:[p.campaignId,p.date,kind,p.release].join('|'),
+  text:timing.verb+' “'+p.title+'” on '+date(p.date)+' with a fresh '+kind+'.',
+  why:p.evidence?'A post in this format led a comparable group for this campaign last week ('+p.evidence.clicks+' clicks from '+p.evidence.impressions+' impressions). Try a different opening.':p.release>=day?'This campaign is coming up and there’s room for another post in the saved plan.':'This campaign has an opening in the saved plan. The suggestion isn’t based on a proven winner for this campaign.' };
+}
+const dexWeekChanged='The weekly recommendation changed. Refresh Weekly review before preparing a draft.';
+function verifyDexWeekPick(opts,records){
+ if(!opts.weekPick)return;
+ const day=M.today(),w=M.weeklyReview(state.campaigns,records,day,true);
+ if(dexNext(w,records,false,day).token!==opts.weekPick)throw Error(dexWeekChanged);
+ return w.start;
+}
+async function dexOpenWeekPick(token){
+ if(view!=='weekly'||modal)return;
+ const d=dexNext(weeklyData());
+ if(!d.token||d.token!==token){studioAlert(dexWeekChanged);return;}
+ await autopilotOpen({ids:[d.id],exactDay:d.day,platforms:[d.kind],weekPick:d.token});
+}
+function dexSavedWeekDraft(w){
+ const saved=state.campaigns.flatMap(x=>x.drafts.filter(d=>d.dexReviewWeek===w.start&&M.promotionProfile(d.kind)).map(d=>({x,d,locked:dexCaptionLocked(x,d)})));
+ return saved.find(r=>!r.locked)||saved.at(-1);
+}
+async function dexOpenSavedWeekDraft(arg){
+ if(view!=='weekly')return;
+ const [cid,did]=arg.split('|'),x=state.campaigns.find(c=>c.id===cid),d=x?.drafts.find(d=>d.id===did);
+ if(!d||!M.promotionProfile(d.kind)||d.dexReviewWeek!==weeklyData().start){studioAlert('This draft is no longer in the current weekly review. Look in Content Studio.');return;}
+ if(dexCaptionLocked(x,d)){if(await close()){current=x.id;await phonePostPreview(d.id,true);}return;}
+ if(calendarBusy){studioAlert('Publishing records are still loading. Try opening the draft again in a moment.');return;}
+ await resumeSavedDraft(x.id+'|'+d.id,true);
+}
+function dexWeekWinCard(b){
+ const top=b?.wins[0];
+ if(!top)return '<p>'+e(weeklyNoLead(b))+'</p>';
+ const example=top.hasPreview&&top.key?btn('View submitted post','dex-week-example:'+top.key,'quiet'):'';
+ const supporting=b.leaders.length>1?'<details><summary>Other leading posts</summary><ul>'+b.leaders.slice(1,5).map(line=>'<li>'+e(line)+'</li>').join('')+'</ul></details>':'';
+ return '<div class="ms-dex-week-evidence"><strong>'+e(top.name)+'</strong><p>'+e(top.kind+(top.channel?' · '+top.channel:'')+' · '+date(top.day))+'</p><p class="ms-dex-week-count">'+e(top.clicks+' post clicks from '+top.impressions+' impressions')+'</p><small>'+e('Highest click rate among '+top.peers+' comparable posts on the same account in this format.')+'</small>'+example+supporting+'</div>';
+}
+async function dexWeekExample(key){
+ if(view!=='weekly'||modal||calendarBusy||sessionMismatch)return;
+ const b=weeklyBufferData(weeklyData()),win=b?.wins[0];
+ if(!win||!win.hasPreview||win.key!==key)return;
+ const footer=btn('Back to weekly review','close','quiet');
+ show('What worked last week','<p role="status">Opening the saved submission…</p>',footer,{lesson:false,simpleGuide:true,mobileSheet:front});
+ const ref=modal;
+ try{
+  const post=await request('dtrms_pub_preview',{key});
+  if(modal!==ref||view!=='weekly')return;
+  const image=typeof post?.image==='string'&&/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(post.image)?post.image:'';
+  const text=typeof post?.text==='string'?post.text:'';
+  if(!image&&!text)throw Error('No submission preview was saved.');
+  show('What worked last week','<p><strong>'+e(win.name)+'</strong> · '+e(win.kind)+'</p><p class="ms-muted">'+(post.video?'Saved cover and caption, not playback or a live copy.':'Artwork and caption saved when Studio submitted the post. Later platform edits aren’t reflected.')+'</p>'+(image?'<img class="ms-dex-example-image" src="'+e(image)+'" alt="Saved submitted artwork">':'')+(text?'<p class="ms-phone-caption">'+e(text)+'</p>':''),footer,{lesson:false,simpleGuide:true,mobileSheet:front});
+ }catch{if(modal===ref)show('What worked last week','<p>The saved submission is unavailable. The weekly figures are unchanged.</p>',footer,{lesson:false,simpleGuide:true,mobileSheet:front});}
+}
+function dexWeekCoverageDetails(b){
+ if(!b)return '';
+ const partial=b.counted-b.eligible,missing=b.sent-b.counted;
+ const rows=b.sent?'<ul class="ms-dex-coverage" aria-label="Last week’s figure coverage">'+
+  '<li><strong>'+b.eligible+'</strong> '+(b.eligible===1?'meets':'meet')+' the comparison requirements</li>'+
+  '<li><strong>'+partial+'</strong> '+(partial===1?'has saved figures but doesn’t meet':'have saved figures but don’t meet')+' the requirements</li>'+
+  '<li><strong>'+missing+'</strong> '+(missing===1?'has':'have')+' no saved figures</li></ul>':'';
+ const reasons={'no-figures':'No figures saved yet.','content-mismatch':'The published post didn’t match the submitted version.','missing-context':'The campaign, account or post format isn’t available.','no-impressions':'Impressions weren’t reported.','no-clicks':'Clicks weren’t reported.','inconsistent':'The saved click count is higher than the impression count.','low-impressions':'Fewer than 100 impressions.','no-peer':'No other eligible post on the same account in this format.'};
+ const omitted=b.excluded.length-8;
+ const posts=b.excluded.length?'<details class="ms-dex-exclusions" data-tool-group="dex-week-exclusions"><summary>Which posts weren’t compared?</summary>'+
+  '<ul aria-label="Posts not compared">'+b.excluded.slice(0,8).map(row=>'<li><strong>'+e(row.name)+'</strong><small>'+e([row.kind,row.channel,date(row.day)].filter(Boolean).join(' · '))+'</small><span>'+e(reasons[row.reason])+'</span></li>').join('')+'</ul>'+
+  (omitted>0?'<p class="ms-muted">Showing the latest eight; '+omitted+' more '+(omitted===1?'post isn’t':'posts aren’t')+' listed.</p>':'')+'</details>':'';
+ return '<details class="ms-dex-week-details" data-tool-group="dex-week-coverage"><summary>How Dex compares posts</summary>'+rows+posts+
+  '<p>Dex compares posts on the same account in the same format. Each post needs at least 100 impressions and a reported click count. It excludes known mismatches with the submitted post.</p>'+
+  '<p>A missing figure does not mean zero. Buffer sometimes returns zero for an unreported figure, so new checks leave those zeros out. For missing social figures, check the platform’s own report. For website visits, check your website analytics.</p></details>';
 }
 function dexWeekCard(w){
- const d=dexNext(w),lines=weeklyBufferLines(w);
- return '<div class="ms-context-guide" data-dex-week><h3>Dex · Your week in brief</h3><p>'+e(lines[0])+'</p><p>'+e(lines[1]||'')+'</p><strong>What to promote next</strong><p>'+e(d.text)+'</p>'+(d.id?btn('Plan this promotion','dex-week-plan:'+d.id,'primary'):'')+'</div>';
+ const d=dexNext(w),b=weeklyBufferData(w),saved=w.loaded&&!calendarLimited?dexSavedWeekDraft(w):null;
+ const resume=saved&&!saved.locked,dateLabel=saved?.d.packageDate?' · '+date(saved.d.packageDate):'';
+ const different=d.id&&(!saved||d.id!==saved.x.id||d.kind!==saved.d.kind||d.day!==saved.d.packageDate);
+ const recommendation='<p>'+e(d.text)+'</p>'+weeklyTimingMarkup(d.timing)+(d.why?'<p class="ms-muted">'+e(d.why)+'</p>':'');
+ const plan=style=>different?btn('Plan this promotion','dex-week-pick:'+d.token,style):d.calendar?btn(d.calendar==='check'?'Review publishing issues':'Open publishing calendar','dex-week-calendar:'+d.calendar,style):'';
+ const draftAction=resume?'<div class="ms-dex-week-resume" data-dex-week-draft><p><strong>'+e(saved.x.name)+'</strong><br>'+e(saved.d.kind+dateLabel)+'</p><p class="ms-muted">Pick up where you left off. Nothing is published from here.</p>'+
+  btn('Continue weekly draft','dex-week-draft:'+saved.x.id+'|'+saved.d.id,'primary')+'</div>':'';
+ const newsletter=saved?dexMailLink(saved.x,saved.d):'';
+ const savedOptions=saved&&!resume?'<details class="ms-dex-week-options" data-tool-group="dex-week-saved"><summary>Saved weekly post</summary><div data-dex-week-draft><p>'+e(saved.x.name+' · '+saved.d.kind+dateLabel)+'</p>'+
+  btn('View saved weekly post','dex-week-draft:'+saved.x.id+'|'+saved.d.id,'quiet')+newsletter+'</div></details>':'';
+ const extras=resume&&(different||d.calendar||newsletter)?'<details class="ms-dex-week-options" data-tool-group="dex-week-alternatives"><summary>Other options</summary>'+
+  (different||d.calendar?recommendation+plan('quiet'):'')+newsletter+'</details>':'';
+ const next='<section class="ms-dex-week-next" aria-label="What to promote next" aria-busy="'+String(calendarBusy)+'"><h4 id="ms-dex-next-title" tabindex="-1">What to promote next</h4>'+
+  (resume?draftAction+extras:recommendation+plan('primary')+savedOptions)+'</section>';
+ const evidence='<section aria-label="What worked last week"><h4>What worked last week</h4>'+(b?'<p class="ms-muted">'+e(weeklyBufferRange(b)+' · '+weeklyBufferCoverage(b))+'</p>':'')+dexWeekWinCard(b)+weeklyFiguresControls(w)+dexWeekCoverageDetails(b)+'</section>';
+ return '<section class="ms-context-guide ms-dex-week-brief" data-dex-week><h3>Dex · Your week in brief</h3>'+next+evidence+'</section>';
 }
+function dexMailLink(x,d,label='Prepare a newsletter'){
+ if(!cfg.mailDesk||!x?.id||!d?.batchId||(x.nativeProductId&&!cfg.nativeShop))return '';
+ const link=new URL(cfg.mailDesk,location.href);
+ link.searchParams.set('promotion',x.id);
+ link.searchParams.set('batch',d.batchId);
+ return '<a class="ms-btn quiet" target="_blank" rel="noopener noreferrer" href="'+e(link.href)+'">'+e(label)+'</a>';
+}
+function dexWeekMailChoices(batches){
+ const available=batches.flatMap(({x,drafts})=>{
+  const feed=drafts.find(d=>['Facebook post','Instagram post'].includes(d.kind));
+  return feed&&dexMailLink(x,feed)?[{x,drafts:[feed]}]:[];
+ });
+ if(!available.length)return '';
+ const single=available.length===1;
+ const combined=new URL(cfg.mailDesk,location.href);
+ combined.searchParams.set('roundup',JSON.stringify(available.map(({x,drafts})=>[x.id,drafts[0].batchId])));
+ return '<details class="ms-dex-mail"><summary>Prepare a newsletter</summary><p>Bring the selected promotion into Email marketing. Opening it won’t change a saved email or send anything.</p>'+
+ (!single?'<a class="ms-btn quiet" target="_blank" rel="noopener noreferrer" href="'+e(combined.href)+'">Combine these promotions into one email</a>':'')+
+ available.map(({x,drafts})=>dexMailLink(x,drafts[0],single?'Draft email for '+x.name:x.name)).join('')+'</details>';
+}
+function dexWeekMailBatches(week){
+ const end=M.offsetDate(week,6);
+ if(!end)return [];
+ return state.campaigns.flatMap(x=>{
+  const draft=[...x.drafts].reverse().find(d=>d.batchId&&['Dex weekly drafts','Dex shop suggestion'].includes(d.batchLabel)&&['Facebook post','Instagram post'].includes(d.kind)&&d.packageDate>=week&&d.packageDate<=end);
+  return draft?[{x,drafts:[draft]}]:[];
+ }).filter(({x,drafts})=>dexMailLink(x,drafts[0])).slice(0,4);
+}
+function dexWeekProgressCard(count,needsCalendar,due){
+ if(!count)return '';
+ const summary=[['published','confirmed published'],['recorded','recorded manually'],['booked','booked'],['remaining','to finish or check']]
+  .filter(([key])=>count[key]).map(([key,label])=>'<li><strong>'+count[key]+'</strong> '+label+'</li>').join('');
+ return '<section class="ms-dex-handoff-next ms-dex-resume ms-dex-week-progress" aria-labelledby="ms-dex-week-progress-title">'+
+  '<h3 id="ms-dex-week-progress-title">This week’s saved posts</h3><ul>'+summary+'</ul>'+
+  '<p>'+(!count.remaining?'No more steps for these saved posts. ':'')+'Based on suggested days and saved publishing records.</p>'+
+  (count.booked?'<small>A booking is not a published post.</small>':'')+
+  (due?'<p><strong>'+e(due.x.name+' · '+due.d.kind)+'</strong><br><small>Due '+e(calendarDate(new Date(due.when).toISOString()))+' · publication not confirmed</small></p>'+btn('Check overdue post','dex-week-booking','quiet'):
+   needsCalendar&&count.remaining?btn('Check publishing calendar','nav:publishing','quiet'):'')+'</section>';
+}
+const dexFollowupLabels={
+ manualCheck:{title:'Check your earlier phone post',button:'Check phone publication'},
+ manualPlanned:{title:'Your phone reminder is due',button:'Review phone reminder'},
+ reminder:{title:'Finish a Buffer mobile reminder',button:'Review Buffer reminder'},
+ approval:{title:'A post is awaiting approval in Buffer',button:'Review Buffer approval'}
+};
+function dexFollowupContext(row){
+ return '<p><strong>'+e(row.x.name+' · '+row.d.kind)+'</strong>'+
+  (row.channel?'<br><small>'+e(row.channel)+'</small>':'')+
+  (row.status==='manualPlanned'?'<br><small>Reminder: '+e(calendarDate(row.when))+'</small>':'')+'</p>';
+}
+function dexFollowupCard(row){
+ if(!row)return '';
+ const copy=row.status==='manualPlanned'?'This was a reminder to publish it yourself. Nothing was sent automatically.':pubAdvice[row.status];
+ const name=dexFollowupLabels[row.status];
+ return '<section class="ms-dex-handoff-next ms-dex-resume ms-dex-recovery" aria-labelledby="ms-dex-followup-title"><h3 id="ms-dex-followup-title">'+e(name.title)+'</h3>'+
+  dexFollowupContext(row)+'<p>'+e(copy)+'</p>'+btn(name.button,'dex-week-followup','quiet')+'</section>';
+}
+async function dexWeekFollowup(refresh=false){
+ const start=modal,revision=state.revision||0,week=start?.dexQueueWeek;
+ if((refresh?start?.dexFollowupRevision:start?.dexQueueCalendar?.revision)!==revision||
+   (refresh?!start?.dexFollowupStamp:!start?.dexQueue)||dexWeekBusy||calendarBusy||publishingBusy||mediaSaving||busy||dirty||err||sessionMismatch)return;
+ const groups=()=>M.dexWeeklySavedGroups(state.campaigns,week);
+ const stamp=refresh?start.dexFollowupStamp:M.dexWeeklyFollowups(groups(),start.dexQueueCalendar.calendar)[0]?.stamp;
+ if(!stamp||!await close()||modal)return;
+ const back=btn('Back to weekly review','dex-week-queue','quiet');
+ const opts={lesson:false,simpleGuide:true,mobileSheet:front,statusCheck:true};
+ show('Checking the saved post','<p role="status">Checking the exact saved post and publishing record…</p>',back,opts);
+ const ref=modal;
+ try{
+  const snapshot=M.calendarSnapshot(await request('dtrms_pub_calendar',{revision:String(revision)}));
+  if(modal!==ref)return;
+  if(!snapshot||snapshot.limited)throw Error('Publishing records are incomplete. Nothing was sent or changed.');
+  const row=M.dexWeeklyFollowups(groups(),snapshot).find(r=>r.stamp===stamp);
+  if(!row||(state.revision||0)!==revision||busy||dirty||err||sessionMismatch||publishingBusy||calendarBusy||mediaSaving)
+   throw Error('The saved post or its publishing status changed. Go back for the current steps. Nothing was sent or changed.');
+  applyCalendarSnapshot(snapshot);
+  const arg=row.x.id+'|'+row.d.id;
+  if(row.status==='manualCheck'){await publishingChoice(arg,row.when,'weekly');return;}
+  if(row.status==='manualPlanned'){showDuePhoneReminder(row,back,opts);return;}
+  if(refresh){await calendarRefresh(row.key,row.x.name+' · '+row.d.kind);return;}
+  const copy=row.status==='reminder'?'Open the matching notification in Buffer on your phone. Check the account and finish the post there only if it is not already live.':'Open Buffer and review the matching draft on the account shown. Approve it there only if it is ready.';
+  show(dexFollowupLabels[row.status].title,dexFollowupContext(row)+'<p>'+e(copy)+'</p><p>Nothing is posted or approved from this screen.</p><p><a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer">Open Buffer ↗</a></p>',
+   btn('Check Buffer status','dex-week-followup-refresh','primary')+back,{...opts,dexQueueWeek:week,dexFollowupStamp:stamp,dexFollowupRevision:revision});
+ }catch(ex){if(modal===ref)show('Could not open the saved post', '<p>'+e(ex.message)+'</p>',back,opts);}
+}
+function showDuePhoneReminder(row,back,opts){
+ show(dexFollowupLabels.manualPlanned.title,dexFollowupContext(row)+'<p>Studio did not post this for you. If it is already live, check the correct social account before recording it. Otherwise, review the post and prepare it on your phone.</p>',
+  btn('Review how to publish','publish-choice:'+row.x.id+'|'+row.d.id,'primary')+back,opts);
+}
+async function openDuePromotionReminder(arg){
+ if(busy||dirty||err||publishingBusy||mediaSaving||calendarBusy||sessionMismatch)return;
+ const [cid,bid,did,when]=arg.split('|'),revision=state.revision||0;
+ const x=state.campaigns.find(z=>z.id===cid),group=x&&M.batchGroups(x).find(g=>g.id===bid);
+ if(!group||!isWeeklyDexGroup(group.label)||view!=='batch'||c()?.id!==cid||activeBatch!==bid||modal)return;
+ const back=btn('Back to promotion','flow-open:'+cid+'|'+bid,'quiet'),opts={lesson:false,simpleGuide:true,mobileSheet:front};
+ show('Checking your reminder','<p role="status">Checking the exact saved post and publishing record…</p>',back,opts);
+ const ref=modal;
+ try{
+  const snapshot=M.calendarSnapshot(await request('dtrms_pub_calendar',{revision:String(revision)}));
+  if(modal!==ref)return;
+  if(!snapshot||snapshot.limited)throw Error('Publishing records are incomplete. Nothing was sent or changed.');
+  applyCalendarSnapshot(snapshot);
+  const journey=M.batchJourney(x,group,calendarRecords,true,false),target=journey.phoneDue;
+  if(!target||journey.check!==target||target.d.id!==did||target.r.due!==when||
+   (state.revision||0)!==revision||busy||dirty||err||publishingBusy||mediaSaving||calendarBusy||sessionMismatch)
+   throw Error('The reminder or publishing record changed. Go back to the promotion to see the current steps.');
+  showDuePhoneReminder({x,d:target.d,when,status:'manualPlanned'},back,opts);
+ }catch(ex){if(modal===ref)show('Could not open the reminder','<p>'+e(ex.message)+'</p>',back,opts);}
+}
+function dexWeekSavedPromotions(week,newDrafts,checked){
+ const groups=M.dexWeeklySavedGroups(state.campaigns,week);
+ if(!groups.length)return '';
+ const known=checked?.revision===(state.revision||0)&&!dirty&&!busy&&!err;
+ const picked=known?M.dexWeeklyNextAction(groups,week,checked.calendar):null;
+ const recovery=known?M.dexWeeklyNextAction(groups,week,checked.calendar,{recovery:true}):null;
+ const progress=known?M.dexWeeklyProgress(groups,week,checked.calendar):null;
+ const followup=known?M.dexWeeklyFollowups(groups,checked.calendar)[0]:null;
+ const sameCheck=followup&&recovery&&recovery.x.id===followup.x.id&&recovery.check.d.id===followup.d.id;
+ const ready=picked?.action==='publish',count=picked?.drafts.length||0;
+ const guide=ready?count+(count===1?' approved post':' approved posts')+' to publish. Opening this does not send anything.':picked?'Next to review: '+picked.review.kind+'.':'';
+ const days=ready?[...new Set(picked.drafts.map(d=>d.packageDate))].filter(day=>M.offsetDate(day,0)).sort():[];
+ const missed=days.some(day=>day<M.today());
+ const timing=missed?'<small>A suggested day has passed. Check the timing and wording before publishing.</small>':days.length===1?'<small>Suggested day: '+e(date(days[0]))+' · not scheduled</small>':days.length>1?'<small>Check each post’s suggested day in the promotion.</small>':'';
+ const next=picked?'<section class="ms-dex-handoff-next ms-dex-resume" aria-labelledby="ms-dex-resume-title"><span class="ms-eyebrow">'+(ready?'READY TO PUBLISH':'PICK UP WHERE YOU LEFT OFF')+'</span><h3 id="ms-dex-resume-title">'+e(picked.x.name)+'</h3><p>'+e(guide)+'</p>'+timing+btn(ready?'Open approved promotion':'Continue saved promotion','flow-open:'+picked.x.id+'|'+picked.g.id,'primary')+'</section>':'';
+ const approval=known?M.dexWeekFeedRows(groups,week,checked.calendar):[];
+ const bufferReady=known&&checked.bufferConfigured===true?M.dexWeekFeedRows(groups,week,checked.calendar,M.today(),true):[];
+ const plan=bufferReady.length?'<p>'+btn('Plan approved posts in Buffer','dex-week-buffer','quiet')+'</p>':'';
+ const batch=approval.length>1?'<p class="ms-dex-week-batch-entry">'+btn('Review this week’s feed posts','dex-week-approve','quiet')+'</p>':'';
+ const unavailable=checked?.unavailable?'<p class="ms-muted" role="status">Publishing records are incomplete. Open a saved promotion to check its status.</p>':'';
+ const checkpoint=recovery&&!sameCheck?'<section class="ms-dex-handoff-next ms-dex-resume ms-dex-recovery" aria-labelledby="ms-dex-recovery-title"><h3 id="ms-dex-recovery-title">Check a previous post</h3><small>'+e(recovery.x.name+' · '+recovery.check.d.kind)+'</small><p>'+e(pubAdvice[recovery.check.r.status])+'</p>'+btn('Open publishing check','flow-open:'+recovery.x.id+'|'+recovery.g.id,picked?'quiet':'primary')+'</section>':'';
+ return dexFollowupCard(followup)+next+batch+plan+checkpoint+dexWeekProgressCard(progress,!picked&&!recovery&&!followup,known?M.dexWeeklyDueBooking(groups,week,checked.calendar):null)+unavailable+'<details class="ms-dex-saved"'+(newDrafts||picked||recovery||followup||progress?'':' open')+'><summary><strong>Saved promotions</strong> <span>('+groups.length+')</span></summary>'+
+ '<p>Open a promotion with a suggested day last week, this week or next. Opening it does not approve or publish anything.</p>'+
+ groups.map(({x,g,day})=>{
+  const kinds=[...new Set(g.items.map(d=>d.kind))].join(' · ');
+  return '<div class="ms-flow-group"><div><strong>'+e(x.name)+'</strong><small>'+e(kinds+' · Suggested '+date(day))+'</small><small>'+g.items.filter(M.postReady).length+' of '+g.items.length+' approved</small></div>'+
+   btn('Review '+dexWeekGroupName(x,g.label),'flow-open:'+x.id+'|'+g.id,'quiet')+'</div>';
+ }).join('')+'</details>';
+}
+function dexWeeklyDraftSaved(x,d){
+ show('Dex · Weekly draft saved','<div class="ms-context-guide"><strong>'+e(x.name+' · '+d.kind)+'</strong><p>Suggested day: '+e(date(d.packageDate))+' · not scheduled.</p><p>Review the wording, link and artwork before approving. You can come back to this draft from Weekly review.</p></div>',btn('Review this draft','dex-week-draft:'+x.id+'|'+d.id,'primary')+dexMailLink(x,d)+btn('Back to weekly review','close','quiet'),{lesson:false,simpleGuide:true});
+}
+let dexWeekPack=cfg.dexWeekly||{},dexWeekBusy=false;
+function dexWeekGroupName(x,label){return x.name+(label==='Dex weekly TikTok'?' · TikTok':'');}
+function dexWeekHandoff(batches){
+ const [next,...rest]=M.dexWeeklyHandoff(batches);
+ if(!next)return '<p role="status">No new promotions were saved.</p>';
+ const postCount=batches.reduce((total,row)=>total+row.drafts.length,0);
+ const summary='<p class="ms-dex-handoff-count" role="status">'+postCount+(postCount===1?' draft saved':' drafts saved')+' · Nothing scheduled or sent.</p>';
+ const kindLabel={'Facebook post':'Facebook','Instagram post':'Instagram','Instagram / Facebook Story':'Story','TikTok video':'TikTok'};
+ const describe=({drafts})=>[...new Set(drafts.map(d=>kindLabel[d.kind]||d.kind))].join(' · ');
+ const path=({x,drafts})=>'flow-open:'+x.id+'|'+drafts[0].batchId;
+ const title=({x,drafts})=>dexWeekGroupName(x,drafts[0].batchLabel);
+ const first=next.drafts[0];
+ const guide=first.kind==='TikTok video'?'Check the caption and the finished clip before approving.':next.drafts.every(d=>d.kind==='Instagram / Facebook Story')?'Check the vertical artwork before approving.':'Check the wording and artwork before approving.';
+ const lead='<section class="ms-dex-handoff-next" aria-labelledby="ms-dex-handoff-title"><span class="ms-eyebrow">NEXT STEP</span><h3 id="ms-dex-handoff-title">'+e(next.x.name)+'</h3><small>'+e(describe(next))+'</small><p>'+e(guide)+'</p>'+btn(rest.length?'Review first promotion':'Review this promotion',path(next),'primary')+'</section>';
+ const following=rest.length?'<details class="ms-dex-handoff-others"><summary>Other saved promotions <span>('+rest.length+')</span></summary><ul>'+rest.map(row=>'<li><div><strong>'+e(row.x.name)+'</strong><small>'+e(describe(row))+'</small></div>'+btn('Open '+title(row),path(row),'quiet')+'</li>').join('')+'</ul></details>':'';
+ return '<div class="ms-dex-handoff">'+summary+lead+following+dexWeekMailChoices(batches)+'</div>';
+}
+const dexWeekKinds={Facebook:'Facebook post',Instagram:'Instagram post',Story:'Instagram / Facebook Story',TikTok:'TikTok video'};
+function dexWeekRows(pack=dexWeekPack){
+ if(!pack.enabled||!pack.prepared||!Array.isArray(pack.items))return [];
+ const items=[...pack.items,...(pack.shopEnabled&&pack.shop?[pack.shop]:[])];
+ return items.flatMap(item=>{
+  const productId=M.nativeProductId(item.productId),product=!!productId;
+  if(product&&(!safeUrl(item.link)||typeof item.name!=='string'||!item.name.trim()||
+   M.websiteCampaignMatches({nativeProductId:productId,link:item.link},state.campaigns).length))return [];
+  const x=product?null:state.campaigns.find(c=>c.id===item.id&&c.date===item.date&&c.name===item.name&&c.type===item.type&&!c.nativeProductId);
+  if(!product&&(!x||x.date<M.today()))return [];
+  const group=product?'product:'+item.id:item.id;
+  return (item.drafts||[]).flatMap(({platform,text})=>{
+   if(!Object.hasOwn(dexWeekKinds,platform)||platform==='Story'&&(!pack.storyEnabled||product)||platform==='TikTok'&&(!pack.tiktokEnabled||product)||typeof text!=='string'||!text.trim()||text.length>2200)return [];
+   const key=group+'|'+platform,kind=dexWeekKinds[platform];
+   const saved=x?.drafts.some(d=>d.kind===kind&&!d.contactId),skipped=(pack.skipped||[]).includes(key);
+   return [{key,group,productId,item,platform,text,kind,x,saved,skipped}];
+  });
+ });
+}
+function dexWeekQueueButton(){return btn('Review my week','dex-week-queue','primary');}
+function dexWeekQueuePanel(){
+ if(!Object.hasOwn(cfg,'dexWeekly'))return '';
+ const count=dexWeekRows().filter(row=>!row.saved&&!row.skipped&&(row.x?.drafts.length||0)<100).length;
+ const lead=count?count+(count===1?' draft to review':' drafts to review'):dexWeekPack.enabled?'Weekly preparation is on':'Let Dex prepare your week';
+ return '<section class="ms-dex-queue-entry" aria-label="Dex weekly drafts"><div><span class="ms-eyebrow">DEX · WEEKLY DRAFTS</span><strong>'+e(lead)+'</strong><small>'+ (dexWeekPack.enabled&&(dexWeekPack.storyEnabled||dexWeekPack.tiktokEnabled)?'Feed posts and optional formats':'Facebook and Instagram')+' · nothing is sent</small></div>'+dexWeekQueueButton()+'</section>';
+}
+function dexWeekQueueRender(message='',checked=null){
+ const p=dexWeekPack,rows=dexWeekRows(),groups=new Map();
+ rows.forEach((row,i)=>{if(!groups.has(row.group))groups.set(row.group,{item:row.item,product:!!row.productId,rows:[]});groups.get(row.group).rows.push({...row,i});});
+ const open=rows.some(r=>!r.saved&&!r.skipped&&(r.x?.drafts.length||0)<100);
+ const shopWhy=item=>item.reason==='sale'&&item.saleEndsOn?'<strong>Sale ending soon</strong> · Listed sale ends '+e(date(item.saleEndsOn))+'.':'<strong>New in the shop</strong> · '+(item.hasOptions?'Added in the last 14 days, with at least one option in stock when checked.':'Added in the last 14 days and in stock when checked.');
+ const cards=[...groups.values()].map(({item,product,rows})=>'<section class="ms-dex-queue-group"><h3>'+e(item.name)+'</h3>'+(product?'<p>'+shopWhy(item)+' Selecting a caption will create one draft campaign.</p><p><a href="'+e(safeUrl(item.link))+'" target="_blank" rel="noopener noreferrer">View product in the shop</a></p>':'<p>Picked because this '+e(item.type.toLowerCase())+' is coming up on '+e(date(item.date))+'.</p>')+'<div class="ms-autopilot-grid">'+rows.map(r=>{
+  const story=r.platform==='Story',video=r.platform==='TikTok';
+  const status=r.saved?'Already in your campaign':r.skipped?'Skipped this week':(r.x?.drafts.length||0)>=100?'Draft limit reached':story?'Wording ready · vertical artwork to check':video?'Caption ready · video to make or import':'Caption ready · artwork to check';
+  const locked=r.saved||r.skipped||(r.x?.drafts.length||0)>=100;
+  return '<article class="ms-dex-caption-card"><strong>'+e(r.platform)+'</strong><small>'+e(status)+'</small>'+(locked?'':'<label class="ms-task"><input type="checkbox" name="include" value="'+r.i+'"'+(product||story||video?'':' checked')+'> Save this draft</label><p data-dex-week-preview>'+e(r.text)+'</p><details><summary>Edit '+e(r.platform)+(story?' wording':' caption')+'</summary>'+area(r.platform+(story?' wording for ':' caption for ')+item.name,'caption_'+r.i,r.text,'rows="4" maxlength="2200" data-dex-week-edit')+(story?'<p class="ms-muted">This wording is a guide for the artwork. It won’t be printed on the graphic automatically or sent as a feed caption.</p>':video?'<p class="ms-muted">This is the caption viewers will see. Your video plan is separate. Make or import the clip before approving it.</p>':'')+'</details>'+btn('Skip '+r.platform+' this week','dex-week-queue-skip:'+r.i,'quiet'))+'</article>';
+ }).join('')+'</div></section>').join('');
+ const intro=p.enabled?'<p>Dex checks upcoming saved campaigns when you open this review and in the background. Check the captions here, then review artwork in the saved promotion.</p>':'<p>Let Dex prepare weekly Facebook and Instagram drafts from upcoming saved music releases, radio shows, events and podcasts. No paid AI, automatic scheduling or automatic publishing.</p>';
+ const replaceShop=p.shopReplacementKey?'<p>The previous product no longer qualifies.</p>'+btn('Find another shop product','dex-week-queue-mode:shop-replace','primary'):'';
+ const shop=p.enabled&&p.shopAvailable?'<section class="ms-dex-queue-group"><h3>Shop suggestions</h3><p>'+ (p.shopEnabled?'Dex looks for one in-stock product from this site: a sale ending soon, or a recent addition if no sale qualifies.':'Optional: let Dex look for a sale ending soon or a recent addition from this site’s WooCommerce shop.')+'</p>'+ (p.shopEnabled&&!rows.some(r=>r.productId)?(replaceShop||'<p>No new eligible shop suggestion for this review.</p>'):'')+btn(p.shopEnabled?'Turn off shop suggestions':'Suggest a shop product','dex-week-queue-mode:'+(p.shopEnabled?'shop-off':'shop-on'),'quiet')+'</section>':'';
+ const storyOption=Object.hasOwn(p,'storyEnabled')?'<p>Add an optional vertical Story. Select each Story you want to save, then check the artwork.</p>'+btn(p.storyEnabled?'Turn off Story suggestions':'Suggest Story drafts','dex-week-queue-mode:'+(p.storyEnabled?'story-off':'story-on'),'quiet'):'';
+ const tiktokOption=Object.hasOwn(p,'tiktokEnabled')?'<p>Add an optional TikTok caption and video plan. You make or import the clip separately, without holding up feed posts.</p>'+btn(p.tiktokEnabled?'Turn off TikTok suggestions':'Suggest TikTok drafts','dex-week-queue-mode:'+(p.tiktokEnabled?'tiktok-off':'tiktok-on'),'quiet'):'';
+ const weeklyOptions=p.enabled&&(storyOption||tiktokOption)?'<details class="ms-dex-options"'+(/^(Story|TikTok) draft/.test(message)?' open':'')+'><summary>Weekly options'+(p.storyEnabled?' · Story drafts on':'')+(p.tiktokEnabled?' · TikTok drafts on':'')+'</summary>'+storyOption+tiktokOption+'</details>':'';
+ const saved=dexWeekSavedPromotions(p.week,open,checked);
+ const weeklyEmail=cfg.mailDesk&&state.campaigns.some(c=>c.drafts.some(d=>d.approved&&!d.contactId&&['Facebook post','Instagram post'].includes(d.kind)&&d.batchId&&d.packageDate>=M.today()&&d.packageDate<=M.offsetDate(M.today(),6)&&['Dex weekly promotion','Dex weekly drafts','Dex shop suggestion','Dex monthly promotion'].includes(d.batchLabel)))?
+  '<p><a class="ms-btn quiet" target="_blank" rel="noopener noreferrer" href="'+e(new URL(cfg.mailDesk,location.href).href+'&weekly_digest=1&mail_step=compose')+'">Review weekly newsletter draft</a></p>':'';
+ const empty=p.enabled&&!cards?'<p>'+(p.prepared?'No eligible new drafts from saved campaigns for this review.':'The next WordPress background check will prepare your drafts.')+'</p>':'';
+ const form=p.enabled&&cards?'<form id="ms-dex-week-queue">'+cards+'<p class="ms-muted">Saving creates draft groups only. Suggested dates are not bookings.</p><p id="ms-dex-week-queue-status" role="status">'+e(message)+'</p>'+(open?submit('Save selected drafts'):'')+'</form>':'<p id="ms-dex-week-queue-status" role="status">'+e(message)+'</p>';
+ const footer=(p.enabled?btn('Pause weekly preparation','dex-week-queue-mode:pause','quiet'):btn('Start weekly preparation','dex-week-queue-mode:start','primary'))+btn('Close','close','quiet');
+ show('Review my week',saved+intro+weeklyOptions+empty+form+shop+weeklyEmail+dexWeekMailChoices(dexWeekMailBatches(p.week)),footer,{lesson:false,simpleGuide:true,mobileSheet:front,dexQueue:true,dexQueueRows:rows,dexQueueWeek:p.week,dexQueueCalendar:checked});
+}
+async function dexWeekQueueOpen(){
+ if(dexWeekBusy||busy||dirty||err||publishingBusy||mediaSaving||sessionMismatch)return;
+ dexWeekBusy=true;
+ show('Review my week','<p role="status">Checking your weekly drafts…</p>',btn('Close','close','quiet'),{lesson:false,simpleGuide:true,mobileSheet:front,dexQueue:true});
+ const ref=modal;
+ try{
+  const data=await request('dtrms_dex_weekly_status',{refresh:'1'});
+  if(modal!==ref)return;
+  dexWeekPack=data.weekly||{};
+  let checked=null;
+  if(M.dexWeeklySavedGroups(state.campaigns,dexWeekPack.week).length){
+   const revision=state.revision||0;
+   const status=root.querySelector('#ms-modal .ms-dialog-body [role="status"]');
+   if(status)status.textContent='Checking saved promotions…';
+   try{
+    const raw=await request('dtrms_pub_calendar',{revision:String(revision)}),snapshot=M.calendarSnapshot(raw);
+    checked=snapshot&&!snapshot.limited?{revision,calendar:snapshot,bufferConfigured:raw.bufferConfigured===true}:{unavailable:true};
+   }catch{checked={unavailable:true};}
+  }
+  if(modal===ref)dexWeekQueueRender('',checked);
+ }catch(ex){if(modal===ref)show('Review my week','<p>'+e(ex.message)+'</p>',btn('Try again','dex-week-queue','primary')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true,mobileSheet:front});}
+ finally{dexWeekBusy=false;}
+}
+// Weekly review is approval-only. Going through this dialog never chooses
+// accounts or sends/schedules posts; the existing publishing flow stays separate.
+function dexWeekApprovalState(week,raw,approved=false){
+ return M.dexWeekFeedRows(M.dexWeeklySavedGroups(state.campaigns,week),week,raw,M.today(),approved);
+}
+function dexWeekApprovalCurrent(revision){
+ return (state.revision||0)===revision&&!busy&&!dirty&&!err&&!publishingBusy&&!mediaSaving&&!sessionMismatch;
+}
+async function dexWeekApproveOpen(){
+ const source=modal,revision=state.revision||0,week=source?.dexQueueWeek;
+ if(!source?.dexQueue||source.dexQueueCalendar?.revision!==revision||!dexWeekApprovalCurrent(revision)||dexWeekBusy||
+  dexWeekApprovalState(week,source.dexQueueCalendar.calendar).length<2||!await close()||modal)return;
+ const back=btn('Back to weekly review','dex-week-queue','quiet'),opts={lesson:false,simpleGuide:true,mobileSheet:front};
+ show('Review this week’s feed posts','<p role="status">Checking saved posts and opening artwork…</p>',back,opts);
+ const ref=modal,rows=[];
+ try{
+  const snapshot=M.calendarSnapshot(await request('dtrms_pub_calendar',{revision:String(revision)}));
+  if(modal!==ref)return;
+  if(!snapshot||snapshot.limited||!dexWeekApprovalCurrent(revision))throw Error('Publishing records are incomplete or the workspace changed. Return to weekly review and try again.');
+  const available=dexWeekApprovalState(week,snapshot);
+  for(const {x,d} of available.slice(0,8)){
+   if(modal!==ref)return;
+   try{
+    const preview=previewThumbnail(await savedPostCanvas(x,d,brand(x),480),true);
+    rows.push({x,d,preview});
+   }catch{/* A post with unavailable artwork stays in its individual review. */}
+  }
+  if(modal!==ref)return;
+  if(!dexWeekApprovalCurrent(revision))throw Error('The workspace changed. Return to weekly review and try again.');
+  if(!rows.length)throw Error('No feed posts are ready for this review. Open a saved promotion to check its caption and artwork.');
+  const skipped=available.length-rows.length;
+  const cards=rows.map(({x,d,preview},i)=>'<article class="ms-dex-approval-card"><h3>'+e(x.name)+'</h3><p class="ms-muted">'+e(d.kind+' · Suggested '+date(d.packageDate))+' · not scheduled</p><img class="ms-dex-approval-art" src="'+preview+'" alt="Saved artwork for '+e(x.name)+'" loading="lazy"><p class="ms-dex-approval-caption">'+e(M.publicCaption(d)||d.text)+'</p>'+
+   (d.post?.postLink?'<p class="ms-muted">Saved link: '+e(d.post.postLink)+'</p>':'')+
+   '<label class="ms-dex-approval-pick"><input type="checkbox" name="feed" value="'+i+'"> Approve '+e(d.kind)+' for '+e(x.name)+'</label></article>').join('');
+  show('Review this week’s feed posts','<form id="ms-dex-week-approval"><p>Check the caption, link and artwork for each post. Tick only the posts you’re happy with. Nothing will be scheduled or sent.</p><div class="ms-dex-approval-cards">'+cards+'</div>'+
+   (skipped?'<p>'+skipped+(skipped===1?' more post needs':' more posts need')+' a separate review. They will not be changed here.</p>':'')+
+   '<p class="ms-muted">Shop posts, Stories, TikToks and earlier publishing attempts stay in their saved promotions.</p><p role="status">0 selected</p><button type="submit" class="ms-btn primary" disabled>Approve selected posts</button></form>',back,{...opts,dexWeekApproval:{week,revision,rows}});
+  const f=root.querySelector('#ms-dex-week-approval');
+  f.addEventListener('change',()=>{
+   const count=f.querySelectorAll('[name=feed]:checked').length;
+   f.querySelector('[role=status]').textContent=count+' selected';
+   f.querySelector('[type=submit]').disabled=!count;
+  });
+ }catch(ex){if(modal===ref)show('Could not open feed review','<p>'+e(ex.message)+'</p>',back,opts);}
+}
+async function dexWeekApproveSave(f){
+ const ref=modal,review=ref?.dexWeekApproval,s=f.querySelector('[role=status]');
+ if(!review||ref.working)return;
+ const keys=new Set(new FormData(f).getAll('feed')),rows=review.rows.filter((_,i)=>keys.has(String(i)));
+ if(!rows.length)return;
+ if(!dexWeekApprovalCurrent(review.revision)){s.textContent='The workspace changed. Return to weekly review before approving.';return;}
+ ref.working=true;lockMediaForm(f,true);s.textContent='Checking that the selected posts are still available…';
+ try{
+  const raw=await request('dtrms_pub_calendar',{revision:String(review.revision)}),eligible=dexWeekApprovalState(review.week,raw);
+  if(modal!==ref||!f.isConnected)return;
+  if(!dexWeekApprovalCurrent(review.revision)||rows.some(({x,d})=>!eligible.some(a=>a.x===x&&a.d===d)))
+   throw Error('A post or publishing record changed. Nothing was approved. Return to weekly review to see the current posts.');
+  for(const {d} of rows){d.approved=true;d.batchWaiting=false;}
+  await close(true);
+  await confirmedChange(()=>show('Feed posts approved','<p role="status">'+rows.length+(rows.length===1?' post approved.':' posts approved.')+' Nothing scheduled or sent.</p><p>Go back to the weekly review when you’re ready to choose how to publish.</p>',(raw.bufferConfigured===true?btn('Plan approved posts in Buffer','dex-week-buffer','primary')+btn('Back to weekly review','dex-week-queue','quiet'):btn('Back to weekly review','dex-week-queue','primary')),{lesson:false,simpleGuide:true,mobileSheet:front,dexWeekBuffer:review.week}));
+ }catch(ex){if(modal===ref)s.textContent=ex.message||'Could not check the selected posts. Nothing was approved.';}
+ finally{ref.working=false;if(f.isConnected)lockMediaForm(f,false);}
+}
+async function dexWeekBufferOpen(){
+ const source=modal,week=source?.dexWeekBuffer||source?.dexQueueWeek,revision=state.revision||0;
+ if(!week||!dexWeekApprovalCurrent(revision)||dexWeekBusy||!await close()||modal)return;
+ const back=btn('Back to weekly review','dex-week-queue','quiet'),opts={lesson:false,simpleGuide:true,mobileSheet:front};
+ show('Plan approved posts in Buffer','<p role="status">Checking approved artwork and saved publishing records…</p>',back,opts);
+ const ref=modal,rows=[];
+ try{
+  const raw=await request('dtrms_pub_calendar',{revision:String(revision)}),snapshot=M.calendarSnapshot(raw);
+  if(modal!==ref)return;
+  if(!snapshot||snapshot.limited||!dexWeekApprovalCurrent(revision))throw Error('Publishing records are incomplete. Nothing was scheduled.');
+  if(raw.bufferConfigured!==true)throw Error('Connect Buffer or open the saved promotion to publish from your phone. Your approvals are unchanged.');
+  const available=dexWeekApprovalState(week,snapshot,true);
+  for(const {x,d} of available.slice(0,8)){
+   if(modal!==ref)return;
+   try{rows.push({x,d,preview:previewThumbnail(await savedPostCanvas(x,d),true)});}
+   catch{/* Artwork that cannot be opened stays in its individual promotion. */}
+  }
+  if(modal!==ref)return;
+  if(!dexWeekApprovalCurrent(revision))throw Error('The workspace changed. Return to weekly review before planning.');
+  if(!rows.length)throw Error('No approved feed posts are ready to plan together. Open a saved promotion to check what it still needs.');
+  await dexAccounts(rows,'',snapshot.items,{week,revision,omitted:available.length-rows.length});
+ }catch(ex){if(modal===ref)show('No posts scheduled','<p>'+e(ex.message)+'</p>',back,opts);}
+}
+function dexWeekBufferStamp(f,batch){
+ return JSON.stringify(batch.rows.map((_,i)=>[f.elements['account'+i].value,f.elements['due'+i].value]));
+}
+function dexWeekMobileStep(f,confirm,focus=false){
+ if(!f.hasAttribute('data-week-mobile'))return;
+ f.querySelector('[data-week-choices]').hidden=confirm;
+ f.querySelector('[data-week-confirm]').hidden=!confirm;
+ f.querySelector('[data-week-send]').hidden=!confirm;
+ f.querySelector('[data-action="dex-check-times"]').hidden=confirm;
+ if(focus){
+  const step=f.querySelector(confirm?'[data-week-confirm]':'[data-week-choices] .ms-week-step');
+  step.tabIndex=-1;
+  step.focus({preventScroll:true});
+  step.scrollIntoView({block:'start'});
+ }
+}
+function dexWeekEditSchedule(){
+ const f=root.querySelector('#ms-dex-schedule'),batch=modal?.dexSchedule;
+ if(!f?.hasAttribute('data-week-mobile')||!batch||publishingBusy||modal.working)return;
+ batch.checked='';
+ f.querySelector('[type=submit]').disabled=true;
+ f.querySelector('[role=status]').textContent='';
+ dexWeekMobileStep(f,false,true);
+}
+function dexWeekBufferInvalidate(f,batch){
+ if(!batch?.weekly||!batch.checked||batch.checked===dexWeekBufferStamp(f,batch))return;
+ batch.checked='';
+ f.querySelector('[type=submit]').disabled=true;
+ dexWeekMobileStep(f,false);
+ f.querySelector('[role=status]').textContent='Choices changed. Check accounts and times again.';
+}
+async function dexWeekCheckBooking(){
+ const start=modal,week=start?.dexQueueWeek,revision=state.revision||0;
+ if(!start?.dexQueue||start.dexQueueCalendar?.revision!==revision||dexWeekBusy||calendarBusy||publishingBusy||mediaSaving||busy||dirty||err||sessionMismatch)return;
+ const expected=M.dexWeeklyDueBooking(M.dexWeeklySavedGroups(state.campaigns,week),week,start.dexQueueCalendar.calendar);
+ if(!expected||!await close()||modal)return;
+ const back=btn('Back to weekly review','dex-week-queue','primary');
+ show('Checking the saved booking','<p role="status">Checking the saved post before asking Buffer for its latest status…</p>',btn('Close','close','quiet'),{lesson:false,simpleGuide:true,statusCheck:true});
+ const ref=modal;
+ try{
+  const snapshot=M.calendarSnapshot(await request('dtrms_pub_calendar',{revision:String(revision)}));
+  if(modal!==ref)return;
+  if(!snapshot||snapshot.limited)throw Error('Publishing records are incomplete. No Buffer status was requested.');
+  const latest=M.dexWeeklyDueBooking(M.dexWeeklySavedGroups(state.campaigns,week),week,snapshot);
+  if((state.revision||0)!==revision||busy||dirty||err||calendarBusy||publishingBusy||mediaSaving||sessionMismatch||
+   !latest||latest.key!==expected.key||latest.id!==expected.id||latest.x.id!==expected.x.id||latest.d.id!==expected.d.id||
+   latest.d.kind!==expected.d.kind||latest.channel!==expected.channel||latest.when!==expected.when)
+   throw Error('The saved booking changed. Go back to see the current status. No Buffer status was requested.');
+  applyCalendarSnapshot(snapshot);
+  await calendarRefresh(latest.key,latest.x.name+' · '+latest.d.kind);
+ }catch(ex){if(modal===ref)show('Could not check the saved booking','<p>'+e(ex.message)+'</p>',back,{lesson:false,simpleGuide:true,statusCheck:true});}
+}
+async function dexWeekQueueUpdate(mode,key=''){
+ const ref=modal,f=root.querySelector('#ms-dex-week-queue'),status=root.querySelector('#ms-dex-week-queue-status');
+ if(dexWeekBusy||!ref?.dexQueue||busy||dirty||err||publishingBusy||mediaSaving||sessionMismatch)return;
+ if(f?.dataset.edited){
+  if(status)status.textContent='Save or close your caption edits before changing this weekly review.';
+  return;
+ }
+ dexWeekBusy=true;if(status)status.textContent='Updating your weekly review…';
+ try{
+  const data=await request('dtrms_dex_weekly_update',{mode,key:mode==='shop-replace'?dexWeekPack.shopReplacementKey:key,week:ref.dexQueueWeek||''});
+  dexWeekPack=data.weekly||{};
+  if(modal===ref){render();dexWeekQueueRender(mode==='skip'?'Draft skipped for this week.':mode==='pause'?'Weekly preparation paused. Saved campaign drafts are unchanged.':mode==='shop-replace'?(dexWeekPack.shop?'Replacement product ready to review. Nothing was saved.':'No eligible replacement found. Nothing was saved.'):mode==='shop-on'?'Shop suggestions turned on.':mode==='shop-off'?'Shop suggestions turned off.':mode==='story-on'?'Story draft suggestions turned on.':mode==='story-off'?'Story draft suggestions turned off. Saved Stories are unchanged.':mode==='tiktok-on'?'TikTok draft suggestions turned on.':mode==='tiktok-off'?'TikTok draft suggestions turned off. Saved drafts are unchanged.':'Weekly preparation started.',ref.dexQueueCalendar);}
+ }catch(ex){if(modal===ref&&status)status.textContent=ex.message;}
+ finally{dexWeekBusy=false;}
+}
+async function dexWeekQueueSave(f){
+ const ref=modal,status=f.querySelector('#ms-dex-week-queue-status');
+ if(dexWeekBusy||!ref?.dexQueue||busy||dirty||err||publishingBusy||mediaSaving||sessionMismatch)return;
+ const form=new FormData(f),picked=[...new Set(form.getAll('include').map(Number))],chosen=[];
+ for(const i of picked){
+  const row=ref.dexQueueRows[i];if(!row||row.saved||row.skipped)continue;
+  const text=String(form.get('caption_'+i)||'').trim(),phase=row.item.date>M.today()?M.instagramPhases[0]:M.instagramPhases[1];
+  const issue=!text?'Enter the caption.':text.length>2200?'Use no more than 2,200 characters.':M.captionIssue(text,phase);
+  if(issue){status.textContent=row.platform+': '+issue;const field=f.elements['caption_'+i];if(field){field.closest('details').open=true;field.focus();}return;}
+  chosen.push({row,text,phase});
+ }
+ if(!chosen.length){status.textContent='Select at least one draft to save.';return;}
+ dexWeekBusy=true;lockMediaForm(f,true);
+ try{
+  status.textContent='Checking that these drafts are still available…';
+  const revision=state.revision||0;
+  const [data,rawCalendar]=await Promise.all([request('dtrms_dex_weekly_status',{}),request('dtrms_pub_calendar',{revision:String(revision)})]);
+  if(modal!==ref||!f.isConnected||busy||dirty||err||sessionMismatch||publishingBusy||mediaSaving||revision!==(state.revision||0))return;
+  const snapshot=M.calendarSnapshot(rawCalendar);if(!snapshot||snapshot.limited)throw Error('Publishing records are incomplete. No drafts were saved.');
+  dexWeekPack=data.weekly||{};
+  const available=new Map(dexWeekRows().filter(r=>!r.saved&&!r.skipped).map(r=>[r.key,r]));
+  const perCampaign=new Map();
+  for(const item of chosen){
+   const live=available.get(item.row.key);
+   if(dexWeekPack.week!==ref.dexQueueWeek||!live||live.text!==item.row.text||live.x!==item.row.x||live.item.link!==item.row.item.link||live.item.name!==item.row.item.name||live.item.reason!==item.row.item.reason||!!live.item.hasOptions!==!!item.row.item.hasOptions||live.item.saleEndsAt!==item.row.item.saleEndsAt||live.x&&snapshot.items.some(r=>r.campaign===live.x.id&&r.kind===live.kind))throw Error(item.row.productId?'The product changed or is no longer available. No drafts were saved. Reopen your weekly review.':'A draft, campaign or publishing record changed. Reopen your weekly review.');
+   if(!perCampaign.has(live.group))perCampaign.set(live.group,[]);
+   perCampaign.get(live.group).push(item);
+  }
+  const batches=[];
+  const newCampaigns=[...perCampaign.values()].filter(items=>items[0].row.productId).length;
+  if(state.campaigns.length+newCampaigns>100)throw Error('Campaign limit reached. Deselect the shop product or remove an unused campaign first.');
+  for(const items of perCampaign.values()){
+   const {item,productId}=items[0].row;
+   const x=items[0].row.x||M.newCampaign(identityForNewCampaign({name:item.name,type:M.shopCampaignType(item.name),date:M.today(),link:item.link,nativeProductId:productId,genre:'',audience:'',goal:'Awareness',budget:'0'}));
+   if(x.drafts.length+items.length>100)throw Error('Draft limit reached for '+x.name+'. No drafts were saved.');
+   const video=items.filter(z=>z.row.kind==='TikTok video'),posts=items.filter(z=>z.row.kind!=='TikTok video');
+   for(const [group,label] of [[posts,productId?'Dex shop suggestion':'Dex weekly drafts'],[video,'Dex weekly TikTok']]){
+    if(!group.length)continue;
+    const drafts=M.promotionBatch(x,brand(x),{kinds:group.map(z=>z.row.kind),date:M.today(),phase:group[0].phase,label,defaults:savedCreationDefaults(x)});
+    if(drafts.length!==group.length)throw Error('Could not prepare these draft groups.');
+    for(const d of drafts){
+     const copy=group.find(z=>z.row.kind===d.kind).text;
+     if(d.kind==='TikTok video'){
+      d.videoCaption=copy;d.videoApproved=false;
+      // Keep the private storyboard out of the caption and remove the template's duplicate caption.
+      d.text=d.text.split('\n\nCaption:')[0];
+     }else d.text=copy;
+     d.batchMaster=false;d.batchWaiting=false;d.approved=false;
+    }
+    batches.push({x,drafts,productId});
+   }
+  }
+  for(const {x,drafts,productId} of batches){if(productId)state.campaigns.push(x);x.drafts.push(...drafts);delete x.checked.c1;delete x.done.content;}
+  await close(true);
+  await confirmedChange(()=>show('Weekly drafts saved',dexWeekHandoff(batches),btn('Back to weekly review','dex-week-queue','quiet'),{lesson:false,simpleGuide:true,mobileSheet:front}));
+ }catch(ex){if(modal===ref)status.textContent=ex.message||'Could not save the selected weekly drafts.';}
+ finally{dexWeekBusy=false;if(f.isConnected)lockMediaForm(f,false);}
+}
+
 function weeklyPage(){
  const w=weeklyData(),p=w.priority,history=Array.isArray(state.weeklyReviews)?state.weeklyReviews:[],saved=history.find(r=>r.week===w.start);
- const action=p.kind==='load'?btn('Check publishing records','calendar-load','primary',calendarBusy?'disabled':''):p.kind==='publishing'?btn('Review publishing issues','nav:publishing','primary'):p.kind==='task'?btn('Take me to this action','daily-open:'+p.id,'primary'):p.kind==='results'?btn('Review this campaign','performance-open:'+p.id,'primary'):btn('Choose my weekly focus','weekly-note','primary');
+ const action=['load','publishing'].includes(p.kind)?'':p.kind==='task'?btn('Take me to this action','daily-open:'+p.id,'primary'):p.kind==='results'?btn('Review this campaign','performance-open:'+p.id,'primary'):btn('Choose my weekly focus','weekly-note','primary');
  const summary=(title,description,items,renderItem,link)=>`<details class="ms-panel"><summary><strong>${e(title)}</strong></summary><p>${e(description)}</p>${items.slice(0,5).map(renderItem).join('')}${items.length>5?'<p>Showing the first five items. Open the full work list for the rest.</p>':''}${link}</details>`;
  const task=t=>`<div class="ms-campaign-row"><div><strong>${e(t.text)}</strong><small>${e(t.campaign)} · ${e(date(t.date))}</small></div>${btn('Open action','daily-open:'+t.id)}</div>`;
  const campaign=x=>`<div class="ms-campaign-row"><div><strong>${e(x.name)}</strong><small>Launch: ${e(date(x.date))}</small></div>${btn('Open campaign','open:'+x.id)}</div>`;
  const result=x=>`<div class="ms-campaign-row"><div><strong>${e(x.name)}</strong><small>${e(M.performanceAdvice(x)[0])}</small></div>${btn('Review results','performance-open:'+x.id)}</div>`;
- return panel('Your weekly marketing review',`${dexWeekCard(w)}${dexBackgroundPanel()}<p class="ms-eyebrow">${e(date(w.start))} – ${e(date(w.end))}</p><div class="ms-performance-stats">${[['Tasks due',w.overdue.length],['Upcoming launches',w.launches.length],['Results to review',w.results.length],['Publishing checks',w.loaded&&!calendarLimited?w.issues.length:'Check']].map(([label,n])=>'<div><strong>'+e(String(n))+'</strong><small>'+e(label)+'</small></div>').join('')}</div>${saved?'<p class="ms-note">Weekly focus recorded '+e(date(saved.date))+': '+e(saved.note)+'</p>':''}<details class="ms-panel"><summary>Last week on Buffer</summary>${weeklyBufferLines(w).map(line=>'<p>'+e(line)+'</p>').join('')}</details><h3>Your recommended next action</h3><p><strong>${e(p.text)}</strong>${p.campaign?' · '+e(p.campaign):''}</p>${action}${btn('Weekly report','weekly-report','quiet')}${calendarError?'<p role="status">'+e(calendarError)+'</p>':''}${!w.loaded?'<p>Publishing records not loaded. You can still review tasks.</p>':calendarLimited?'<p>Publishing history is limited to the latest saved records.</p>':'<p>Saved publishing status may be stale; check Buffer for live status when needed.</p>'}`,'ms-guide')+
+ return panel('Your weekly marketing review',`${dexWeekQueuePanel()}${dexWeekCard(w)}${dexBackgroundPanel()}<p class="ms-eyebrow">${e(date(w.start))} – ${e(date(w.end))}</p><div class="ms-performance-stats">${[['Tasks due',w.overdue.length],['Upcoming launches',w.launches.length],['Results to review',w.results.length],['Publishing checks',w.loaded&&!calendarLimited?w.issues.length:'Check']].map(([label,n])=>'<div><strong>'+e(String(n))+'</strong><small>'+e(label)+'</small></div>').join('')}</div>${saved?'<p class="ms-note">Weekly focus recorded '+e(date(saved.date))+': '+e(saved.note)+'</p>':''}<h3>Your recommended next action</h3><p><strong>${e(p.text)}</strong>${p.campaign?' · '+e(p.campaign):''}</p>${action}${btn('Weekly report','weekly-report','quiet')}${calendarError?'<p role="status">'+e(calendarError)+'</p>':''}${!w.loaded?'<p>Publishing records not loaded. You can still review tasks.</p>':calendarLimited?'<p>Publishing history is limited to the latest saved records.</p>':'<p>Saved publishing status may be stale; check Buffer for live status when needed.</p>'}`,'ms-guide')+
  summary('1. Resolve outstanding work · '+w.overdue.length+(w.loaded?' tasks, '+w.issues.length+' publishing checks':' tasks; publishing not checked'),'Review urgent tasks or previous publishing attempts. No posts are resent automatically.',w.overdue,task,btn('Open daily tasks','nav:daily')+btn('Open publishing calendar','nav:publishing'))+
  summary('2. Prepare for the next seven days · '+w.launches.length+' launches, '+w.upcoming.length+' tasks','Prepare the next campaign and review planned content before publication.',w.launches,campaign,w.upcoming.slice(0,5).map(task).join('')+btn('View upcoming tasks','weekly-upcoming'))+
  summary('3. Learn from your results · '+w.results.length+' to review, '+w.learned.length+' recent reports','Check recent launches and reports. Missing figures do not mean zero; record a consistent reporting period.',[...w.results,...w.learned.filter(x=>!w.results.some(z=>z.id===x.id))],result,btn('Open campaign performance','nav:performance'))+
  panel('4. Choose one focus for the week',`<p>Choose one improvement for this week.</p>${btn(saved?'Update weekly focus':'Record my weekly focus','weekly-note','primary')}${history.length?`<details><summary>Previous weekly notes</summary>${history.slice().sort((a,b)=>b.week.localeCompare(a.week)).slice(0,12).map(r=>'<p><strong>'+e(date(r.week))+'</strong> · '+e(r.note)+'</p>').join('')}</details>`:''}`);
 }
 function weeklyReport(){
- const w=weeklyData(),saved=(state.weeklyReviews||[]).find(r=>r.week===w.start),lines=['DTR Marketing Studio — weekly review',date(w.start)+' – '+date(w.end),'','Recommended next action: '+w.priority.text+(w.priority.campaign?' — '+w.priority.campaign:''),'Weekly focus: '+(saved?.note||'Not recorded'),'','Tasks due: '+w.overdue.length,'Upcoming launches: '+w.launches.length,'Results to review: '+w.results.length,'Publishing checks: '+(w.loaded&&!calendarLimited?w.issues.length:'Not fully checked'),'','Upcoming launches:',...w.launches.map(x=>'- '+x.name+' — '+date(x.date)),'','Outstanding tasks:',...w.overdue.map(t=>'- '+t.campaign+' — '+t.text),'','Results to review:',...w.results.map(x=>'- '+x.name+' — '+M.performanceAdvice(x)[0]),'','Dex · What to promote next',dexNext(w).text,'','Last week on Buffer',...weeklyBufferLines(w),'','Based on saved Studio records, not live platform analytics. Review before sharing.'];
+ const w=weeklyData(),saved=(state.weeklyReviews||[]).find(r=>r.week===w.start),next=dexNext(w),lines=['DTR Marketing Studio — weekly review',date(w.start)+' – '+date(w.end),'','Recommended next action: '+w.priority.text+(w.priority.campaign?' — '+w.priority.campaign:''),'Weekly focus: '+(saved?.note||'Not recorded'),'','Tasks due: '+w.overdue.length,'Upcoming launches: '+w.launches.length,'Results to review: '+w.results.length,'Publishing checks: '+(w.loaded&&!calendarLimited?w.issues.length:'Not fully checked'),'','Upcoming launches:',...w.launches.map(x=>'- '+x.name+' — '+date(x.date)),'','Outstanding tasks:',...w.overdue.map(t=>'- '+t.campaign+' — '+t.text),'','Results to review:',...w.results.map(x=>'- '+x.name+' — '+M.performanceAdvice(x)[0]),'','Dex · What to promote next',next.text,...(next.why?[next.why]:[]),'','Last week on Buffer',...weeklyBufferLines(w),'','Based on saved Studio records, not live platform analytics. Review before sharing.'];
  const report=lines.join('\n');
  show('Weekly marketing report','<p>Review this report before sharing. It may contain private campaign details.</p>'+area('Weekly report','weekly-report',report,'readonly rows="14"'),btn('Copy report','weekly-copy','primary')+btn('Download report','weekly-download','quiet')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true,weeklyReport:report,weeklyWeek:w.start});
 }
@@ -901,12 +1890,23 @@ function startMarketingVoice(button){
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopMarketingVoice();});
 window.addEventListener('pagehide',()=>stopMarketingVoice());
+const dexMark='<svg aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><rect x="9" y="14" width="30" height="24" rx="10"/><path d="M24 14V7m-3 0h6M18 30q6 5 12 0M5 22v8m38-8v8"/><circle cx="18" cy="23" r="2" fill="currentColor"/><circle cx="30" cy="23" r="2" fill="currentColor"/></svg>';
 function marketingAssistantEntry(){
- return '<section class="ms-ask-entry" aria-label="Dex, your marketing assistant"><div><span class="ms-dex-avatar" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><rect x="9" y="14" width="30" height="24" rx="10"/><path d="M24 14V7m-3 0h6M18 30q6 5 12 0M5 22v8m38-8v8"/><circle cx="18" cy="23" r="2" fill="currentColor"/><circle cx="30" cy="23" r="2" fill="currentColor"/></svg></span><span class="ms-eyebrow">MEET DEX · YOUR MARKETING ASSISTANT</span><strong>What would you like to do?</strong><p>I can help you create posts, find saved content or plan your next promotion.</p></div>'+ '<div class="ms-home-actions">'+btn('Plan my marketing','dex-period','primary')+(cfg.mailDesk?'<a class="ms-btn quiet" href="'+e(cfg.mailDesk)+'">Email marketing</a>':'')+btn('Ask Studio','marketing-assistant','quiet')+btn('Import website content','website-import','quiet')+btn('Promote a shop product','website-import:products','quiet')+'</div></section>';
+ return '<section class="ms-ask-entry" aria-label="Dex, your marketing assistant"><div><span class="ms-dex-avatar" aria-hidden="true">'+dexMark+'</span><span class="ms-eyebrow">MEET DEX · YOUR MARKETING ASSISTANT</span><strong>What would you like to do?</strong><p>I can help you create posts, find saved content or plan your next promotion.</p></div>'+ '<div class="ms-home-actions">'+btn('Plan my marketing','dex-period','primary')+(cfg.mailDesk?'<a class="ms-btn quiet" href="'+e(cfg.mailDesk)+'">Email marketing</a>':'')+btn('Ask Studio','marketing-assistant','quiet')+btn('Import website content','website-import','quiet')+btn('Promote a shop product','website-import:products','quiet')+'</div></section>';
 }
 function marketingAssistant(query='',contextId=''){
- const context=state.campaigns.find(c=>c.id===contextId);
- show('Ask Studio', '<div class="ms-assistant-intro"><div class="ms-dex-greeting"><strong>Hi, I’m Dex.</strong><p>Your marketing assistant. Tell me what you want to achieve.</p></div><p>'+(front?'Choose a shortcut or tell Studio what you need.':'Tell me what you want to achieve. I will find the right tool and help you get started.')+'</p>'+(context?'<div class="ms-context-guide"><strong>Working on '+e(context.name)+'</strong><p>You can name a different saved campaign or choose one before continuing.</p></div>':'')+'<form id="ms-marketing-assistant">'+area('What would you like to do?','query',query,'required maxlength="500" rows="3" placeholder="Create a Facebook and Instagram post for my release"')+marketingVoiceMarkup()+submit('Guide me')+'</form><div class="ms-assistant-examples"><span class="ms-eyebrow">TRY ASKING</span>'+(context?['Continue this campaign','Create a Facebook and Instagram post','Reuse my approved post','Review campaign results']:['Plan next week’s marketing','What should I do today?','Create a Facebook and Instagram post','Reuse my approved post','Import content from my website','Check my publishing calendar']).map(q=>front?phoneTile(q,'Open guided task','marketing-example:'+q,q.includes('post')?'content':q.includes('result')?'review':'help'):btn(q,'marketing-example:'+q,'quiet')).join('')+'</div><p class="ms-muted">Free local guidance. Nothing is published or sent automatically.</p></div>',btn('Close','close','quiet'),{lesson:false,simpleGuide:true,marketingContext:context?.id||''});
+ const context=state.campaigns.find(c=>c.id===contextId),dock=front&&!context;
+ const examples=context?['Continue this campaign','Create a Facebook and Instagram post','Reuse my approved post','Review campaign results']:['Plan next week’s marketing','What should I do today?','Create a Facebook and Instagram post','Reuse my approved post','Import content from my website','Check my publishing calendar'];
+ const samples='<div class="ms-assistant-examples">'+examples.map(q=>front&&!dock?phoneTile(q,'Open guided task','marketing-example:'+q,q.includes('post')?'content':q.includes('result')?'review':'help'):btn(q,'marketing-example:'+q,'quiet')).join('')+'</div>';
+ const shortcut=(label,action,kind,href='')=>{
+  const icon=({plan:'<path d="M4 19V5m0 14h16M8 15v-4m5 4V8m5 7V4"/>',website:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-12 5h6"/>',shop:'<path d="M5 8h14l1 13H4L5 8zm4 0V6a3 3 0 0 1 6 0v2"/>',mail:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/>'})[kind];
+  const attrs=' class="ms-btn quiet ms-dex-shortcut" data-dex-kind="'+kind+'"';
+  const content='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+icon+'</svg><span>'+e(label)+'</span>';
+  return href?'<a'+attrs+' href="'+e(href)+'">'+content+'</a>':'<button type="button"'+attrs+' data-action="'+e(action)+'">'+content+'</button>';
+ };
+ const shortcuts=dock?'<div class="ms-dex-shortcuts" aria-label="Dex shortcuts">'+shortcut('Plan my marketing','dex-period','plan')+shortcut('Import website content','website-import','website')+shortcut('Promote a shop product','website-import:products','shop')+(cfg.mailDesk?shortcut('Email marketing','','mail',cfg.mailDesk):'')+'</div>':'';
+ const greeting=dock?'<div class="ms-dex-heading"><span class="ms-dex-avatar">'+dexMark+'</span><div><strong>What are we promoting?</strong><p>Pick a shortcut or tell Dex what you want to do.</p></div></div>':'<div class="ms-dex-greeting"><strong>Hi, I’m Dex.</strong><p>Your marketing assistant. Tell me what you want to achieve.</p></div>';
+ show(dock?'Ask Dex':'Ask Studio','<div class="ms-assistant-intro'+(dock?' ms-dex-sheet':'')+'">'+greeting+shortcuts+(context?'<div class="ms-context-guide"><strong>Working on '+e(context.name)+'</strong><p>You can name a different saved campaign or choose one before continuing.</p></div>':'')+'<form id="ms-marketing-assistant">'+area('What would you like to do?','query',query,'required maxlength="500" rows="'+(dock?2:3)+'" placeholder="Create a Facebook and Instagram post for my release"')+marketingVoiceMarkup()+submit('Guide me')+'</form>'+(dock?'<details class="ms-dex-examples"><summary>Ideas to ask Dex</summary>'+samples+'</details>':samples)+'<p class="ms-muted">Free local guidance. Nothing is published or sent automatically.</p></div>',dock?'':btn('Close','close','quiet'),{lesson:false,simpleGuide:true,mobileSheet:dock,dexDock:dock,marketingContext:context?.id||''});
 }
 function marketingAnswer(query,plan=null,source='',previousQuery=''){
  const contextId=modal?.marketingContext||'',p=plan||M.contextualMarketingIntent(query,state.campaigns,contextId),x=state.campaigns.find(c=>c.id===p.campaignId),need=['create','reuse','research','results'].includes(p.intent)||(p.intent==='resume'&&!!(x||M.marketingCampaignMatches(query,state.campaigns).length));
@@ -974,28 +1974,30 @@ function dexRepeatDue(){
 async function autopilotOpen(options={}){
  if(busy||dirty||err||mediaSaving||publishingBusy){studioAlert('Finish saving your work first.');return;}
  const opts={start:M.today(),days:7,...options};
+ const query=opts.weekPick?'':String(opts.shopQuery||'').trim().slice(0,100);
  show('Dex · Plan my marketing','<p role="status">Reading your saved publishing records and available products…</p>',btn('Close','close','quiet'),{lesson:false,simpleGuide:true,autopilotBusy:true});const ref=modal;
  try{
-  const snapshot=M.calendarSnapshot(await request('dtrms_pub_calendar',{}));
+  const snapshot=M.calendarSnapshot(await request('dtrms_pub_calendar',opts.weekPick?{revision:String(state.revision||0)}:{}));
   if(!snapshot||snapshot.limited)throw Error('Complete publishing records are required to avoid duplicate promotions. Check the calendar and try again.');
   if(modal!==ref)return;
-  let products=[],shopNote='No connected local shop. Only suitable saved campaigns were considered.';
-  if(cfg.nativeShop){
+  verifyDexWeekPick(opts,snapshot.items);
+  let products=[],shopNote=opts.weekPick?'Rechecked the recommended platform and day against saved publishing records.':'No connected local shop. Only suitable saved campaigns were considered.';
+  if(cfg.nativeShop&&!opts.weekPick){
    try{
     let more=false;
     for(let page=1;page<=2;page++){
-     const data=await request('dtrms_shop_products',{page,query:'',visibility:'Published',category:''});
+     const data=await request('dtrms_shop_products',{page,query,visibility:'Published',category:''});
      if(modal!==ref)return;
      if(!Array.isArray(data?.products)||typeof data.more!=='boolean')throw Error('Incomplete product list');
      products.push(...data.products);more=data.more;if(!more)break;
     }
-    shopNote=more?'Checked the first 48 recent published shop products. Hidden or limited-visibility products require selection; protected and unavailable products are excluded.':'Checked published shop products. Hidden or limited-visibility products require selection; protected and unavailable products are excluded.';
+    shopNote=query?(more?'Checked the first 48 matches. Use a more specific name or exact SKU for older products.':'Checked published products matching your search. Hidden and limited-visibility products can be selected.'):more?'Checked the first 48 recent published shop products. Hidden or limited-visibility products require selection; protected and unavailable products are excluded.':'Checked published shop products. Hidden or limited-visibility products require selection; protected and unavailable products are excluded.';
    }catch(ex){if(modal!==ref)return;products=[];shopNote='Shop check unavailable. Product promotions were excluded; other saved campaigns can still be considered.';}
   }
   if(modal!==ref)return;
   const rows=M.autopilotPlan(state.campaigns,products,snapshot.items,opts,savedCreationDefaults(null));
   showAutopilotPlan(rows,products,opts,shopNote);
-  if(opts.repeatDue&&JSON.stringify(dexRepeatRead())===JSON.stringify(opts.repeatDue)){
+  if(!query&&opts.repeatDue&&JSON.stringify(dexRepeatRead())===JSON.stringify(opts.repeatDue)){
    dexRepeatSave(opts.repeatDue.mode);
    if(modal?.autopilotOptions)modal.autopilotOptions={...opts,repeatDue:null};
    const form=root.querySelector('#ms-autopilot');
@@ -1004,12 +2006,20 @@ async function autopilotOpen(options={}){
     await applyAutopilot(form);
    }
   }
- }catch(ex){if(modal===ref)show('Dex · Plan unavailable','<p>'+e(ex.message)+'</p>',btn('Try again',opts.monthly?'dex-month':'autopilot','primary')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true});}
+ }catch(ex){if(modal===ref)show('Dex · Plan unavailable','<p>'+e(ex.message)+'</p>',(opts.weekPick?btn('Refresh weekly review','nav:weekly','primary'):btn('Try again','dex-plan-retry','primary'))+btn('Close','close','quiet'),{lesson:false,simpleGuide:true,autopilotRetry:opts});}
+}
+function dexShopSearch(opts){
+ if(!cfg.nativeShop||opts.weekPick||opts.ids?.length)return '';
+ const query=opts.shopQuery||'';
+ return '<details class="ms-dex-shop-search"'+(query?' open':'')+'><summary>Find a shop product</summary><p>Search published products by name or use <code>sku:ABC123</code> for an exact SKU. You can select hidden products if their direct link is meant to be public.</p><form id="ms-dex-shop-search">'+field('Product name or SKU','query',query,'search','required maxlength="100"')+submit('Search shop')+'</form>'+(query?btn('Back to all ideas','dex-plan-reset','quiet'):'')+'</details>';
+}
+function weeklyTimingMarkup(timing){
+ return timing?'<span class="ms-dex-timing"><strong>'+e(timing.label)+'</strong><span>'+e(timing.tip)+'</span></span>':'';
 }
 function showAutopilotPlan(rows,products,opts,shopNote){
  const end=M.offsetDate(opts.start,opts.days-1),total=rows.reduce((n,r)=>n+r.platforms.length,0);
- const list=rows.map((r,i)=>'<label class="ms-autopilot-choice"><input type="checkbox" name="opportunity" value="'+i+'"'+(r.visibility&&r.visibility!=='visible'?'':' checked')+'><span><strong>'+e(r.title)+'</strong>'+(r.visibility&&r.visibility!=='visible'?'<small><strong>'+ (r.visibility==='hidden'?'Hidden from shop':'Limited shop visibility')+' · select only if you intend to promote this direct link</strong></small>':'')+'<small>'+e(date(r.date))+' · '+e(r.platforms.join(', '))+'</small><small>'+e(r.reason)+'</small><small>'+ (r.campaignId?'Existing campaign':'New shop campaign')+'</small></span></label>').join('');
- show('Dex · Your marketing plan','<div class="ms-context-guide"><strong>'+e(date(opts.start))+' – '+e(date(end))+'</strong><p>'+ (rows.length?rows.length+' opportunities · '+total+' editable drafts':'No suitable new opportunities in this period')+'</p>'+(resumeKey&&opts.days!==14&&!opts.type&&!opts.products&&!opts.ids?.length?'<div id="ms-dex-repeat">'+dexRepeatControls(opts)+'</div>':'')+'<details><summary>What Dex checked</summary><p>'+e(shopNote)+'</p></details></div>'+(rows.length?'<form id="ms-autopilot"><p>Choose your promotions. Nothing will be scheduled.</p><div class="ms-autopilot-grid">'+list+'</div><details><summary>Artwork and AI options</summary>'+(rows.some(r=>r.productId&&products.some(p=>p.id===r.productId&&p.image))?'<label class="ms-task"><input type="checkbox" name="reuseShopArtwork"> Use the selected products’ shop images (I have permission to use them in promotions)</label>':'')+(writing().length&&rows.some(r=>r.productId&&r.platforms.some(k=>['Facebook post','Instagram post'].includes(k)))?'<label class="ms-task"><input type="checkbox" name="dexAI"> Improve shop feed captions with AI. Send product titles, brand and campaign settings only if your writing providers have billing disabled.</label>':'')+'<p class="ms-muted">Dex prepares platform-specific wording and editable designs. If permitted, available shop images are reused; otherwise a free Studio design is ready to review. Videos still require rendering.</p></details><p id="ms-autopilot-status" role="status"></p>'+submit('Prepare selected promotions')+'</form>':'<p>Existing dated promotions, unavailable products and occupied platform dates are skipped. You can create a specific promotion manually.</p>'+btn('Choose a shop product','website-import:products','primary')),btn('Ask Dex','marketing-assistant','quiet')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true,autopilotRows:rows,autopilotProducts:products,autopilotOptions:opts});
+ const list=rows.map((r,i)=>(opts.weekPick?'<div class="ms-autopilot-choice"><input type="hidden" name="opportunity" value="'+i+'">':'<label class="ms-autopilot-choice"><input type="checkbox" name="opportunity" value="'+i+'"'+(opts.shopQuery||r.visibility&&r.visibility!=='visible'?'':' checked')+'>')+'<span><strong>'+e(r.title)+'</strong>'+(r.visibility&&r.visibility!=='visible'?'<small><strong>'+ (r.visibility==='hidden'?'Hidden from shop':'Limited shop visibility')+' · select only if you intend to promote this direct link</strong></small>':'')+'<small>'+e(date(r.date))+' · '+e(r.platforms.join(', '))+'</small>'+(opts.weekPick?weeklyTimingMarkup(M.weeklyPromotionTiming(r)):'<small>'+e(r.reason)+'</small>')+'<small>'+ (r.campaignId?'Existing campaign':'New shop campaign')+'</small></span>'+(opts.weekPick?'</div>':'</label>')).join('');
+ show(opts.weekPick?'Dex · Review the recommended post':'Dex · Your marketing plan','<div class="ms-context-guide"><strong>'+e(opts.weekPick?'From your weekly review':opts.shopQuery?'Shop results for “'+opts.shopQuery+'”':date(opts.start)+' – '+date(end))+'</strong><p>'+ (rows.length?(opts.weekPick?'One editable draft. Nothing is scheduled.':rows.length+' opportunities · '+total+' editable drafts'):'No suitable new opportunities in this period')+'</p>'+(resumeKey&&opts.days!==14&&!opts.type&&!opts.products&&!opts.ids?.length&&!opts.shopQuery?'<div id="ms-dex-repeat">'+dexRepeatControls(opts)+'</div>':'')+'<details><summary>What Dex checked</summary><p>'+e(shopNote)+'</p></details></div>'+dexShopSearch(opts)+(rows.length?'<form id="ms-autopilot">'+(opts.weekPick?'':'<p>Choose your promotions. Nothing will be scheduled.</p>')+'<div class="ms-autopilot-grid">'+list+'</div>'+(opts.weekPick?'':'<details><summary>Artwork and AI options</summary>'+(rows.some(r=>r.productId&&products.some(p=>p.id===r.productId&&p.image))?'<label class="ms-task"><input type="checkbox" name="reuseShopArtwork"> Use the selected products’ shop images (I have permission to use them in promotions)</label>':'')+(writing().length&&rows.some(r=>r.productId&&r.platforms.some(k=>['Facebook post','Instagram post'].includes(k)))?'<label class="ms-task"><input type="checkbox" name="dexAI"> Improve shop feed captions with AI. Send product titles, brand and campaign settings only if your writing providers have billing disabled.</label>':'')+'<p class="ms-muted">Dex prepares platform-specific wording and editable designs. If permitted, available shop images are reused; otherwise a free Studio design is ready to review. Videos still require rendering.</p></details>')+'<p id="ms-autopilot-status" role="status"></p>'+submit(opts.weekPick?'Prepare this draft':'Prepare selected promotions')+'</form>':(opts.shopQuery?'<p>No eligible matching products fit this plan. Try another search or check for an existing promotion in the calendar.</p>':'<p>Existing dated promotions, unavailable products and occupied platform dates are skipped. You can create a specific promotion manually.</p>')+btn('Choose a shop product','website-import:products','primary')),btn('Ask Dex','marketing-assistant','quiet')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true,autopilotRows:rows,autopilotProducts:products,autopilotOptions:opts});
 }
 async function dexCheck(rows){
  const snapshot=M.calendarSnapshot(await request('dtrms_pub_calendar',{revision:String(state.revision||0)}));
@@ -1088,7 +2098,7 @@ function dexPreferences(action){
    if(idx<0)return;
    account.value=String(idx);due.value=(due.value.slice(0,10)||d.packageDate)+'T'+pref.time;count++;
   });
-  status.textContent=count?count+' posts filled. Review the times and clear any accounts to skip.':'No matching saved accounts for blank posts in this workspace.';
+  dexWeekBufferInvalidate(f,batch);status.textContent=count?count+' posts filled. Review the times and clear any accounts to skip.':'No matching saved accounts for blank posts in this workspace.';
  }catch{status.textContent='Preferences unavailable. Select accounts manually.';}
 }
 function dexFill(i){
@@ -1103,7 +2113,7 @@ function dexFill(i){
   if(index<0||target.value!==''||j===i)return;
   target.value=String(index);due.value=(due.value.slice(0,10)||d.packageDate)+'T'+time;count++;
  });
- status.textContent=count+' more posts filled. Check accounts and local times before scheduling.';
+ dexWeekBufferInvalidate(f,batch);status.textContent=count+' more posts filled. Check accounts and local times before scheduling.';
 }
 function dexTimeHint(i,apply=false){
  const batch=modal?.dexSchedule,f=root.querySelector('#ms-dex-schedule');
@@ -1114,26 +2124,47 @@ function dexTimeHint(i,apply=false){
  if(!suggestion||!due.value)return;
  const value=due.value.slice(0,10)+'T'+suggestion.time;
  if(new Date(value).getTime()<Date.now()+60000||value===due.value)return;
- if(apply){due.value=value;f.querySelector('[role=status]').textContent='Time updated. Nothing scheduled.';return;}
+ if(apply){due.value=value;dexWeekBufferInvalidate(f,batch);f.querySelector('[role=status]').textContent='Time updated. Nothing scheduled.';return;}
  hint.innerHTML=btn('Use '+suggestion.time+' · usual time on '+suggestion.days+' days','dex-time:'+i,'quiet');
 }
-async function dexAccounts(rows,selectedOrg='',dexHistory=modal?.dexHistory||[]){
+async function dexAccounts(rows,selectedOrg='',dexHistory=modal?.dexHistory||[],weekly=modal?.dexWeeklyPlan||null){
  if(!rows||publishingBusy)return;
- show('Buffer scheduling','<p>Checking connected accounts…</p>',btn('Close','close'),{lesson:false});const ref=modal;
+ const back=weekly?btn('Back to weekly review','dex-week-queue','quiet'):btn('Close','close'),opts={lesson:false,simpleGuide:!!weekly,mobileSheet:!!weekly&&front};
+ show('Buffer scheduling','<p>Checking connected accounts…</p>',back,opts);const ref=modal;
  try{
   const orgs=(await request('dtrms_pub_orgs',{})).organizations;
   if(modal!==ref)return;
   if(!Array.isArray(orgs)||!orgs.length)throw Error('Connect a Buffer workspace first.');
   if(!selectedOrg&&orgs.length>1){
-   show('Choose a Buffer workspace',orgs.map((o,i)=>btn(e(o.name||o.id),'dex-org:'+i,'quiet')).join(''),btn('Close','close'),{lesson:false,dexOrgs:orgs,dexApproved:rows,dexHistory});return;
+   show('Choose a Buffer workspace',orgs.map((o,i)=>btn(e(o.name||o.id),'dex-org:'+i,'quiet')).join(''),back,{...opts,dexOrgs:orgs,dexApproved:rows,dexHistory,dexWeeklyPlan:weekly});return;
   }
   const org=selectedOrg||orgs[0].id;
   if(!org||!orgs.some(o=>o.id===org))throw Error('Workspace unavailable. Check your Buffer connection.');
   const channels=(await request('dtrms_pub_channels',{org})).channels.filter(ch=>pubDelivery(ch)==='automatic');
   if(modal!==ref)return;
   const choices=rows.map(({d})=>channels.filter(ch=>ch.service===(d.kind==='Facebook post'?'facebook':'instagram')));
-  show('Schedule feed posts','<form id="ms-dex-schedule"><p>Choose an automatic account for each post to schedule. Times use this device’s local time. Leave an account blank to skip.</p>'+(resumeKey?btn('Use saved accounts and times','dex-prefs:apply','quiet')+'<details><summary>Preferences on this device</summary><p>Save one account and local time per platform. This replaces saved choices for this workspace.</p>'+btn('Remember selected accounts and times','dex-prefs:save','quiet')+btn('Forget saved preferences','dex-prefs:forget','quiet')+'</details>':'')+rows.map(({x,d,preview},i)=>'<section><strong>'+e(x.name)+' · '+e(d.kind)+'</strong><img class="ms-pub-preview" src="'+preview+'" alt="Approved artwork"><p>'+e(d.text)+'</p><label class="ms-field">Account<select name="account'+i+'"><option value="">Skip this post</option>'+choices[i].map((ch,j)=>'<option value="'+j+'">'+e(ch.name)+' · '+e(ch.id)+'</option>').join('')+'</select></label><label class="ms-field">Publish at<input type="datetime-local" name="due'+i+'" value="'+e(d.packageDate)+'T18:00"></label><div data-dex-time="'+i+'"></div>'+(rows.some((z,j)=>j!==i&&z.d.kind===d.kind)&&choices[i].length?btn('Fill blank '+(d.kind==='Facebook post'?'Facebook':'Instagram')+' posts with this account and time','dex-fill:'+i,'quiet'):'')+'</section>').join('')+'<p role="status"></p>'+btn('Check times without scheduling','dex-check-times')+submit('Schedule selected posts')+'</form>',btn('Close','close'),{lesson:false,dexSchedule:{rows,choices,org,dexHistory}});
- }catch(ex){if(modal===ref)show('Posts remain approved','<p>'+e(ex.message)+'</p>',btn('Close','close'),{lesson:false});}
+  if(weekly&&!choices.some(c=>c.length))throw Error('This workspace has no matching automatic Facebook or Instagram accounts. Your approved posts are unchanged.');
+  if(weekly&&!dexWeekApprovalCurrent(weekly.revision))throw Error('The workspace changed. Return to weekly review before planning.');
+  const mobile=!!weekly&&front&&window.matchMedia('(max-width: 740px)').matches;
+  const preferenceButtons=btn('Remember selected accounts and times','dex-prefs:save','quiet')+btn('Forget saved preferences','dex-prefs:forget','quiet');
+  const preferences=resumeKey?(mobile?'<details class="ms-week-options"><summary>Saved choices on this phone</summary><p>Use or remember one account and time per platform.</p>'+btn('Use saved accounts and times','dex-prefs:apply','quiet')+preferenceButtons+'</details>':btn('Use saved accounts and times','dex-prefs:apply','quiet')+'<details><summary>Preferences on this device</summary><p>Save one account and local time per platform. This replaces saved choices for this workspace.</p>'+preferenceButtons+'</details>'):'';
+  const cards=rows.map(({x,d,preview},i)=>{
+   const unavailable=weekly&&!choices[i].length,facebook=d.kind==='Facebook post';
+   const artwork='<img class="ms-pub-preview" src="'+preview+'" alt="Approved artwork"><p class="ms-week-caption">'+e(d.text)+'</p>';
+   const title=mobile?'<header class="ms-week-card-head"><span class="ms-week-platform" data-network="'+(facebook?'facebook':'instagram')+'">'+(facebook?'Facebook':'Instagram')+'</span><h3>'+e(x.name)+'</h3></header>':'<strong>'+e(x.name)+' · '+e(d.kind)+'</strong>';
+   const fill=rows.some((z,j)=>j!==i&&z.d.kind===d.kind)&&choices[i].length?btn('Fill blank '+(facebook?'Facebook':'Instagram')+' posts with this account and time','dex-fill:'+i,'quiet'):'';
+   return '<section'+(weekly?' class="ms-dex-approval-card"':'')+'>'+title+(mobile?'':artwork)
+    +'<label class="ms-field">Account<select name="account'+i+'"'+(unavailable?' disabled':'')+'><option value="">'+(unavailable?'No matching automatic account':'Skip this post')+'</option>'+choices[i].map((ch,j)=>'<option value="'+j+'">'+e(ch.name)+' · '+e(ch.id)+'</option>').join('')+'</select></label>'
+    +'<label class="ms-field ms-week-time">Publish at<input type="datetime-local" name="due'+i+'" value="'+e(d.packageDate)+'T18:00"'+(unavailable?' disabled':'')+'></label>'
+    +(mobile?'<details class="ms-week-options"><summary>Preview post'+(fill?' &amp; more options':'')+'</summary>'+artwork+'<div data-dex-time="'+i+'"></div>'+fill+'</details>':'<div data-dex-time="'+i+'"></div>'+fill)+'</section>';
+  }).join('');
+  const check=btn(weekly?'Check accounts and times':'Check times without scheduling','dex-check-times',weekly?'primary':'');
+  const schedule=weekly?'<button type="submit" class="ms-btn '+(mobile?'primary':'quiet')+'" disabled>Schedule checked posts</button>':submit('Schedule selected posts');
+  const intro='<p>Choose an automatic account for each post to schedule. Times use this device’s local time. Leave an account blank to skip.</p>'+(weekly?'<p>Check accounts and times first. Nothing is scheduled until you choose Schedule checked posts.</p>':'');
+  const omitted=weekly?.omitted?'<p>'+weekly.omitted+' other approved posts are not shown here. Open them from their saved promotions.</p>':'';
+  const form=mobile?'<div data-week-choices><div class="ms-week-step"><span>Step 1 of 2</span><strong>Choose accounts and times</strong><p>Leave an account blank to skip that post. Times are local to this phone.</p></div>'+omitted+preferences+cards+'</div><div class="ms-week-step" data-week-confirm hidden><span>Step 2 of 2</span><strong>Review your schedule</strong><p>Confirm only when the accounts and times look right.</p></div><div class="ms-week-message" role="status"></div><div class="ms-week-actions">'+check+'<div data-week-send hidden>'+schedule+btn('Edit accounts and times','dex-week-edit-schedule','quiet')+'</div></div>':intro+omitted+preferences+cards+'<p role="status"></p>'+check+schedule;
+  show(mobile?'Plan your posts':'Schedule feed posts','<form id="ms-dex-schedule"'+(mobile?' data-week-mobile':'')+'>'+form+'</form>',back,{...opts,noStepHelp:mobile,dexSchedule:{rows,choices,org,dexHistory,weekly,checked:''}});
+ }catch(ex){if(modal===ref)show('Posts remain approved','<p>'+e(ex.message)+'</p>',back,opts);}
 }
 function dexSpace(){
  const f=root.querySelector('#ms-dex-schedule'),batch=modal?.dexSchedule;
@@ -1157,11 +2188,34 @@ function dexSpace(){
   }
  }
  for(const {input,value} of changes)input.value=value;
+ dexWeekBufferInvalidate(f,batch);
  status.textContent=changes.length?'Moved '+changes.length+' to later times. Review before scheduling.':'No duplicate times in this selection.';
+}
+function dexWeekBufferOutcome(rows,jobs,count,stopped,attempt,reason){
+ const card=(job,detail='')=>'<li class="ms-dex-approval-card"><strong>'+e(job.x.name+' · '+job.d.kind)+'</strong>'+(job.ch?'<p>'+e(job.ch.name)+' · '+e(new Date(job.due).toLocaleString())+'</p>':'')+(detail?'<p>'+e(detail)+'</p>':'')+'</li>';
+ const group=(label,items,collapsed=false)=>!items.length?'':(collapsed?'<details><summary>'+label+' ('+items.length+')</summary>':'<section><h3>'+label+' ('+items.length+')</h3>')+'<ul class="ms-dex-approval-list">'+items.join('')+'</ul>'+(collapsed?'</details>':'</section>');
+ const pending=attempt?jobs[count]:null;
+ const skipped=rows.filter(row=>!jobs.some(job=>job.d===row.d&&job.x===row.x));
+ const stoppedCard=stopped&&!pending?card(stopped,reason):'';
+ const rest=jobs.slice(count+(pending?1:0)).filter(job=>!stoppedCard||job!==stopped);
+ show(reason?'Scheduling stopped':'Buffer schedule confirmed',
+  '<p role="status">'+(pending?'The last request may have succeeded. Check Buffer and the calendar before trying that post again.':reason?(stoppedCard?'Dex stopped before submitting the next post.':e(reason)):'Buffer confirmed '+count+(count===1?' booking.':' bookings.')+' These are scheduled, not published.')+'</p>'
+  +group('Check in Buffer',pending?[card(pending,'Buffer didn’t confirm this booking.')]:[])
+  +group('Booked in Buffer',jobs.slice(0,count).map(job=>card(job)))
+  +group('Not sent to Buffer',[...(stoppedCard?[stoppedCard]:[]),...rest.map(job=>card(job))])
+  +group('Not selected',skipped.map(job=>card(job)),true),
+  btn('Open publishing calendar','nav:publishing','primary')+btn('Back to weekly review','dex-week-queue','quiet'),
+  {lesson:false,simpleGuide:true,mobileSheet:front});
 }
 async function dexSend(f,checkOnly=false){
  const ref=modal;if(!f||!ref?.dexSchedule||publishingBusy||ref.working)return;
- const {rows,choices,org}=ref.dexSchedule,s=f.querySelector('[role=status]'),data=new FormData(f),jobs=[],slots=new Set();
+ const batch=ref.dexSchedule,{rows,choices,org,weekly}=batch,s=f.querySelector('[role=status]'),data=new FormData(f),jobs=[],slots=new Set();
+ const stamp=weekly?dexWeekBufferStamp(f,batch):'';
+ if(weekly){
+  if(!dexWeekApprovalCurrent(weekly.revision)){batch.checked='';f.querySelector('[type=submit]').disabled=true;dexWeekMobileStep(f,false);s.textContent='The workspace changed. Return to weekly review before scheduling.';return;}
+  if(!checkOnly&&batch.checked!==stamp){dexWeekBufferInvalidate(f,batch);s.textContent='Check accounts and times before scheduling.';return;}
+  batch.checked='';f.querySelector('[type=submit]').disabled=true;
+ }
  for(const [i,row] of rows.entries()){
   const ch=choices[i][data.get('account'+i)];if(!ch)continue;
   const when=new Date(data.get('due'+i)),key=ch.id+'|'+Number(when);
@@ -1170,7 +2224,7 @@ async function dexSend(f,checkOnly=false){
   slots.add(key);jobs.push({...row,ch,due:when.toISOString()});
  }
  if(!jobs.length){s.textContent='Choose at least one account.';return;}
- publishingBusy=true;ref.working=true;lockMediaForm(f,true);let count=0,attempt=false;
+ publishingBusy=true;ref.working=true;lockMediaForm(f,true);let count=0,attempt=false,stopped=null;
  try{
   const shopChecks=new Map();
   for(const {x} of jobs){
@@ -1191,6 +2245,11 @@ async function dexSend(f,checkOnly=false){
   }
   const records=await dexCheck(jobs);
   if(modal!==ref||!f.isConnected)return;
+  if(weekly){
+   const eligible=dexWeekApprovalState(weekly.week,{items:records,limited:false},true);
+   stopped=jobs.find(({x,d})=>!eligible.some(a=>a.x===x&&a.d===d))||null;
+   if((state.revision||0)!==weekly.revision||stopped)throw Error('The approved posts changed. Go back to weekly review. Nothing was scheduled.');
+  }
   const reserved=new Set();
   for(const {channelId,receipt} of records){
    if(channelId&&receipt.status==='scheduled'&&receipt.dueAt)
@@ -1227,10 +2286,13 @@ async function dexSend(f,checkOnly=false){
   }
   if(checkOnly){
    lockMediaForm(f,false);
-   s.innerHTML='No clashes found at '+e(new Date().toLocaleTimeString())+'. Nothing scheduled.<ul>'+jobs.map(job=>'<li>'+e(job.ch.name)+' · '+e(new Date(job.due).toLocaleString())+'</li>').join('')+'</ul>Skipped '+(rows.length-jobs.length)+'. Times will be checked again before scheduling.';
+   if(weekly){batch.checked=stamp;f.querySelector('[type=submit]').disabled=false;}
+   s.innerHTML='No clashes found at '+e(new Date().toLocaleTimeString())+'. Nothing scheduled.<ul>'+jobs.map(job=>'<li>'+(weekly?e(job.x.name+' · '+job.d.kind)+'<br>':'')+e(job.ch.name)+' · '+e(new Date(job.due).toLocaleString())+'</li>').join('')+'</ul>Skipped '+(rows.length-jobs.length)+'. Times will be checked again before scheduling.';
+   if(weekly)dexWeekMobileStep(f,true,true);
    return;
   }
-  for(const {x,d,preview,ch,due} of jobs){
+  for(const job of jobs){
+   const {x,d,preview,ch,due}=job;stopped=job;
    if(modal!==ref||!f.isConnected)return;
    s.textContent='Scheduling '+(count+1)+' of '+jobs.length+'…';
    const canvas=await savedPostCanvas(x,d);
@@ -1244,9 +2306,19 @@ async function dexSend(f,checkOnly=false){
    if(!result.receipt?.id||result.receipt.status!=='scheduled')throw Error('Check Buffer.');
    count++;attempt=false;
   }
-  if(modal===ref)show('Buffer schedule confirmed','<p>'+count+' posts scheduled.</p>',btn('Close','close'),{lesson:false});
- }catch(ex){if(modal===ref)show('Scheduling stopped','<p>'+count+' confirmed. '+(attempt?'Check Buffer and the calendar before retrying. The last request may have succeeded.':e(ex.message))+'</p>',btn('Close','close'),{lesson:false});}
- finally{publishingBusy=false;ref.working=false;}
+  if(modal===ref&&weekly)dexWeekBufferOutcome(rows,jobs,count,null,false,'');
+  else if(modal===ref)show('Buffer schedule confirmed','<p>'+count+' posts scheduled.</p>',btn('Close','close'),{lesson:false});
+ }catch(ex){if(modal===ref&&weekly)dexWeekBufferOutcome(rows,jobs,count,stopped,attempt,ex.message||'Check the publishing calendar before continuing.');
+ else if(modal===ref)show('Scheduling stopped','<p>'+count+' confirmed. '+(attempt?'Check Buffer and the calendar before retrying. The last request may have succeeded.':e(ex.message))+'</p>',btn('Close','close'),{lesson:false});}
+ finally{
+  publishingBusy=false;ref.working=false;
+  if(weekly&&!batch.checked&&modal===ref&&f.isConnected){
+   dexWeekMobileStep(f,false);
+   if(!checkOnly&&f.hasAttribute('data-week-mobile')){
+    s.tabIndex=-1;s.focus({preventScroll:true});s.scrollIntoView({block:'nearest'});
+   }
+  }
+ }
 }
 async function applyAutopilot(f){
  const ref=modal,rows=ref?.autopilotRows;
@@ -1255,9 +2327,10 @@ async function applyAutopilot(f){
  if(!chosen.length){status.textContent='Choose at least one opportunity.';return;}
  ref.autopilotBusy=true;lockMediaForm(f,true);status.textContent='Checking your selected promotions against current products and publishing records…';
  try{
-  const snapshot=M.calendarSnapshot(await request('dtrms_pub_calendar',{}));
+  const snapshot=M.calendarSnapshot(await request('dtrms_pub_calendar',ref.autopilotOptions.weekPick?{revision:String(state.revision||0)}:{}));
   if(!snapshot||snapshot.limited)throw Error('Complete publishing records are needed. No drafts were created.');
   if(modal!==ref)return;
+  const reviewWeek=verifyDexWeekPick(ref.autopilotOptions,snapshot.items);
   const products=ref.autopilotProducts.slice();
   for(const row of chosen.filter(r=>r.productId)){
    const data=await request('dtrms_shop_product_review',{id:String(row.productId)});if(modal!==ref)return;
@@ -1272,7 +2345,7 @@ async function applyAutopilot(f){
   for(const r of chosen){
    const existing=state.campaigns.find(c=>c.id===r.campaignId);
    const x=existing||M.newCampaign(identityForNewCampaign({name:r.title,type:r.type,date:r.date,link:r.link,nativeProductId:r.productId,genre:'',audience:'',goal:'Awareness',budget:'0'}));
-   const product=products.find(p=>p.id===r.productId),prefs=M.campaignCreationDefaults(x,state.creationDefaults),drafts=M.autopilotDrafts(x,brand(x),{kinds:r.platforms,date:r.date,phase:r.phase,label:ref.autopilotOptions.monthly?'Dex monthly promotion':'Dex weekly promotion',defaults:prefs},product);
+   const product=products.find(p=>p.id===r.productId),prefs=M.campaignCreationDefaults(x,state.creationDefaults),drafts=M.autopilotDrafts(x,brand(x),{kinds:r.platforms,date:r.date,phase:r.phase,label:ref.autopilotOptions.monthly?'Dex monthly promotion':'Dex weekly promotion',defaults:prefs,weeklyRecommendation:!!reviewWeek},product);
    if(!drafts.length||x.drafts.length+drafts.length>100||drafts.some(d=>d.approved))throw Error('A promotion could not be prepared. No changes have been saved.');
    prepared.push({x,existing,drafts,product});
   }
@@ -1322,8 +2395,12 @@ async function applyAutopilot(f){
    if(!latest||latest.limited||chosen.some(r=>!M.autopilotPlan(state.campaigns,products,latest.items,ref.autopilotOptions,savedCreationDefaults(null)).some(n=>JSON.stringify(n)===JSON.stringify(r))))throw Error('Your plan changed while preparing artwork. Regenerate the plan before saving.');
   }
   if(modal!==ref||!f.isConnected||busy||dirty||err||mediaSaving||publishingBusy)return;
-  for(const p of prepared){p.x.drafts.push(...p.drafts);if(!p.existing)state.campaigns.push(p.x);}
+  for(const p of prepared){
+   if(reviewWeek)for(const d of p.drafts)d.dexReviewWeek=reviewWeek;
+   p.x.drafts.push(...p.drafts);if(!p.existing)state.campaigns.push(p.x);
+  }
   current=prepared[0].x.id;state.welcome=true;close(true);
+  if(reviewWeek){const {x,drafts}=prepared[0];await confirmedChange(()=>dexWeeklyDraftSaved(x,drafts[0]));return;}
   await confirmedChange(()=>show('Dex · Promotions prepared','<div class="ms-context-guide"><strong>'+prepared.reduce((n,p)=>n+p.drafts.length,0)+' drafts ready for review</strong><p>Nothing has been approved, scheduled or published.</p>'+(useAI?'<p>'+enhanced+' of '+targets.length+' products used AI wording. Other captions keep their local wording.</p>':'')+(reuseArtwork?'<p>'+imported+' shop images reused'+(fallback?' · '+fallback+' using editable Studio designs instead':'')+'.</p>':'')+'</div><div class="ms-flow-picker">'+prepared.map(p=>'<button type="button" class="ms-flow-campaign" data-action="flow-open:'+e(p.x.id+'|'+p.drafts[0].batchId)+'"><strong>'+e(p.x.name)+'</strong><small>'+p.drafts.length+' drafts · '+e(date(p.drafts[0].packageDate))+'</small></button>').join('')+'</div>',btn('Review feed posts together','dex-review','primary')+(cfg.mailDesk?'<details><summary>Prepare a newsletter</summary>'+(prepared.length>1?'<a class="ms-btn primary" target="_blank" rel="noopener noreferrer" href="'+e(cfg.mailDesk+'&roundup='+encodeURIComponent(JSON.stringify(prepared.map(p=>[p.x.id,p.drafts[0].batchId]))))+'">Combine promotions into one newsletter</a>':'')+'<p>Or choose one promotion. Your saved email stays unchanged until you save.</p>'+prepared.map(({x,drafts})=>{
     const link=new URL(cfg.mailDesk,location.href);
     link.searchParams.set('promotion',x.id);
@@ -1346,7 +2423,8 @@ async function nativeShop(page=1,query='',visibility='All products',category='')
  const suggestions=rows.map((p,i)=>({p,i,existing:M.websiteCampaignMatches(p,state.campaigns).length>0})).filter(x=>x.p.status==='publish'&&x.p.visibility==='visible'&&x.p.link&&!x.p.passwordProtected&&x.p.inStock&&!x.existing).sort((a,b)=>Number(b.p.onSale)-Number(a.p.onSale)).slice(0,3);
  const suggested=suggestions.length?'<section class="ms-context-guide"><strong>Dex recommends from these results</strong><p>Available products without an existing saved campaign.</p><div class="ms-flow-picker">'+suggestions.map(({p,i})=>'<button type="button" class="ms-flow-campaign" data-action="website-select:'+i+'"><strong>'+e(p.title)+'</strong><small>'+ (p.onSale?'Currently on sale — consider a special offer campaign.':'No saved campaign — consider a product spotlight.')+'</small></button>').join('')+'</div></section>':'';
  status.textContent=rows.length?rows.length+' product'+(rows.length===1?'':'s')+' shown · Page '+page+'. Choose one to prepare a promotion.':data.more?'No accessible products on this page. Try More products or change your filters.':'No accessible products match these filters. Try a different search or clear the filters.';
- host.innerHTML=suggested+'<div class="ms-flow-picker ms-shop-grid">'+rows.map((p,i)=>{const count=M.websiteCampaignMatches(p,state.campaigns).length;return '<button type="button" class="ms-flow-campaign" data-action="website-select:'+i+'">'+(p.image?'<img src="'+e(p.image)+'" alt="" width="160" height="160" loading="lazy">':'<span class="ms-shop-no-image">No product image</span>')+'<strong>'+e(p.title)+'</strong><small class="ms-shop-state" data-stock="'+(p.inStock===false?'out':'available')+'">'+e([p.status!=='publish'?'Pre-launch':'Published',p.passwordProtected?'Password protected':'',p.visibility==='hidden'?'Hidden product':''].filter(Boolean).join(' · '))+(p.inStock===false?' · Out of stock':'')+'</small>'+(p.sku?'<small class="ms-shop-sku">SKU: '+e(p.sku)+'</small>':'')+(p.priceLabel?'<small class="ms-shop-price">'+e(p.priceLabel)+'</small>':'')+'<small>'+e(p.summary||'')+'</small>'+(count?'<small class="ms-shop-existing">'+count+' saved campaign'+(count===1?'':'s')+'</small>':'')+'</button>';}).join('')+'</div><div class="ms-home-actions">'+(page>1?btn('Previous products','native-shop:'+(page-1),'quiet'):'')+(data.more?btn('More products','native-shop:'+(page+1),'quiet'):'')+'</div>';
+ host.innerHTML=suggested+'<div class="ms-flow-picker ms-shop-grid">'+rows.map((p,i)=>{const count=M.websiteCampaignMatches(p,state.campaigns).length;return '<div class="ms-native-shop-tile">'+websiteImportThumbnail(p,i)+'<button type="button" class="ms-flow-campaign" data-action="website-select:'+i+'"><strong>'+e(p.title)+'</strong><small class="ms-shop-state" data-stock="'+(p.inStock===false?'out':'available')+'">'+e([p.status!=='publish'?'Pre-launch':'Published',p.passwordProtected?'Password protected':'',p.visibility==='hidden'?'Hidden product':''].filter(Boolean).join(' · '))+(p.inStock===false?' · Out of stock':'')+'</small>'+(p.sku?'<small class="ms-shop-sku">SKU: '+e(p.sku)+'</small>':'')+(p.priceLabel?'<small class="ms-shop-price">'+e(p.priceLabel)+'</small>':'')+'<small>'+e(p.summary||'')+'</small>'+(count?'<small class="ms-shop-existing">'+count+' saved campaign'+(count===1?'':'s')+'</small>':'')+'</button></div>';}).join('')+'</div><div class="ms-home-actions">'+(page>1?btn('Previous products','native-shop:'+(page-1),'quiet'):'')+(data.more?btn('More products','native-shop:'+(page+1),'quiet'):'')+'</div>';
+ wireWebsiteImages(host);wireWebsiteQuickLook(host);
  }catch(ex){if(modal===ref&&status?.isConnected)status.textContent=ex.message;}finally{ref.websiteBusy=false;if(form?.isConnected)lockMediaForm(form,false);}
 }
 async function reviewShopProduct(cid){
@@ -1407,35 +2485,221 @@ async function editShopLinkDraft(arg){
  if(!ok||!d||!M.shopDraftLinkIssues(x).some(z=>z.id===did)||!phoneStatus(x,d).known||phoneStatus(x,d).protected||busy||dirty||err||publishingBusy){studioAlert('This post cannot be edited safely now. Recheck publishing records and review it in the calendar.');return;}
  if(await close())calendarOpenDraft(arg);
 }
-function websiteImportForm(collection='Posts'){
+function websiteImportForm(collection='Auto'){
  if(collection==='Products'&&cfg.nativeShop){nativeShop();return;}
- const initial=M.websiteBase(state.sourceWebsite)||M.websiteBase(cfg.siteUrl||location.origin)||'';
- show(collection==='Products'?'Promote a shop product':'Import website content','<p>'+ (collection==='Products'?'Enter your shop address, find a product and let Dex prepare a promotional campaign. No shop login is needed.':'Choose a public WordPress website. No login or API key is needed. Select an item and check its details.')+'</p><form id="ms-website-import">'+field('Website address','base',initial,'url','required maxlength="300" placeholder="https://darktrooperrecordings.co.uk"')+select('Content type','collection',['Posts','Pages','Products','Custom content'],collection)+'<div id="ms-website-custom" hidden>'+field('Public REST collection name','custom','','text','maxlength="60" placeholder="e.g. releases"')+'<p class="ms-muted">Use the REST collection name supplied by your site developer, not a full URL.</p></div>'+field('Search (optional)','query','','search','maxlength="100"')+submit('Find website content')+'<p id="ms-website-status" role="status" aria-live="polite"></p></form><div id="ms-website-results"></div><p class="ms-muted">Public REST access must be enabled. Products require WooCommerce Store API access. No private pages or customer data are requested.</p>',btn('Close','close','quiet'),{lesson:false,simpleGuide:true,websiteImport:true,websiteRows:[]});
+ const initial=M.websiteBase(state.sourceWebsite)||M.websiteBase(state.defaultPromotionUrl)||'';
+ show(collection==='Products'?'Promote a shop product':'Import website content','<p>Paste a home page, shop or a link to the exact thing you want to promote. Studio looks for the right content for you.</p><form id="ms-website-import" class="ms-import-form">'+field('Website link','base',initial,'text','required inputmode="url" autocomplete="url" maxlength="300" placeholder="https://darktrooperrecordings.co.uk/shop/" aria-describedby="ms-website-hint"')+'<p id="ms-website-hint" class="ms-muted">Use the link you would share with a customer. No API key needed.</p>'+submit('Find website content')+'<details class="ms-import-filters"><summary>Narrow the search (optional)</summary>'+field('Search by name','query','','search','maxlength="100" placeholder="e.g. hoodie"')+select('Look for','collection',['Auto','Products','Pages','Posts','Custom content'],collection)+'<div id="ms-website-custom" hidden>'+field('Collection name','custom','','text','maxlength="60" placeholder="e.g. releases"')+'<p class="ms-muted">Only needed to search a specific public WordPress collection.</p></div></details><p id="ms-website-status" role="status" aria-live="polite"></p></form><div id="ms-website-results"></div>'+(cfg.nativeShop?'<p class="ms-muted">Promoting a product from this WordPress site?</p>'+btn('Browse this site’s shop','native-shop-reset','quiet'):''),btn('Close','close','quiet'),{lesson:false,simpleGuide:true,websiteImport:true,websiteRows:[]});
+ const picker=root.querySelector('#ms-website-import [name="collection"]');
+ const auto=picker&&Array.from(picker.options).find(o=>o.value==='Auto');if(auto){auto.value='Auto';auto.textContent='Let Studio decide';}
 }
-async function websiteSearch(f,d){
- const ref=modal,host=f.parentElement?.querySelector('#ms-website-results'),status=f.querySelector('#ms-website-status'),base=M.websiteBase(d.base),url=M.websiteEndpoint(base,d.collection,d.query,d.custom);
+async function websitePublicJson(url,signal){
+ const res=await fetch(url,{mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal,headers:{Accept:'application/json'}});
+ if(!res.ok){const err=Error('Website request failed');err.http=res.status;throw err;}
+ if(!res.headers.get('content-type')?.includes('json')){const err=Error('Expected JSON');err.http=404;throw err;}
+ if(Number(res.headers.get('content-length'))>524288||!res.body?.getReader)throw Error('Response could not be read safely');
+ const reader=res.body.getReader(),decoder=new TextDecoder();let raw='',total=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>524288){await reader.cancel();throw Error('Response too large');}raw+=decoder.decode(value,{stream:true});}raw+=decoder.decode();}finally{reader.releaseLock();}
+ return {items:JSON.parse(raw),totalPages:M.websiteTotalPages(res.headers.get('x-wp-totalpages'))};
+}
+function websiteNextPage(value){
+ const f=root.querySelector('#ms-website-import'),next=Number(value),current=modal?.websitePage;
+ if(!f||modal.websiteBusy||!Number.isInteger(next)||next<1||next>100||!(next===current-1||next===current+1&&modal.websiteCanNext))return;
+ return websiteSearch(f,Object.fromEntries(new FormData(f)),next);
+}
+function websiteImageSources(r,large=false){
+ const local=(source,proof)=>{
+  if(!source||!proof||!cfg.publicShopImage)return '';
+  try{
+   const u=new URL(cfg.publicShopImage,location.href);
+   if(u.origin!==location.origin)return '';
+   u.searchParams.set('source',source);u.searchParams.set('proof',proof);
+   return u.href;
+  }catch{return '';}
+ };
+ if(r.nativeProductId)return [...new Set((large?[r.imagePreview,r.image]:[r.image,r.imagePreview]).map(safeUrl).filter(Boolean))];
+ const thumb=r.thumbnail||r.image||'',image=r.image||thumb;
+ const small=local(thumb,r.thumbProof),full=local(image,r.imageProof);
+ return [...new Set((large?[full,small,image,thumb]:[small,thumb]).filter(Boolean))];
+}
+function websiteImageMarkup(r,large=false){
+ const sources=websiteImageSources(r,large);
+ return sources.length?'<img alt="'+e(large?r.title:'')+'" '+(large?'':'width="64" height="64" loading="lazy" ')+'decoding="async" referrerpolicy="no-referrer" data-website-image="'+e(JSON.stringify(sources))+'">':'';
+}
+function wireWebsiteImages(scope){
+ for(const img of scope?.querySelectorAll('img[data-website-image]')||[]){
+  if(img.dataset.websiteImageWired)continue;
+  const sources=JSON.parse(img.dataset.websiteImage);
+  img.dataset.websiteImageWired='1';
+  const next=()=>{
+   if(sources.length){img.src=sources.shift();return;}
+   img.parentElement?.querySelector('[data-website-image-unavailable]')?.removeAttribute('hidden');
+   img.remove();
+  };
+  img.addEventListener('error',next);next();
+ }
+}
+function websiteImportThumbnail(r,i){
+ const placeholder='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.3"/><path d="m4 17 5-4 3 2 4-5 4 5"/></svg>';
+ const thumb=websiteImageMarkup(r);
+ if(!thumb)return '<span class="ms-import-thumb" aria-hidden="true">'+placeholder+'</span>';
+ return '<button type="button" class="ms-import-thumb ms-import-zoom" aria-label="'+e('View larger image: '+r.title)+'" aria-haspopup="dialog" data-action="website-image:'+i+'">'+placeholder+thumb+'<span class="ms-import-zoom-mark" aria-hidden="true">+</span></button>';
+}
+let websiteQuickLook=null,websiteQuickWait=null,websiteQuickExit=null,websiteQuickQuietFocus=false;
+function closeWebsiteQuickLook(){
+ clearTimeout(websiteQuickWait);clearTimeout(websiteQuickExit);
+ const panel=websiteQuickLook?.panel;
+ websiteQuickLook=null;websiteQuickWait=null;websiteQuickExit=null;
+ if(panel?.matches(':popover-open'))panel.hidePopover();
+ panel?.remove();
+}
+function positionWebsiteQuickLook(){
+ if(!websiteQuickLook)return;
+ const {button,panel}=websiteQuickLook,anchor=button.getBoundingClientRect(),popup=panel.getBoundingClientRect(),viewW=document.documentElement.clientWidth,viewH=window.innerHeight;
+ if(!button.isConnected||anchor.bottom<=0||anchor.top>=viewH){closeWebsiteQuickLook();return;}
+ const right=anchor.right+4,left=anchor.left-popup.width-4;
+ panel.style.left=Math.max(8,Math.min(viewW-popup.width-8,right+popup.width<=viewW-8?right:left))+'px';
+ panel.style.top=Math.max(8,Math.min(viewH-popup.height-8,anchor.top))+'px';
+}
+function openWebsiteQuickLook(button,row){
+ if(!button.isConnected||!modal?.websiteImport||!row||websiteQuickLook?.button===button)return;
+ const img=websiteImageMarkup(row,true),dialog=button.closest('.ms-dialog');
+ if(!img||!dialog)return;
+ closeWebsiteQuickLook();
+ const panel=document.createElement('div');
+ panel.className='ms-import-quicklook';panel.setAttribute('popover','manual');panel.setAttribute('aria-hidden','true');
+ panel.innerHTML=img+'<p data-website-image-unavailable hidden>Image unavailable</p><span>'+e(row.title)+'</span>';
+ dialog.append(panel);
+ panel.showPopover();websiteQuickLook={button,panel};
+ panel.addEventListener('pointerenter',()=>clearTimeout(websiteQuickExit));
+ panel.addEventListener('pointerleave',()=>hideWebsiteQuickLookLater(button));
+ positionWebsiteQuickLook();wireWebsiteImages(panel);
+}
+function hideWebsiteQuickLookLater(button){
+ clearTimeout(websiteQuickWait);clearTimeout(websiteQuickExit);
+ websiteQuickExit=setTimeout(()=>{
+  if(websiteQuickLook?.button===button&&!button.matches(':focus-visible')&&!websiteQuickLook.panel.matches(':hover'))closeWebsiteQuickLook();
+ },140);
+}
+function wireWebsiteQuickLook(scope){
+ if(!HTMLElement.prototype.showPopover)return;
+ for(const button of scope.querySelectorAll('.ms-import-zoom')){
+  if(button.dataset.websiteQuickWired)continue;
+  button.dataset.websiteQuickWired='1';
+  const row=modal?.websiteRows?.[Number(button.dataset.action.split(':')[1])];
+  button.addEventListener('pointerenter',ev=>{
+   if(ev.pointerType!=='mouse')return;
+   clearTimeout(websiteQuickExit);clearTimeout(websiteQuickWait);
+   websiteQuickWait=setTimeout(()=>openWebsiteQuickLook(button,row),160);
+  });
+  button.addEventListener('pointerleave',()=>hideWebsiteQuickLookLater(button));
+  button.addEventListener('focus',()=>{if(!websiteQuickQuietFocus&&button.matches(':focus-visible'))openWebsiteQuickLook(button,row);});
+  button.addEventListener('blur',()=>hideWebsiteQuickLookLater(button));
+ }
+}
+root.addEventListener('scroll',positionWebsiteQuickLook,true);
+window.addEventListener('resize',positionWebsiteQuickLook);
+function websiteSearchSnapshot(action){
+ closeWebsiteQuickLook();
+ const dialog=root.querySelector('#ms-modal .ms-dialog'),body=dialog?.querySelector('.ms-dialog-body');
+ if(!modal?.websiteImport||modal.websiteBusy||!body)return null;
+ const {title,footer,body:unused,websiteController,...state}=modal;
+ return {title,footer,state,bodyHtml:body.innerHTML,nodes:[...body.childNodes],scrollTop:dialog.scrollTop,bodyScrollTop:body.scrollTop,action};
+}
+function websiteRestoreSearch(s){
+ show(s.title,s.bodyHtml,s.footer,s.state);
+ const dialog=root.querySelector('#ms-modal .ms-dialog'),body=dialog?.querySelector('.ms-dialog-body');
+ if(!body)return;
+ body.replaceChildren(...s.nodes);
+ const active=[...body.querySelectorAll('[data-action]')].find(el=>el.dataset.action===s.action);
+ wireWebsiteImages(body);wireWebsiteQuickLook(body);websiteQuickQuietFocus=true;
+ try{active?.focus({preventScroll:true});}finally{websiteQuickQuietFocus=false;}
+ dialog.scrollTop=s.scrollTop;body.scrollTop=s.bodyScrollTop;
+}
+async function dismissStudioModal(){
+ const s=modal?.websiteReturn;
+ if(!s)return close();
+ if(mediaSaving||publishingBusy||busy){studioAlert('Wait for the current save to finish.');return false;}
+ if(root.querySelector('.ms-dialog form[data-edited]')&&!await studioQuestion('Discard changes and go back to the results?',false,!!unsavedRecovery()))return false;
+ if(modal?.websiteReturn===s)websiteRestoreSearch(s);
+ return false;
+}
+function websitePreview(arg){
+ const r=modal?.websiteRows?.[Number(arg)];if(!r||modal.websiteBusy)return;
+ const snapshot=websiteSearchSnapshot('website-image:'+arg),img=websiteImageMarkup(r,true);
+ if(!snapshot||!img)return;
+ show('Product image','<figure class="ms-import-large-preview">'+img+'<p data-website-image-unavailable hidden role="status">This image could not be loaded here.</p><figcaption>'+e(r.title)+'</figcaption></figure>',btn('Back to results','close','primary'),{lesson:false,simpleGuide:true,websiteReturn:snapshot});
+ wireWebsiteImages(root.querySelector('#ms-modal'));
+}
+async function websiteSearch(f,d,requestedPage){
+ const ref=modal,host=f.parentElement?.querySelector('#ms-website-results'),status=f.querySelector('#ms-website-status'),target=M.websiteTarget(d.base),query=String(d.query||'').trim();
  if(!ref?.websiteImport||ref.websiteBusy||!host)return;
- if(!url){status.textContent=d.collection==='Custom content'&&!M.websiteCustomCollection(d.custom)?'Enter a valid public REST collection name, such as releases.':'Enter a public HTTPS WordPress site address without credentials or a query string.';return;}
- ref.websiteBusy=true;ref.websiteRows=[];lockMediaForm(f,true);host.innerHTML='';status.textContent='Looking for public website content…';const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);ref.websiteController=controller;
+ closeWebsiteQuickLook();
+ if(!target){status.textContent='Paste the public website, shop or item link. Use HTTPS and leave out any login details.';return;}
+ if(d.collection==='Custom content'&&!M.websiteCustomCollection(d.custom)){status.textContent='Enter the collection name, or choose Let Studio decide.';return;}
+ const exact=target.slug&&!query;
+ const selected=d.collection==='Auto'?(target.kind==='shop'||target.kind==='product'?['Products']:['Products','Pages','Posts']):[d.collection];
+ const paged=!exact&&selected.length===1&&selected[0]==='Products',page=paged?M.websitePage(requestedPage??target.page):1;
+ if(cfg.nativeShop&&target.kind==='shop'&&['Auto','Products'].includes(d.collection)&&target.base===M.websiteTarget(cfg.siteUrl||location.origin)?.base&&/^\/(?:shop|store|products)(?:\/page\/\d+)?\/$/i.test(new URL(target.link).pathname)){
+  await nativeShop(page,query);return;
+ }
+ ref.websiteBusy=true;ref.websiteRows=[];ref.websiteLink='';lockMediaForm(f,true);host.innerHTML='';status.textContent=paged?'Loading products on page '+page+'…':'Looking for public website content…';
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);ref.websiteController=controller;
+ const bases=[...new Set([target.preferredBase,target.base].filter(Boolean))];
+ const get=async builder=>{
+  let failure;
+  for(const base of bases){
+   try{return await websitePublicJson(builder(base,false),controller.signal);}
+   catch(ex){failure=ex;if(controller.signal.aborted)throw ex;
+    if(ex.http===404){try{return await websitePublicJson(builder(base,true),controller.signal);}catch(alt){failure=alt;}}
+   }
+  }throw failure;
+ };
+ const collection=async entry=>{
+  const {collection,custom}=entry;
+  const slug=exact?target.slug:'';
+  // The DTR catalogue is public but does not allow cross-site browser reads.
+  const data=collection==='Products'&&target.base===cfg.publicShopOrigin&&!target.preferredBase
+    ?await request('dtrms_public_shop_products',{query,slug,page:String(page)})
+    :await get((b,p)=>M.websiteEndpoint(b,collection,query,custom,slug,p,page));
+  if(!Array.isArray(data.items))throw Error('Unexpected response');
+  const rows=M.websiteItems(data.items,collection,target.base);
+  return {...entry,count:data.items.length,totalPages:M.websiteTotalPages(data.totalPages),rows:exact?rows.filter(r=>r.link.replace(/\/$/,'')===target.link.replace(/\/$/,'')):rows};
+ };
  try{
-  const response=await fetch(url,{mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal,headers:{Accept:'application/json'}});
-  if(!response.ok||!response.headers.get('content-type')?.includes('json'))throw Error('The public endpoint did not return JSON.');
-  if(Number(response.headers.get('content-length'))>524288)throw Error('The response is too large. Try a narrower search.');
-  if(!response.body?.getReader)throw Error('This browser cannot safely read the website response.');
-  const reader=response.body.getReader(),decoder=new TextDecoder();let raw='',total=0;
-  try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>524288){await reader.cancel();throw Error('The response is too large. Try a narrower search.');}raw+=decoder.decode(value,{stream:true});}raw+=decoder.decode();}finally{reader.releaseLock();}
-  const payload=JSON.parse(raw);if(!Array.isArray(payload))throw Error('Unexpected website response.');
-  const rows=M.websiteItems(payload,d.collection,base);if(modal!==ref||!host.isConnected)return;
-  ref.websiteRows=rows;delete f.dataset.edited;status.textContent=rows.length?rows.length+' public items found. Select one to prepare a promotion.':'No matching public items found. Try another search or content type.';
-  host.innerHTML='<div class="ms-flow-picker">'+rows.map((r,i)=>{const existing=M.websiteCampaignMatches(r,state.campaigns);return '<button type="button" class="ms-flow-campaign" data-action="website-select:'+i+'"><strong>'+e(r.title)+'</strong><small>'+e(r.summary.slice(0,160)||'Public website content')+'</small>'+(existing.length?'<small>'+existing.length+' existing campaign'+(existing.length===1?'':'s')+' for this link</small>':'')+'</button>';}).join('')+'</div>';
- }catch(ex){if(modal===ref&&status.isConnected)status.textContent='Could not read this public website. Check the exact HTTPS address and REST access, or use the manual campaign creator. '+(ex.message?.startsWith('The response is too large')?ex.message:'The site may block browser access.');}
- finally{clearTimeout(timer);ref.websiteBusy=false;ref.websiteController=null;if(f.isConnected)lockMediaForm(f,false);}
+  const entries=selected.map(c=>({collection:c,custom:d.custom,label:c==='Custom content'?d.custom:c}));
+  const customTypes=d.collection==='Auto'&&(target.kind==='page'||target.kind==='site')
+    ?get((b,p)=>new URL(p?'?rest_route=%2Fwp%2Fv2%2Ftypes':'wp-json/wp/v2/types',b).href).then(data=>M.websiteTypes(data.items),()=>[])
+    :Promise.resolve([]);
+  const outcomes=await Promise.all([Promise.allSettled(entries.map(collection)),customTypes.then(types=>Promise.allSettled(types.map(collection)))]);
+  if(modal!==ref||!host.isConnected)return;
+  const attempted=outcomes.flat(),resolved=attempted.filter(a=>a.status==='fulfilled').map(a=>a.value);
+  const seen=new Set(),rows=[];
+  const sections=resolved.map(group=>{
+   const buttons=group.rows.map(r=>{
+    if(seen.has(r.link.replace(/\/$/,'')))return '';
+    seen.add(r.link.replace(/\/$/,''));const i=rows.push(r)-1,existing=M.websiteCampaignMatches(r,state.campaigns);
+    return '<div class="ms-import-item">'+websiteImportThumbnail(r,i)+'<button type="button" class="ms-flow-campaign ms-import-card" data-action="website-select:'+i+'"><strong>'+e(r.title)+'</strong><small>'+e(r.summary.slice(0,140)||group.label)+'</small>'+(existing.length?'<small>Already used in a campaign</small>':'')+'</button></div>';
+   }).join('');
+   return buttons?'<section class="ms-import-group"><h3>'+e(group.label)+'</h3><div class="ms-flow-picker">'+buttons+'</div></section>':'';
+  }).join('');
+  ref.websiteRows=rows;ref.websiteLink=target.link;ref.websiteLinkType=selected.length===1&&selected[0]==='Products'&&target.kind!=='shop'?'Merchandise':'Other';delete f.dataset.edited;
+  const failed=!resolved.length,shop=target.kind==='shop'||selected.length===1&&selected[0]==='Products';
+  status.textContent=rows.length?(exact?'Found a match for your link.':(paged?'Page '+page+': '+rows.length+' products.':rows.length+' items found.')+' Choose one to promote.'):failed?(shop?(exact?'This product’s details could not be read.':'This shop did not share its product list with Studio.'):'Studio couldn’t read the public details from this website.'):(exact?'No public item matched this exact link.':'No matching public items found. Try a different name or link.');
+  const products=paged?resolved.find(g=>g.collection==='Products'):null,totalPages=products?.totalPages;
+  const canNext=!!products&&page<100&&(totalPages==null?products.count>=12:page<totalPages);
+  ref.websitePage=paged?page:0;ref.websiteCanNext=canNext;
+  const pager=paged&&(page>1||canNext)?'<nav class="ms-import-pages" aria-label="Shop results pages">'+(page>1?btn('Previous products','website-page:'+(page-1),'quiet'):'')+'<span>Page '+page+(totalPages>=page?' of '+totalPages:'')+'</span>'+(canNext?btn('More products','website-page:'+(page+1),'primary'):'')+'</nav>':'';
+  if(paged&&page>1&&!rows.length)status.textContent=failed?'Couldn’t load page '+page+'. Try the previous page.':'No products on page '+page+'. Try the previous page.';
+  host.innerHTML=sections+pager+(!rows.length?'<div class="ms-context-guide ms-import-recovery"><p>'+e(shop&&!exact?'Try the link to an individual product, or keep this link and enter the details yourself.':'Check the link, or keep it and enter the details yourself.')+'</p>'+btn('Use the link without importing','website-use-link','quiet')+'</div>':'');
+  wireWebsiteImages(host);wireWebsiteQuickLook(host);
+  if(requestedPage!==undefined)host.querySelector('.ms-import-card, .ms-import-pages button')?.focus();
+ }finally{clearTimeout(timer);ref.websiteBusy=false;ref.websiteController=null;if(f.isConnected)lockMediaForm(f,false);}
 }
 function websiteSelect(arg){
  const r=modal?.websiteRows?.[Number(arg)];if(!r||modal.websiteBusy)return;
- const existing=M.websiteCampaignMatches(r,state.campaigns);
- if(existing.length){show('Already promoted','<p>You have existing campaigns for this product or website link. Continue one or prepare a separate promotion.</p>'+(r.nativeProductId&&existing.some(x=>x.link!==r.link)?'<p class="ms-context-guide"><strong>Product link changed:</strong> Review the campaign link and saved captions before publishing. Studio does not silently change earlier drafts.</p>':'')+'<div class="ms-flow-picker">'+existing.map(x=>'<button type="button" class="ms-flow-campaign" data-action="marketing-open:'+e(x.id)+'"><strong>'+e(x.name)+'</strong><small>'+e(date(x.date))+'</small></button>').join('')+'</div>',btn('Create separate promotion','website-new','primary')+(r.shopContext?btn('Back to products','native-shop:'+r.shopContext.shopPage,'quiet'):''),{lesson:false,simpleGuide:true,websiteNew:r,...(r.shopContext||{})});return;}
- marketingCampaignForm({name:r.title,type:r.type,link:r.status&&r.status!=='publish'?'':r.link,source:r,platforms:[]});
+ const websiteReturn=websiteSearchSnapshot('website-select:'+arg),existing=M.websiteCampaignMatches(r,state.campaigns);
+ if(existing.length){show('Already promoted','<p>You have existing campaigns for this product or website link. Continue one or prepare a separate promotion.</p>'+(r.nativeProductId&&existing.some(x=>x.link!==r.link)?'<p class="ms-context-guide"><strong>Product link changed:</strong> Review the campaign link and saved captions before publishing. Studio does not silently change earlier drafts.</p>':'')+'<div class="ms-flow-picker">'+existing.map(x=>'<button type="button" class="ms-flow-campaign" data-action="marketing-open:'+e(x.id)+'"><strong>'+e(x.name)+'</strong><small>'+e(date(x.date))+'</small></button>').join('')+'</div>',btn('Create separate promotion','website-new','primary')+(websiteReturn?btn('Back to results','close','quiet'):''),{lesson:false,simpleGuide:true,websiteNew:r,websiteReturn,...(r.shopContext||{})});return;}
+ marketingCampaignForm({name:r.title,type:r.type,link:r.status&&r.status!=='publish'?'':r.link,source:r,platforms:[],websiteReturn});
 }
 async function websiteArtworkFile(url){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000),max=5500000;
@@ -1461,7 +2725,7 @@ async function prepareWebsiteArtwork(f){
 function marketingCampaignForm(p={}){
  const unpublished=p.source?.status&&p.source.status!=='publish',protectedProduct=p.source?.passwordProtected===true,hidden=p.source?.visibility==='hidden';if(unpublished||protectedProduct)p={...p,link:''};
  const type=p.type==='Product'?'Merchandise':[...M.types,'Artist','Event'].includes(p.type)?p.type:'Music release',chosen=M.marketingCampaignPlatforms(type,p.platforms||[],savedCreationDefaults(null));
- show('Prepare my campaign','<form id="ms-marketing-campaign"><div class="ms-context-guide"><strong>Dex will prepare your promotion</strong><p>Tell me what you are promoting, confirm the date and choose your social platforms. I will prepare editable posts for you to review.</p></div>'+flowField('Campaign or release name','name',p.name||'','text','required maxlength="120"')+select('What are you promoting?','type',[...M.types,'Artist','Event'],type)+field('Release or campaign date — confirm this date','date',p.date||'','date','required') +flowField('Genre or topic','genre',p.genre||'','text','maxlength="150"')+flowField('Release or website link (optional)','link',p.link||'','url','maxlength="1000"')+(p.source?'<div class="ms-context-guide"><strong>Imported website content</strong>'+(unpublished?'<p><strong>Pre-launch product:</strong> This product is not published. Its link has been left blank. Add a verified public link when it launches and review all drafts before publishing.</p>':protectedProduct?'<p><strong>Password protected:</strong> The product link is blank. Add a verified public landing page only when customers can access it.</p>':hidden?'<p><strong>Hidden product:</strong> This product is excluded from the shop catalogue and search. Confirm that its direct link is suitable for customers before promoting it.</p>':'')+'<p>'+e(p.source.summary||'No public excerpt was supplied.')+'</p><p>'+(p.source.link?'<a href="'+e(p.source.link)+'" target="_blank" rel="noopener noreferrer">Review original page ↗</a>':'')+(p.source.image?(p.source.link?' · ':'')+'<a href="'+e(p.source.image)+'" target="_blank" rel="noopener noreferrer">View source artwork ↗</a>':'')+'</p>'+(p.source.inStock===false?'<p><strong>Out of stock:</strong> Review availability before publishing. Consider a coming-soon or restock campaign.</p>':'')+'<p class="ms-muted">Choose the actual promotion date and confirm the campaign type. Only use artwork you have permission to use.</p></div>'+select('Artwork for your drafts','sourceArtwork',p.source.image?['none','website','upload']:['none','upload'],'none')+'<div id="ms-source-art-options" hidden><label class="ms-task"><input type="checkbox" name="sourceRights"> I have permission to use this artwork in promotional content.</label><label class="ms-field" id="ms-source-art-file" hidden><span>Upload PNG, JPEG or WebP (up to 5.5 MB)</span><input type="file" name="sourceFile" accept="image/png,image/jpeg,image/webp"></label><p class="ms-muted">Website artwork requires browser access. If blocked, save the original image yourself and upload it here.</p><p data-website-art-status role="status"></p></div>'+area('Verified promotional detail (optional)','sourceDetail','','rows="3" maxlength="300" placeholder="Use a short, accurate detail from the source"'):'')+'<p class="ms-muted">Choose the platforms you actually use. Studio suggests dates; it does not book or publish them.</p><div class="ms-flow-platforms ms-platform-grid">'+M.batchPlatforms.map(k=>platformSelection(k,k,chosen.includes(k))).join('')+'</div><p class="ms-muted">Brand: '+e(defaultBrand())+' · '+e(savedCreationDefaults(null).tone)+' · '+e(savedCreationDefaults(null).theme)+'. Change these below if needed.</p><details><summary>Audience and branding (optional)</summary>'+flowField('Audience','audience','','text','maxlength="500"')+flowField('Goal','goal','Awareness','text','maxlength="200"')+identityFields()+'</details><section class="ms-context-guide" id="ms-marketing-campaign-preview" aria-live="polite"></section><p id="ms-marketing-campaign-status" role="status"></p>'+submit('Create campaign & draft posts')+'</form>',(p.source?.shopContext?btn('Back to products','native-shop:'+p.source.shopContext.shopPage,'quiet'):btn('Cancel','close','quiet')),{lesson:false,simpleGuide:true,marketingCampaign:true,websiteSource:p.source||null,...(p.source?.shopContext||{})});if(p.source){const el=root.querySelector('[name="sourceArtwork"]');for(const o of el.options){const value=o.value;o.value=value;o.textContent=({none:'Use Studio design',website:'Import source artwork',upload:'Upload original artwork'})[value];}}marketingCampaignPreview();
+ show('Prepare my campaign','<form id="ms-marketing-campaign"><div class="ms-context-guide"><strong>Dex will prepare your promotion</strong><p>Tell me what you are promoting, confirm the date and choose your social platforms. I will prepare editable posts for you to review.</p></div>'+flowField('Campaign or release name','name',p.name||'','text','required maxlength="120"')+select('What are you promoting?','type',[...M.types,'Artist','Event'],type)+field('Release or campaign date — confirm this date','date',p.date||'','date','required') +flowField('Genre or topic','genre',p.genre||'','text','maxlength="150"')+flowField('Release or website link (optional)','link',p.link||'','url','maxlength="1000"')+(p.source?'<div class="ms-context-guide"><strong>Imported website content</strong>'+(unpublished?'<p><strong>Pre-launch product:</strong> This product is not published. Its link has been left blank. Add a verified public link when it launches and review all drafts before publishing.</p>':protectedProduct?'<p><strong>Password protected:</strong> The product link is blank. Add a verified public landing page only when customers can access it.</p>':hidden?'<p><strong>Hidden product:</strong> This product is excluded from the shop catalogue and search. Confirm that its direct link is suitable for customers before promoting it.</p>':'')+'<p>'+e(p.source.summary||'No public excerpt was supplied.')+'</p><p>'+(p.source.link?'<a href="'+e(p.source.link)+'" target="_blank" rel="noopener noreferrer">Review original page ↗</a>':'')+(p.source.image?(p.source.link?' · ':'')+'<a href="'+e(p.source.image)+'" target="_blank" rel="noopener noreferrer">View source artwork ↗</a>':'')+'</p>'+(p.source.inStock===false?'<p><strong>Out of stock:</strong> Review availability before publishing. Consider a coming-soon or restock campaign.</p>':'')+'<p class="ms-muted">Choose the actual promotion date and confirm the campaign type. Only use artwork you have permission to use.</p></div>'+select('Artwork for your drafts','sourceArtwork',p.source.image?['none','website','upload']:['none','upload'],'none')+'<div id="ms-source-art-options" hidden><label class="ms-task"><input type="checkbox" name="sourceRights"> I have permission to use this artwork in promotional content.</label><label class="ms-field" id="ms-source-art-file" hidden><span>Upload PNG, JPEG or WebP (up to 5.5 MB)</span><input type="file" name="sourceFile" accept="image/png,image/jpeg,image/webp"></label><p class="ms-muted">Website artwork requires browser access. If blocked, save the original image yourself and upload it here.</p><p data-website-art-status role="status"></p></div>'+area('Verified promotional detail (optional)','sourceDetail','','rows="3" maxlength="300" placeholder="Use a short, accurate detail from the source"'):'')+'<p class="ms-muted">Choose the platforms you actually use. Studio suggests dates; it does not book or publish them.</p><div class="ms-flow-platforms ms-platform-grid">'+M.batchPlatforms.map(k=>platformSelection(k,k,chosen.includes(k))).join('')+'</div><p class="ms-muted">Brand: '+e(defaultBrand())+' · '+e(savedCreationDefaults(null).tone)+' · '+e(savedCreationDefaults(null).theme)+'. Change these below if needed.</p><details><summary>Audience and branding (optional)</summary>'+flowField('Audience','audience','','text','maxlength="500"')+flowField('Goal','goal','Awareness','text','maxlength="200"')+identityFields()+'</details><section class="ms-context-guide" id="ms-marketing-campaign-preview" aria-live="polite"></section><p id="ms-marketing-campaign-status" role="status"></p>'+submit('Create campaign & draft posts')+'</form>',(p.source?.shopContext?btn('Back to products',p.websiteReturn?'close':'native-shop:'+p.source.shopContext.shopPage,'quiet'):btn('Cancel','close','quiet')),{lesson:false,simpleGuide:true,marketingCampaign:true,websiteReturn:p.websiteReturn,websiteSource:p.source||null,...(p.source?.shopContext||{})});if(p.source){const el=root.querySelector('[name="sourceArtwork"]');for(const o of el.options){const value=o.value;o.value=value;o.textContent=({none:'Use Studio design',website:'Import source artwork',upload:'Upload original artwork'})[value];}}marketingCampaignPreview();
 }
 function marketingCampaignValues(f){const {platform,...data}=Object.fromEntries(new FormData(f));return {...data,name:String(data.name||'').trim(),date:M.offsetDate(data.date||'',0),platforms:new FormData(f).getAll('platform')};}
 function marketingCampaignPreview(){
@@ -1539,7 +2803,7 @@ function home(){
  </div></section>
  ${known?homeSuggestions(r,known)+(attention||calendarBusy?'':focusPanel(q,rows,r)):''}
  ${recent.length?'<section class="ms-dashboard-section"><div class="ms-dashboard-heading"><h2>Recent campaigns</h2>'+btn('View all campaigns','nav:campaigns','quiet')+'</div><div class="ms-dashboard-recent">'+recent.map(x=>'<button type="button" class="ms-dashboard-campaign" data-action="open:'+e(x.id)+'"><strong>'+e(x.name)+'</strong><small>'+e(x.type)+' · '+e(date(x.date))+'</small><span>'+e(M.next(x)?.title||'Completed')+' <b>'+M.progress(x)+'%</b></span><div class="ms-progress" role="progressbar" aria-label="Campaign progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+M.progress(x)+'"><i style="width:'+M.progress(x)+'%"></i></div></button>').join('')+'</div></section>':''}
- ${marketingAssistantEntry()}
+ ${dexWeekQueuePanel()}${marketingAssistantEntry()}
  <section class="ms-dashboard-section ms-dashboard-secondary" aria-labelledby="ms-tools-heading"><h2 id="ms-tools-heading">More tools</h2><div class="ms-dashboard-grid">
  ${tile('Weekly marketing review','Choose your next priority','nav:weekly','chart','slate')}
  ${tile('Campaign performance','Review results','nav:performance','chart','slate')}
@@ -1549,31 +2813,76 @@ function home(){
  ${tile('Help & settings','Preferences and support','nav:settings','settings','slate')}
  </div></section></div>`;
 }
-const phoneTileIcons={create:'<path d="M12 4v16M4 12h16"/>',quick:'<path d="m13 2-9 12h7l-1 8 10-13h-7z"/>',tasks:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="m8 10 2 2 4-4M8 17h8"/>',review:'<path d="M4 19V5m0 14h16M8 15v-4m5 4V8m5 7V4"/>',content:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 4-5 5 6"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/>',campaign:'<path d="M4 5h16v14H4zM8 9h8m-8 4h5"/>',help:'<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2c-2 1-2 2-2 3m0 3h.01"/>',library:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="m3 17 5-4 4 3 4-5 5 6"/>'};
-function phoneTile(label,detail,action,icon,tone='soft'){
- return '<button type="button" class="ms-mobile-tile '+e(tone)+'" data-tile-kind="'+e(icon)+'" aria-label="'+e(label)+'" data-action="'+e(action)+'"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(phoneTileIcons[icon]||phoneTileIcons.content)+'</svg><span><strong>'+e(label)+'</strong><small>'+e(detail)+'</small></span><span aria-hidden="true" class="ms-tile-chevron">›</span></button>';
+const phoneTileIcons={mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',create:'<path d="M12 4v16M4 12h16"/>',quick:'<path d="m13 2-9 12h7l-1 8 10-13h-7z"/>',tasks:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="m8 10 2 2 4-4M8 17h8"/>',review:'<path d="M4 19V5m0 14h16M8 15v-4m5 4V8m5 7V4"/>',content:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 4-5 5 6"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/>',campaign:'<path d="M4 5h16v14H4zM8 9h8m-8 4h5"/>',help:'<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2c-2 1-2 2-2 3m0 3h.01"/>',library:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="m3 17 5-4 4 3 4-5 5 6"/>'};
+function phoneTile(label,detail,action,icon,tone='soft',href=''){
+ const open=href?'<a href="'+e(href)+'"':'<button type="button" data-action="'+e(action)+'"';
+ return open+' class="ms-mobile-tile '+e(tone)+'" data-tile-kind="'+e(icon)+'" aria-label="'+e(label)+'"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(phoneTileIcons[icon]||phoneTileIcons.content)+'</svg><span><strong>'+e(label)+'</strong><small>'+e(detail)+'</small></span><span aria-hidden="true" class="ms-tile-chevron">›</span>'+(href?'</a>':'</button>');
 }
-function campaignCover(x){
+function savedArtworkPlaceholder(glyph){
+ return '<span class="ms-artwork-placeholder" aria-hidden="true"><span>'+glyph+'</span><small>Artwork preview</small></span>';
+}
+function thumbnailUnavailable(el,label){
+ if(!el.isConnected)return;
+ el.title=label;
+ const note=el.querySelector('.ms-artwork-placeholder small');
+ if(note)note.textContent='Preview unavailable';
+}
+function campaignCover(x,cssClass='ms-deck-cover'){
  const draft=x.drafts.slice().reverse().find(d=>d.imageId&&M.promotionProfile(d.kind));
- return draft?`<span class="ms-deck-cover" data-agenda-thumb data-campaign="${e(x.id)}" data-draft="${e(draft.id)}"><span aria-hidden="true">♫</span><img alt="" hidden></span>`:'';
+ return draft?`<span class="${cssClass}" data-agenda-thumb data-campaign="${e(x.id)}" data-draft="${e(draft.id)}">${savedArtworkPlaceholder('♫')}<img alt="" hidden></span>`:'';
 }
 function phoneCampaignDeck(items){
  if(!items.length)return '';
- return '<section class="ms-mobile-deck" aria-label="Recent campaigns"><div class="ms-mobile-deck-head"><h2>Recent campaigns</h2>'+(items.length>1?'<div class="ms-deck-arrows">'+btn('‹','mobile-deck:-1','quiet','aria-label="Previous campaign"')+btn('›','mobile-deck:1','quiet','aria-label="Next campaign"')+'</div>':'')+'</div>'+(items.length>1?'<p class="ms-muted">Swipe to browse campaigns</p>':'')+'<div class="ms-mobile-deck-track" tabindex="0" aria-label="Campaign cards">'+items.map(x=>'<button class="ms-mobile-campaign-tile" type="button" data-action="open:'+e(x.id)+'">'+campaignCover(x)+'<span class="ms-eyebrow">'+e(x.type)+'</span><strong>'+e(x.name)+'</strong><small>'+e(date(x.date))+' · '+e(M.next(x)?.title||'Completed')+'</small><span class="ms-progress" role="progressbar" aria-label="Campaign progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+M.progress(x)+'"><i style="width:'+M.progress(x)+'%"></i></span><span class="ms-campaign-tile-footer">Open campaign <span aria-hidden="true">›</span></span></button>').join('')+'</div></section>';
+ return '<section class="ms-mobile-deck" aria-label="Recent campaigns"><div class="ms-mobile-deck-head"><h2>Recent campaigns</h2>'+(items.length>1?'<div class="ms-deck-arrows">'+btn('‹','mobile-deck:-1','quiet','aria-label="Previous campaign"')+btn('›','mobile-deck:1','quiet','aria-label="Next campaign"')+'</div>':'')+'</div>'+'<div class="ms-mobile-deck-track" tabindex="0" aria-label="Campaign cards">'+items.map(x=>'<button class="ms-mobile-campaign-tile" data-campaign-tone="'+campaignTone(x.type)+'" type="button" data-action="open:'+e(x.id)+'"><span class="ms-eyebrow">'+e(x.type)+'</span><strong>'+e(x.name)+'</strong><small>'+e(date(x.date))+' · '+e(M.next(x)?.title||'Completed')+'</small>'+campaignCover(x)+'<span class="ms-progress" role="progressbar" aria-label="Campaign progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+M.progress(x)+'"><i style="width:'+M.progress(x)+'%"></i></span><span class="ms-campaign-tile-footer">Open campaign <span aria-hidden="true">›</span></span></button>').join('')+'</div></section>';
+}
+function todayPublishingOverview(rows,known){
+ if(!state.campaigns.length)return '';
+ const header='<section class="ms-today-counts" aria-labelledby="ms-today-counts-title"><h2 id="ms-today-counts-title" tabindex="-1">Publishing overview</h2>';
+ if(known){
+  const counts=[['review','Need review','phone-home-review'],['ready','Ready to publish','phone-home-ready'],['scheduled','Queued','phone-home-queued']];
+  return header+'<div class="ms-phone-home-stats">'+counts.map(([filter,label,op])=>`<button type="button" data-action="${op}"><strong>${M.publishingWorkRows(rows,filter).length}</strong><span>${label}</span></button>`).join('')+'</div></section>';
+ }
+ const status=calendarBusy?'Checking publishing records…':calendarLimited?'Not all publishing records are available.':calendarError?'Couldn’t load publishing status.':'Check your saved posts to see their status.';
+ const help=calendarLimited?'Open the calendar to check the available records.':calendarError?'Try again before relying on counts.':'';
+ const action=calendarBusy?'':calendarLimited?btn('Open publishing calendar','nav:publishing','quiet'):btn(calendarError?'Refresh status':'Check publishing status','today-refresh-status','quiet');
+ return header+'<div class="ms-today-count-note" data-state="'+(calendarBusy?'loading':calendarLimited||calendarError?'unavailable':'initial')+'"><p role="status">'+e(status)+'</p>'+(help?'<small>'+e(help)+'</small>':'')+action+'</div></section>';
+}
+async function todayRefreshStatus(){
+ const focused=document.activeElement?.dataset.action==='today-refresh-status';
+ await calendarLoad();
+ if(focused&&view==='home'&&!modal&&document.activeElement===document.body){
+  (root.querySelector('[data-action="today-refresh-status"]')||root.querySelector('#ms-today-counts-title'))?.focus({preventScroll:true});
+ }
 }
 function phoneHome(){
- const remembered=resumeGroup(),resume=remembered||M.resumablePromotion(state.campaigns,calendarRecords,calendarLoaded,calendarLimited,current),rows=M.publishingRows(state.campaigns,calendarRecords),known=calendarLoaded&&!calendarLimited,review=known?rows.filter(r=>r.status==='draft').length:'—',ready=known?rows.filter(r=>['ready','manual'].includes(r.status)).length:'—',queued=known?rows.filter(r=>['scheduled','sending'].includes(r.status)).length:'—',q=dailyItems(),r=M.homeRecommendation(state.campaigns,calendarRecords,M.today(),known,state.weeklyReviews||[]);
- const urgent=known&&r.kind==='publishing',due=known?q.overdue.length+q.due.length:'—',unfinished=!resume&&!urgent?M.resumableStandalone(state.campaigns,calendarRecords,calendarLoaded,calendarLimited,current):null;
+ const [paused,...otherSaved]=pausedPhoneDrafts(),remembered=resumeGroup(),resume=!paused&&(remembered||M.resumablePromotion(state.campaigns,calendarRecords,calendarLoaded,calendarLimited,current)),rows=M.publishingRows(state.campaigns,calendarRecords),known=calendarLoaded&&!calendarLimited,q=dailyItems(),r=M.homeRecommendation(state.campaigns,calendarRecords,M.today(),known,state.weeklyReviews||[]);
+ const urgent=known&&r.kind==='publishing',due=known?q.overdue.length+q.due.length:'—',unfinished=paused||(!resume&&!urgent?M.resumableStandalone(state.campaigns,calendarRecords,calendarLoaded,calendarLimited,current):null);
  const reminder=known&&!urgent?rows.find(row=>row.status==='manualPlanned'&&Date.parse(row.due)<=Date.now()):null;
  // A suggested date is not a scheduled booking. Recommend approved content,
  // but leave any future-dated suggestions for the user to review in Calendar.
  const readyPost=known&&!urgent&&!reminder&&!resume&&!unfinished?rows.find(row=>['ready','manual'].includes(row.status)&&(!row.suggested||row.suggested<=M.today())):null;
- const work=!urgent&&!reminder&&!resume&&!unfinished&&!readyPost&&state.campaigns.length&&r.kind!=='new'?r:null;
+ const work=!urgent&&!reminder&&!resume&&!unfinished&&!readyPost&&state.campaigns.length&&!['new','load'].includes(r.kind)?r:null;
  const checking=calendarBusy&&!known&&!resume;
- const exclude=resume?{campaignId:resume.x.id}:unfinished|| (readyPost?{campaignId:readyPost.campaign,draftId:readyPost.draft}:work||{});
+ const exclude=resume?{campaignId:resume.x.id}:unfinished||(readyPost?{campaignId:readyPost.campaign,draftId:readyPost.draft}:work||{});
  const focus=known&&!calendarBusy&&!urgent&&!reminder?focusPanel(q,rows,exclude):'';
- const needsAction=checking||urgent||reminder||resume||unfinished||readyPost||work;
- return `<section class="ms-hero ms-home-guide ms-phone-home" aria-labelledby="ms-home-next" data-home-priority="${urgent||reminder?'publishing':'creative'}"><div><span class="ms-eyebrow">${urgent||reminder?'CHECK FIRST':'YOUR NEXT ACTION'}</span><h2 id="ms-home-next">${checking?'Checking your schedule…':urgent?e(r.title):reminder?'Manual publishing reminder due':resume?'Continue your promotion':unfinished?'Finish your saved draft':readyPost?'Your approved post is ready':work?e(work.title):'Create & publish a campaign'}</h2>${checking?'<p role="status">Looking for posts that need your attention.</p>':urgent?'<p>'+e(r.detail)+'</p>'+btn(r.manual?'Check phone publication':'Review publishing issues',r.manual?'phone-home-manual-check':'phone-home-issues','white'):reminder?'<p>'+e(reminder.campaignName+' · '+reminder.kind)+'</p>'+btn('Review reminder','campaign-calendar:'+reminder.campaign,'white'):resume?'<p><strong>'+e(resume.x.name)+'</strong></p><p>'+e(resume.journey.known?resume.g.label+' · '+resume.journey.pending.length+' to review · '+resume.journey.ready.length+' ready · '+resume.journey.planned+' planned':(calendarBusy?'Checking publishing status…':'Check publishing status before continuing.'))+'</p>'+btn('Resume my promotion','flow-open:'+resume.x.id+'|'+resume.g.id,'white'):unfinished?'<p><strong>'+e(unfinished.campaignName)+'</strong></p><p>'+e(unfinished.kind)+' · '+e(unfinished.step)+'</p>'+btn('Resume my draft','resume-saved-draft:'+unfinished.campaignId+'|'+unfinished.draftId,'white'):readyPost?'<p><strong>'+e(readyPost.campaignName)+'</strong></p><p>'+e(readyPost.kind)+' · Review before publishing</p>'+btn('Preview & publish','phone-home-preview:'+readyPost.campaign+'|'+readyPost.draft,'white'):work?'<p>'+e(work.detail)+'</p>'+homeWorkAction(work,'white'):'<p>Choose a campaign and create your next promotion.</p>'+btn('Create & publish','flow-start','white')}${calendarError?'<p role="status">'+e(calendarError)+'</p>':''}</div></section>${focus}${nextCampaignCard()}<section class="ms-mobile-launcher" aria-label="Quick actions"><h2>Quick actions</h2><div class="ms-mobile-tile-grid">${needsAction?phoneTile('Create & publish','Step by step','flow-start','create','accent'):''}${state.campaigns.length?phoneTile('Quick Create',state.campaigns.length>1?'Choose a campaign':'Use saved settings','quick-create','quick','accent'):''}${phoneTile('My daily tasks'+(known?' ('+due+')':''),'What needs doing','nav:daily','tasks')}${phoneTile('Weekly review','Dex · What worked & what’s next','nav:weekly','review')}${phoneTile('Media library','Your images & music','nav:library','library')}</div></section>`+panel('At a glance',`<div class="ms-phone-home-stats">${[[review,'Need review','phone-home-review'],[ready,'Ready to publish','phone-home-ready'],[queued,'Queued','phone-home-queued']].map(([n,label,op])=>`<button type="button" data-action="${op}"><strong>${e(n)}</strong><span>${e(label)}</span></button>`).join('')}</div>${!known?'<p class="ms-muted">'+(calendarBusy?'Loading publishing counts…':'Publishing counts unavailable. '+btn('Refresh','calendar-load','quiet'))+'</p>':''}`,'ms-mobile-glance')+homeSuggestions(r,known,!!needsAction)+phoneCampaignDeck(state.campaigns.slice().reverse().slice(0,5))+marketingAssistantEntry()+`<p class="ms-phone-home-help">${btn('Help and training','nav:more','quiet')}</p>`;
+ const priority=urgent||reminder,otherAction=!checking&&(priority||resume||unfinished||readyPost||work);
+ let heading='Make your first social post',detail='<p>Pick what to promote. Studio guides you through writing, artwork and review before anything is posted.</p>',action=btn('Create & publish',state.campaigns.length?'flow-start':'flow-new','white');
+ if(urgent){heading=r.title;detail='<p>'+e(r.detail)+'</p>';action=btn(r.manual?'Check phone publication':'Review publishing issues',r.manual?'phone-home-handoff:'+r.campaignId+'|'+r.draftId+'|'+r.handoffAt:'phone-home-issues','white',r.manual&&calendarBusy?'disabled':'');}
+ else if(reminder){heading='Manual publishing reminder due';detail='<p>'+e(reminder.campaignName+' · '+reminder.kind)+'</p>';action=btn('Review reminder','campaign-calendar:'+reminder.campaign,'white');}
+ else if(resume){heading='Continue your promotion';detail='<p><strong>'+e(resume.x.name)+'</strong><br>'+e(resume.journey.known?resume.g.label+' · '+resume.journey.pending.length+' to review · '+resume.journey.ready.length+' ready · '+resume.journey.planned+' planned':(calendarBusy?'Checking publishing status…':'Check publishing status before continuing.'))+'</p>';action=btn('Resume my promotion','flow-open:'+resume.x.id+'|'+resume.g.id,'white');}
+ else if(!checking&&unfinished){heading=paused?'Pick up where you left off':'Finish your saved draft';detail='<p><strong>'+e(unfinished.campaignName)+'</strong><br>'+e(unfinished.kind)+' · '+e(unfinished.step)+'</p>';action=btn('Resume my draft','resume-saved-draft:'+unfinished.campaignId+'|'+unfinished.draftId,'white');}
+ else if(!checking&&readyPost){heading='Your approved post is ready';detail='<p><strong>'+e(readyPost.campaignName)+'</strong><br>'+e(readyPost.kind)+' · Review before publishing</p>';action=btn('Preview & publish','phone-home-preview:'+readyPost.campaign+'|'+readyPost.draft,'white');}
+ else if(!checking&&work){heading=work.title;detail='<p>'+e(work.detail)+'</p>';action=homeWorkAction(work,'white');}
+ if(state.campaigns.length&&!otherAction){heading='Make a social post';detail='<p>Pick what to promote. Studio guides you from a first draft to review.</p>'; }
+ const hero=`<section class="ms-hero ms-home-guide ms-phone-home" aria-labelledby="ms-home-next" data-home-priority="${priority?'publishing':'creative'}"><div class="ms-today-record" aria-hidden="true"></div><div class="ms-today-hero-copy"><span class="ms-eyebrow">${priority?'CHECK FIRST':'YOUR NEXT ACTION'}</span><h2 id="ms-home-next">${e(heading)}</h2>${detail}${action}</div></section>`;
+ const counts=todayPublishingOverview(rows,known);
+ const mail=safeUrl(cfg.mailDesk);
+ const create=(paused&&priority?phoneTile('Resume saved draft',paused.kind+' · '+paused.step,'resume-saved-draft:'+paused.campaignId+'|'+paused.draftId,'create','soft'):'')+(otherAction?phoneTile('Create & publish','Make a social post step by step','flow-start','create','accent'):'')+
+  (mail?phoneTile('Email marketing','Set up or write a newsletter','','mail','soft',mail):'')+
+  (state.campaigns.length?phoneTile('Quick Create','Use a saved campaign','quick-create','quick'):phoneTile('Try a practice campaign','Follow an example without posting','training-start','help'));
+ const moreDrafts=otherSaved.length?`<details class="ms-today-saved-drafts" data-tool-group="today-saved-drafts"><summary><span><strong>Other saved drafts</strong><small>Pick up another post where you left off</small></span><span class="ms-today-more-mark" aria-hidden="true"></span></summary><div class="ms-mobile-tile-grid">${otherSaved.map(d=>phoneTile('Resume '+d.kind+' for '+d.campaignName,'Saved at '+d.step,'resume-saved-draft:'+d.campaignId+'|'+d.draftId,'create')).join('')}</div></details>`:'';
+ const shortcuts=phoneTile('My daily tasks'+(known&&due?' ('+due+')':''),'What needs doing','nav:daily','tasks')+phoneTile('Weekly review','What worked and what’s next','nav:weekly','review')+phoneTile('Media library','Your images & music','nav:library','library');
+ return '<div class="ms-today-layout ms-guided-today"><div class="ms-today-main">'+hero+'</div><section class="ms-today-create" aria-labelledby="ms-today-create-title"><h2 id="ms-today-create-title">Create &amp; explore</h2><div class="ms-mobile-tile-grid">'+create+'</div>'+moreDrafts+'</section><details class="ms-today-tools ms-mobile-launcher" data-tool-group="today-tools"><summary><span><strong>Progress and tools</strong><small>Publishing status, tasks and saved media</small></span><span aria-hidden="true" class="ms-today-more-mark"></span></summary><div class="ms-today-tool-body">'+counts+dexWeekQueuePanel()+focus+homeSuggestions(r,known,true)+'<div class="ms-mobile-tile-grid">'+shortcuts+'</div></div></details><div class="ms-today-campaigns">'+phoneCampaignDeck(state.campaigns.slice().reverse().slice(0,5))+'</div></div>';
 }
 function headerCampaign(x){return `<div class="ms-campaign-head"><div><span class="ms-eyebrow">${e(x.type)} · ${e(date(x.date))}</span><h2>${e(x.name)}</h2><p>${e(x.goal)} · £${e(x.budget)} budget${x.identity?' · '+e(brand(x)):''}</p></div><div class="ms-campaign-header-actions">${btn('Ask about this campaign','marketing-assistant:'+x.id,'quiet')} ${!front&&cfg.nativeShop&&M.nativeProductId(x.nativeProductId)?btn('Review shop product','shop-review:'+x.id,'quiet'):''}${!front?shopIssueButton(x):''}${btn('Edit details','edit')}</div></div>${front?'<details class="ms-phone-campaign-steps"><summary>Campaign stages · '+M.steps.filter(s=>x.done[s.id]).length+' of '+M.steps.length+' complete</summary>':''}<nav class="ms-steps" aria-label="Campaign steps">${M.steps.map((s,i)=>`<button type="button" data-action="step:${s.id}" class="${x.done[s.id]?'done':''} ${view===s.id?'active':''}" ${view===s.id?'aria-current="step"':''}><span>${x.done[s.id]?'✓':i+1}</span>${e(s.title)}</button>`).join('')}</nav>${front?'</details>':''}`;}
 function assistantCard(action){return panel(M.titles[action]||'Ask the marketing guide',`<p>Get a tailored plan or free guidance.</p>${btn('Guide me','assist:'+action,'primary')}`,'ms-guide');}
@@ -1815,7 +3124,7 @@ function guidedSteps(labels,index){
 function promotionSteps(index){return guidedSteps(['Campaign','Platforms','Create','Publish'],index);}
 function flowCampaignChoices(quick=false,query=''){
  const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean),items=state.campaigns.slice().reverse().filter(x=>terms.every(q=>[x.name,x.type,x.genre,x.identity?.name].join(' ').toLowerCase().includes(q)));
- return {count:items.length,html:items.map(x=>`<button type="button" class="ms-flow-campaign" data-action="${quick?'quick-create':'flow-campaign'}:${e(x.id)}">${front?'<span class="ms-flow-campaign-icon" aria-hidden="true">'+(x.type==='Music release'?'♫':'▣')+'</span>':''}<strong>${e(x.name)}</strong><small>${e(x.type)} · ${e(date(x.date))}</small><small>${M.studioPosts(x).length} saved social posts</small><span class="ms-flow-chevron" aria-hidden="true">›</span></button>`).join('')||(state.campaigns.length?'<p>No matching campaigns. Try another search.</p>':'<p>No campaigns yet.</p>')};
+ return {count:items.length,html:items.map(x=>`<button type="button" class="ms-flow-campaign" data-action="${quick?'quick-create':'flow-campaign'}:${e(x.id)}">${front?'<span class="ms-flow-campaign-icon" aria-hidden="true">'+campaignGlyph(x.type)+'</span>':''}<strong>${e(x.name)}</strong><small>${e(x.type)} · ${e(date(x.date))}</small><small>${M.studioPosts(x).length} saved social posts</small><span class="ms-flow-chevron" aria-hidden="true">›</span></button>`).join('')||(state.campaigns.length?'<p>No matching campaigns. Try another search.</p>':'<p>No campaigns yet.</p>')};
 }
 function updateFlowCampaignChoices(query){
  const host=root.querySelector('#ms-flow-campaign-list'),count=root.querySelector('#ms-flow-campaign-count');if(!modal?.flowPicker||!host||!count)return;
@@ -1827,7 +3136,7 @@ function flowStart(quick=false){
 }
 function logoSelect(name,selected='',inherit=false){
  const rows=M.mediaCatalogue(state).filter(r=>r.kind==='Logo');
- return '<label class="ms-field"><span>Brand logo</span><select name="'+e(name)+'">'+(inherit?'<option value="">Use identity logo (if available)</option>':'')+'<option value="'+(inherit?'none':'')+'" '+(!inherit&&!selected?'selected':'')+'>No logo</option>'+rows.map(r=>'<option value="'+e(r.id)+'" '+(selected===r.id?'selected':'')+'>'+e(r.name)+'</option>').join('')+'</select></label>';
+ return '<label class="ms-field"><span>Brand logo</span><select name="'+e(name)+'" aria-label="Brand logo">'+(inherit?'<option value="">Use identity logo (if available)</option>':'')+'<option value="'+(inherit?'none':'')+'" '+(!inherit&&!selected?'selected':'')+'>No logo</option>'+rows.map(r=>'<option value="'+e(r.id)+'" '+(selected===r.id?'selected':'')+'>'+e(r.name)+'</option>').join('')+'</select></label>';
 }
 function identityFields(){
  const choices=M.identityChoices(state.campaigns),defaults=savedCreationDefaults(null);
@@ -1853,7 +3162,16 @@ function flowField(label,name,value='',type='text',opts=''){
  return hint?field(label,name,value,type,opts).replace('</label>','<small class="ms-muted">'+e(hint)+'</small></label>'):field(label,name,value,type,opts);
 }
 function flowNew(prefill={},quick=false){
- show(quick?'Quick Create — new campaign':'1 of 4 — Create a campaign',`${front?promotionSteps(0)+'<p class="ms-step-intro">Start with the basics. Studio will use them to prepare your promotion.</p>':''}<form id="ms-flow-new">${select('What are you promoting?','type',[...M.types.filter(t=>t!=='Other'),'Artist','Event','Other'],prefill.type||'Music release')}${flowField('Campaign name','name',prefill.name||'','text','required maxlength="120"')}${field('Release or campaign date','date',prefill.date||M.today(),'date','required')}${flowField('Website or release link (optional)','link','','url','maxlength="1000"')}${flowField('Genre or topic (optional)','genre','','text','maxlength="150"')}${identityFields()}<details><summary>Additional campaign details</summary>${flowField('Main goal','goal','Awareness','text','maxlength="200"')}${flowField('Who is this promotion for?','audience',prefill.audience||'','text','maxlength="500"')}${field('Budget (£)','budget','0','number','min="0" max="1000000" step="0.01"')}</details>${submit('Save campaign & choose platforms')}</form>`,btn('Back',quick?'flow-start:quick':'flow-start','quiet'),{lesson:false,simpleGuide:true,assistantPlatforms:prefill.platforms||[],quickNew:quick});
+ const title=flowField(front?'What should we call it?':'Campaign name','name',prefill.name||'','text','required maxlength="120"');
+ const type=select('What are you promoting?','type',[...M.types.filter(t=>t!=='Other'),'Artist','Event','Other'],prefill.type||'Music release');
+ const campaignDay=prefill.date||M.today(),day=field('Release or campaign date','date',campaignDay,'date','required');
+ const link=flowField('Website or release link (optional)','link',prefill.link||state.defaultPromotionUrl||'','url','maxlength="1000"');
+ const topic=flowField('Genre or topic (optional)','genre','','text','maxlength="150"');
+ const details='<details class="ms-flow-options"><summary>Link, date and topic <small data-flow-basics>'+e(date(campaignDay))+' · '+(prefill.link||state.defaultPromotionUrl?'Link added':'No link added')+'</small></summary>'+link+day+topic+'</details>';
+ const basics=front?title+type:type+title+day+link+topic;
+ const next=submit('Save campaign & choose platforms');
+
+ show(quick?'Quick Create — new campaign':'1 of 4 — Create a campaign',`${front?promotionSteps(0)+'<p class="ms-step-intro">A name and a type are enough to start.</p>':''}<form id="ms-flow-new">${basics}${front?next+'<p class="ms-muted ms-campaign-start-note">Next, pick where to post. Nothing is published.</p>'+details:''}${identityFields()}<details class="ms-flow-options"><summary>Additional campaign details</summary>${flowField('Main goal','goal','Awareness','text','maxlength="200"')}${flowField('Who is this promotion for?','audience',prefill.audience||'','text','maxlength="500"')}${field('Budget (£)','budget','0','number','min="0" max="1000000" step="0.01"')}</details>${front?'':next}</form>`,(front&&!quick&&!state.campaigns.length&&view==='home'?btn('Back to Today','close','quiet'):btn('Back',quick?'flow-start:quick':'flow-start','quiet')),{lesson:false,simpleGuide:true,assistantPlatforms:prefill.platforms||[],quickNew:quick});
 }
 function savedCreationDefaults(x=c()){
  const p=M.campaignCreationDefaults(x,state.creationDefaults),music=window.DTRMSMusic;
@@ -1870,25 +3188,97 @@ function flowPlatforms(cid,quick=false,requested=[]){
  const x=state.campaigns.find(z=>z.id===cid);if(!x)return;current=cid;
  const prefs=M.quickCreationPlan(x,savedCreationDefaults()),chosen=requested.length?M.batchPlatforms.filter(k=>requested.includes(k)):prefs.platforms;
  const timing=field('Suggested publishing day','date',prefs.date,'date','required')+select('Promotion timing','phase',M.instagramPhases,prefs.phase);
- show(quick?'Quick Create':'2 of 4 — Choose your platforms',`${front?promotionSteps(1):''}<div class="ms-flow-context"><strong>${e(x.name)}</strong><small>Campaign date: ${e(date(x.date))}${x.identity?' · '+e(brand(x)):''}</small></div><form id="ms-flow-platforms"><div id="ms-platform-guide" class="ms-context-guide" data-guide-state="${chosen.length?'ready':'attention'}" role="status"><strong>${chosen.length?chosen.length+' platform'+(chosen.length===1?'':'s')+' selected':'Select your platforms'}</strong><p>${chosen.length?'Tap a tile to select or deselect it.':'Choose the ones you use.'}</p></div><div class="ms-flow-platforms ms-platform-grid">${M.batchPlatforms.map(k=>platformSelection(k,k,chosen.includes(k))).join('')}</div>${quick?'<details class="ms-flow-options"><summary>Timing — '+e(date(prefs.date))+' · '+e(prefs.phase)+'</summary>'+timing+'</details>':timing}<details class="ms-flow-options"><summary>Group name & audience (optional)</summary>${flowField('Post group name','label','Promotion — '+date(M.today()),'text','maxlength="100"')}${flowField('Who is this promotion for?','audience',x.audience||'','text','maxlength="500"')}<p class="ms-muted">Audience guides wording, not paid advert targeting.</p></details><p id="ms-flow-status" role="status"></p><p class="ms-muted ms-platform-memory">Your choices are remembered for next time.</p><button type="submit" class="ms-btn primary" id="ms-flow-prepare" ${chosen.length?'':'disabled'}>${quick?'Create my promotion':'Prepare my selected posts'}</button></form>`,quick?btn('Change campaign','flow-start:quick','quiet')+btn('Cancel','close','quiet'):btn('Back — choose campaign','flow-start','quiet'),{lesson:false,simpleGuide:true,flowCampaign:cid,quickCreate:quick});
+ const grid=kinds=>'<div class="ms-flow-platforms ms-platform-grid">'+kinds.map(k=>platformSelection(k,k,chosen.includes(k))).join('')+'</div>';
+ const usual=M.batchPlatforms.filter(k=>k==='Instagram post'||k==='Facebook post');
+ const extra=M.batchPlatforms.filter(k=>!usual.includes(k));
+ const tiles=front?grid(usual)+'<details class="ms-flow-options ms-flow-extra"'+(extra.some(k=>chosen.includes(k))?' open':'')+'><summary>More formats: Stories and TikTok</summary>'+grid(extra)+'</details>':grid(M.batchPlatforms);
+ const timingFields=front||quick?'<details class="ms-flow-options ms-flow-timing"><summary>Suggested timing <small data-flow-timing>'+e(date(prefs.date))+' · Not scheduled</small></summary>'+timing+'</details>':timing;
+ const options=`${timingFields}<details class="ms-flow-options"><summary>Group name & audience (optional)</summary>${flowField('Post group name','label','Promotion — '+date(M.today()),'text','maxlength="100"')}${flowField('Who is this promotion for?','audience',x.audience||'','text','maxlength="500"')}<p class="ms-muted">Audience guides wording, not paid advert targeting.</p></details>`;
+ const prepare=`<p id="ms-flow-status" role="status"></p><button type="submit" class="ms-btn primary" id="ms-flow-prepare" aria-describedby="ms-prepare-note" ${chosen.length?'':'disabled'}>${quick?'Create my promotion':'Prepare my drafts'}</button><p class="ms-muted ms-platform-memory" id="ms-prepare-note">This makes drafts for you to review. Nothing is published.</p>`;
+
+ show(quick?'Quick Create':'2 of 4 — Choose your platforms',`${front?promotionSteps(1):''}<div class="ms-flow-context"><strong>${e(x.name)}</strong><small>Campaign date: ${e(date(x.date))}${x.identity?' · '+e(brand(x)):''}</small></div><form id="ms-flow-platforms"><div id="ms-platform-guide" class="ms-context-guide" data-guide-state="${chosen.length?'ready':'attention'}" role="status"><strong>${chosen.length?chosen.length+' platform'+(chosen.length===1?'':'s')+' selected':'Select your platforms'}</strong><p>${chosen.length?'Tap a tile to change your selection.':'Tap one or more tiles to choose where to post.'}</p></div>${tiles}${front?prepare+options:options+prepare}</form>`,quick?btn('Change campaign','flow-start:quick','quiet')+btn('Cancel','close','quiet'):btn('Back — choose campaign','flow-start','quiet'),{lesson:false,simpleGuide:true,flowCampaign:cid,quickCreate:quick});
 }
 function batchCards(x){
  return M.batchGroups(x).map(g=>`<div class="ms-flow-group"><div><strong>${e(g.label)}</strong><small>${g.items.length} platform${g.items.length===1?'':'s'} · ${g.items.filter(M.postReady).length} approved</small><small>${e(g.items.map(d=>d.kind).join(' · '))}</small></div>${btn('Open group','flow-open:'+x.id+'|'+g.id,front?'quiet':'primary')}</div>`).join('');
 }
+function isWeeklyDexGroup(label){return ['Dex weekly drafts','Dex shop suggestion','Dex weekly TikTok'].includes(label);}
+function dexPublishChoice(x,d){return btn('Choose how to publish '+d.kind,'publish-choice:'+x.id+'|'+d.id,'primary');}
 function flowPublishAction(x,d,label){
  const arg=x.id+'|'+d.id;
+ if(isWeeklyDexGroup(d.batchLabel))return dexPublishChoice(x,d);
  if(front&&preferredPublishRoute(d)!=='choose')return preferredPublishButton(x,d,label);
  if(d.crossBatch)return btn(label,'flow-quick-publish:'+arg,'primary')+(front?btn('Other publishing methods','publish-choice:'+arg,'quiet'):'');
  return btn(label,'publish-choice:'+arg,'primary');
 }
 function flowPage(){
  const x=c(),g=x&&M.batchGroups(x).find(b=>b.id===activeBatch);if(!g)return panel('Choose a campaign',btn('Create & publish','flow-start','primary'));
- const journey=M.batchJourney(x,g,calendarRecords,calendarLoaded,calendarLimited),{items,pending,next,ready,check,known}=journey;
- const action=journey.action==='check-records'?btn('Check publishing status','calendar-load','primary',calendarBusy?'disabled':''):journey.action==='check-post'?phoneCalendarAction(check.r):journey.action==='review'?btn('Review '+next.d.kind,'flow-review:'+next.d.id,'primary'):journey.action==='publish'?flowPublishAction(x,ready[0].d,'Publish '+ready[0].d.kind) :'';
- const recommendedId=front&&known?(journey.action==='review'?next?.d.id:journey.action==='publish'?ready[0]?.d.id:''):'';
+ const journey=M.batchJourney(x,g,calendarRecords,calendarLoaded&&!calendarBusy,calendarLimited),{items,pending,next,ready,check,known}=journey;
+ const weeklyCheck=isWeeklyDexGroup(g.label)&&journey.action==='check-post',overdue=weeklyCheck&&journey.overdue===check,phoneDue=weeklyCheck&&journey.phoneDue===check;
+ const missed=isWeeklyDexGroup(g.label)&&!busy&&!dirty&&!err?M.dexMissedDay(state.campaigns,calendarRecords,x,g,M.today(),known):null;
+ const missedNote=missed?'<div class="ms-note" data-dex-missed><strong>Suggested day passed</strong><p>'+e(missed.draft.kind+' wasn’t scheduled. '+(missed.pastEvent?'The campaign date has passed. Check the wording before reusing this post.':'Check the wording if it mentions a date or says “today”.'))+'</p>'+(missed.alternative?btn('Review a new suggested day','schedule-suggest:'+x.id+'|'+missed.draft.id+'|'+g.id,'quiet'):'')+'</div>':'';
+
+ const action=calendarBusy?'':journey.action==='check-records'?btn('Check publishing status','calendar-load','primary',calendarBusy?'disabled':''):journey.action==='check-post'?(phoneDue?btn('Review phone reminder','dex-group-reminder:'+x.id+'|'+g.id+'|'+check.d.id+'|'+check.r.due,'primary'):phoneCalendarAction(check.r)):journey.action==='review'?btn('Review '+next.d.kind,'flow-review:'+next.d.id,'primary'):journey.action==='publish'?flowPublishAction(x,ready[0].d,'Publish '+ready[0].d.kind) :'';
+ const recommendedId=front&&known?(journey.action==='review'?next?.d.id:journey.action==='publish'?ready[0]?.d.id:journey.action==='check-post'?check?.d.id:''):'';
  const timing=(d,r)=>r?.receipt?.sentAt?'Sent '+calendarDate(r.receipt.sentAt):r?.receipt?.dueAt?'Scheduled '+calendarDate(r.receipt.dueAt):r?.status==='manualPlanned'&&r.due?'Manual reminder '+calendarDate(r.due):r?.status==='manualCheck'&&r.due?'Handover '+calendarDate(r.due):d.manualPublishedOn?'Recorded '+date(d.manualPublishedOn):d.packageDate?'Suggested '+date(d.packageDate)+' · not scheduled':'No suggested date';
- const heading=journey.action==='check-records'?'Check saved publishing records':journey.action==='check-post'?'Resolve the previous publishing attempt':journey.action==='review'?'Prepare and approve your content':journey.action==='publish'?'Your approved content is ready':'No further immediate action';
- return panel('Your selected campaign',`<div class="ms-flow-context"><strong>${e(x.name)}</strong><small>${e(g.label)} · ${g.items.length} platform(s)</small>${btn('Ask about this campaign','marketing-assistant:'+x.id,'quiet')}</div>${front?promotionSteps(next||journey.action==='review'?2:3):'<div class="ms-flow-progress"><span>✓ Campaign</span><span>✓ Platforms</span><span '+(next?'aria-current="step"':'')+'>3. Create & review</span><span '+(!next?'aria-current="step"':'')+'>4. Publish</span></div>'}<div class="ms-batch-summary" aria-label="Promotion progress"><span><strong>${journey.approved}/${g.items.length}</strong> approved</span><span><strong>${known?ready.length:'—'}</strong> ready</span><span><strong>${known?journey.planned:'—'}</strong> planned</span><span><strong>${known?journey.completed:'—'}</strong> published / recorded</span></div><h3>${heading}</h3><p>${!known?(calendarLimited?'Records are incomplete. Check Buffer before continuing.':'Check records to avoid duplicate posts.'):check?'Resolve the earlier attempt first.':journey.action==='publish'?(front&&preferredPublishRoute(ready[0].d)!=='choose'?'Continue with your usual publishing method, or choose another.':'Choose how to publish.'):next?(next.d.batchMaster?'Review the first post. Studio will adapt its design for the others.':'Review this platform’s version.'):'Your saved publishing records are below.'}</p>${action}`,'ms-guide ms-flow-guide')+panel('Your platform posts',items.map(({d,r})=>`<article class="ms-flow-post${recommendedId===d.id?' ms-flow-recommended':''}"><span class="ms-phone-thumb" data-phone-thumb="${e(d.id)}"><span aria-hidden="true">${isMusicKind(d.kind)?'▶':'▧'}</span><img alt="" hidden></span><div><strong>${e(d.kind)}</strong><small>${e(timing(d,r))}</small><small>${e(!known?'Check saved publishing status':pubLabels[r?.status]||'Needs review')}</small>${bufferFigures(r?.receipt)}${recommendedId===d.id?'<small class="ms-flow-next-label">Next action · use the guide above</small>':''}<div class="ms-flow-actions">${recommendedId===d.id?'':known&&pending.some(i=>i.d.id===d.id)?btn(d.batchWaiting&&next?.d.batchMaster?'Review separately':'Review','flow-review:'+d.id,'quiet'):known&&r?(d.crossBatch&&['ready','manual'].includes(r.status)?flowPublishAction(x,d,'Publish this post'):phoneCalendarAction(r)):''}${btn('Preview','phone-preview:'+d.id,'text-link')}${crossPlatformButton(x,d,'text-link')}</div></div></article>`).join(''))+'<div class="ms-campaign-secondary">'+btn('Back to Content Studio','nav:studio','quiet')+'<details data-tool-group="campaign-more"><summary>More campaign tools</summary>'+btn('Campaign research & contacts','step:research','quiet')+btn('View full calendar','nav:publishing','quiet')+'</details></div>';
+ const heading=calendarBusy?'Checking publishing status…':journey.action==='check-records'?'Check saved publishing records':journey.action==='check-post'?(phoneDue?check.d.kind+' phone reminder is due':overdue?'Check '+check.d.kind+' in Buffer':'Resolve the previous publishing attempt'):journey.action==='review'?'Prepare and approve your content':journey.action==='publish'?'Your approved content is ready':'No further immediate action';
+ const weekly=isWeeklyDexGroup(g.label)&&Object.hasOwn(cfg,'dexWeekly');
+ const backOrHelp=weekly?btn('Back to weekly review','dex-week-queue','quiet'):btn('Ask about this campaign','marketing-assistant:'+x.id,'quiet');
+ const step=next||journey.action==='review'?2:3;
+ const progress=`<div class="ms-batch-summary" aria-label="Promotion progress"><span><strong>${journey.approved}/${g.items.length}</strong> approved</span><span><strong>${known?ready.length:'—'}</strong> ready</span><span><strong>${known?journey.planned:'—'}</strong> planned</span><span><strong>${known?journey.completed:'—'}</strong> published / recorded</span></div>`;
+ const guidance=`<p${calendarBusy?' role="status"':''}>${calendarBusy?'Review and publishing actions will be available when the check finishes.':!known?(calendarLimited?'Records are incomplete. Check Buffer before continuing.':'Check records to avoid duplicate posts.'):check?(phoneDue?'This was a reminder to publish it yourself. Nothing was sent automatically.':overdue?'The scheduled time has passed, but Buffer hasn’t confirmed that this post went live. Check the existing post without sending it again.':weeklyCheck?pubAdvice[check.r.status]:'Resolve the earlier attempt first.'):journey.action==='publish'?(front&&!isWeeklyDexGroup(g.label)&&preferredPublishRoute(ready[0].d)!=='choose'?'Continue with your usual publishing method, or choose another.':'Choose how to publish.'):next?(next.d.batchMaster?'Review the first post. Studio will adapt its design for the others.':'Review this platform’s version.'):'Your saved publishing records are below.'}</p>`;
+ const posts=items.map(({d,r})=>`<article class="ms-flow-post${recommendedId===d.id?' ms-flow-recommended':''}"><span class="ms-phone-thumb" data-phone-thumb="${e(d.id)}"><span aria-hidden="true">${isMusicKind(d.kind)?'▶':'▧'}</span><img alt="" hidden></span><div><strong>${e(d.kind)}</strong><small>${e(timing(d,r))}</small><small>${e(!known?'Check saved publishing status':pubLabels[r?.status]||'Needs review')}</small>${bufferFigures(r?.receipt)}${recommendedId===d.id?'<small class="ms-flow-next-label">Next action · use the guide above</small>':''}<div class="ms-flow-actions">${recommendedId===d.id?'':known&&pending.some(i=>i.d.id===d.id)?btn(d.batchWaiting&&next?.d.batchMaster?'Review separately':'Review','flow-review:'+d.id,'quiet'):known&&r&&!(weeklyCheck&&['ready','manual','manualPlanned'].includes(r.status))?(d.crossBatch&&['ready','manual'].includes(r.status)?flowPublishAction(x,d,'Publish this post'):phoneCalendarAction(r)):''}${btn('Preview','phone-preview:'+d.id,'text-link')}${crossPlatformButton(x,d,'text-link')}</div></div></article>`).join('');
+ const tools='<div class="ms-campaign-secondary">'+btn('Back to Content Studio','nav:studio','quiet')+'<details data-tool-group="campaign-more"><summary>More campaign tools</summary>'+btn('Check before publishing','promotion-preflight:'+x.id+'|'+g.id,'quiet')+(isWeeklyDexGroup(g.label)&&Object.hasOwn(cfg,'dexWeekly')?btn('Ask about this campaign','marketing-assistant:'+x.id,'quiet'):'')+btn('Campaign research & contacts','step:research','quiet')+btn('View full calendar','nav:publishing','quiet')+'</details></div>';
+ if(!front)return panel('Your selected campaign',`<div class="ms-flow-context"><strong>${e(x.name)}</strong><small>${e(g.label)} · ${g.items.length} platform(s)</small>${backOrHelp}</div><div class="ms-flow-progress"><span>✓ Campaign</span><span>✓ Platforms</span><span ${next?'aria-current="step"':''}>3. Create & review</span><span ${!next?'aria-current="step"':''}>4. Publish</span></div>${progress}<h3>${heading}</h3>${guidance}${action}${missedNote}`,'ms-guide ms-flow-guide')+panel('Your platform posts',posts)+tools;
+ const review=known&&!calendarBusy&&journey.action==='review',publish=known&&!calendarBusy&&journey.action==='publish';
+ const suggested=review?next.d:publish?ready[0].d:null;
+ const title=review?'Review your '+next.d.kind:publish?'Publish your '+ready[0].d.kind:journey.action==='done'?'You’re all caught up':heading;
+ const lead=review?`<p>Check the words and artwork. ${next.d.batchMaster?'Studio can reuse your design for the other posts.':'Nothing is posted when you approve this draft.'}</p>`:journey.action==='done'?'<p>See what’s scheduled or already posted below.</p>':guidance;
+ return panel('Your selected campaign',`<div class="ms-flow-phone-context"><strong>${e(x.name)}</strong><small>${e(g.label)} · ${g.items.length} ${g.items.length===1?'post':'posts'}</small></div><div class="ms-flow-next-tile"><span class="ms-eyebrow">${journey.action==='done'?'PROMOTION STATUS':step===2?'STEP 3 OF 4 · REVIEW':'STEP 4 OF 4 · PUBLISH'}</span><div class="ms-flow-next-title">${suggested?platformMark(suggested.kind):''}<h3>${e(title)}</h3></div>${lead}${action}</div>${missedNote}<details class="ms-flow-phone-posts" data-tool-group="flow-posts:${e(x.id)}|${e(g.id)}" ${journey.action==='done'?'open':''}><summary><span><strong>Your posts and progress</strong><small>${journey.approved} of ${g.items.length} approved</small></span><span aria-hidden="true" class="ms-flow-disclosure-mark"></span></summary><div class="ms-flow-phone-post-content">${progress}${posts}</div></details><div class="ms-flow-back-help">${backOrHelp}</div>`,'ms-guide ms-flow-guide ms-flow-phone')+tools;
+}
+async function openPromotionPreflight(arg){
+ if(busy||dirty||err||publishingBusy||mediaSaving||calendarBusy||sessionMismatch||modal)return;
+ const [cid,bid]=arg.split('|'),x=c(),revision=state.revision||0;
+ const group=x&&M.batchGroups(x).find(g=>g.id===bid);
+ if(view!=='batch'||x?.id!==cid||activeBatch!==bid||!group)return;
+ const opts={lesson:false,simpleGuide:true,mobileSheet:front,statusCheck:true};
+ const back=btn('Back to promotion','close','primary');
+ show('Checking before publishing','<p role="status">Reading the saved drafts and publishing records. Nothing will be sent.</p>',back,opts);
+ const ref=modal;
+ try{
+  const result=await request('dtrms_pub_calendar',{revision:String(revision)});
+  if(modal!==ref||sessionMismatch)return;
+  const snapshot=M.calendarSnapshot(result);
+  const rows=M.promotionPreflight(x,group,snapshot);
+  if(!rows||(state.revision||0)!==revision||busy||dirty||err||publishingBusy||mediaSaving)throw Error('Studio couldn’t check the complete current records. Try again before publishing.');
+  applyCalendarSnapshot(snapshot);render();
+  const labels={ready:'Ready for final review',review:'Needs review',check:'Check previous attempt',planned:'Already planned',recorded:'Recorded or published'};
+  const tone={ready:'ready',review:'draft',check:'uncertain',planned:'scheduled',recorded:'published'};
+  show('Check before publishing','<p><strong>'+e(x.name)+'</strong> · '+e(group.label)+'</p><p>Nothing was sent, scheduled or changed.</p>'+
+   '<ul class="ms-preflight-list" role="list" aria-label="Saved post checks">'+rows.map(row=>'<li class="ms-bulk-result"><strong>'+e(row.kind)+'</strong><span class="ms-publish-state ms-publish-'+tone[row.state]+'">'+e(labels[row.state])+'</span><small>'+e(row.detail)+'</small></li>').join('')+'</ul>'+
+   '<p class="ms-muted">This checks saved Studio records. It doesn’t check the live account, test delivery, or play your media.</p>',back,opts);
+ }catch(ex){
+  if(modal===ref){calendarLoaded=false;render();show('Could not check the promotion','<p>'+e(ex.message)+'</p><p>Nothing was sent, scheduled or changed.</p>',back,opts);}
+ }
+}
+async function dexReviewedPost(arg){
+ const [cid,bid,did]=arg.split('|'),x=state.campaigns.find(z=>z.id===cid),group=x&&M.batchGroups(x).find(g=>g.id===bid);
+ const done=group?.items.find(d=>d.id===did);
+ if(view!=='batch'||current!==cid||activeBatch!==bid||!group||!isWeeklyDexGroup(group.label)||!M.postReady(done||{}))return;
+ const back=btn('Back to promotion','flow-open:'+cid+'|'+bid,'quiet'),heading='Approved and saved';
+ const opts={lesson:false,simpleGuide:true,mobileSheet:front},summary='<p><strong>'+e(done.kind)+'</strong> is approved. Nothing was published.</p>';
+ show(heading,summary+'<p role="status">Checking what’s left to review…</p>',back,opts);
+ const ref=modal,wasBusy=calendarBusy;
+ if(!wasBusy)await calendarLoad();
+ if(modal!==ref)return;
+ if(wasBusy||!calendarLoaded||calendarLimited){
+  show(heading,summary+'<p>Check publishing records before opening the next draft.</p>',btn('Check again','dex-approval-check:'+arg,'primary')+back,opts);
+  return;
+ }
+ const journey=M.batchJourney(x,group,calendarRecords,calendarLoaded,calendarLimited);
+ const next=journey.action==='review'?journey.next?.d:null;
+ const first=journey.action==='publish'&&journey.approved===group.items.length?journey.ready[0]?.d:null;
+ const detail=next?'Next: check the wording and artwork for '+next.kind+'.':first?'All posts in this promotion are approved. Choose a method for '+first.kind+'. You’ll confirm each post separately.':'Open the promotion to see what’s already published or still needs attention.';
+ show(heading,summary+'<p>'+e(detail)+'</p>',next?btn('Review '+next.kind+' next','flow-review:'+next.id,'primary')+back:first?dexPublishChoice(x,first)+back:btn('View promotion','flow-open:'+cid+'|'+bid,'primary'),opts);
 }
 function openFlowBatch(arg){const [cid,bid]=arg.split('|');const x=state.campaigns.find(z=>z.id===cid);if(!x||!M.batchGroups(x).some(g=>g.id===bid))return;current=cid;activeBatch=bid;go('batch');calendarLoad();}
 function adminCampaigns(){
@@ -1904,13 +3294,19 @@ function centralStudio(){
 }
 function studioProtected(x,d){return !!(d.approved||d.manualPublishedOn||d.manualHandoffAt||M.manualReminder(d)||!calendarLoaded||calendarLimited||calendarRecords.some(r=>r.campaign===x.id&&r.draft===d.id));}
 function phoneStatus(x,d){return M.phonePostStatus(x,d,calendarRecords,calendarLoaded,calendarLimited);}
-async function resumeSavedDraft(arg){
- const [cid,did]=arg.split('|'),initialView=view;
+async function resumeSavedDraft(arg,fromWeekly=false){
+ const [cid,did]=arg.split('|'),initialView=view,weekly=fromWeekly&&view==='weekly';
  if(busy||dirty||err||calendarBusy||publishingBusy||!await close())return;
  await calendarLoad();if(view!==initialView||modal||busy||dirty||err||sessionMismatch)return;
  const campaign=state.campaigns.find(z=>z.id===cid),draft=campaign?.drafts.find(z=>z.id===did);
  if(!draft||!phoneStatus(campaign,draft).review){studioAlert('This draft is no longer available for editing. Check the saved publishing records in Calendar.');return;}
- current=cid;go('studio');instagramForm(draft,draft.kind,true);modal.phoneIndividual=true;
+ if(weekly){
+  if(draft.dexReviewWeek!==weeklyData().start){studioAlert('This draft is no longer in the current weekly review. Look in Content Studio.');return;}
+  current=cid;
+  const opener=[...root.querySelectorAll('[data-dex-week-draft] [data-action]')].find(node=>node.dataset.action==='dex-week-draft:'+arg);
+  if(opener&&document.activeElement===document.body)opener.focus({preventScroll:true});
+ }else if(current!==cid||view!=='studio'){current=cid;go('studio');}
+ instagramForm(draft,draft.kind,true);modal.phoneIndividual=true;modal.weeklyResume=weekly;
 }
 function phoneStatusLabel(s){return s.status==='unchecked'?'Check publishing records':pubLabels[s.status]||'Needs your review';}
 function campaignWorkspaceLinks(x,area){
@@ -1922,25 +3318,29 @@ function phoneStudio(x){
  const action=!known&&all.length?btn('Check publishing records','calendar-load','primary',calendarBusy?'disabled':''):priority?btn('Check publishing status','campaign-calendar:'+x.id,'primary'):resume?btn('Continue promotion','flow-open:'+x.id+'|'+resume.id,'primary'):next?btn('Review next post','phone-review:'+next.id,'primary'):nextReady?btn('Preview & publish','phone-preview:'+nextReady.id,'primary'):btn('Quick Create','quick-create:'+x.id,'primary');
  const detail=!known&&all.length?'Check existing publishing records before continuing.':priority?priority.kind+' needs attention in your publishing calendar.':resume?'Continue '+resume.label+' without starting again.':next?'Review your '+next.kind.toLowerCase()+'.':nextReady?'Your '+nextReady.kind.toLowerCase()+' is ready.':all.length?'Choose a saved post or create a new one.':'Prepare your first promotional post.';
  const selector=state.campaigns.length>1?`<label class="ms-field"><span class="screen-reader-text">Choose campaign</span><select id="ms-studio-campaign">${state.campaigns.slice().reverse().map(z=>'<option value="'+e(z.id)+'" '+(z.id===x.id?'selected':'')+'>'+e(z.name)+'</option>').join('')}</select></label>`:'';
- return panel(selector?'Campaign':x.name,`${selector}<small class="ms-mobile-campaign-date">${e(date(x.date))}</small>${campaignWorkspaceLinks(x,'studio')}${shopIssueButton(x)}<div class="ms-mobile-next"><span class="ms-eyebrow">${priority?'CHECK FIRST':'YOUR NEXT ACTION'}</span><p>${e(detail)}</p>${action}</div><div class="ms-mobile-secondary">${priority||next||nextReady||resume||!known&&all.length?btn('Quick Create','quick-create:'+x.id,'quiet'):''}${btn('Create a post','studio-new-post','quiet')}</div>${all.length?btn('View my posts ↓','jump-posts','quiet'):''}<details data-tool-group="studio-tools"><summary>More content tools</summary>${btn('Open media library','nav:library','quiet')}${btn('Create & publish','flow-start','quiet')}${btn('Prepare or review package','studio-create','quiet')}</details>`,'ms-guide ms-mobile-content-guide')+(groups.length?panel('Promotion groups',batchCards(x),'ms-mobile-groups'):'')+panel('My posts',`<div class="ms-layout-choice" role="group" aria-label="Post layout">${['list','grid'].map(k=>btn(k==='list'?'List':'Gallery','post-layout:'+k,'quiet','aria-pressed="'+(postLayout===k)+'"')).join('')}</div><div class="ms-phone-filters ms-mobile-post-filters">${[['all','Individual ('+standalone.length+')'],['review','Review ('+(known?pending.length:'—')+')'],['ready','Ready ('+(known?ready.length:'—')+')']].map(([key,label])=>btn(label,'studio-filter:'+key,studioFilter===key?'primary':'quiet','aria-pressed="'+String(studioFilter===key)+'"')).join('')}</div><label class="ms-field"><span>Search posts</span><input id="ms-studio-search" type="search" value="${e(studioQuery)}" placeholder="Search wording, dates or links"></label><label class="ms-field"><span>Platform</span><select id="ms-studio-platform"><option value="all">All platforms</option>${choices.map(k=>'<option '+(studioPlatform===k?'selected':'')+' value="'+e(k)+'">'+e(k)+'</option>').join('')}</select></label><p id="ms-phone-count" role="status"></p><div id="ms-phone-posts">${phoneStudioCards(x)}</div>`,'ms-phone-library ms-layout-'+postLayout);
+ const guided=panel(selector?'Campaign':x.name,`${selector}<small class="ms-mobile-campaign-date">${e(date(x.date))}</small><div class="ms-mobile-next" data-studio-priority="${priority?'check':'next'}"><span class="ms-eyebrow">${priority?'CHECK FIRST':'YOUR NEXT ACTION'}</span><p>${e(detail)}</p>${action}</div><div class="ms-mobile-secondary">${all.length?btn('View my posts ↓','jump-posts','quiet'):''}${btn('Create a post','studio-new-post','quiet')}</div><details data-tool-group="studio-tools"><summary>More content tools</summary>${campaignWorkspaceLinks(x,'studio')}${shopIssueButton(x)}${all.length?btn('Quick Create','quick-create:'+x.id,'quiet'):''}${btn('Open media library','nav:library','quiet')}${btn('Create & publish','flow-start','quiet')}${btn('Prepare or review package','studio-create','quiet')}</details>`,'ms-guide ms-mobile-content-guide');
+ const library=panel('My posts',`<label class="ms-field ms-studio-search"><span>Search saved posts</span><input id="ms-studio-search" type="search" value="${e(studioQuery)}" placeholder="Platform, caption or date"></label><div class="ms-phone-filters ms-mobile-post-filters" role="group" aria-label="Post status">${[['all','Individual',standalone.length],['review','Needs review',known?pending.length:'—'],['ready','Ready',known?ready.length:'—']].map(([key,label,count])=>`<button type="button" class="ms-btn ${studioFilter===key?'primary':'quiet'}" data-action="studio-filter:${key}" aria-pressed="${studioFilter===key}"><span>${label}</span><small>${count}</small></button>`).join('')}</div><details id="ms-studio-filters" data-tool-group="studio-filters"${studioPlatform!=='all'?' open':''}><summary>Platform and layout</summary><label class="ms-field"><span>Platform</span><select id="ms-studio-platform"><option value="all">All platforms</option>${choices.map(k=>'<option '+(studioPlatform===k?'selected':'')+' value="'+e(k)+'">'+e(k)+'</option>').join('')}</select></label><div class="ms-layout-choice" role="group" aria-label="Post layout">${['list','grid'].map(k=>btn(k==='list'?'List':'Gallery','post-layout:'+k,'quiet','aria-pressed="'+(postLayout===k)+'"')).join('')}</div></details><p id="ms-phone-count" role="status"></p><div id="ms-phone-posts">${phoneStudioCards(x)}</div>`,'ms-phone-library ms-layout-'+postLayout);
+ return guided+library+(groups.length?panel('Promotion groups',batchCards(x),'ms-mobile-groups'):'');
 }
 function phoneStudioCards(x){
  const filtered=M.phoneLibrary(x,calendarRecords,calendarLoaded,calendarLimited,studioFilter,studioPlatform,studioQuery),statuses=M.phonePostStatuses(x,calendarRecords,calendarLoaded,calendarLimited);
- return M.draftGroups({...x,drafts:filtered}).map(g=>`<section class="ms-draft-group ms-mobile-post-group"><h4>${e(g.label)} <small>${g.items.length}</small></h4><div class="ms-mobile-post-grid">${g.items.map(d=>`<article class="ms-phone-post"><button type="button" class="ms-phone-post-open" data-action="phone-preview:${e(d.id)}" aria-label="Preview ${e(d.kind)}"><span class="ms-phone-thumb" data-phone-thumb="${e(d.id)}"><span aria-hidden="true">${isMusicKind(d.kind)?'▶':'▧'}</span><img alt="" hidden></span><span class="ms-phone-post-copy"><strong>${platformMark(d.kind)}${e(d.kind)}</strong><small>${d.packageDate?e(date(d.packageDate)):'No suggested date'}</small><span class="ms-phone-post-excerpt">${e(String(M.publicCaption(d)||'').slice(0,100))}</span>${statuses.get(d.id).review&&M.savedDraftStep(d)?'<span class="ms-resume-step">Resume · '+e(M.savedDraftStep(d))+'</span>':''}<span class="ms-publish-state ms-publish-${e(statuses.get(d.id).status)}">${e(phoneStatusLabel(statuses.get(d.id)))}</span></span><span aria-hidden="true" class="ms-post-open-arrow">›</span></button></article>`).join('')}</div></section>`).join('')||'<p>No posts match these filters.</p>';
+ return M.draftGroups({...x,drafts:filtered}).map(g=>`<section class="ms-draft-group ms-mobile-post-group"><h4>${e(g.label)} <small>${g.items.length}</small></h4><div class="ms-mobile-post-grid">${g.items.map(d=>{const step=statuses.get(d.id).review?M.savedDraftStep(d):'',resume=step&&!d.batchId?btn('Resume '+step.toLowerCase(),'resume-saved-draft:'+x.id+'|'+d.id,'quiet ms-resume-post','aria-label="Resume '+e(d.kind)+' at '+e(step.toLowerCase())+'"'):'';return `<article class="ms-phone-post${d.imageId?' ms-post-has-saved-art':''}"><button type="button" class="ms-phone-post-open" data-action="phone-preview:${e(d.id)}" aria-label="Preview ${e(d.kind)}"><span class="ms-phone-thumb" data-phone-thumb="${e(d.id)}">${d.imageId?savedArtworkPlaceholder(isMusicKind(d.kind)?'▶':'▧'):`<span aria-hidden="true">${isMusicKind(d.kind)?'▶':'▧'}</span>`}<img alt="" hidden></span><span class="ms-phone-post-copy"><strong>${platformMark(d.kind)}${e(d.kind)}</strong><small>${d.packageDate?e(date(d.packageDate)):'No suggested date'}</small><span class="ms-phone-post-excerpt">${e(String(M.publicCaption(d)||'').slice(0,100))}</span>${statuses.get(d.id).review&&M.savedDraftStep(d)?'<span class="ms-resume-step">Resume · '+e(M.savedDraftStep(d))+'</span>':''}<span class="ms-publish-state ms-publish-${e(statuses.get(d.id).status)}">${e(phoneStatusLabel(statuses.get(d.id)))}</span></span><span aria-hidden="true" class="ms-post-open-arrow">›</span></button>${resume}</article>`;}).join('')}</div></section>`).join('')||((studioFilter!=='all'||studioPlatform!=='all'||studioQuery.trim())?'<p>No posts match. Try a shorter search or reset the filters.</p>'+btn('Reset post filters','studio-reset-filters','quiet'):M.batchGroups(x).length?'<p>Your grouped posts are under Promotion groups. Search above to find a specific post.</p>'+btn('See promotion groups','studio-show-groups','quiet'):'<p>No saved posts in this campaign yet.</p>');
 }
 // Remember only generated markup, not the live DOM after lazy previews hydrate.
 const resultMarkup=new WeakMap();
 function replaceResults(host,html){if(resultMarkup.get(host)===html)return false;host.innerHTML=html;resultMarkup.set(host,html);return true;}
 function updatePhoneStudio(){
- const x=c(),list=root.querySelector('#ms-phone-posts');if(!x||!list)return;if(replaceResults(list,phoneStudioCards(x)))hydratePhoneThumbs();
+ const x=c(),list=root.querySelector('#ms-phone-posts');if(!x||!list)return;
+ for(const b of root.querySelectorAll('.ms-mobile-post-filters button')){const selected=b.dataset.action==='studio-filter:'+studioFilter;b.setAttribute('aria-pressed',String(selected));b.classList.toggle('primary',selected);b.classList.toggle('quiet',!selected);}
+ if(replaceResults(list,phoneStudioCards(x)))hydratePhoneThumbs();
 }
 async function phoneThumb(el){
  if(el.dataset.loading)return;el.dataset.loading='yes';const x=c(),d=x?.drafts.find(z=>z.id===el.dataset.phoneThumb);if(!d)return;
- try{const v=await backgroundPreview(el,()=>calendarPreviewData({dataset:{campaign:x.id,draft:d.id}}));if(!el.isConnected||sessionMismatch||!v)return;const img=el.querySelector('img');if(v.image){img.decoding='async';img.src=v.image;img.hidden=false;el.querySelector('span').hidden=true;}}catch(ex){if(el.isConnected)el.title='Preview unavailable — open the post to check artwork.';}
+ try{const v=await calendarPreviewData({dataset:{campaign:x.id,draft:d.id}});if(!el.isConnected||sessionMismatch||!v)return;const img=el.querySelector('img');if(v.image){img.decoding='async';img.src=v.image;img.hidden=false;el.querySelector('span').hidden=true;}}catch(ex){thumbnailUnavailable(el,'Preview unavailable. Open the post to check artwork.');}
 }
 function hydratePhoneThumbs(){
  studioThumbObserver?.disconnect();studioThumbObserver=null;const nodes=[...root.querySelectorAll('[data-phone-thumb]')],count=root.querySelector('#ms-phone-count');if(count)count.textContent=nodes.length+(nodes.length===1?' post shown':' posts shown');
- if(typeof IntersectionObserver!=='undefined'){studioThumbObserver=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){studioThumbObserver?.unobserve(entry.target);phoneThumb(entry.target);}}, {rootMargin:'100px'});nodes.forEach(el=>studioThumbObserver.observe(el));}else nodes.slice(0,12).forEach(phoneThumb);
+ studioThumbObserver=observeCardArtwork(nodes,phoneThumb);
 }
 // Only browse posts in the visible list; never submit a publishing or editing action.
 function previewGallery(kind,id,source){
@@ -1991,22 +3391,37 @@ async function freshPublishingChoice(cid,did,method){
  if(busy||dirty||err||publishingBusy){studioAlert('Save your work before choosing how to publish.');return false;}
  const ref=modal;try{const result=await request('dtrms_pub_calendar',{revision:String(state.revision||0)});if(modal!==ref)return false;applyCalendarSnapshot(result);const x=state.campaigns.find(z=>z.id===cid),d=x?.drafts.find(z=>z.id===did),allowed=M.publishingMethods(d,calendarRecords,cid,true,calendarLimited);if(!allowed[method]){show('Check before publishing','<p>'+e(allowed.reason||'This publishing method is not available for this format.')+'</p>',btn('Open publishing calendar','nav:publishing','primary')+btn('Close','close'),{lesson:false,simpleGuide:true});return false;}return true;}catch(ex){calendarLoaded=false;const stale=ex.httpStatus===409;calendarError=recoveryAdvice('publishing-read',{conflict:stale}).next;if(modal===ref){show(stale?'Your workspace has changed':'Could not check publishing records',recoveryMarkup('publishing-read',{conflict:stale})+'<details><summary>Technical details</summary><p>'+e(ex.message)+'</p></details>',(stale?btn('Reload Studio','reload-studio','primary'):btn('Open publishing calendar','nav:publishing','primary'))+btn('Close','close','quiet'),{lesson:false,simpleGuide:true});}return false;}
 }
-async function publishingChoice(arg){
+async function openTodayHandoff(arg){
+ if(view!=='home'||modal||busy||dirty||err||calendarBusy||!calendarLoaded||calendarLimited||sessionMismatch)return;
+ const r=M.homeRecommendation(state.campaigns,calendarRecords,M.today(),true,state.weeklyReviews||[]);
+ if(!r.manual||arg!==[r.campaignId,r.draftId,r.handoffAt].join('|'))return;
+ await publishingChoice(r.campaignId+'|'+r.draftId,r.handoffAt);
+}
+async function publishingChoice(arg,expectedHandoff='',source=''){
  const [cid,did]=arg.split('|'),x=state.campaigns.find(z=>z.id===cid),d=x?.drafts.find(z=>z.id===did);if(!d||(!M.postReady(d)&&!d.manualHandoffAt)){studioAlert(M.draftCaptionIssue(d)||'Save and approve your post first.');return;}
- current=cid;show('Choose how to publish','<p role="status">Checking existing publishing records…</p>',btn('Cancel','close'),{lesson:false,simpleGuide:true});if(!await freshPublishingChoice(cid,did,d.manualHandoffAt?'record':'phone'))return;
+ current=cid;show('Choose how to publish','<p role="status">Checking existing publishing records…</p>',btn('Cancel','close'),{lesson:false,simpleGuide:true});if(!await freshPublishingChoice(cid,did,expectedHandoff||d.manualHandoffAt?'record':'phone'))return;
+ if(expectedHandoff&&(d.manualHandoffAt!==expectedHandoff||d.manualPublishedOn||busy||dirty||err||sessionMismatch)){
+  show('The phone handover changed','<p>Go back and check the current publishing status. Nothing was sent or recorded.</p>',source==='weekly'?btn('Back to weekly review','dex-week-queue','primary'):btn('Back to Today','nav:home','primary'),{lesson:false,simpleGuide:true});return;
+ }
  if(d.manualHandoffAt){
- show('Check your earlier phone post',`<div class="ms-publish-context"><strong>${e(d.kind)}</strong><small>${e(x.name)}</small><small>Handover saved ${e(calendarDate(d.manualHandoffAt))}</small></div><p>Check the correct social account for both the media and caption. Do not send the post again until you know the outcome.</p><details class="ms-handoff-reference"><summary>Compare with your saved post</summary><div class="ms-phone-preview-image"><img id="ms-handoff-image" alt="Saved post artwork" hidden><p id="ms-handoff-preview-status" role="status">Opening saved artwork…</p></div>${isMusicKind(d.kind)?savedVideoMarkup(d):''}<p class="ms-phone-caption">${e(M.publicCaption(d)||'No saved public caption.')}</p><p class="ms-muted">Saved content only — not a verified copy of the live post.</p></details>`,btn('Record manual publication','phone-published:'+arg,'primary')+btn('I checked — not published','phone-handoff-clear:'+arg,'quiet')+btn('Check later','close','text-link'),{lesson:false,simpleGuide:true,previewMedia:isMusicKind(d.kind)&&d.videoId?{id:d.videoId,kind:'Finished video',name:d.kind}:null});
+ show('Check your earlier phone post',`<div class="ms-publish-context"><strong>${e(d.kind)}</strong><small>${e(x.name)}</small><small>Handover saved ${e(calendarDate(d.manualHandoffAt))}</small></div><p>Check the correct social account for both the media and caption. Do not send the post again until you know the outcome.</p><details class="ms-handoff-reference"><summary>Compare with your saved post</summary><div class="ms-phone-preview-image"><img id="ms-handoff-image" alt="Saved post artwork" hidden><p id="ms-handoff-preview-status" role="status">Opening saved artwork…</p></div>${isMusicKind(d.kind)?savedVideoMarkup(d):''}<p class="ms-phone-caption">${e(M.publicCaption(d)||'No saved public caption.')}</p><p class="ms-muted">Saved content only — not a verified copy of the live post.</p></details>`,btn('Record manual publication','phone-published:'+arg,'primary')+btn('I checked — not published','phone-handoff-clear:'+arg,'quiet')+(source==='weekly'?btn('Back to weekly review','dex-week-queue','quiet'):btn('Check later','close','text-link')),{lesson:false,simpleGuide:true,previewMedia:isMusicKind(d.kind)&&d.videoId?{id:d.videoId,kind:'Finished video',name:d.kind}:null});
  const ref=modal,details=root.querySelector('.ms-handoff-reference');
  if(details)details.addEventListener('toggle',async()=>{if(!details.open||details.dataset.loading)return;details.dataset.loading='yes';try{const v=await calendarPreviewData({dataset:{campaign:cid,draft:did}});if(modal!==ref)return;const img=root.querySelector('#ms-handoff-image'),status=root.querySelector('#ms-handoff-preview-status');if(v.image){img.src=v.image;img.hidden=false;}status.textContent=v.image?'Saved artwork preview':'No saved artwork preview available.';}catch{if(modal===ref){root.querySelector('#ms-handoff-preview-status').textContent='Artwork unavailable. Close and reopen this section to retry.';delete details.dataset.loading;}}});
  return;
  }
- const methods=M.publishingMethods(d,calendarRecords,cid,true,calendarLimited),preference=M.publishingPreference(d.kind,state.publishingPrefs),reminder=M.manualReminder(d),recommended=reminder?'Remind me later':preference==='Ask me each time'?(methods.server?'Schedule through Buffer':'Use my phone'):preference==='Schedule through Buffer'&&!methods.server?'Use my phone':preference;
+ const methods=M.publishingMethods(d,calendarRecords,cid,true,calendarLimited),preference=M.publishingPreference(d.kind,state.publishingPrefs),reminder=M.manualReminder(d);
+ const bufferReady=methods.server&&(!front||bufferConfigured===true),bufferSetup=front&&bufferConfigured===false;
+ const recommended=reminder||preference==='Remind me later'?'Remind me later':bufferReady&&preference!=='Use my phone'?'Schedule through Buffer':'Use my phone';
+ const inDexGroup=view==='batch'&&activeBatch===d.batchId&&isWeeklyDexGroup(d.batchLabel);
  const options=[
-  ...(methods.server?[{icon:'↗',title:'Publish with Buffer',detail:d.kind==='Instagram / Facebook Story'?'Send artwork directly without your phone gallery':'Send now or choose a scheduled time',label:'Review & schedule',action:'hybrid-server:'+arg,method:'Schedule through Buffer'}]:[]),
-  {icon:'▣',title:'Share on my phone',detail:'Open your social app with prepared content',label:'Prepare for sharing',action:'phone-share:'+did,method:'Use my phone'},
-  {icon:'◷',title:'Manual reminder',detail:reminder?'Planned for '+calendarDate(reminder):'Publish it yourself later',label:reminder?'Manage reminder':'Choose reminder time',action:'manual-plan:'+arg,method:'Remind me later'}
+  ...(methods.server?[{icon:'↗',title:'Publish with Buffer',detail:bufferSetup?'Connect Buffer before you can schedule through it.':d.kind==='Instagram / Facebook Story'?'Send artwork directly without your phone gallery.':'Pick a social account, then send now or schedule for later.',label:bufferSetup?'Connect Buffer':'Review & schedule',action:bufferSetup?'pub-setup':'hybrid-server:'+arg,method:'Schedule through Buffer'}]:[]),
+  {icon:'▣',title:'Share on my phone',detail:d.kind==='Facebook post'?'Save the image and copy the caption, then open Facebook yourself.':'Get your caption and file ready to post yourself.',label:'Prepare for sharing',action:'phone-share:'+did,method:'Use my phone'},
+  {icon:'◷',title:'Manual reminder',detail:reminder?'Planned for '+calendarDate(reminder):'Pick a time to remind yourself. Studio won’t post for you.',label:reminder?'Manage reminder':'Choose reminder time',action:'manual-plan:'+arg,method:'Remind me later'}
  ].sort((a,b)=>Number(b.method===recommended)-Number(a.method===recommended));
- show('Choose how to publish',`<div class="ms-publish-context"><strong>${e(d.kind)}</strong><small>${e(x.name)}</small></div><p class="ms-muted">Choose a method to review the next step. Nothing is sent from this screen.</p><div class="ms-publish-methods">${options.map(o=>`<section class="ms-publish-method"><div class="ms-publish-method-heading"><span aria-hidden="true" class="ms-method-icon">${o.icon}</span><div>${front&&o.method===recommended?'<small class="ms-method-recommended">Recommended method</small>':''}<strong>${e(o.title)}</strong><small>${e(o.detail)}</small></div></div>${btn(o.label,o.action,o.method===recommended?'primary':'quiet')}</section>`).join('')}</div>${reminder?'<p class="ms-muted">Cancel the reminder before switching to Buffer.</p>':''}<details><summary>Already published?</summary>${btn('Record manual publication','phone-published:'+arg,'quiet')}</details>`,(front?btn('Back to post preview','publish-preview:'+arg,'quiet'):'')+btn('Cancel','close','quiet'),{lesson:false,simpleGuide:true,mobileSheet:true});
+ const card=o=>`<section class="ms-publish-method"><div class="ms-publish-method-heading"><span aria-hidden="true" class="ms-method-icon">${o.icon}</span><div>${front&&o.method===recommended?'<small class="ms-method-recommended">'+(reminder?'Current plan':preference===o.method?'Your preferred method':'Recommended method')+'</small>':''}<strong>${e(o.title)}</strong><small>${e(o.detail)}</small></div></div>${btn(o.label,o.action,o.method===recommended?'primary':'quiet')}</section>`;
+ const recorded=btn('Record manual publication','phone-published:'+arg,'quiet');
+ const alternatives=front?`<div class="ms-publish-methods ms-publish-main">${card(options[0])}</div><details class="ms-publish-alternatives"><summary>Other ways to publish</summary><div class="ms-publish-methods">${options.slice(1).map(card).join('')}</div><div class="ms-publish-record"><p>Already posted it yourself?</p>${recorded}</div></details>`:`<div class="ms-publish-methods">${options.map(card).join('')}</div><details><summary>Already published?</summary>${recorded}</details>`;
+ show('Choose how to publish',`<div class="ms-publish-context"><strong>${e(d.kind)}</strong><small>${e(x.name)}</small></div><p class="ms-muted">Choose a method to review the next step. Nothing is sent from this screen.</p>${alternatives}${reminder?'<p class="ms-muted">Cancel the reminder before switching to Buffer.</p>':''}`,inDexGroup?btn('Back to promotion','flow-open:'+cid+'|'+d.batchId,'quiet'):(front?btn('Back to post preview','publish-preview:'+arg,'quiet'):'')+btn('Cancel','close','quiet'),{lesson:false,simpleGuide:true,mobileSheet:true});
 
 }
 function localReminderInput(iso){if(!iso)return '';const d=new Date(iso),pad=n=>String(n).padStart(2,'0');return M.localDay(iso)+'T'+pad(d.getHours())+':'+pad(d.getMinutes());}
@@ -2035,26 +3450,83 @@ function publishingPreferencesForm(){
  const names=[['instagram','Instagram'],['facebook','Facebook'],['tiktok','TikTok / short video'],['story','Stories']];
  return `<form id="ms-publishing-preferences"><p>Choose the method to recommend for each platform. You always confirm the actual publishing action.</p>${names.map(([key,label])=>select(label,key,M.publishingPreferenceOptions,M.publishingPreference(Object.keys(M.publishingPlatformKeys).find(k=>M.publishingPlatformKeys[k]===key),state.publishingPrefs))).join('')}${submit('Save publishing preferences')}</form>`;
 }
+// A receipt can finish one post while another in the same group still needs attention.
+function completionCheck(x,d){
+ if(!x||!d?.batchId||!calendarLoaded||calendarLimited||sessionMismatch)return null;
+ const group=M.batchGroups(x).find(g=>g.id===d.batchId);
+ const item=group?M.batchJourney(x,{...group,items:group.items.filter(post=>post.id!==d.id)},calendarRecords,true,false).check:null;
+ return item?{x,group,...item}:null;
+}
+function completionCheckSummary(check){
+ const advice={manualCheck:'Check whether the earlier phone post is live before trying again.',manualPlanned:'The reminder you set is due. Studio did not publish it automatically.',uncertain:'The previous Buffer attempt isn’t confirmed. Check it before trying again.',error:'Buffer reported a problem. Check the existing attempt before trying again.',approval:'The saved draft needs approval in Buffer.',reminder:'Finish publishing from the Buffer mobile reminder.',scheduled:'The scheduled time has passed. Check whether Buffer published the existing post.',sending:'The scheduled time has passed. Check whether Buffer finished publishing the existing post.'};
+ return '<p class="ms-context-guide"><strong>'+e(check.d.kind)+' still needs a check</strong><br>'+e(advice[check.r.status]||'Review the earlier publishing record before continuing.')+'</p>';
+}
+function completionCheckButton(check){
+ return btn('Review '+check.d.kind+' status','flow-open:'+check.x.id+'|'+check.group.id,'primary');
+}
+function dexFollowing(x,d){
+ if(!calendarLoaded||calendarLimited||calendarBusy||busy||dirty||err||sessionMismatch)return null;
+ return M.dexWeeklyAfterGroup(state.campaigns,x.id,d.id,dexWeekPack.week,{items:calendarRecords,limited:false});
+}
+function dexFollowingSummary(next){
+ return next?'<p class="ms-context-guide"><strong>Next saved promotion: '+e(next.x.name)+'</strong><br>'+(next.action==='review'?'Continue reviewing the saved drafts.':'See the publishing choices for approved posts.')+' Nothing is sent by opening it.</p>':'';
+}
+function dexFollowingButton(next){
+ return next?btn('Open next saved promotion','flow-open:'+next.x.id+'|'+next.g.id,'primary'):'';
+}
 function manualCompletion(x,d){
  const next=M.nextPlatformDraft(x,d,calendarRecords,calendarLoaded,calendarLimited),label=next?(next.action==='publish'?'Preview & publish '+next.kind:'Review '+next.kind):'';
  const group=d.batchId?M.batchGroups(x).find(g=>g.id===d.batchId):null,journey=group?M.batchJourney(x,group,calendarRecords,calendarLoaded,calendarLimited):null;
  const reuse=!next&&!group&&M.crossPlatformTargets(d).length,continuation=group?btn('Continue promotion','flow-open:'+x.id+'|'+group.id,next?'quiet':'primary'):btn('Open publishing calendar','nav:publishing',reuse?'quiet':'primary');
  const context='<div class="ms-publication-complete"><span class="ms-publication-complete-icon" aria-hidden="true">✓</span><div><strong>'+e(d.kind)+'</strong><small>'+e(x.name)+'</small><small>Confirmation saved · '+e(date(d.manualPublishedOn))+'</small></div></div>';
  const progress=journey?.known?'<div class="ms-publication-progress"><p><strong>'+e(group.label)+'</strong></p><div class="ms-publication-counts"><div><strong>'+journey.completed+'</strong><small>Recorded or sent</small></div><div><strong>'+journey.planned+'</strong><small>Planned</small></div><div><strong>'+journey.ready.length+'</strong><small>Ready</small></div><div><strong>'+journey.pending.length+'</strong><small>To review</small></div></div>'+(journey.check?'<p class="ms-muted">A publishing record also needs checking. Open your promotion to review it.</p>':'')+'</div>':'';
+ if(group&&isWeeklyDexGroup(group.label)){
+  const display=(companion,following,checking=false,historyIssue=false,blocked=null)=>{
+   const back=btn('Back to promotion','flow-open:'+x.id+'|'+group.id,companion||following||blocked?'quiet':'primary');
+   const nextLabel=companion?.action==='publish'?'Choose how to publish '+companion.kind:companion?'Review '+companion.kind+' next':'';
+   const nextAction=blocked?completionCheckButton(blocked):companion?btn(nextLabel,'phone-next-platform:'+x.id+'|'+d.id+'|'+companion.draftId,'primary'):dexFollowingButton(following);
+   show('Manual publication recorded',context+'<p>Studio saved your confirmation. It did not verify the post with the social platform.</p>'+
+    (companion?'<p>Continue with the saved '+e(companion.kind)+'. Nothing will be sent automatically.</p>':checking?'<p role="status">Checking your saved promotions…</p>':historyIssue?'<p class="ms-context-guide">Studio could not check all saved publishing records. Your confirmation is saved. Go back to the promotion to check what is still left to post.</p>':blocked?completionCheckSummary(blocked):dexFollowingSummary(following)),nextAction+(blocked?'':back)+btn('Close','close','text-link'),{lesson:false,simpleGuide:true,mobileSheet:front});
+  };
+  calendarLoaded=false;
+  display(null,null,true);
+  const ref=modal;
+  request('dtrms_pub_calendar',{revision:String(state.revision||0)}).then(data=>{
+   if(modal!==ref||sessionMismatch)return;
+   applyCalendarSnapshot(data);
+   if(!calendarLoaded||calendarLimited){display(null,null,false,true);return;}
+   const companion=M.nextPlatformDraft(x,d,calendarRecords,true,false);
+   const blocked=companion?null:completionCheck(x,d);
+   display(companion,companion||blocked||!Object.hasOwn(cfg,'dexWeekly')?null:dexFollowing(x,d),false,false,blocked);
+  }).catch(()=>{if(modal===ref)display(null,null,false,true);});
+
+  return;
+ }
  show('Manual publication recorded',context+'<p>Your confirmation is saved in the publishing calendar. This is your record, not verification by the social platform.</p>'+progress+(next?'<div class="ms-context-guide"><strong>Next platform</strong><p>'+e(next.kind)+' is already in this promotion. Continue with the saved draft without creating another version.</p>'+btn(label,'phone-next-platform:'+x.id+'|'+d.id+'|'+next.draftId,'primary')+'</div>':reuse?'<div class="ms-context-guide"><strong>Want to reach another platform?</strong><p>Reuse this post to prepare another version. You will review it before publishing.</p>'+crossPlatformButton(x,d,'primary')+'</div>':''),continuation+(group?btn('Open publishing calendar','nav:publishing','quiet'):'')+btn('Close','close','text-link'),{lesson:false,simpleGuide:true});
 }
 async function openNextPlatform(arg){
- if(busy||dirty||err||publishingBusy||mediaSaving)return;
- const [cid,sid,did]=arg.split('|'),x=state.campaigns.find(z=>z.id===cid),source=x?.drafts.find(d=>d.id===sid);if(!source||!await close())return;
+ if(busy||dirty||err||publishingBusy||mediaSaving||sessionMismatch)return;
+ const [cid,sid,did]=arg.split('|'),x=state.campaigns.find(z=>z.id===cid),source=x?.drafts.find(d=>d.id===sid);
+ if(!source)return;
+ const back=btn(source.batchId?'Open promotion':'Open campaign publishing',source.batchId?'flow-open:'+cid+'|'+source.batchId:'step:publishing','primary')+btn('Close','close','quiet');
+ if(modal?.publishing){
+  if(publishingSession?.videoUrl)URL.revokeObjectURL(publishingSession.videoUrl);
+  publishingSession=null;
+ }
  show('Checking your next post','<p role="status">Checking saved publishing records…</p>',btn('Cancel','close','quiet'),{lesson:false,simpleGuide:true});const ref=modal;
  try{
   const r=await request('dtrms_pub_calendar',{revision:String(state.revision||0)});if(modal!==ref)return;
   applyCalendarSnapshot(r);
   const next=M.nextPlatformDraft(x,source,calendarRecords,calendarLoaded,calendarLimited);
-  if(!next||next.draftId!==did||busy||dirty||err||publishingBusy||mediaSaving){show('Review your promotion','<p>The next available post has changed or publishing records are incomplete. Review your saved promotion before continuing.</p>',btn('Open promotion','flow-open:'+cid+'|'+source.batchId,'primary')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true});return;}
-  current=cid;activeBatch=source.batchId;const d=x.drafts.find(z=>z.id===did);close(true);go('batch');
-  if(next.action==='review'){instagramForm(d,d.kind,true);if(modal)modal.phoneIndividual=true;}else phonePostPreview(d.id);
- }catch(ex){if(modal===ref){calendarLoaded=false;show('Could not check the next post','<p>'+e(ex.message)+'</p>',btn('Open promotion','flow-open:'+cid+'|'+source.batchId,'primary')+btn('Close','close','quiet'),{lesson:false,simpleGuide:true});}}
+  if(!next||next.draftId!==did||busy||dirty||err||publishingBusy||mediaSaving||sessionMismatch){show('Review your promotion','<p>The next available post has changed or publishing records are incomplete. Review your saved promotion before continuing.</p>',back,{lesson:false,simpleGuide:true});return;}
+  current=cid;if(source.batchId)activeBatch=source.batchId;
+  const d=x.drafts.find(z=>z.id===did);
+  const dexManual=source.manualPublishedOn&&source.batchId&&isWeeklyDexGroup(source.batchLabel);
+  if(dexManual&&view!=='batch')go('batch');
+  if(next.action==='review'){instagramForm(d,d.kind,true);if(modal)modal.phoneIndividual=true;}
+  else if(dexManual)await publishingChoice(cid+'|'+did);
+  else await phonePostPreview(d.id);
+ }catch(ex){if(modal===ref){calendarLoaded=false;show('Could not check the next post','<p>'+e(ex.message)+'</p>',back,{lesson:false,simpleGuide:true});}}
 }
 async function recordPhonePublication(arg){
  if(modal?.shareBusy)return;
@@ -2077,7 +3549,7 @@ async function clearPhoneHandoff(arg){
  const [cid,did]=arg.split('|'),x=state.campaigns.find(z=>z.id===cid),d=x?.drafts.find(z=>z.id===did);
  if(!d?.manualHandoffAt||!await freshPublishingChoice(cid,did,'clear'))return;
  const ref=modal;if(!await studioConfirm('Have you checked the correct social account and confirmed that this post was not published or scheduled there? Clearing this handover will allow another publishing attempt.'))return;if(modal!==ref)return;
- delete d.manualHandoffAt;close(true);await confirmedChange(()=>show('Phone handover cleared','<p>Your saved post is ready to try again. Any existing manual reminder remains unchanged.</p>',btn('Try phone publishing again','phone-share-direct:'+arg,'primary')+btn('Other publishing options','publish-choice:'+arg,'quiet')+btn('Close','close'),{lesson:false,simpleGuide:true}));
+ delete d.manualHandoffAt;close(true);await confirmedChange(()=>show('Phone handover cleared','<p>Your saved post is ready to try again. Any existing manual reminder remains unchanged.</p>',btn('Prepare post again','phone-share-direct:'+arg,'primary')+btn('Other publishing options','publish-choice:'+arg,'text-link'),{lesson:false,simpleGuide:true,mobileSheet:true}));
 }
 async function phonePrepareShare(id,cid=current){
  const x=state.campaigns.find(z=>z.id===cid),d=x?.drafts.find(z=>z.id===id);if(!d||!M.postReady(d)||busy||dirty||err){studioAlert('Save and approve the exact post before sharing.');return;}
@@ -2101,25 +3573,33 @@ function sharePayload(file,caption){
 function shareJourney(ref){
  if(!ref)return '';
  const handed=!!(ref.shareDelivered||ref.shareDownloaded);
- return guidedSteps(['Caption','Share','Confirm'],handed||ref.shareUncertain?2:M.phoneCaptionReady(ref)?1:0);
+ return guidedSteps(['Caption',ref.shareFacebook?'Download':'Share',ref.shareUncertain?'Check':'Confirm'],handed||ref.shareUncertain?2:M.phoneCaptionReady(ref)?1:0);
 }
 function updateShareJourney(ref){
- if(modal!==ref||!front)return;const host=root.querySelector('[data-share-journey]'),hint=root.querySelector('[data-share-next]');
- const handed=!!(ref.shareDelivered||ref.shareDownloaded),state=ref.shareUncertain?'check':handed?'confirm':M.phoneCaptionReady(ref)?'share':'caption';
- if(host&&host.dataset.current!==state){host.dataset.current=state;host.innerHTML=shareJourney(ref);}const workflow=root.querySelector('.ms-mobile-share');if(workflow)workflow.dataset.shareStage=state;
- if(hint){const text=ref.shareUncertain?'Check your social account. If nothing was published or scheduled, choose Not published — try again.':handed?'Did you publish in the social app? Confirm publication below, or choose Not published — try again.':M.phoneCaptionReady(ref)?'Open the share sheet or download your media. Paste the caption if needed.':'First copy your caption. Some apps ignore shared text.';if(hint.textContent!==text)hint.textContent=text;}
+ if(modal!==ref)return;const host=root.querySelector('[data-share-journey]'),hint=root.querySelector('[data-share-next]');
+ const handed=!!(ref.shareDelivered||ref.shareDownloaded),state=ref.nativeShareAttempt?'waiting':ref.shareUncertain?'check':handed?'confirm':M.phoneCaptionReady(ref)?'share':'caption';
+ if(host&&host.dataset.current!==state){host.dataset.current=state;host.innerHTML=shareJourney(ref);}
+ const workflow=root.querySelector('.ms-mobile-share');if(workflow)workflow.dataset.shareStage=state;
+ if(hint){
+  const text=ref.nativeShareAttempt?'Return to Studio after sharing or close this guide.':ref.shareUncertain?'Check the social app before trying again. Studio will not resend anything.':handed?(ref.shareFacebook?'Open Facebook yourself, attach the downloaded image and paste the caption. Confirm here only after the post is live.':'Check that the artwork and caption are live in the intended account, then confirm here.'):M.phoneCaptionReady(ref)?(ref.shareFacebook?'Save the finished image. Studio won’t open Facebook or its photo picker.':ref.sharePreferredAction==='phone-share-download'?'Download the prepared file, then open your social app.':'Send the prepared file to your social app, or download it under More options.'):'Copy the caption so it’s ready to paste.';
+  if(hint.textContent!==text)hint.textContent=text;
+ }
 }
 function showPhoneShare(data){
- const {shareFile:file,shareCaption:caption,shareArg:arg,shareVideo:video,shareKind:kind}=data,payload=sharePayload(file,caption),platform=kind==='Facebook post'?'Facebook':kind==='Instagram post'?'Instagram':kind==='TikTok video'?'TikTok':kind==='Instagram / Facebook Story'?'your Story':'your social app';
- const combined=!!payload?.text;
- show('Publish to '+platform,`<div class="ms-share-workflow ms-mobile-share" data-share-stage="caption">${front?'<div data-share-journey data-current="caption">'+shareJourney(data)+'</div>':''}<div class="ms-publish-context"><strong>${e(kind)}</strong><small>${video?'Video':'Artwork'} and caption ready</small>${data.shareCampaignName?'<small>'+e(data.shareCampaignName)+'</small>':''}</div><p>${payload?'Open the share sheet and choose '+e(platform)+'.':'Download your media and open '+e(platform)+'.'} Check the account and caption before publishing.${payload&&(kind==='Facebook post'||kind==='Instagram / Facebook Story')?' Choose the intended social destination. Your prepared file is already being sent. If the social app asks to select photos, cancel rather than selecting unrelated pictures.':''}</p>${front?'<p class="ms-share-next" data-share-next role="status">Copy your caption before leaving Studio. Some apps ignore shared text.</p>':''}<details class="ms-share-file-preview"><summary>Preview the exact ${video?'video':'image'} to share</summary><div data-share-file-player></div><p class="ms-muted">Prepared file only — not a live social post.</p></details><div class="ms-share-steps">${caption.trim()?btn('Copy caption','phone-share-caption','primary'):''}${payload?btn('Open phone share sheet','phone-share-now','primary'):btn('Download finished '+(video?'video':'image'),'phone-share-download','primary')}${payload?btn('Download finished '+(video?'video':'image'),'phone-share-download','quiet'):''}</div><p id="ms-share-status" role="status">${combined?'Ready to share the media and caption together.':payload?'This device supports file sharing. Copy the caption if the app needs it.':'File sharing is unavailable. Download the file and copy the caption.'}</p><div class="ms-share-completion"><p>After posting in the social app, confirm the media and caption are live.</p>${btn('I have published this post','phone-published:'+arg,'primary','disabled')}</div>${front?'<details class="ms-share-caption-details"><summary>View or manually copy caption</summary>':''}<label class="ms-field ms-share-caption"><span>Caption — paste if the app leaves it blank</span><textarea name="share-caption" readonly rows="3">${e(caption)}</textarea></label>${caption.trim()?btn('I copied the caption manually','phone-caption-manual','quiet'):''}${front?'</details>':''}<p class="ms-caption-copy-state" data-caption-copy-state role="status">${front?'':combined?'Some social apps ignore shared text. Copy the caption before opening the app if needed.':'Copy the caption before leaving Studio so you can paste it into the social app.'}</p></div>`,btn('Recover interrupted share','phone-share-recover','primary','hidden')+btn('Not published — try again','phone-share-retry','quiet','hidden')+btn('Check publication later','phone-handoff:'+arg,'quiet')+btn('Cancel — nothing published','phone-share-release','quiet'),{lesson:false,simpleGuide:true,...data,shareReserved:true,sharePreferredAction:payload?'phone-share-now':'phone-share-download',captionReady:false,shareDelivered:false,shareDownloaded:false,shareAttempted:false,shareUncertain:false});
- const ref=modal;phoneShareControls(ref);const details=root.querySelector('.ms-share-file-preview');details?.addEventListener('toggle',()=>{
-  if(modal!==ref||!details.open||ref.previewMediaUrl||sessionMismatch)return;
-  const player=details.querySelector('[data-share-file-player]'),el=document.createElement(video?'video':'img');
-  ref.previewMediaUrl=URL.createObjectURL(file);if(video){el.controls=true;el.playsInline=true;el.preload='metadata';el.setAttribute('aria-label','Prepared video');}else el.alt='Prepared promotional artwork';
-  el.addEventListener('error',()=>{if(modal===ref)player.textContent='Preview unavailable on this device. The prepared file is retained.';},{once:true});el.src=ref.previewMediaUrl;player.replaceChildren(el);
- });
+ const {shareFile:file,shareCaption:caption,shareArg:arg,shareVideo:video,shareKind:kind}=data;
+ const facebook=kind==='Facebook post',payload=facebook?null:sharePayload(file,caption),platform=facebook?'Facebook':kind==='Instagram post'?'Instagram':kind==='TikTok video'?'TikTok':kind==='Instagram / Facebook Story'?'your Story':'your social app';
+ const preferred=payload?'phone-share-now':'phone-share-download';
+ show('Publish to '+platform,`<div class="ms-share-workflow ms-mobile-share" data-share-stage="caption">${front?'<div data-share-journey></div>':''}<div class="ms-publish-context"><strong>${e(kind)}</strong>${data.shareCampaignName?'<small>'+e(data.shareCampaignName)+'</small>':''}</div><p class="ms-share-next" data-share-next></p><div class="ms-share-steps" data-share-primary></div><p id="ms-share-status" role="status"></p><details class="ms-share-file-preview"><summary>Preview finished ${video?'video':'image'}</summary><div data-share-file-player></div></details><details class="ms-share-options"><summary>More options</summary><div data-share-secondary></div>${caption.trim()?'<label class="ms-field ms-share-caption"><span>Caption to paste</span><textarea name="share-caption" readonly rows="3">'+e(caption)+'</textarea></label>'+btn('I copied the caption manually','phone-caption-manual','quiet'):''}${facebook?'<p class="ms-muted">For a Facebook Page, Buffer can send the image directly if connected. Facebook controls any permissions it requests when you add a photo yourself.</p>':''}</details><div data-share-controls hidden>${caption.trim()?btn('Copy caption','phone-share-caption','primary'):''}${payload?btn('Open phone share sheet','phone-share-now','primary'):''}${btn('Download finished '+(video?'video':'image'),'phone-share-download','primary')}${btn('I have published this post','phone-published:'+arg,'primary')}${btn('Review this handover','phone-share-check','primary')}${btn('Recover interrupted share','phone-share-recover','primary')}${btn('Not published — try again','phone-share-retry','quiet')}${btn('Check publication later','phone-handoff:'+arg,'quiet')}${btn('Cancel — nothing published','phone-share-release','quiet')}</div></div>`,'',{lesson:false,simpleGuide:true,mobileSheet:true,...data,shareReserved:true,shareFacebook:facebook,sharePreferredAction:preferred,captionReady:false,shareDelivered:false,shareDownloaded:false,shareAttempted:false,shareUncertain:false});
 }
+root.addEventListener('toggle',ev=>{
+ const details=ev.target,ref=modal;
+ if(!ref?.shareFile||!details.matches?.('.ms-share-file-preview')||!details.open||ref.previewMediaUrl||sessionMismatch)return;
+ const player=details.querySelector('[data-share-file-player]'),video=ref.shareVideo,el=document.createElement(video?'video':'img');
+ ref.previewMediaUrl=URL.createObjectURL(ref.shareFile);
+ if(video){el.controls=true;el.playsInline=true;el.preload='metadata';el.setAttribute('aria-label','Prepared video');}else el.alt='Prepared promotional artwork';
+ el.addEventListener('error',()=>{if(modal===ref)player.textContent='Preview unavailable on this device. The prepared file is retained.';},{once:true});
+ el.src=ref.previewMediaUrl;player.replaceChildren(el);
+},true);
 function captionReady(ref,message,manual=false){
  if(modal!==ref)return;ref.captionReady=true;const status=root.querySelector('#ms-share-status'),copyState=root.querySelector('[data-caption-copy-state]');if(status)status.textContent=message;if(copyState)copyState.textContent=manual?'You confirmed the caption was copied manually. Paste it in the social app if needed.':'Caption copied — paste it into the intended social app if needed.';phoneShareControls(ref);
 }
@@ -2134,19 +3614,32 @@ function shareStillReserved(ref){
  return !!(ref?.shareReserved&&d?.manualHandoffAt&&d.manualHandoffAt===ref.shareReservedAt&&!d.manualPublishedOn&&!busy&&!dirty&&!err&&!sessionMismatch);
 }
 function phoneShareControls(ref){
- if(modal!==ref)return;
- const recover=root.querySelector('[data-action="phone-share-recover"]');if(recover)recover.hidden=!ref.nativeShareAttempt;
- const disabled=ref.shareBusy||!shareStillReserved(ref),actions=M.phoneTransferActions(ref),captionOK=M.phoneCaptionReady(ref);updateShareJourney(ref);
- const record=root.querySelector('[data-action^="phone-published:"]'),foot=root.querySelector('.ms-dialog-foot'),completion=root.querySelector('.ms-share-completion');
- if(record&&foot&&completion){if(actions.record){if(record.parentElement!==foot)foot.prepend(record);completion.hidden=true;}else{if(record.parentElement!==completion)completion.append(record);completion.hidden=false;}}
- for(const b of root.querySelectorAll('[data-action="phone-share-now"],[data-action="phone-share-download"],[data-action="phone-share-caption"],[data-action="phone-caption-manual"],[data-action="phone-share-release"],[data-action="phone-share-retry"],[data-action^="phone-published:"],[data-action^="phone-handoff:"]')){
-  const action=b.dataset.action;
-  if(action==='phone-share-retry'){b.hidden=!actions.check;b.disabled=disabled||!actions.check;continue;}
-  b.disabled=disabled||(['phone-share-now','phone-share-download'].includes(action)&&(!actions.transfer||!captionOK))||(action.startsWith('phone-published:')&&!actions.record);
-  if(front&&ref.shareUncertain&&action.startsWith('phone-handoff:')){b.classList.remove('quiet');b.classList.add('primary');}
-  if(['phone-share-now','phone-share-download','phone-share-caption'].includes(action)){const primary=action==='phone-share-caption'?!captionOK:captionOK&&actions.transfer&&action===ref.sharePreferredAction;b.classList.toggle('primary',primary);b.classList.toggle('quiet',!primary);}
-  if(action==='phone-share-caption'){const next=ref.captionReady?'Copy caption again':'Copy caption';if(b.textContent!==next)b.textContent=next;}
+ if(modal!==ref||!ref?.shareReserved)return;
+ const workflow=root.querySelector('.ms-mobile-share');if(!workflow)return;
+ const main=workflow.querySelector('[data-share-primary]'),more=workflow.querySelector('[data-share-secondary]'),stash=workflow.querySelector('[data-share-controls]'),options=workflow.querySelector('.ms-share-options');
+ const invalid=!shareStillReserved(ref),disabled=ref.shareBusy||invalid,actions=M.phoneTransferActions(ref),captionOK=M.phoneCaptionReady(ref);
+ const primary=ref.nativeShareAttempt?'phone-share-recover':ref.shareUncertain?'phone-share-check':actions.record?'phone-published:'+ref.shareArg:!captionOK?'phone-share-caption':ref.sharePreferredAction;
+ updateShareJourney(ref);
+ const movedFromFocus=workflow.contains(document.activeElement)&&document.activeElement?.dataset.action!==primary;
+ const changed=main.firstElementChild?.dataset.action!==primary;
+ if(changed)options.open=false;
+ for(const b of workflow.querySelectorAll('[data-share-primary] > button,[data-share-secondary] > button,[data-share-controls] > button')){
+  const action=b.dataset.action,isPrimary=action===primary;
+  const optional=action==='phone-share-caption'||action==='phone-share-download'&&captionOK&&actions.transfer||
+   action==='phone-share-release'&&!ref.shareUncertain||action==='phone-share-retry'&&actions.check||action.startsWith('phone-handoff:');
+  const target=isPrimary?main:(!ref.nativeShareAttempt&&optional?more:stash);
+  if(b.parentElement!==target)target.append(b);
+  b.disabled=action==='phone-share-recover'?invalid:disabled;
+  b.classList.toggle('primary',isPrimary);b.classList.toggle('quiet',!isPrimary);
+  if(action==='phone-share-caption')b.textContent=ref.captionReady?'Copy caption again':'Copy caption';
  }
+ const manual=workflow.querySelector('[data-action="phone-caption-manual"]');if(manual)manual.disabled=disabled;
+ options.hidden=!!ref.nativeShareAttempt;
+ if(changed&&movedFromFocus)main.firstElementChild?.focus({preventScroll:true});
+}
+async function reviewInterruptedShare(){
+ const ref=modal;if(!ref?.shareUncertain||ref.shareBusy||!shareStillReserved(ref))return;
+ const arg=ref.shareArg;if(await close())await publishingChoice(arg);
 }
 async function retryPhoneShare(){
  const ref=modal;if(!shareStillReserved(ref)||ref.shareBusy||!M.phoneTransferActions(ref).check)return;
@@ -2165,7 +3658,7 @@ async function retryPhoneShare(){
 // prompt). Keep the saved handover and invalidate its transient promise without resending.
 function recoverNativeShare(ref=modal){
  if(modal!==ref||!ref?.nativeShareAttempt)return;
- ref.nativeShareAttempt=null;ref.shareBusy=false;ref.shareAttempted=true;ref.shareUncertain=true;
+ clearTimeout(ref.nativeShareAttempt.timer);ref.nativeShareAttempt=null;ref.shareBusy=false;ref.shareAttempted=true;ref.shareUncertain=true;
  const status=root.querySelector('#ms-share-status');if(status)status.textContent='Phone sharing was interrupted. Close the social app or photo picker, then check whether anything was published. Your saved artwork is safe.';
  phoneShareControls(ref);
 }
@@ -2173,21 +3666,23 @@ document.addEventListener('visibilitychange',()=>{
  const ref=modal,attempt=ref?.nativeShareAttempt;if(!attempt)return;
  if(document.hidden)attempt.left=true;else if(attempt.left)recoverNativeShare(ref);
 });
+window.addEventListener('blur',()=>{if(modal?.nativeShareAttempt)modal.nativeShareAttempt.left=true;});
+window.addEventListener('focus',()=>{if(modal?.nativeShareAttempt?.left)recoverNativeShare(modal);});
 window.addEventListener('pageshow',ev=>{if(ev.persisted&&modal?.nativeShareAttempt)recoverNativeShare(modal);});
 async function phoneShareNow(){
- const ref=modal,file=ref?.shareFile,status=root.querySelector('#ms-share-status');if(!file||!status||!shareStillReserved(ref)||ref.shareBusy||!M.phoneTransferActions(ref).transfer||!M.phoneCaptionReady(ref))return;
+ const ref=modal,file=ref?.shareFile,status=root.querySelector('#ms-share-status');if(!file||!status||ref.shareFacebook||!shareStillReserved(ref)||ref.shareBusy||!M.phoneTransferActions(ref).transfer||!M.phoneCaptionReady(ref))return;
  const payload=sharePayload(file,ref.shareCaption);if(!payload){status.textContent='File sharing is unavailable. Download the media and paste the caption in your social app.';return;}
- const attempt={left:false};ref.nativeShareAttempt=attempt;ref.shareBusy=true;phoneShareControls(ref);
+ const attempt={left:false,timer:setTimeout(()=>{if(ref.nativeShareAttempt===attempt)recoverNativeShare(ref);},12000)};ref.nativeShareAttempt=attempt;ref.shareBusy=true;phoneShareControls(ref);
  status.textContent='Waiting for your phone. If sharing is interrupted, close the social app or picker and choose Recover interrupted share.';
  // No await before navigator.share: the native API requires a direct user gesture.
  try{await navigator.share(payload);if(ref.nativeShareAttempt!==attempt||modal!==ref)return;ref.shareAttempted=true;ref.shareDelivered=true;status.textContent='Share sheet finished. Publish in the social app if needed, then confirm here. If you cancelled, choose Not published — try again.';}
  catch(ex){if(ref.nativeShareAttempt!==attempt||modal!==ref)return;if(ex.name!=='AbortError'){ref.shareAttempted=true;ref.shareUncertain=true;}status.textContent=ex.name==='AbortError'?'Sharing cancelled. Try again, or cancel if nothing was published.':'The share outcome could not be confirmed. Check your social account before trying again.';}
- finally{if(ref.nativeShareAttempt===attempt){ref.nativeShareAttempt=null;ref.shareBusy=false;phoneShareControls(ref);}}
+ finally{clearTimeout(attempt.timer);if(ref.nativeShareAttempt===attempt){ref.nativeShareAttempt=null;ref.shareBusy=false;phoneShareControls(ref);}}
 }
 function phoneShareDownload(){
  const ref=modal;if(!ref?.shareFile||!shareStillReserved(ref)||ref.shareBusy||!M.phoneTransferActions(ref).transfer||!M.phoneCaptionReady(ref))return;
  // This opens a download, not proof that a file was saved or a post published.
- try{window.DTRMSArt.saveFile(ref.shareFile.name,ref.shareFile);ref.shareDownloaded=true;phoneShareControls(ref);root.querySelector('#ms-share-status').textContent='Download requested. Open the social app, add the file and paste the caption if needed. If the file is missing, check and clear this handover before trying again.';}catch(ex){root.querySelector('#ms-share-status').textContent=ex.message||'Could not download the media.';}
+ try{window.DTRMSArt.saveFile(ref.shareFile.name,ref.shareFile);ref.shareDownloaded=true;phoneShareControls(ref);root.querySelector('#ms-share-status').textContent='Download requested. If the file did not save, use More options to try again after checking the social account.';}catch(ex){root.querySelector('#ms-share-status').textContent=ex.message||'Could not download the media.';}
 }
 async function releaseUnusedPhoneShare(){
  const ref=modal;if(!shareStillReserved(ref)||ref.shareBusy)return;
@@ -2437,7 +3932,7 @@ function directionSummary(ref=modal){
 }
 function applyVideoDirection(ref,d,source){
  const f=root.querySelector('#ms-draft-form');if(modal!==ref||!f||!ref.music)return;
- ref.music.direction=d;ref.music.directionSource=source;root.querySelector('#ms-music-style').value=d.styles[0];root.querySelector('#ms-music-intensity').value=d.intensity;videoStyleDescription();directionSummary(ref);f.dataset.edited='1';f.elements.approved.checked=false;f.elements.videoApproved.checked=false;
+ resetVideoPreviews(ref);ref.music.direction=d;ref.music.directionSource=source;root.querySelector('#ms-music-style').value=d.styles[0];root.querySelector('#ms-music-intensity').value=d.intensity;videoStyleDescription();directionSummary(ref);f.dataset.edited='1';f.elements.approved.checked=false;f.elements.videoApproved.checked=false;
  invalidateRenderedVideo('Creative direction changed.',ref);
 }
 async function recommendVideoDirection(localOnly=false){
@@ -2450,18 +3945,35 @@ async function recommendVideoDirection(localOnly=false){
  const d=result?.value||local,source=result?'AI recommendation · '+result.model:'Local recommendation · AI unavailable';applyVideoDirection(ref,d,source);popup.finish(true,'Your creative direction is ready',result?(result.switched?'Switched to an available AI.':'Preview your video style.'):'AI unavailable. Local direction applied.',result?.model||'Local recommendation',root.querySelector('[data-action="music-style-preview"]'));
  }catch(ex){if(modal===ref&&ref.music===m){applyVideoDirection(ref,local,'Local recommendation · AI unavailable');popup.finish(true,'Local creative direction ready','AI was unavailable. A free local recommendation has been applied instead.');}else popup.dispose();}finally{aiBusy=false;}
 }
-function clearVideoDirection(ref=modal){if(!ref?.music)return;delete ref.music.direction;delete ref.music.directionSource;directionSummary(ref);videoStyleDescription();invalidateRenderedVideo('Creative direction changed.',ref);const f=root.querySelector('#ms-draft-form');if(f){f.dataset.edited='1';f.elements.approved.checked=false;f.elements.videoApproved.checked=false;}}
-function videoStyleDescription(){const el=root.querySelector('#ms-style-description'),style=root.querySelector('#ms-music-style')?.value;if(!el)return;for(const tile of root.querySelectorAll('[data-action^="music-style-pick:"]'))tile.setAttribute('aria-pressed',String(tile.dataset.action==='music-style-pick:'+style));el.textContent=({'Underground cinematic':'Full-screen moving tunnel, a separate release reveal and clean end card.','High energy':'Full-screen neon ribbons and light trails, with a separate release reveal.','Release showcase':'A more restrained, artwork-focused promotional video.','Old-school jungle':'Retro geometric tunnel, scanline texture and jungle-inspired colours.','Liquid Chrome':'Full-screen flowing water and liquid-metal reflections in electric blue and turquoise.','Prismatic Ink':'Saturated colour pigments fold and swirl like ink in liquid.','Cosmic Bloom':'Layered nebula clouds, luminous colour and drifting stars.','Aurora Flow':'Soft, flowing emerald and violet curtains of light.','Ocean Caustics':'Shimmering underwater light, refracted turquoise waves and moving pools of illumination.','Liquid Marble':'Bold swirling pigments and fine luminous veins, like flowing coloured marble.','Solar Nebula':'Golden plasma, rich magenta clouds and drifting stars in a glowing cosmic field.','Psychedelic Rave':'Prismatic liquid colour, bold pigment folds and a dramatic release reveal.','Acid Jungle':'Lime, electric purple and vivid acid pigments in continuous flowing folds.','Neon Dream':'Soft luminous aurora fields and fluid colour.','Fractal Energy':'Deep evolving cosmic cloud fields and star-like highlights.','Audio spectrum':'Classic artwork with an animated equaliser.','Artwork pulse':'Classic artwork with a subtle audio-reactive pulse.'})[style]||'';const plan=root.querySelector('.ms-video-plan');if(plan)plan.hidden=!window.DTRMSMusic.cinematicStyle(style);const footage=root.querySelector('.ms-footage-box');if(footage)footage.classList.toggle('ms-footage-inactive',!window.DTRMSMusic.cinematicStyle(style));const intensity=root.querySelector('#ms-intensity-control');if(intensity)intensity.hidden=!videoDirection()?.styles.some(s=>window.DTRMSMusic.richStyles.includes(s))&&!window.DTRMSMusic.richStyles.includes(style);stopMotionPreview(modal);const frames=root.querySelector('#ms-video-frames');if(frames){frames.hidden=true;frames.replaceChildren();}}
-function previewMusicStyle(){const ref=modal,f=root.querySelector('#ms-draft-form'),host=root.querySelector('#ms-video-frames'),cover=root.querySelector('#ms-instagram-canvas');if(!ref?.instagram||!f||!host||!cover||wizardBusy())return;const music=window.DTRMSMusic,style=root.querySelector('#ms-music-style').value,x=c(),o=instagramValues(f),duration=ref.music?.clip?.length||15,direction=videoDirection(ref),clip=ref.music?.clip,analysis=clip&&ref.music?.audio?music.analyseClip(ref.music.audio.getChannelData(0),ref.music.audio.sampleRate,clip.start,clip.length):null,plan=music.scenePlan(duration,analysis?.peaks||[],direction),clips=ref.music?.footage||[],footage=music.footagePlan(clips,plan,analysis?.peaks||[]).map(s=>({...s,frames:[clips[s.index].thumbnail]})),meta={title:x.name,brand:brand(),genre:x.genre||x.type||'',artworkMode:o.postImageMode==='Image only'?'cover':'background',date:date(x.date),cta:o.postPhase===M.instagramPhases[0]?'Coming soon':o.postPhase===M.instagramPhases[1]?'Out now':'Discover more'};host.replaceChildren();host.hidden=false;for(const [i,step] of plan.entries()){const fig=document.createElement('figure'),canvas=document.createElement('canvas'),label=document.createElement('figcaption');canvas.width=360;canvas.height=640;const time=step.start+((plan[i+1]?.start??duration)-step.start)*.65;music.frame(canvas.getContext('2d'),cover,new Uint8Array(512).fill(120),time,duration,style,ref.sceneImage||null,{plan,meta,direction,analysis,footage,artwork:ref.igImage||null,intensity:root.querySelector('#ms-music-intensity')?.value||'Balanced',seed:(ref.music?.renderSeed||0)+1});label.textContent=['Opening','Music scene','Release reveal','End card'][i];fig.append(canvas,label);host.append(fig);}host.scrollIntoView({block:'nearest'});}
-function stopMotionPreview(ref){if(!ref)return;if(ref.motionPreviewFrame)cancelAnimationFrame(ref.motionPreviewFrame);ref.motionPreviewFrame=0;if(ref.previewFootage){window.DTRMSMusic.releaseFootage(ref.previewFootage);ref.previewFootage=null;}const host=root.querySelector('#ms-motion-preview');if(host)host.hidden=true;const b=root.querySelector('[data-action="music-motion-preview"]');if(b)b.textContent='Play animated preview';}
+function clearVideoDirection(ref=modal){if(!ref?.music)return;resetVideoPreviews(ref);delete ref.music.direction;delete ref.music.directionSource;directionSummary(ref);videoStyleDescription();invalidateRenderedVideo('Creative direction changed.',ref);const f=root.querySelector('#ms-draft-form');if(f){f.dataset.edited='1';f.elements.approved.checked=false;f.elements.videoApproved.checked=false;}}
+function videoStyleDescription(){const el=root.querySelector('#ms-style-description'),style=root.querySelector('#ms-music-style')?.value;if(!el)return;for(const tile of root.querySelectorAll('[data-action^="music-style-pick:"]'))tile.setAttribute('aria-pressed',String(tile.dataset.action==='music-style-pick:'+style));el.textContent=({'Underground cinematic':'Full-screen moving tunnel, a separate release reveal and clean end card.','High energy':'Full-screen neon ribbons and light trails, with a separate release reveal.','Release showcase':'A more restrained, artwork-focused promotional video.','Old-school jungle':'Retro geometric tunnel, scanline texture and jungle-inspired colours.','Liquid Chrome':'Full-screen flowing water and liquid-metal reflections in electric blue and turquoise.','Prism Tide':'Iridescent teal, lilac and magenta ripple through flowing water.','Prismatic Ink':'Saturated colour pigments fold and swirl like ink in liquid.','Cosmic Bloom':'Layered nebula clouds, luminous colour and drifting stars.','Aurora Flow':'Soft, flowing emerald and violet curtains of light.','Ocean Caustics':'Shimmering underwater light, refracted turquoise waves and moving pools of illumination.','Liquid Marble':'Bold swirling pigments and fine luminous veins, like flowing coloured marble.','Solar Nebula':'Golden plasma, rich magenta clouds and drifting stars in a glowing cosmic field.','Psychedelic Rave':'Prismatic liquid colour, bold pigment folds and a dramatic release reveal.','Acid Jungle':'Lime, electric purple and vivid acid pigments in continuous flowing folds.','Neon Dream':'Soft luminous aurora fields and fluid colour.','Fractal Energy':'Deep evolving cosmic cloud fields and star-like highlights.','Audio spectrum':'Classic artwork with an animated equaliser.','Artwork pulse':'Classic artwork with a subtle audio-reactive pulse.'})[style]||'';const plan=root.querySelector('.ms-video-plan');if(plan)plan.hidden=!window.DTRMSMusic.cinematicStyle(style);const footage=root.querySelector('.ms-footage-box');if(footage)footage.classList.toggle('ms-footage-inactive',!window.DTRMSMusic.cinematicStyle(style));const intensity=root.querySelector('#ms-intensity-control');if(intensity)intensity.hidden=!videoDirection()?.styles.some(s=>window.DTRMSMusic.richStyles.includes(s))&&!window.DTRMSMusic.richStyles.includes(style);stopMotionPreview(modal);const frames=root.querySelector('#ms-video-frames');if(frames){frames.hidden=true;frames.replaceChildren();}}
+root.addEventListener('toggle',event=>{
+ const options=event.target;if(!options.matches?.('#ms-video-advanced')||!options.closest('#ms-draft-form'))return;
+ if(!options.open){resetVideoPreviews(modal);return;}
+ const music=window.DTRMSMusic;if(!music?.paintStyleSample)return;
+ for(const canvas of options.querySelectorAll('[data-style-sample][hidden]')){
+  if(music.paintStyleSample(canvas,canvas.dataset.styleSample))canvas.hidden=false;
+ }
+},true);
+function previewMusicStyle(){const ref=modal,f=root.querySelector('#ms-draft-form'),host=root.querySelector('#ms-video-frames'),cover=root.querySelector('#ms-instagram-canvas');if(!ref?.instagram||!f||!host||!cover||wizardBusy())return;if(!host.hidden){clearVideoStills();return;}stopMotionPreview(ref);const music=window.DTRMSMusic,style=root.querySelector('#ms-music-style').value,x=c(),o=instagramValues(f),duration=ref.music?.clip?.length||15,direction=videoDirection(ref),clip=ref.music?.clip,analysis=clip&&ref.music?.audio?music.analyseClip(ref.music.audio.getChannelData(0),ref.music.audio.sampleRate,clip.start,clip.length):null,plan=music.scenePlan(duration,analysis?.peaks||[],direction),clips=ref.music?.footage||[],footage=music.footagePlan(clips,plan,analysis?.peaks||[]).map(s=>({...s,frames:[clips[s.index].thumbnail]})),meta={title:x.name,brand:brand(),genre:x.genre||x.type||'',artworkMode:o.postImageMode==='Image only'?'cover':'background',date:date(x.date),cta:o.postPhase===M.instagramPhases[0]?'Coming soon':o.postPhase===M.instagramPhases[1]?'Out now':'Discover more'};host.replaceChildren();host.hidden=false;videoPreviewButton('music-style-preview','Hide scene previews',true);for(const [i,step] of plan.entries()){const fig=document.createElement('figure'),canvas=document.createElement('canvas'),label=document.createElement('figcaption');canvas.width=360;canvas.height=640;const time=step.start+((plan[i+1]?.start??duration)-step.start)*.65;music.frame(canvas.getContext('2d'),cover,new Uint8Array(512).fill(120),time,duration,style,ref.sceneImage||null,{plan,meta,direction,analysis,footage,artwork:ref.igImage||null,intensity:root.querySelector('#ms-music-intensity')?.value||'Balanced',seed:(ref.music?.renderSeed||0)+1});label.textContent=['Opening','Music scene','Release reveal','End card'][i];fig.append(canvas,label);host.append(fig);}host.scrollIntoView({block:'nearest'});}
+function videoPreviewButton(action,label,expanded){
+ const button=root.querySelector('[data-action="'+action+'"]');
+ if(button){button.textContent=label;button.setAttribute('aria-expanded',String(expanded));}
+}
+function clearVideoStills(){
+ const host=root.querySelector('#ms-video-frames');if(host){host.hidden=true;host.replaceChildren();}
+ videoPreviewButton('music-style-preview','Preview the four scenes',false);
+}
+function resetVideoPreviews(ref){stopMotionPreview(ref);clearVideoStills();}
+function stopMotionPreview(ref){if(!ref)return;if(ref.motionPreviewFrame)cancelAnimationFrame(ref.motionPreviewFrame);ref.motionPreviewFrame=0;if(ref.previewFootage){window.DTRMSMusic.releaseFootage(ref.previewFootage);ref.previewFootage=null;}const host=root.querySelector('#ms-motion-preview');if(host)host.hidden=true;videoPreviewButton('music-motion-preview','Play animated preview',false);}
 async function motionPreview(){
  const ref=modal,f=root.querySelector('#ms-draft-form'),host=root.querySelector('#ms-motion-preview'),cv=host?.querySelector('canvas'),cover=root.querySelector('#ms-instagram-canvas');if(!ref?.music?.audio||!f||!host||!cv||!cover||wizardBusy())return;
  if(ref.motionPreviewFrame){stopMotionPreview(ref);return;}
- musicUpdateClip(ref,false);const Mv=window.DTRMSMusic,m=ref.music,style=root.querySelector('#ms-music-style').value,intensity=root.querySelector('#ms-music-intensity').value,x=c(),o=instagramValues(f),clip=m.clip,analysis=Mv.analyseClip(m.audio.getChannelData(0),m.audio.sampleRate,clip.start,clip.length),direction=videoDirection(ref),plan=Mv.scenePlan(clip.length,analysis.peaks,direction),meta={title:x.name,brand:brand(),genre:x.genre||x.type||'',artworkMode:o.postImageMode==='Image only'?'cover':'background',date:date(x.date),cta:o.postPhase===M.instagramPhases[0]?'Coming soon':o.postPhase===M.instagramPhases[1]?'Out now':'Discover more'},settings={analysis,plan,meta,intensity,direction,artwork:ref.igImage||null,seed:(m.renderSeed||0)+1},freq=new Uint8Array(512),g=cv.getContext('2d');let last=-1;
+ clearVideoStills();musicUpdateClip(ref,false);const Mv=window.DTRMSMusic,m=ref.music,style=root.querySelector('#ms-music-style').value,intensity=root.querySelector('#ms-music-intensity').value,x=c(),o=instagramValues(f),clip=m.clip,analysis=Mv.analyseClip(m.audio.getChannelData(0),m.audio.sampleRate,clip.start,clip.length),direction=videoDirection(ref),plan=Mv.scenePlan(clip.length,analysis.peaks,direction),meta={title:x.name,brand:brand(),genre:x.genre||x.type||'',artworkMode:o.postImageMode==='Image only'?'cover':'background',date:date(x.date),cta:o.postPhase===M.instagramPhases[0]?'Coming soon':o.postPhase===M.instagramPhases[1]?'Out now':'Discover more'},settings={analysis,plan,meta,intensity,direction,artwork:ref.igImage||null,seed:(m.renderSeed||0)+1},freq=new Uint8Array(512),g=cv.getContext('2d');let last=-1;
  if(m.footage?.length){if(!Mv.cinematicStyle(style)&&!direction){studioAlert('Choose a cinematic style to include real footage.');return;}ref.footagePreparing=true;ref.footageController=new AbortController();const popup=aiProgressPopup('Preparing your preview','Extracting short excerpts from your footage on this device…',()=>ref.footageController?.abort());try{settings.footage=await Mv.prepareFootage(m.footage,plan,analysis.peaks,ref.footageController.signal,v=>popup.update(v),Mv.renderProfile('Lightweight').footage);if(!settings.footage.length)throw Error('The selected music excerpt is too short for footage.');if(modal!==ref||ref.music!==m){Mv.releaseFootage(settings.footage);popup.dispose();return;}ref.previewFootage=settings.footage;popup.dispose();}catch(ex){Mv.releaseFootage(settings.footage);if(modal===ref)popup.finish(false,'Preview could not be prepared',ex.message);else popup.dispose();return;}finally{ref.footagePreparing=false;ref.footageController=null;}}
  const started=performance.now();
- root.querySelector('#ms-music-audio')?.pause();host.hidden=false;const b=root.querySelector('[data-action="music-motion-preview"]');b.textContent='Stop animated preview';host.scrollIntoView({block:'nearest'});
- const draw=now=>{if(modal!==ref||!cv.isConnected||document.hidden||host.closest('[hidden]')||m.controller){if(modal===ref)stopMotionPreview(ref);return;}const t=(now-started)/1000;if(t>=clip.length){stopMotionPreview(ref);return;}if(t-last>=1/19){last=t;const energy=analysis.energy[Math.min(analysis.energy.length-1,Math.floor(t/.04))]||0;freq.fill(Math.round(energy*160));Mv.frame(g,cover,freq,t,clip.length,style,ref.sceneImage||null,settings);host.querySelector('output').textContent=Math.floor(t+1)+' / '+Math.ceil(clip.length)+' seconds';}ref.motionPreviewFrame=requestAnimationFrame(draw);};ref.motionPreviewFrame=requestAnimationFrame(draw);
+ root.querySelector('#ms-music-audio')?.pause();host.hidden=false;videoPreviewButton('music-motion-preview','Stop animated preview',true);host.scrollIntoView({block:'nearest'});
+ const draw=now=>{if(modal!==ref||!cv.isConnected||document.hidden||host.closest('[hidden],details:not([open])')||m.controller){if(modal===ref)stopMotionPreview(ref);return;}const t=(now-started)/1000;if(t>=clip.length){stopMotionPreview(ref);return;}if(t-last>=1/19){last=t;const energy=analysis.energy[Math.min(analysis.energy.length-1,Math.floor(t/.04))]||0;freq.fill(Math.round(energy*160));Mv.frame(g,cover,freq,t,clip.length,style,ref.sceneImage||null,settings);host.querySelector('output').textContent=Math.floor(t+1)+' / '+Math.ceil(clip.length)+' seconds';}ref.motionPreviewFrame=requestAnimationFrame(draw);};ref.motionPreviewFrame=requestAnimationFrame(draw);
 }
 function footageList(ref=modal){
  const host=root.querySelector('#ms-footage-list'),input=root.querySelector('#ms-footage-files');if(!host||!input)return;const clips=ref?.music?.footage||[];host.replaceChildren();
@@ -2469,7 +3981,7 @@ function footageList(ref=modal){
  input.disabled=clips.length>=window.DTRMSMusic.footageLimits.count;autoMusicSummary(ref);
 }
 function footageChanged(ref){
- stopMotionPreview(ref);const f=root.querySelector('#ms-draft-form'),m=ref.music;m.footageDirty=true;f.dataset.edited='1';f.elements.approved.checked=false;f.elements.videoApproved.checked=false;root.querySelector('#ms-music-rights').checked=false;videoStyleDescription();footageList(ref);
+ resetVideoPreviews(ref);const f=root.querySelector('#ms-draft-form'),m=ref.music;m.footageDirty=true;f.dataset.edited='1';f.elements.approved.checked=false;f.elements.videoApproved.checked=false;root.querySelector('#ms-music-rights').checked=false;videoStyleDescription();footageList(ref);
  updateVideoReview(ref);root.querySelector('#ms-footage-status').textContent=m.footage.length?m.footage.length+' clip(s) ready. Studio will choose short excerpts in this order. Recreate the video to use them.':'No footage selected. Studio can still generate animated scenes.';
 }
 async function footageUpload(input){
@@ -2516,7 +4028,7 @@ async function stockFile(input){
 }
 function footageMarkup(){return '<section class="ms-footage-box"><h4>Add real video footage (optional)</h4><p>Choose up to three MP4 or WebM clips from your device. Studio automatically trims short excerpts and mixes them with your chosen visual style. Only your music track is used for sound.</p><label class="ms-field"><span>Choose video clips</span><input type="file" id="ms-footage-files" multiple accept="video/mp4,video/webm,.mp4,.webm"></label><small>Up to 16 MB each, 36 MB combined and 60 seconds per source clip. Save the draft to retain the original clips privately.</small>'+libraryPicker('footage',['Footage'],'Choose saved footage')+'<div id="ms-footage-list"></div><p id="ms-footage-status" role="status">No footage selected. You can still create a video.</p>'+stockMarkup()+'</section>';}
 function musicSceneMarkup(d){return `<details class="ms-music-scene"><summary>Optional: make my video more cinematic</summary><p>Optional: use another visual during the middle scene. The local engine creates animated backgrounds even without an uploaded or AI-generated image.</p><label class="ms-field"><span>Upload a second visual</span><input type="file" id="ms-music-scene-file" accept="image/png,image/jpeg,image/webp"></label>${libraryPicker('scene',['Artwork','Scene image'],'Choose a saved scene image')}${choiceField('Describe the additional scene','musicSceneBrief',d?.sceneBrief||('Atmospheric cinematic scene for '+String(c().genre||'underground music').slice(0,100)+', abstract lighting and movement, no lettering, logos or people required.'),'maxlength="500" rows="3"','textarea',false,[],'sceneBrief',true)}${imageAIControls('Generate additional scene with AI','music-scene-ai')}${btn('Remove additional scene','music-scene-clear')}<img id="ms-music-scene-preview" alt="Additional video scene" hidden><p id="ms-music-scene-status" role="status">Optional. Your cover alone works too.</p></details>`;}
-function autoMusicMarkup(){return '<section class="ms-auto-video"><span class="ms-eyebrow">'+(front?'READY TO CREATE':'RECOMMENDED · SIMPLE MODE')+'</span><h4>Create your video automatically</h4><p>'+(front?'Review the suggested excerpt and confirm rights.':'Choose your music. Studio creates flowing, full-screen colour visuals matched to its energy.')+'</p><div id="ms-auto-video-summary" aria-live="polite"></div>'+(writing().length?(front?'<details class="ms-media-extra"><summary>Optional AI creative direction</summary>':'')+'<label class="ms-task"><input type="checkbox" id="ms-auto-video-ai"> Ask configured AI to choose the creative direction (optional)</label><small>AI uses campaign details and audio statistics, not your media files.</small>'+(front?'</details>':''):'<small>Free local creative direction. No AI service needed.</small>')+'<label class="ms-task"><input id="ms-music-rights" type="checkbox"> I have permission to use this music, artwork and any video footage for promotion</label>'+btn('Create my video automatically','music-auto-render','primary')+'<div class="ms-auto-video-links">'+btn('Add or find video footage','music-auto-footage','quiet')+btn('Fine-tune the video','music-auto-settings','quiet')+'</div><p class="ms-muted">Watch and approve before saving.</p></section>';}
+function autoMusicMarkup(simple=false){return '<section class="ms-auto-video"><span class="ms-eyebrow">'+(front?'READY TO CREATE':'RECOMMENDED · SIMPLE MODE')+'</span><h4>Create your video automatically</h4><p>'+(front?'Review the suggested excerpt and confirm rights.':'Choose your music. Studio creates flowing, full-screen colour visuals matched to its energy.')+'</p><div id="ms-auto-video-summary" aria-live="polite"></div>'+(writing().length?(front?'<details class="ms-media-extra"><summary>Optional AI creative direction</summary>':'')+'<label class="ms-task"><input type="checkbox" id="ms-auto-video-ai"> Ask configured AI to choose the creative direction (optional)</label><small>AI uses campaign details and audio statistics, not your media files.</small>'+(front?'</details>':''):'<small>Free local creative direction. No AI service needed.</small>')+'<label class="ms-task"><input id="ms-music-rights" type="checkbox"> I have permission to use this music, artwork and any video footage for promotion</label>'+btn('Create my video automatically','music-auto-render','primary')+(simple?'':'<div class="ms-auto-video-links">'+btn('Add or find video footage','music-auto-footage','quiet')+btn('Fine-tune the video','music-auto-settings','quiet')+'</div>')+'<p class="ms-muted">Watch and approve before saving.</p></section>';}
 function musicProfile(mode=root.querySelector('#ms-video-performance')?.value||'Auto'){
  return window.DTRMSMusic.renderProfile(mode,{mobile:!!navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||'')||(navigator.maxTouchPoints>1&&/Mac/i.test(navigator.platform||'')),memory:navigator.deviceMemory,cores:navigator.hardwareConcurrency});
 }
@@ -2544,15 +4056,15 @@ function libraryPicker(target,kinds,label){
  const quick=front&&recommended?'<div class="ms-library-reuse-card"><span class="ms-eyebrow">ALREADY IN THIS CAMPAIGN</span><strong>'+e(recommended.name)+'</strong>'+btn('Reuse campaign '+noun,'library-quick:'+target+'|'+recommended.kind+'|'+recommended.id,'quiet')+'</div>':'';
  return '<div class="ms-library-reuse">'+quick+'<details class="ms-library-picker"><summary>'+e(label)+'</summary><p>Choose a saved private asset. Check it belongs to this campaign and that you have permission to reuse it.</p><label class="ms-field"><span>Saved asset</span><select id="ms-library-'+e(target)+'"><option value="">Choose from your library…</option>'+group('This campaign',related)+group('Favourites & other saved assets',other)+'</select></label>'+btn('Use selected '+noun,'library-use:'+target,'quiet')+'</details><p data-library-status="'+e(target)+'" role="status"></p></div>';
 }
-function logoUploadDialog(){
+function logoUploadDialog(asBrand=false){
  if(busy||dirty||err||mediaSaving)return;
- show('Add a reusable logo','<form id="ms-logo-upload">'+field('Logo name','name','','text','required maxlength="120"')+'<label class="ms-field"><span>Logo file (transparent PNG recommended)</span><input name="logo" type="file" accept="image/png,image/jpeg,image/webp" required></label><label class="ms-task"><input name="rights" type="checkbox" required> I have permission to use this logo.</label><p class="ms-muted">Saved privately in the media library. Choose it in brand settings or when creating an artist campaign.</p><p data-logo-status role="status"></p>'+submit('Save logo')+'</form>',btn('Cancel','close','quiet'),{lesson:false,simpleGuide:true});
+ show(asBrand?'Add your brand logo':'Add a reusable logo','<form id="ms-logo-upload">'+field('Logo name','name','','text','required maxlength="120"')+'<label class="ms-field"><span>Logo file (transparent PNG recommended)</span><input name="logo" type="file" accept="image/png,image/jpeg,image/webp" required></label><label class="ms-task"><input name="rights" type="checkbox" required> I have permission to use this logo.</label><p class="ms-muted">'+(asBrand?'This becomes your Studio logo and is saved privately in your library.':'Saved privately in the media library. Choose it in brand settings or when creating an artist campaign.')+'</p><p data-logo-status role="status"></p>'+submit('Save logo')+'</form>',btn('Cancel','close','quiet'),{lesson:false,simpleGuide:true,asBrand});
 }
 async function saveLibraryLogo(f,d){
  if(busy||dirty||err||mediaSaving||!d.rights||!d.name.trim())return;
  const ref=modal,st=f.querySelector('[data-logo-status]'),file=f.elements.logo.files[0],pins=(Array.isArray(state.mediaFavourites)?state.mediaFavourites:[]).map(M.mediaRecord).filter(Boolean);if(!file)return;
  if(pins.length>=150){st.textContent='Favourite limit reached. Remove an unused favourite first.';return;}
- mediaSaving=true;lockMediaForm(f,true);st.textContent='Saving your private logo…';try{const data=await window.DTRMSArt.readFile(file),id=await storeMedia(data);if(modal!==ref)return;const record=M.mediaRecord({kind:'Logo',id,name:d.name.trim()});state.mediaFavourites=[...pins.filter(p=>!(p.kind==='Logo'&&p.id===id)),record];await close(true);await confirmedChange(()=>studioAlert('Logo saved. Select it in brand settings or when creating a campaign.'));}catch(ex){if(modal===ref)st.textContent=ex.message;}finally{mediaSaving=false;if(f.isConnected)lockMediaForm(f,false);}
+ mediaSaving=true;lockMediaForm(f,true);st.textContent='Saving your private logo…';try{const data=await window.DTRMSArt.readFile(file),id=await storeMedia(data);if(modal!==ref)return;const record=M.mediaRecord({kind:'Logo',id,name:d.name.trim()});state.mediaFavourites=[...pins.filter(p=>!(p.kind==='Logo'&&p.id===id)),record];if(ref.asBrand)state.defaultLogoId=id;await close(true);await confirmedChange(()=>studioAlert(ref.asBrand?'Brand logo saved. It appears in Studio and on its opening screen unless you choose separate splash artwork.':'Logo saved. Select it in brand settings or when creating a campaign.'));}catch(ex){if(modal===ref)st.textContent=ex.message;}finally{mediaSaving=false;if(f.isConnected)lockMediaForm(f,false);}
 }
 async function libraryPreview(key,gallery=null){
  const row=mediaLibraryRows().find(r=>r.kind+'|'+r.id===key);if(!row)return;
@@ -2565,10 +4077,10 @@ let libraryThumbObserver=null;
 function hydrateLibraryThumbs(){
  libraryThumbObserver?.disconnect();libraryThumbObserver=null;const nodes=[...root.querySelectorAll('[data-library-thumb]')];
  const load=async el=>{try{
-  const id=el.dataset.libraryThumb,v=await backgroundPreview(el,()=>cachedDraftPreview('asset:'+id,async()=>{const r=await loadMedia(id),cv=document.createElement('canvas'),scale=Math.min(1,320/Math.max(r.image.naturalWidth,r.image.naturalHeight));cv.width=Math.max(1,Math.round(r.image.naturalWidth*scale));cv.height=Math.max(1,Math.round(r.image.naturalHeight*scale));cv.getContext('2d').drawImage(r.image,0,0,cv.width,cv.height);return {image:previewThumbnail(cv,true)};}));
+  const id=el.dataset.libraryThumb,v=await cachedRenderedPreview('asset:'+id,async()=>{const r=await loadPreviewImage(id),cv=document.createElement('canvas'),scale=Math.min(1,320/Math.max(r.image.naturalWidth,r.image.naturalHeight));cv.width=Math.max(1,Math.round(r.image.naturalWidth*scale));cv.height=Math.max(1,Math.round(r.image.naturalHeight*scale));cv.getContext('2d').drawImage(r.image,0,0,cv.width,cv.height);return {image:previewThumbnail(cv,true)};});
   if(!el.isConnected||sessionMismatch||!v?.image)return;const img=el.querySelector('img');img.src=v.image;img.decoding='async';img.hidden=false;el.querySelector('.ms-media-type-icon').hidden=true;
  }catch(ex){if(el.isConnected)el.title='Preview unavailable — open asset to retry.';}};
- if(typeof IntersectionObserver!=='undefined'){libraryThumbObserver=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){libraryThumbObserver?.unobserve(entry.target);load(entry.target);}}, {rootMargin:'100px'});nodes.forEach(el=>libraryThumbObserver.observe(el));}else nodes.slice(0,12).forEach(load);
+ libraryThumbObserver=observeCardArtwork(nodes,load);
 }
 function mobileMediaResults(){
  const rows=mediaLibraryRows(),terms=libraryQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -2620,7 +4132,7 @@ async function libraryUse(target){
    const blob=await window.DTRMSAV.load(request,row.id,v=>popup.update(v*.75));if(signal.aborted||modal!==ref)throw Error('Media selection cancelled.');
    if(target==='track'){
     const audio=await E.decode(blob);if(signal.aborted||modal!==ref)throw Error('Media selection cancelled.');
-    const next=ref.music||{};if(next.audioUrl)URL.revokeObjectURL(next.audioUrl);next.file=blob;next.audio=audio;next.audioId=row.id;next.audioName=row.name;next.audioUrl=URL.createObjectURL(blob);next.direction=null;next.directionSource='';next.footageDirty=!!next.blob||!!next.footage?.length;ref.music=next;
+    const next=ref.music||{};if(next.audioUrl)URL.revokeObjectURL(next.audioUrl);next.file=blob;next.audio=audio;next.audioId=row.id;next.audioName=row.name;next.audioUrl=URL.createObjectURL(blob);next.direction=null;next.directionSource='';next.footageDirty=!!next.blob||!!next.footage?.length;ref.music=next;videoRecovery(ref);
     const el=root.querySelector('#ms-music-audio');el.src=next.audioUrl;el.addEventListener('loadedmetadata',()=>{if(modal===ref&&next.clip)el.currentTime=next.clip.start;},{once:true});root.querySelector('#ms-music-clip').hidden=false;root.querySelector('#ms-music-rights').checked=false;musicUpdateClip(ref);videoStyleDescription();directionSummary(ref);footageList(ref);root.querySelector('#ms-music-status').textContent='Track ready. Confirm rights and create your video.';
    }else{
     const old=m.footage||[];if(old.reduce((n,c)=>n+c.blob.size,0)+blob.size>E.footageLimits.totalBytes)throw Error('Selected footage exceeds the combined size limit.');
@@ -2639,10 +4151,10 @@ async function libraryUse(target){
  finally{ref.footagePreparing=false;ref.footageController=null;if(modal!==ref)popup.dispose();if(f.isConnected){lockMediaForm(f,false);if(ref.music)footageList(ref);}}
 }
 function mobileVideoStyles(selected){
- const cards=[['Liquid Chrome','Flowing liquid metal','liquid'],['Psychedelic Rave','Bold, swirling rave colour','rave'],['Ocean Caustics','Shimmering underwater light','ocean'],['Acid Jungle','Acid pigments and vivid neon','acid'],['Cosmic Bloom','Luminous clouds and stars','cosmic'],['Release showcase','Artwork-led promotion','showcase']];
- return '<div class="ms-video-style-picker"><h4>Choose a visual mood</h4><p>Colour samples suggest the mood. Preview the animation before creating your video.</p><div class="ms-video-style-grid" role="group" aria-label="Video visual styles">'+cards.filter(([name])=>window.DTRMSMusic.styles.includes(name)).map(([name,desc,tone])=>'<button type="button" class="ms-video-style-tile" data-action="music-style-pick:'+e(name)+'" aria-pressed="'+(selected===name)+'"><span class="ms-video-style-swatch '+tone+'" aria-hidden="true"></span><strong>'+e(name)+'</strong><small>'+e(desc)+'</small><span class="ms-theme-selected" aria-hidden="true">✓</span></button>').join('')+'</div><p class="ms-muted">Use Create my music video below for your selected style. Automatic creation chooses a scene plan for you.</p></div>';
+ const cards=[['Prism Tide','Iridescent water and neon ripples','prism'],['Liquid Chrome','Flowing liquid metal','liquid'],['Psychedelic Rave','Bold, swirling rave colour','rave'],['Ocean Caustics','Shimmering underwater light','ocean'],['Cosmic Bloom','Luminous clouds and stars','cosmic'],['Release showcase','Artwork-led promotion','showcase']];
+ return '<div class="ms-video-style-picker"><h4>Choose a visual mood</h4><p>See a sample of each look. You can preview the animation below.</p><div class="ms-video-style-grid" role="group" aria-label="Video visual styles">'+cards.filter(([name])=>window.DTRMSMusic.styles.includes(name)).map(([name,desc,tone])=>'<button type="button" class="ms-video-style-tile" data-action="music-style-pick:'+e(name)+'" aria-pressed="'+(selected===name)+'"><span class="ms-video-style-swatch '+tone+'" aria-hidden="true">'+(name==='Release showcase'?'':'<canvas data-style-sample="'+e(name)+'" hidden></canvas>')+'</span><strong>'+e(name)+'</strong><small>'+e(desc)+'</small><span class="ms-theme-selected" aria-hidden="true">✓</span></button>').join('')+'</div><p class="ms-muted">Use Create my music video below to keep your chosen style. Automatic creation picks a mix of styles for you.</p></div>';
 }
-function musicMarkup(d){const defaultStyle=window.DTRMSMusic.styles.includes(d?.musicSettings?.style)?d.musicSettings.style:savedCreationDefaults().videoStyle;return `<section id="ms-music-tools" class="ms-music-tools"><h3>${front?'Your promotional video':'4. Create a music video — free'}</h3>${front?'<div class="ms-video-source-card"><span class="ms-eyebrow">RECOMMENDED</span><h4>Create from your music</h4><p>Studio chooses the excerpt and animated visuals. You review the finished video.</p>'+mediaFileChoice('Choose your own MP3 or WAV track','Select music from your phone','ms-music-file','.mp3,.wav,audio/mpeg,audio/wav,audio/x-wav','music')+libraryPicker('track',['Music track'],'Choose a saved music track')+'</div><details class="ms-video-source-card ms-media-extra"><summary>Already have a finished video?</summary>'+mediaFileChoice('Choose a finished MP4 or WebM (up to 16 MB)','If your camera saves MOV, export as MP4 first','ms-finished-video','video/mp4,video/webm,.mp4,.webm','video')+'</details>':'<div class="ms-phone-media-choice"><h4>Already have a video?</h4><label class="ms-field"><span>Choose a finished MP4 or WebM (up to 16 MB)</span><input id="ms-finished-video" type="file" accept="video/mp4,video/webm,.mp4,.webm"></label><p class="ms-muted">Use a video from your phone or another editor. If your camera saves MOV, export as MP4 first.</p><h4>Or create one from your music</h4></div><p>Choose your track and a visual style. Studio creates a vertical video with animated scenes, artwork reveals and music-reactive effects on this device. No paid video generator is needed.</p><label class="ms-field"><span>Choose your own MP3 or WAV track</span><input id="ms-music-file" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav"></label>'+libraryPicker('track',['Music track'],'Choose a saved music track')}<p id="ms-music-status" role="status">Choose a track to get started. No video subscription is needed.</p><div id="ms-music-clip" hidden><p id="ms-music-recommend"></p><audio id="ms-music-audio" controls preload="metadata"></audio>${autoMusicMarkup()}<details id="ms-video-advanced" class="ms-video-advanced"><summary>Advanced video settings and previews</summary>${front?mobileVideoStyles(defaultStyle):''}<label class="ms-field ms-video-style"><span>${front?'All video styles':'Choose your video style'}</span><select id="ms-music-style">${['Liquid Chrome',...window.DTRMSMusic.styles.filter(s=>s!=='Liquid Chrome')].map(style=>'<option value="'+e(style)+'" '+(style===defaultStyle?'selected':'')+'>'+e(style)+(style==='Liquid Chrome'?' (recommended)':'')+'</option>').join('')}</select></label><div class="ms-director-box"><strong>Let Studio design your video</strong><p>Get a recommended combination of scene styles, colours and pacing for your music.</p>${btn(writing().length?'Design my video with AI':'Recommend a video style','music-direction','primary')}${writing().length?btn('Use free local recommendation','music-direction-local','text-link'):''}<div id="ms-director-result" hidden></div></div><label class="ms-field"><span>Video performance</span><select id="ms-video-performance"><option>Auto</option><option>High quality</option><option>Lightweight</option></select><small>Auto adapts to your device. All modes retain 720 × 1280 output; Lightweight uses fewer frames and less footage memory.</small></label><p id="ms-style-description" role="status">Full-screen flowing water and liquid-metal reflections in electric blue and turquoise.</p><label class="ms-field" id="ms-intensity-control"><span>Visual intensity</span><select id="ms-music-intensity"><option>Subtle</option><option selected>Balanced</option><option>High</option></select></label><div class="ms-video-plan"><strong>Automatic scene plan</strong><span>Opening → Music-reactive visuals → Artwork reveal → Final message</span>${btn('Preview the four scenes','music-style-preview','quiet')}<div id="ms-video-frames" hidden></div><small>Scenes automatically blend together with colour-graded footage and a clean artwork reveal. Still previews use representative footage thumbnails.</small>${btn('Play animated preview','music-motion-preview','quiet')}<div id="ms-motion-preview" hidden><canvas width="360" height="640" aria-label="Animated video preview"></canvas><output></output><small>Silent preview using the selected track's energy envelope. The finished video includes music and live frequency analysis.</small></div></div>${footageMarkup()}${musicSceneMarkup(d)}<details><summary>Adjust the suggested music excerpt</summary><label class="ms-field"><span>Start (seconds into the track)</span><input id="ms-music-start" type="number" min="0" step="0.25" value="0"></label><label class="ms-field"><span>Video length</span><select id="ms-music-length"><option value="15">15 seconds (recommended)</option><option value="30">30 seconds</option></select></label></details>${btn('Create my music video','music-render','primary')}</details>${btn('Cancel video creation','music-cancel','quiet','hidden')}${btn('Retry in Lightweight mode','music-retry-light','quiet','hidden')}<progress id="ms-music-progress" max="1" value="0" hidden></progress></div><div id="ms-music-result" hidden><h4>Your video is ready to review</h4><div id="ms-video-player-slot"><video id="ms-music-preview" controls playsinline></video></div><p id="ms-video-review-status" class="ms-video-warning" role="status" hidden></p><p>Watch and listen before approving. I will keep this video with your draft so you can schedule it without downloading.</p><div id="ms-video-caption-review">${area('Public video caption','videoCaption',d?.videoCaption||c().name+' — '+brand()+'. Follow us for more updates.','maxlength="2200" rows="4"')}</div><label class="ms-task"><input name="videoApproved" type="checkbox" ${d?.videoApproved?'checked':''}> I have watched this exact video, checked its caption and confirmed music, artwork and footage rights</label>${btn('Download music video','music-download')}<p class="ms-muted">Save draft to retain your video. Download is optional; Buffer accepts MP4 and WebM uploads, subject to the destination platform's requirements.</p></div></section>`;}
+function musicMarkup(d,simple=false){const defaultStyle=window.DTRMSMusic.styles.includes(d?.musicSettings?.style)?d.musicSettings.style:savedCreationDefaults().videoStyle,existing=M.dexReusableVideo(c(),d);return `<section id="ms-music-tools" class="ms-music-tools">${simple?'':'<h3>'+(front?'Your promotional video':'4. Create a music video — free')+'</h3>'}${existing?'<div class="ms-video-source-card" id="ms-dex-video-reuse"><h4>Already made a clip for this campaign?</h4><p>Open the saved video without changing this caption. Watch it and review the rights before approving.</p>'+btn('Use saved campaign video','dex-video-reuse','primary')+'</div>':''}${front?'<div class="ms-video-source-card">'+(simple?'':'<span class="ms-eyebrow">RECOMMENDED</span>')+'<h4>Create from your music</h4><p>Studio chooses the excerpt and animated visuals. You review the finished video.</p>'+mediaFileChoice('Choose your own MP3 or WAV track','Select music from your phone','ms-music-file','.mp3,.wav,audio/mpeg,audio/wav,audio/x-wav','music')+libraryPicker('track',['Music track'],'Choose a saved music track')+'</div><details class="ms-video-source-card ms-media-extra"><summary>Already have a finished video?</summary>'+mediaFileChoice('Choose a finished MP4 or WebM (up to 16 MB)','If your camera saves MOV, export as MP4 first','ms-finished-video','video/mp4,video/webm,.mp4,.webm','video')+'</details>':'<div class="ms-phone-media-choice"><h4>Already have a video?</h4><label class="ms-field"><span>Choose a finished MP4 or WebM (up to 16 MB)</span><input id="ms-finished-video" type="file" accept="video/mp4,video/webm,.mp4,.webm"></label><p class="ms-muted">Use a video from your phone or another editor. If your camera saves MOV, export as MP4 first.</p><h4>Or create one from your music</h4></div><p>Choose your track and a visual style. Studio creates a vertical video with animated scenes, artwork reveals and music-reactive effects on this device. No paid video generator is needed.</p><label class="ms-field"><span>Choose your own MP3 or WAV track</span><input id="ms-music-file" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav"></label>'+libraryPicker('track',['Music track'],'Choose a saved music track')}<p id="ms-music-status" role="status">${simple?'':'Choose a track to get started. No video subscription is needed.'}</p><section id="ms-video-recovery" class="ms-video-recovery" aria-labelledby="ms-video-recovery-title" hidden><h4 id="ms-video-recovery-title"></h4><p data-video-recovery-copy></p><div class="ms-video-recovery-actions">${btn('Retry in Lightweight mode','music-retry-light','primary')}${btn('Choose a finished video','music-recovery-file','quiet')}</div><details data-video-recovery-details hidden><summary>Technical details</summary><p></p></details></section><div id="ms-music-clip" hidden><p id="ms-music-recommend"></p><audio id="ms-music-audio" controls preload="metadata"></audio>${autoMusicMarkup(simple)}<details id="ms-video-advanced" class="ms-video-advanced"><summary>${simple?'Fine-tune styles, clips and previews':'Advanced video settings and previews'}</summary>${front?mobileVideoStyles(defaultStyle):''}<label class="ms-field ms-video-style"><span>${front?'All video styles':'Choose your video style'}</span><select id="ms-music-style">${['Liquid Chrome',...window.DTRMSMusic.styles.filter(s=>s!=='Liquid Chrome')].map(style=>'<option value="'+e(style)+'" '+(style===defaultStyle?'selected':'')+'>'+e(style)+(style==='Liquid Chrome'?' (recommended)':'')+'</option>').join('')}</select></label><div class="ms-director-box"><strong>Let Studio design your video</strong><p>Get a recommended combination of scene styles, colours and pacing for your music.</p>${btn(writing().length?'Design my video with AI':'Recommend a video style','music-direction','primary')}${writing().length?btn('Use free local recommendation','music-direction-local','text-link'):''}<div id="ms-director-result" hidden></div></div><label class="ms-field"><span>Video performance</span><select id="ms-video-performance"><option>Auto</option><option>High quality</option><option>Lightweight</option></select><small>Auto adapts to your device. All modes retain 720 × 1280 output; Lightweight uses fewer frames and less footage memory.</small></label><p id="ms-style-description" role="status">Full-screen flowing water and liquid-metal reflections in electric blue and turquoise.</p><label class="ms-field" id="ms-intensity-control"><span>Visual intensity</span><select id="ms-music-intensity"><option>Subtle</option><option selected>Balanced</option><option>High</option></select></label><div class="ms-video-plan"><strong>Automatic scene plan</strong><span>Opening → Music-reactive visuals → Artwork reveal → Final message</span>${btn('Preview the four scenes','music-style-preview','quiet','aria-controls="ms-video-frames" aria-expanded="false"')}<div id="ms-video-frames" hidden></div><small>Scenes automatically blend together with colour-graded footage and a clean artwork reveal. Still previews use representative footage thumbnails.</small>${btn('Play animated preview','music-motion-preview','quiet','aria-controls="ms-motion-preview" aria-expanded="false"')}<div id="ms-motion-preview" hidden><canvas width="360" height="640" aria-label="Animated video preview"></canvas><output></output><small>Silent preview using the selected track's energy envelope. The finished video includes music and live frequency analysis.</small></div></div>${footageMarkup()}${musicSceneMarkup(d)}<details><summary>Adjust the suggested music excerpt</summary><label class="ms-field"><span>Start (seconds into the track)</span><input id="ms-music-start" type="number" min="0" step="0.25" value="0"></label><label class="ms-field"><span>Video length</span><select id="ms-music-length"><option value="15">15 seconds (recommended)</option><option value="30">30 seconds</option></select></label></details>${btn('Create my music video','music-render','primary')}</details>${btn('Cancel video creation','music-cancel','quiet','hidden')}<progress id="ms-music-progress" max="1" value="0" hidden></progress></div><div id="ms-music-result" hidden><h4>Your video is ready to review</h4><div id="ms-video-player-slot"><video id="ms-music-preview" controls playsinline></video></div><p id="ms-video-review-status" class="ms-video-warning" role="status" hidden></p><p>Watch and listen before approving. I will keep this video with your draft so you can schedule it without downloading.</p><div id="ms-video-caption-review">${area('Public video caption','videoCaption',d?.videoCaption||c().name+' — '+brand()+'. Follow us for more updates.','maxlength="2200" rows="4"')}</div><label class="ms-task"><input name="videoApproved" type="checkbox" ${d?.videoApproved?'checked':''}> I have watched this exact video, checked its caption and confirmed music, artwork and footage rights</label>${btn('Download music video','music-download')}<p class="ms-muted">Save draft to retain your video. Download is optional; Buffer accepts MP4 and WebM uploads, subject to the destination platform's requirements.</p></div></section>`;}
 
 function musicSceneSet(ref,data,img,id=''){
  if(modal!==ref)return;ref.sceneData=data;ref.sceneImage=img;ref.sceneId=id;const el=root.querySelector('#ms-music-scene-preview');if(el){el.hidden=!data;if(data)el.src=data;else el.removeAttribute('src');}
@@ -2665,27 +4177,87 @@ function musicUpdateClip(ref,recommend=true){
 }
 async function musicLoad(input){
  const ref=modal,file=input.files?.[0],s=root.querySelector('#ms-music-status'),f=root.querySelector('#ms-draft-form');if(!ref?.instagram||!file||!s||!f||wizardBusy())return;
- const old=ref.music;stopMotionPreview(ref);ref.footagePreparing=true;lockMediaForm(f,true);s.textContent='Analysing your music on this device…';
- try{const audio=await window.DTRMSMusic.decode(file);if(modal!==ref)return;const m={...(old||{}),file,audio,audioName:String(file.name||'Music track').slice(0,120),audioId:'',direction:null,directionSource:'',footageDirty:!!old?.blob||!!old?.footage?.length};if(old?.audioUrl)URL.revokeObjectURL(old.audioUrl);m.audioUrl=URL.createObjectURL(file);ref.music=m;f.dataset.edited='1';f.elements.approved.checked=false;f.elements.videoApproved.checked=false;const a=root.querySelector('#ms-music-audio');a.src=m.audioUrl;a.addEventListener('loadedmetadata',()=>{if(modal===ref&&m.clip)a.currentTime=m.clip.start;},{once:true});root.querySelector('#ms-music-clip').hidden=false;root.querySelector('#ms-music-rights').checked=false;musicUpdateClip(ref);videoStyleDescription();directionSummary(ref);footageList(ref);s.textContent='Track ready. Confirm rights and create automatically, or open advanced settings to customise.';updateVideoReview(ref);}
+ const old=ref.music;resetVideoPreviews(ref);ref.footagePreparing=true;lockMediaForm(f,true);s.textContent='Analysing your music on this device…';
+ try{const audio=await window.DTRMSMusic.decode(file);if(modal!==ref)return;const m={...(old||{}),file,audio,audioName:String(file.name||'Music track').slice(0,120),audioId:'',direction:null,directionSource:'',footageDirty:!!old?.blob||!!old?.footage?.length};if(old?.audioUrl)URL.revokeObjectURL(old.audioUrl);m.audioUrl=URL.createObjectURL(file);ref.music=m;videoRecovery(ref);f.dataset.edited='1';f.elements.approved.checked=false;f.elements.videoApproved.checked=false;const a=root.querySelector('#ms-music-audio');a.src=m.audioUrl;a.addEventListener('loadedmetadata',()=>{if(modal===ref&&m.clip)a.currentTime=m.clip.start;},{once:true});root.querySelector('#ms-music-clip').hidden=false;root.querySelector('#ms-music-rights').checked=false;musicUpdateClip(ref);videoStyleDescription();directionSummary(ref);footageList(ref);s.textContent='Track ready. Confirm rights and create automatically, or open advanced settings to customise.';updateVideoReview(ref);}
  catch(ex){if(modal===ref)s.textContent=ex.message+' Try a shorter MP3 or WAV file. Your previous track and video remain unchanged.';}finally{ref.footagePreparing=false;if(f.isConnected){lockMediaForm(f,false);footageList(ref);}input.value='';}
 }
 async function finishedVideoLoad(input){
- const ref=modal,file=input.files?.[0],f=root.querySelector('#ms-draft-form'),s=root.querySelector('#ms-music-status');if(!ref?.instagram||!isMusicKind(ref.kind)||!file||!f||!s||wizardBusy())return;
- let url='';ref.videoImporting=true;lockMediaForm(f,true);s.textContent='Checking your video on this device…';
- try{const type=file.type==='video/mp4'||file.type==='video/webm'?file.type:!file.type&&/\.mp4$/i.test(file.name)?'video/mp4':!file.type&&/\.webm$/i.test(file.name)?'video/webm':'';if(!type||file.size<12||file.size>16000000)throw Error('Choose a finished MP4 or WebM video up to 16 MB.');const blob=new Blob([file],{type});const bytes=new Uint8Array(await blob.slice(0,4096).arrayBuffer());if(type==='video/mp4'&&String.fromCharCode(...bytes.slice(4,8))!=='ftyp'||type==='video/webm'&&(bytes[0]!==26||bytes[1]!==69||bytes[2]!==223||bytes[3]!==163||!new TextDecoder().decode(bytes).includes('webm')))throw Error('The video file does not match its selected format.');
- url=URL.createObjectURL(blob);const v=document.createElement('video');v.preload='metadata';v.playsInline=true;await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{v.removeAttribute('src');v.load();reject(Error('Video preview timed out. Try a shorter MP4.'));},10000);v.onloadedmetadata=()=>{clearTimeout(timer);resolve();};v.onerror=()=>{clearTimeout(timer);reject(Error('This browser cannot play that video. Export a compatible MP4.'));};v.src=url;});if(!v.videoWidth||!v.videoHeight||!Number.isFinite(v.duration)||v.duration<=0||v.duration>180)throw Error('Choose a playable video no longer than three minutes.');const duration=v.duration,compat=M.videoCompatibility(ref.kind,{width:v.videoWidth,height:v.videoHeight,duration,type});v.removeAttribute('src');v.load();if(modal!==ref)return;
- musicDispose(ref);ref.music={blob,videoUrl:url,videoId:'',downloaded:false};url='';ref.musicRestoreError=false;f.dataset.edited='1';f.elements.approved.checked=false;f.elements.videoApproved.checked=false;root.querySelector('#ms-music-clip').hidden=true;root.querySelector('#ms-music-preview').src=ref.music.videoUrl;root.querySelector('#ms-music-result').hidden=false;updateVideoReview(ref);s.textContent='Finished video ready ('+Math.round(duration)+' seconds). Watch it, check the caption and rights, then save. Platform limits still apply. '+compat.join(' ');
- }catch(ex){if(modal===ref)s.textContent=ex.message+' Your existing saved media has not been replaced.';}finally{if(url)URL.revokeObjectURL(url);ref.videoImporting=false;if(f.isConnected)lockMediaForm(f,false);input.value='';}
+ const ref=modal,file=input.files?.[0];
+ if(!file)return;
+ const type=file.type==='video/mp4'||file.type==='video/webm'?file.type:!file.type&&/\.mp4$/i.test(file.name)?'video/mp4':!file.type&&/\.webm$/i.test(file.name)?'video/webm':'';
+ try{await loadFinishedVideo(ref,()=>new Blob([file],{type}));}
+ finally{input.value='';}
+}
+async function useDexCampaignVideo(){
+ const ref=modal,x=c(),target=x?.drafts.find(d=>d.id===ref?.draftId),source=M.dexReusableVideo(x,target);
+ const status=root.querySelector('#ms-music-status');
+ if(!source||!status||wizardBusy())return;
+ if(ref.music){status.textContent='You already started a video here. Your current work has not changed.';return;}
+ await loadFinishedVideo(ref,()=>window.DTRMSAV.load(request,source.videoId,v=>{
+  if(modal===ref)status.textContent='Opening your saved campaign video… '+Math.round(v*100)+'%';
+ }),{x,target,source});
+}
+async function loadFinishedVideo(ref,load,existing=null){
+ const f=root.querySelector('#ms-draft-form'),s=root.querySelector('#ms-music-status');
+ if(modal!==ref||!ref?.instagram||!isMusicKind(ref.kind)||!f||!s||wizardBusy())return;
+ let url='';ref.videoImporting=true;lockMediaForm(f,true);s.textContent=existing?'Opening your saved campaign video…':'Checking your video on this device…';
+ try{
+  const blob=await load(),type=blob.type;
+  if(modal!==ref||!f.isConnected)return;
+  if(!['video/mp4','video/webm'].includes(type)||blob.size<12||blob.size>16000000)throw Error('Choose a finished MP4 or WebM video up to 16 MB.');
+  const bytes=new Uint8Array(await blob.slice(0,4096).arrayBuffer());
+  if(type==='video/mp4'&&String.fromCharCode(...bytes.slice(4,8))!=='ftyp'||type==='video/webm'&&(bytes[0]!==26||bytes[1]!==69||bytes[2]!==223||bytes[3]!==163||!new TextDecoder().decode(bytes).includes('webm')))throw Error('The video file does not match its selected format.');
+  url=URL.createObjectURL(blob);
+  const v=document.createElement('video');v.preload='metadata';v.playsInline=true;
+  let media;
+  try{
+   await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Video preview timed out. Try a shorter MP4.')),10000);v.onloadedmetadata=()=>{clearTimeout(timer);resolve();};v.onerror=()=>{clearTimeout(timer);reject(Error('This browser cannot play that video. Export a compatible MP4.'));};v.src=url;});
+   media={width:v.videoWidth,height:v.videoHeight,duration:v.duration,type};
+  }finally{v.onloadedmetadata=v.onerror=null;v.removeAttribute('src');v.load();}
+  if(modal!==ref||!f.isConnected)return;
+  if(!media.width||!media.height||!Number.isFinite(media.duration)||media.duration<=0||media.duration>180)throw Error('Choose a playable video no longer than three minutes.');
+  if(existing&&(c()!==existing.x||c().drafts.find(d=>d.id===existing.target.id)!==existing.target||M.dexReusableVideo(c(),existing.target)!==existing.source||ref.music))throw Error('The draft or saved video changed. Reopen this TikTok draft.');
+  if(existing&&Math.abs(media.width/media.height-9/16)>.06)throw Error('This saved clip is not vertical (9:16). Make a vertical clip or choose another finished file.');
+  const compat=M.videoCompatibility(ref.kind,media);
+  videoRecovery(ref);musicDispose(ref);ref.music={blob,videoUrl:url,videoId:existing?.source.videoId||'',downloaded:false};url='';
+  ref.musicRestoreError=false;f.dataset.edited='1';f.elements.approved.checked=false;f.elements.videoApproved.checked=false;
+  root.querySelector('#ms-music-clip').hidden=true;root.querySelector('#ms-music-preview').src=ref.music.videoUrl;root.querySelector('#ms-music-result').hidden=false;
+  const reuse=root.querySelector('#ms-dex-video-reuse');if(reuse)reuse.hidden=true;
+  updateVideoReview(ref);
+  s.textContent=(existing?'Saved campaign video attached':'Finished video ready')+' ('+Math.round(media.duration)+' seconds). Watch it, check the caption and rights, then save. '+compat.join(' ');
+  if(existing){s.tabIndex=-1;s.focus({preventScroll:true});}
+ }catch(ex){if(modal===ref)s.textContent=String(ex.message).replace(/[.!?]$/,'')+'. Your draft has not been changed.';}
+ finally{if(url)URL.revokeObjectURL(url);ref.videoImporting=false;if(f.isConnected)lockMediaForm(f,false);}
+}
+function videoRecovery(ref,kind='',error=''){
+ if(modal!==ref)return null;
+ const box=root.querySelector('#ms-video-recovery');if(!box)return null;
+ box.hidden=!kind;ref.videoRecovery=kind;ref.videoRecoveryDetail=kind?error:'';
+ if(!kind)return null;
+ const retry=box.querySelector('[data-action="music-retry-light"]'),choose=box.querySelector('[data-action="music-recovery-file"]'),details=box.querySelector('[data-video-recovery-details]');
+ retry.hidden=kind!=='retry';choose.classList.toggle('primary',retry.hidden);choose.classList.toggle('quiet',!retry.hidden);
+ box.querySelector('h4').textContent=kind==='unsupported'?'This browser can’t create the video':'The video couldn’t be created';
+ const kept=ref.music?.blob?' Your previous video is still here.':'';
+ box.querySelector('[data-video-recovery-copy]').textContent=(kind==='retry'?'Try a lighter render. It uses fewer frames and keeps the same vertical size.':kind==='unsupported'?'Upload a finished clip here, or try creating the video in a desktop browser.':'Upload a finished MP4 or WebM, or save this draft to continue later.')+kept;
+ details.open=false;details.hidden=!error;details.querySelector('p').textContent=error;
+ return retry.hidden?choose:retry;
+}
+function showFinishedVideoPicker(){
+ const input=root.querySelector('#ms-finished-video');if(!input||!modal?.videoRecovery||wizardBusy())return;
+ for(let el=input.parentElement;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;
+ input.focus({preventScroll:true});input.scrollIntoView({block:'center'});
 }
 async function musicRender(automatic=false,retry=false){
- const ref=modal,m=ref?.music,canvas=root.querySelector('#ms-instagram-canvas'),s=root.querySelector('#ms-music-status'),form=root.querySelector('#ms-draft-form');if(!m?.audio||!canvas||!form||wizardBusy())return;
- if(!window.DTRMSMusic.supportedMime()||!canvas.captureStream){s.textContent='This browser cannot generate a music video. Choose a finished MP4 or WebM instead, or create it in a desktop browser.';return;}
+ const ref=modal,m=ref?.music,canvas=root.querySelector('#ms-instagram-canvas'),s=root.querySelector('#ms-music-status'),form=root.querySelector('#ms-draft-form');if(!m?.audio||!canvas||!form||wizardBusy()||(retry&&ref.videoRecovery!=='retry'))return;
+ if(!window.DTRMSMusic.supportedMime()||!canvas.captureStream){s.textContent='Video creation unavailable on this device.';const action=videoRecovery(ref,'unsupported');action?.focus();action?.scrollIntoView({block:'nearest'});return;}
  if(!root.querySelector('#ms-music-rights').checked){if(automatic&&c()?.drafts.find(d=>d.id===ref.draftId)?.reusedFrom){if(!await studioConfirm('Confirm you have permission to use this music, artwork and footage for promotion?')||modal!==ref||ref.music!==m)return;root.querySelector('#ms-music-rights').checked=true;}else{s.textContent='Confirm you have permission to use the music, artwork and footage first.';root.querySelector('#ms-music-rights')?.focus();return;}}if(!automatic&&m.footage?.length&&!window.DTRMSMusic.cinematicStyle(root.querySelector('#ms-music-style').value)&&!videoDirection(ref)){s.textContent='Choose a cinematic style to include the selected footage, or remove the clips.';return;}
  stopMotionPreview(ref);musicUpdateClip(ref,false);const clip=m.clip,x=c(),o=instagramValues(form),meta={title:x.name,brand:brand(),genre:x.genre||x.type||'',artworkMode:o.postImageMode==='Image only'?'cover':'background',date:date(x.date),cta:o.postPhase===M.instagramPhases[0]?'Coming soon':o.postPhase===M.instagramPhases[1]?'Out now':'Discover more'};
- let style=root.querySelector('#ms-music-style').value,intensity=root.querySelector('#ms-music-intensity').value,direction=videoDirection(ref),directionSource=m.directionSource||'Local recommendation';const askAI=!retry&&automatic&&root.querySelector('#ms-auto-video-ai')?.checked&&M.aiOrder(writing()).length>0;const queue=askAI?M.aiOrder(writing()):[],profile=musicProfile();
+ let style=root.querySelector('#ms-music-style').value,intensity=root.querySelector('#ms-music-intensity').value,direction=videoDirection(ref),directionSource=m.directionSource||'Local recommendation';const askAI=!retry&&automatic&&root.querySelector('#ms-auto-video-ai')?.checked&&M.aiOrder(writing()).length>0;const queue=askAI?M.aiOrder(writing()):[],profile=musicProfile(retry?'Lightweight':undefined);
  if(m.blob&&!await studioConfirm('Replace this video with a new version? The current video is kept if creation fails.'))return;
  if(modal!==ref||ref.music!==m)return;
- const source=canvas,scene=ref.sceneImage||null;root.querySelector('#ms-music-audio').pause();const progress=root.querySelector('#ms-music-progress'),cancel=root.querySelector('[data-action="music-cancel"]');m.controller=new AbortController();m.lastRenderAutomatic=automatic;const retryButton=root.querySelector('[data-action="music-retry-light"]');retryButton.hidden=true;const popup=aiProgressPopup('Creating your promotional video','Keep Studio visible.',()=>m.controller?.abort(),true);lockMediaForm(form,true);cancel.disabled=false;cancel.hidden=false;progress.hidden=false;progress.value=0;s.textContent='Creating your music-reactive video…';
+ resetVideoPreviews(ref);
+ const priorRecovery={kind:ref.videoRecovery,detail:ref.videoRecoveryDetail,automatic:m.lastRenderAutomatic};
+ const source=canvas,scene=ref.sceneImage||null;root.querySelector('#ms-music-audio').pause();const progress=root.querySelector('#ms-music-progress'),cancel=root.querySelector('[data-action="music-cancel"]');m.controller=new AbortController();m.lastRenderAutomatic=automatic;videoRecovery(ref);const popup=aiProgressPopup('Creating your promotional video','Keep Studio visible.',()=>m.controller?.abort(),true);lockMediaForm(form,true);cancel.disabled=false;cancel.hidden=false;progress.hidden=false;progress.value=0;s.textContent='Creating your music-reactive video…';
  try{
  const engine=window.DTRMSMusic,signal=m.controller.signal;
  if(automatic){
@@ -2697,8 +4269,19 @@ async function musicRender(automatic=false,retry=false){
   style=direction.styles[0];intensity=direction.intensity;popup.status.textContent='Creative direction ready. Preparing the video…';popup.update(.1);
  }
  const seed=(m.renderSeed||0)+1,planning=automatic ? .1 : 0,prep=m.footage?.length ? .25 : 0;
- const result=await engine.render({audio:m.audio,cover:source,start:clip.start,length:clip.length,style,scene,artwork:ref.igImage||null,meta,intensity,direction,footageClips:m.footage||[],seed,signal,profile,onPrepare:v=>{popup.status.textContent='Preparing real footage… '+Math.round(v*100)+'%';popup.update(planning+(1-planning)*prep*v);},onProgress:v=>{if(modal===ref){progress.value=v;s.textContent='Creating your video… '+Math.round(v*100)+'%';popup.status.textContent=s.textContent;popup.update(planning+(1-planning)*(prep+(1-prep)*v));}}});m.renderSeed=seed;if(modal!==ref)return;if(automatic){m.direction=direction;m.directionSource=directionSource;root.querySelector('#ms-music-style').value=style;root.querySelector('#ms-music-intensity').value=intensity;videoStyleDescription();directionSummary(ref);}m.footageDirty=false;m.lastProfile=result.profile;if(m.videoUrl)URL.revokeObjectURL(m.videoUrl);m.blob=result.blob;m.videoUrl=URL.createObjectURL(m.blob);m.downloaded=false;m.videoId='';m.videoBlobStored=null;form.dataset.edited='1';form.elements.approved.checked=false;form.elements.videoApproved.checked=false;root.querySelector('#ms-music-preview').src=m.videoUrl;root.querySelector('#ms-music-result').hidden=false;updateVideoReview(ref);s.textContent='Video ready. Preview the picture and sound, approve it, then save your draft.';progress.value=1;popup.finish(true,'Your promotional video is ready','Watch and listen before approving.',automatic?directionSource:'',root.querySelector('#ms-music-preview'));}
- catch(ex){if(modal===ref){s.textContent=ex.message+' Your artwork, caption and previous video are safe.';retryButton.hidden=profile.name==='Lightweight'||m.controller.signal.aborted;popup.finish(false,'Video creation interrupted',s.textContent+(retryButton.hidden?'':' Try the Lightweight option below.'),'',retryButton.hidden?null:retryButton);}else popup.dispose();}finally{if(modal!==ref)popup.dispose();m.controller=null;if(form.isConnected){lockMediaForm(form,false);footageList(ref);updateVideoReview(ref);cancel.hidden=true;progress.hidden=true;}}
+ const result=await engine.render({audio:m.audio,cover:source,start:clip.start,length:clip.length,style,scene,artwork:ref.igImage||null,meta,intensity,direction,footageClips:m.footage||[],seed,signal,profile,onPrepare:v=>{popup.status.textContent='Preparing real footage… '+Math.round(v*100)+'%';popup.update(planning+(1-planning)*prep*v);},onProgress:v=>{if(modal===ref){progress.value=v;s.textContent='Creating your video… '+Math.round(v*100)+'%';popup.status.textContent=s.textContent;popup.update(planning+(1-planning)*(prep+(1-prep)*v));}}});m.renderSeed=seed;if(modal!==ref)return;if(automatic){m.direction=direction;m.directionSource=directionSource;root.querySelector('#ms-music-style').value=style;root.querySelector('#ms-music-intensity').value=intensity;videoStyleDescription();directionSummary(ref);}const newUrl=URL.createObjectURL(result.blob);if(m.videoUrl)URL.revokeObjectURL(m.videoUrl);m.footageDirty=false;m.lastProfile=result.profile;m.blob=result.blob;m.videoUrl=newUrl;if(retry){root.querySelector('#ms-video-performance').value='Lightweight';autoMusicSummary(ref);}m.downloaded=false;m.videoId='';m.videoBlobStored=null;form.dataset.edited='1';form.elements.approved.checked=false;form.elements.videoApproved.checked=false;root.querySelector('#ms-music-preview').src=m.videoUrl;root.querySelector('#ms-music-result').hidden=false;updateVideoReview(ref);s.textContent='Video ready. Preview the picture and sound, approve it, then save your draft.';progress.value=1;popup.finish(true,'Your promotional video is ready','Watch and listen before approving.',automatic?directionSource:'',root.querySelector('#ms-music-preview'));}
+ catch(ex){if(modal===ref){
+  const cancelled=m.controller.signal.aborted;
+  s.textContent=(cancelled?'Video creation cancelled.':'Video creation stopped.')+' Your artwork and caption are unchanged.'+(m.blob?' Your previous video is still here.':'');
+  let action=null;
+  if(cancelled){
+   m.lastRenderAutomatic=priorRecovery.automatic;
+   // An interrupted retry has not failed. Restore the previous options
+   // instead of returning keyboard focus to the now-hidden retry button.
+   action=videoRecovery(ref,priorRecovery.kind,priorRecovery.detail);
+  }else action=videoRecovery(ref,profile.name==='Lightweight'?'file':'retry',String(ex.message||''));
+  popup.finish(false,cancelled?'Video creation cancelled':'Couldn’t create your video',cancelled?'Return to your draft whenever you’re ready.':'Return to the editor for the next step. Your draft hasn’t been replaced.','',action);
+ }else popup.dispose();}finally{if(modal!==ref)popup.dispose();m.controller=null;if(form.isConnected){lockMediaForm(form,false);footageList(ref);updateVideoReview(ref);cancel.hidden=true;progress.hidden=true;}}
 }
 function musicDownload(){const m=modal?.music;if(!m?.blob)return;window.DTRMSArt.saveFile('music-promotion.'+(m.blob.type.startsWith('video/mp4')?'mp4':'webm'),m.blob);m.downloaded=true;root.querySelector('#ms-music-status').textContent='Video downloaded. You can also save it privately with your draft.';}
 
@@ -2746,10 +4329,125 @@ function mobileArtworkThemes(selected){
  const themes=window.DTRMSArt.themes;
  return '<div class="ms-artwork-theme-picker" id="ms-artwork-theme-picker" hidden><p>Tap a colour to preview it on your artwork.</p><div class="ms-artwork-theme-grid" role="group" aria-label="Artwork colour themes">'+Object.entries(themes).map(([name,colors])=>'<button type="button" class="ms-artwork-theme-tile" data-action="instagram-theme-pick:'+e(name)+'" aria-pressed="'+(selected===name)+'"><span class="ms-artwork-theme-swatch" aria-hidden="true" style="--art-theme-start:'+e(colors[0])+';--art-theme-end:'+e(colors[1])+'"></span><strong>'+e(name)+'</strong><span class="ms-theme-selected" aria-hidden="true">✓</span></button>').join('')+'</div></div>';
 }
+function dexSiblingArtwork(x,d){
+ const kinds=['Facebook post','Instagram post'];
+ if(!d?.batchId||d.imageId||!['Dex weekly drafts','Dex shop suggestion'].includes(d.batchLabel)||(!kinds.includes(d.kind)&&d.kind!=='Instagram / Facebook Story'))return null;
+ const source=x?.drafts.find(a=>a.id!==d.id&&a.batchId===d.batchId&&a.kind!==d.kind&&kinds.includes(a.kind)&&/^[a-f0-9]{64}$/.test(a.imageId||''));
+ return source||null;
+}
+async function useDexSiblingArtwork(button){
+ const ref=modal,x=c(),f=root.querySelector('#ms-draft-form');
+ if(!ref?.instagram||!f||wizardBusy()||ref.igImage||ref.igData||ref.igLoadError)return;
+ const source=dexSiblingArtwork(x,x?.drafts.find(d=>d.id===ref.draftId));
+ if(!source)return;
+ const status=f.querySelector('#ms-instagram-image-status'),imageId=source.imageId;
+ ref.igLoading=true;lockMediaForm(f,true);status.textContent='Opening the saved image…';
+ try{
+  const {data,image}=await loadMedia(imageId);
+  if(modal!==ref||!f.isConnected||c()!==x)return;
+  ref.igPrevious=null;ref.igModel=source.imageModel||'';ref.igData=data;ref.igImage=image;ref.igStoredData=data;ref.igStoredId=imageId;
+  f.elements.postImageMode.value=M.promotionOptions(x,source,source.kind).postImageMode;
+  f.elements.postImageFit.value='Preserve artwork';
+  f.elements.approved.checked=false;f.dataset.edited='1';
+  instagramDraw();
+  status.textContent='Image reused. Check the preview and image description before saving.';
+  if(document.activeElement===button||document.activeElement===document.body)status.focus({preventScroll:true});
+ }catch{
+  if(modal===ref)status.textContent='Could not open that image. Your current design is unchanged. Try again or choose a different image.';
+ }finally{ref.igLoading=false;if(f.isConnected)lockMediaForm(f,false);}
+}
+function photoReviewActions(){
+ return '<div class="ms-photo-review-edit" role="group" aria-label="Edit your post">'+
+ btn('Edit wording & link','wizard-review-edit:wording','quiet')+
+ btn('Change artwork','wizard-review-edit:artwork','quiet')+'</div>';
+}
+function editPhotoReview(part){
+ const w=modal?.wizard,f=root.querySelector('#ms-draft-form');
+ if(!modal?.simplePhoto||!w||w.parts[w.index]!=='review'||wizardBusy()||!['wording','artwork'].includes(part))return;
+ f.querySelector('.ms-photo-review-options').open=false;
+ w.index=w.parts.indexOf(part);
+ wizardRender();
+}
+function facebookCampaignLinkUI(form){
+ const tags=form?.querySelector('[data-facebook-tags]');
+ if(!tags)return;
+ const url=form.elements.postLink,caption=form.elements.text,label=tags.querySelector('[data-facebook-tag-label]'),notice=tags.querySelector('[role=status]'),
+  apply=tags.querySelector('[data-facebook-tag-apply]'),undo=tags.querySelector('[data-facebook-tag-undo]');
+ const suggested=String(c()?.name||'').trim();
+ if(M.campaignTrackingLabel(suggested))label.value=suggested;
+ let change=null;
+ function reset(){change=null;undo.hidden=true;notice.textContent='';}
+ function setLink(link,text){
+  url.value=link;caption.value=text;
+  url.dispatchEvent(new Event('input',{bubbles:true}));
+ }
+ function add(){
+  if(!form.isConnected||modal?.kind!=='Facebook post'||wizardBusy())return;
+  const campaign=c(),saved=campaign?.drafts.find(d=>d.id===modal.draftId);
+  if(modal.draftId&&(!saved||studioProtected(campaign,saved))){notice.textContent='This post is protected. Use a new draft to tag a link.';return;}
+  const result=M.facebookCampaignLink(url.value,label.value,caption.value);
+  if(result.error){notice.textContent=result.error;return;}
+  const original={link:url.value,text:caption.value};
+  setLink(result.link,result.text);
+  change={original,result};
+  undo.hidden=false;
+  notice.textContent='Tagged link added to the caption. Review it before saving your draft.';
+ }
+ url.addEventListener('input',reset);
+ caption.addEventListener('input',reset);
+ label.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();add();}});
+ apply.addEventListener('click',add);
+ undo.addEventListener('click',()=>{
+  if(!change||wizardBusy()||url.value!==change.result.link||caption.value!==change.result.text)return;
+  setLink(change.original.link,change.original.text);
+  apply.focus({preventScroll:true});
+  notice.textContent='Original link and caption restored.';
+ });
+}
+function bindPastEventFollowUp(x,d,editor){
+ const box=root.querySelector('[data-dex-event-follow-up]'),f=root.querySelector('#ms-draft-form');
+ if(!box||!f)return;
+ const apply=box.querySelector('[data-use-event-follow-up]'),undo=box.querySelector('[data-undo-event-follow-up]'),status=box.querySelector('[role="status"]');
+ const fields=['text','postLink','postPhase'],read=()=>Object.fromEntries(fields.map(key=>[key,f.elements[key].value]));
+ const suggestion={text:M.weeklyEventFollowUpText(x),postLink:'',postPhase:'After launch'};
+ const canEdit=()=>modal===editor&&!wizardBusy()&&!sessionMismatch&&!studioProtected(x,d);
+ let previous=null;
+ function set(values){
+  for(const key of fields)f.elements[key].value=values[key];
+  f.elements.approved.checked=false;f.dataset.edited='1';
+  editor.igLastCTA=M.promotionCTA(editor.kind,instagramValues(f));
+  instagramDraw();updateWizardGuide();
+ }
+ apply.addEventListener('click',()=>{
+  if(!canEdit()||previous)return;
+  previous=read();set(suggestion);
+  apply.disabled=true;undo.hidden=false;undo.focus({preventScroll:true});
+  status.textContent='Added to the editor, not saved. Check artwork for the old date before approving.';
+ });
+ undo.addEventListener('click',()=>{
+  if(!canEdit()||!previous)return;
+  if(fields.some(key=>read()[key]!==suggestion[key])){
+   status.textContent='Your newer edits were kept. Undo is only available before you edit the suggestion.';
+   return;
+  }
+  set(previous);previous=null;apply.disabled=false;apply.focus({preventScroll:true});undo.hidden=true;
+  status.textContent='Restored your previous wording, link and timing.';
+ });
+}
 function instagramForm(d,kind='Instagram post',guided=false){
- const x=c();if(!x){studioAlert('Choose a campaign before creating a promotional post.');return;}d=d||{};const prefs=savedCreationDefaults(),o=M.promotionOptions(x,d.id||d.post?d:{...d,post:{postTone:prefs.tone,postTheme:prefs.theme}},kind),profile=M.promotionProfile(kind),A=window.DTRMSArt;const imageReady=!!cfg.providers?.cloudflare_image?.ready,styles=M.reusableStyles(x,state.campaigns,kind);
- show('Create your '+kind,`${front&&guided?'<div class="ms-editor-campaign"><span class="ms-eyebrow">CAMPAIGN</span><strong>'+e(x.name)+'</strong></div>':'<p class="ms-eyebrow">PREPARE PROMOTION · '+e(kind.toUpperCase())+'</p>'}<p class="${front&&guided?'ms-step-intro':''}">${guided?(d?.reusedFrom?'Artwork and link reused. Check this platform’s wording and final preview.':'Check the suggested wording, then review the artwork.') : e(profile.tip)+' Check the destination link, preview and save.'}</p>${d.id&&M.draftCaptionIssue(d)?'<p class="ms-note" role="status">Public wording needs correction: '+e(M.draftCaptionIssue(d))+' Use suggested wording or edit the caption before approving.</p>':''}${d?.packageDate?'<p class="ms-note">Suggested publishing day: '+e(date(d.packageDate))+' (not scheduled).</p>':''}<form id="ms-draft-form" ${guided?'class="ms-wizard-form"':''}>${guided?'<div id="ms-wizard-progress" class="ms-wizard-progress" role="status"></div><aside id="ms-context-guide" class="ms-context-guide" aria-label="Studio next action"><span class="ms-eyebrow">STUDIO GUIDE</span><div role="status" aria-live="polite" aria-atomic="true"><strong data-guide-title></strong><p data-guide-detail></p></div>'+btn('Show me','wizard-show-next','text-link','hidden')+'<details class="ms-editor-help"><summary>Instructions for this step</summary><div data-editor-help></div></details></aside>':''}<div class="ms-instagram-grid"><div data-wizard-inputs><section data-wizard-part="wording"><h3>${guided?'Destination link':'1. Where should people go?'}</h3>${field('Release, pre-save or website URL','postLink',o.postLink,'url','maxlength="1000" placeholder="https://…"')}<p class="ms-muted">${guided?'Add the page you want people to visit, or leave blank if it is not ready.':e(profile.guidance)+' If you have no link yet, leave it blank.'}</p><details><summary>Personalise the wording (optional)</summary>${select('Writing style','postTone',M.instagramTones,o.postTone)}${select('When will this post go live?','postPhase',M.instagramPhases,o.postPhase)}${area('Extra verified details (artist, track names or release information)','postDetail',o.postDetail,'maxlength="500" rows="3"')}</details><h3>${guided?'': '2. '}${e(profile.label)}</h3>${styles.length?`<details><summary>Reuse a previous post style (optional)</summary><p>Suggested: ${e(styles[0].campaignName)}. Reuse its tone, colour and format, with fresh wording and the current campaign link. No previous media or approval is copied.</p>${btn('Reuse this style','reuse-style')}</details>`:''}${writing().length?btn(isMusicKind(kind)?'Write my public video caption with AI':'Write this for me with AI','instagram-ai','primary'):''}${btn(kind==='Instagram post'?'Use suggested caption':'Use suggested wording','instagram-template')}<p data-smart-status role="status"></p>${writing().length?'<small class="ms-ai-disclosure">AI uses campaign details to prepare wording.</small>':''}${isMusicKind(kind)?'<div id="ms-video-caption-wording"></div><details class="ms-private-storyboard"><summary>Optional private video plan (not published)</summary>'+area('Private video storyboard','text',d?.text||M.promotionText(x,brand(),kind,o),'required maxlength="2200" rows="5"')+'</details>':area('Your promotional content','text',d?.text||M.promotionText(x,brand(),kind,o),'required maxlength="2200" rows="8"')}<p class="ms-muted" id="ms-instagram-link-status"></p></section><section data-wizard-part="artwork"><h3>${guided?'':'3. '}${profile.vertical?'Your vertical cover / frame':'Your image'}</h3>${front&&guided?'<p class="ms-muted">Happy with your preview? Continue. Otherwise choose a different image below.</p>':'<p>Start with the ready-made graphic, upload your own cover artwork, or generate a background with AI.</p>'}${front?mediaFileChoice('Choose photo or artwork','Use an image from your phone','ms-instagram-upload','image/*','image'):'<label class="ms-field"><span>Upload your own image (PNG, JPEG or WebP)</span><input type="file" id="ms-instagram-upload" accept="image/png,image/jpeg,image/webp"></label>'}${libraryPicker('cover',['Artwork','Scene image','Logo'],'Choose artwork from your library')}${front?'<details class="ms-media-extra"><summary>Take a photo or check image formats</summary>'+mediaFileChoice('Take a photo (if supported)','Use your camera','ms-instagram-camera','image/*','camera','environment')+'<p class="ms-muted">Large photos are resized automatically. If HEIC does not open, export as JPEG.</p></details>':''}${imageAIControls('Generate image with AI','instagram-image-ai')}${btn('Restore previous artwork','instagram-undo-ai','quiet','hidden')}<div class="ms-artwork-choice"><p id="ms-artwork-choice" role="status" aria-live="polite"></p>${btn('View free design','instagram-image-clear','quiet')}${btn('Choose a colour theme','instagram-design-theme',front&&guided?'quiet':'text-link',front&&guided?'aria-expanded="false" aria-controls="ms-artwork-theme-picker"':'')}${front&&guided?mobileArtworkThemes(o.postTheme):''}</div>${front&&guided?mobileArtworkLayout(profile,o):''}<details id="ms-image-style"><summary>Image settings</summary>${select('Image size','postFormat',profile.formats,o.postFormat)}${select('How to use your image','postImageMode',['Add campaign text','Image only'],o.postImageMode)}${select('Artwork framing','postImageFit',['Crop to fill','Preserve artwork'],o.postImageFit||'Crop to fill')}${select('Colour theme','postTheme',Object.keys(A.themes),o.postTheme)}${choiceField('AI image description','postImageBrief',o.postImageBrief,'maxlength="500" rows="3"','textarea',false,[],'brief',true)}${field('Image description for accessibility (optional)','postAlt',o.postAlt,'text','maxlength="300"')}<p class="ms-muted">Restore a previously downloaded Studio image project (JSON).</p><label class="ms-field"><span>Restore editable project</span><input type="file" id="ms-instagram-import" accept=".json,application/json"></label></details><p id="ms-identity-logo-status" role="status"></p><p id="ms-instagram-image-status" role="status"></p></section></div><div class="ms-instagram-preview"><div class="ms-instagram-header"><strong>${e(brand())}</strong><small>${e(profile.preview)}</small></div><canvas id="ms-instagram-canvas" aria-label="Promotional graphic preview"></canvas>${front&&guided?'<button type="button" class="ms-btn quiet ms-artwork-enlarge" data-action="artwork-enlarge">View larger artwork</button>':''}${front&&guided?'<button type="button" class="ms-btn quiet ms-wording-preview-toggle" data-action="wizard-caption-preview" aria-expanded="false" aria-controls="ms-instagram-preview-text ms-instagram-count">Show caption preview</button>':''}<p class="ms-caption-label" id="ms-caption-label">${e(isMusicKind(kind)?'Private storyboard':profile.label)} preview</p><p id="ms-instagram-preview-text" aria-labelledby="ms-caption-label"></p><p class="ms-muted" id="ms-instagram-count"></p><details class="ms-post-exports" ${guided?'':'open'}><summary>Export options</summary>${btn('Download post image','instagram-download','quiet')}${profile.vertical&&kind!=='Instagram / Facebook Story'?btn('Export silent 6-second teaser','promotion-video'):''}${btn('Download editable image project','instagram-project')}<p class="ms-muted">Editable project: a Studio backup you can restore to change the design later.</p></details></div></div>${profile.vertical&&kind!=='Instagram / Facebook Story'?'<div data-wizard-part="video">'+musicMarkup(d)+'</div>':''}<section data-wizard-part="review">${front&&guided?'<div class="ms-final-check-intro"><strong>Final check</strong><p>Check the finished content and confirm permission to use it. Approving alone does not publish anything.</p></div>':''}${guided&&isMusicKind(kind)?'<div id="ms-final-video-summary"><h3>Review the actual finished video</h3><div id="ms-final-video-player"></div><p data-final-video-status role="status"></p><strong>Public caption</strong><p data-final-caption class="ms-final-caption"></p><strong>Destination</strong><p data-final-link></p></div>':''}<label class="ms-task"><input name="approved" type="checkbox" ${d?.approved?'checked':''}> I have checked the wording, link and artwork rights</label><div class="ms-form-actions" ${guided?'hidden':''}>${btn('Copy destination URL','instagram-copy-link')}${btn(isMusicKind(kind)?'Copy public video caption':'Copy text','copy-draft')}${d?.id?btn('Remove draft','remove-draft:'+d.id,'danger'):''}${submit('Save draft')}${d?.approved&&(['Instagram post','Facebook post'].includes(kind)||(isMusicKind(kind)&&d.videoId&&d.videoApproved))?btn('Schedule approved post','pub-start','primary'):''}</div></section>${guided?'<div class="ms-wizard-actions"><p id="ms-wizard-status" role="status"></p>'+btn('Back','wizard-back','quiet')+btn('Continue','wizard-next','primary')+'<button class="ms-btn primary" type="submit" data-publish-after>Approve &amp; publish</button><button class="ms-btn quiet" type="submit">Approve &amp; save</button>'+btn('Save for later','wizard-later','quiet')+'</div>':''}</form>`,'',{draftId:d?.id,kind,instagram:true,igImage:null,igData:'',igProjectSaved:false,igLastCTA:M.promotionCTA(kind,o),lesson:false,wizard:guided?{index:M.resumePromotionStep(d,kind),parts:isMusicKind(kind)?['wording','artwork','video','review']:['wording','artwork','review']}:null});
- placeVideoCaption('wording');instagramDraw();if(isMusicKind(kind))videoStyleDescription();if(guided)wizardRender(false);restorePromotionAssets(modal,d);
+ const x=c();if(!x){studioAlert('Choose a campaign before creating a promotional post.');return;}d=d||{};const prefs=savedCreationDefaults(),o=M.promotionOptions(x,d.id||d.post?d:{...d,post:{postTone:prefs.tone,postTheme:prefs.theme}},kind),profile=M.promotionProfile(kind),A=window.DTRMSArt;const imageReady=!!cfg.providers?.cloudflare_image?.ready,styles=M.reusableStyles(x,state.campaigns,kind),simpleVideo=front&&guided&&isMusicKind(kind),simplePhoto=front&&guided&&!isMusicKind(kind);const siblingArtwork=dexSiblingArtwork(x,d),pastEventDraft=M.weeklyEventDraftNeedsReview(x,d);
+ const offerFollowUp=guided&&pastEventDraft&&['Facebook post','Instagram post'].includes(kind)&&!studioProtected(x,d);
+ const followUpChoice=offerFollowUp?'<details data-dex-event-follow-up><summary>See a suggested follow-up</summary><p data-event-follow-up-sample>'+e(M.weeklyEventFollowUpText(x))+'</p><p>This replaces the wording in the editor and clears the old link. Add a replay link only if you have one.</p><div class="ms-links"><button type="button" class="ms-btn quiet" data-use-event-follow-up>Use this wording</button><button type="button" class="ms-btn quiet" data-undo-event-follow-up hidden>Undo</button></div><p role="status"></p></details>':'';
+
+ show('Create your '+kind,`${front&&guided?'<div class="ms-editor-campaign"><span class="ms-eyebrow">CAMPAIGN</span><strong>'+e(x.name)+'</strong></div>':'<p class="ms-eyebrow">PREPARE PROMOTION · '+e(kind.toUpperCase())+'</p>'}<p class="${front&&guided?'ms-step-intro':''}">${guided?(d?.reusedFrom?'Artwork and link reused. Check this platform’s wording and final preview.':'Check the suggested wording, then review the artwork.') : e(profile.tip)+' Check the destination link, preview and save.'}</p>${d.dexCaption?'<p class="ms-note">Dex caption · New draft. Your existing posts won’t change. Check the wording and link before saving.</p>':''}${d.id&&M.draftCaptionIssue(d)?'<p class="ms-note" role="status">Public wording needs correction: '+e(M.draftCaptionIssue(d))+' Use suggested wording or edit the caption before approving.</p>':''}${pastEventDraft?'<div class="ms-note" data-dex-past-event><strong>This event date has passed</strong><p>Before publishing, turn the invitation into a follow-up. Replace or remove the old event link in both the caption and the destination field. Only mention a replay if you have a working link.</p>'+(guided?'<button type="button" class="ms-btn quiet" data-dex-past-event-review>Review wording and link</button>':'')+followUpChoice+'</div>':d?.packageDate?'<p class="ms-note">Suggested publishing day: '+e(date(d.packageDate))+' (not scheduled).</p>':''}<form id="ms-draft-form" ${guided?'class="ms-wizard-form'+(simpleVideo?' ms-simple-video-wizard':simplePhoto?' ms-simple-photo-wizard':'')+'"':''}>${guided?'<div id="ms-wizard-progress" class="ms-wizard-progress" role="status"></div><aside id="ms-context-guide" class="ms-context-guide" aria-label="Studio next action"><span class="ms-eyebrow">STUDIO GUIDE</span><div role="status" aria-live="polite" aria-atomic="true"><strong data-guide-title></strong><p data-guide-detail></p></div>'+btn('Show me','wizard-show-next','text-link','hidden')+'<details class="ms-editor-help"><summary>Instructions for this step</summary><div data-editor-help></div></details></aside>':''}<div class="ms-instagram-grid"><div data-wizard-inputs><section data-wizard-part="wording"><h3>${guided?'Destination link':'1. Where should people go?'}</h3>${field('Release, pre-save or website URL','postLink',o.postLink,'url','maxlength="1000" placeholder="https://…"')}${kind==='Facebook post'&&!d.approved&&(!d.id||!studioProtected(x,d))?'<details class="ms-facebook-tags" data-facebook-tags><summary>Measure visits from this post</summary><p class="ms-muted">Use a public campaign label to find visits in your website analytics. This changes the draft link and caption only.</p><label class="ms-field"><span>Campaign label</span><input type="text" maxlength="60" placeholder="e.g. Winter release" data-facebook-tag-label autocomplete="off"></label><div class="ms-form-actions"><button type="button" class="ms-btn quiet" data-facebook-tag-apply>Add campaign tags</button><button type="button" class="ms-btn quiet" data-facebook-tag-undo hidden>Undo tags</button></div><p class="ms-muted" role="status"></p></details>':''}<p class="ms-muted">${guided?'Add the page you want people to visit, or leave blank if it is not ready.':e(profile.guidance)+' If you have no link yet, leave it blank.'}</p><details><summary>Personalise the wording (optional)</summary>${select('Writing style','postTone',M.instagramTones,o.postTone)}${select('When will this post go live?','postPhase',M.instagramPhases,o.postPhase)}${area('Extra verified details (artist, track names or release information)','postDetail',o.postDetail,'maxlength="500" rows="3"')}</details><h3>${guided?'': '2. '}${e(profile.label)}</h3>${styles.length?`<details><summary>Reuse a previous post style (optional)</summary><p>Suggested: ${e(styles[0].campaignName)}. Reuse its tone, colour and format, with fresh wording and the current campaign link. No previous media or approval is copied.</p>${btn('Reuse this style','reuse-style')}</details>`:''}${writing().length?btn(isMusicKind(kind)?'Write my public video caption with AI':'Write this for me with AI','instagram-ai','primary'):''}${btn(kind==='Instagram post'?'Use suggested caption':'Use suggested wording','instagram-template')}<p data-smart-status role="status"></p>${writing().length?'<small class="ms-ai-disclosure">AI uses campaign details to prepare wording.</small>':''}${isMusicKind(kind)?'<div id="ms-video-caption-wording"></div><details class="ms-private-storyboard"><summary>Optional private video plan (not published)</summary>'+area('Private video storyboard','text',d?.text||M.promotionText(x,brand(),kind,o),'required maxlength="2200" rows="5"')+'</details>':area('Your promotional content','text',d?.text||M.promotionText(x,brand(),kind,o),'required maxlength="2200" rows="8"')}<p class="ms-muted" id="ms-instagram-link-status"></p></section><section data-wizard-part="artwork"><h3>${guided?'':'3. '}${profile.vertical?'Your vertical cover / frame':'Your image'}</h3>${simpleVideo?'<p class="ms-muted">Use this vertical cover or change it below.</p><details class="ms-video-cover-options"><summary>Change the cover</summary>':front&&guided?'<p class="ms-muted">Happy with your preview? Continue. Otherwise choose a different image below.</p>':'<p>Start with the ready-made graphic, upload your own cover artwork, or generate a background with AI.</p>'}${siblingArtwork?btn('Reuse '+siblingArtwork.kind.replace(' post','')+' image','dex-art-reuse','quiet') :''}${front?mediaFileChoice('Choose photo or artwork','Use an image from your phone','ms-instagram-upload','image/*','image'):'<label class="ms-field"><span>Upload your own image (PNG, JPEG or WebP)</span><input type="file" id="ms-instagram-upload" accept="image/png,image/jpeg,image/webp"></label>'}${libraryPicker('cover',['Artwork','Scene image','Logo'],'Choose artwork from your library')}${front?'<details class="ms-media-extra"><summary>Take a photo or check image formats</summary>'+mediaFileChoice('Take a photo (if supported)','Use your camera','ms-instagram-camera','image/*','camera','environment')+'<p class="ms-muted">Large photos are resized automatically. If HEIC does not open, export as JPEG.</p></details>':''}${imageAIControls('Generate image with AI','instagram-image-ai')}${btn('Restore previous artwork','instagram-undo-ai','quiet','hidden')}<div class="ms-artwork-choice"><p id="ms-artwork-choice" role="status" aria-live="polite"></p>${btn('View free design','instagram-image-clear','quiet')}${btn('Choose a colour theme','instagram-design-theme',front&&guided?'quiet':'text-link',front&&guided?'aria-expanded="false" aria-controls="ms-artwork-theme-picker"':'')}${front&&guided?mobileArtworkThemes(o.postTheme):''}</div>${front&&guided?mobileArtworkLayout(profile,o):''}<details id="ms-image-style"><summary>Image settings</summary>${select('Image size','postFormat',profile.formats,o.postFormat)}${select('How to use your image','postImageMode',['Add campaign text','Image only'],o.postImageMode)}${select('Artwork framing','postImageFit',['Crop to fill','Preserve artwork'],o.postImageFit||'Crop to fill')}${select('Colour theme','postTheme',Object.keys(A.themes),o.postTheme)}${choiceField('AI image description','postImageBrief',o.postImageBrief,'maxlength="500" rows="3"','textarea',false,[],'brief',true)}${field('Image description for accessibility (optional)','postAlt',o.postAlt,'text','maxlength="300"')}<p class="ms-muted">Restore a previously downloaded Studio image project (JSON).</p><label class="ms-field"><span>Restore editable project</span><input type="file" id="ms-instagram-import" accept=".json,application/json"></label></details>${simpleVideo?'</details>':''}<p id="ms-identity-logo-status" role="status"></p><p id="ms-instagram-image-status" role="status" tabindex="-1"></p></section></div><div class="ms-instagram-preview"><div class="ms-instagram-header"><strong>${e(brand())}</strong><small>${e(profile.preview)}</small></div><canvas id="ms-instagram-canvas" aria-label="Promotional graphic preview"></canvas>${front&&guided?'<button type="button" class="ms-btn quiet ms-artwork-enlarge" data-action="artwork-enlarge">View larger artwork</button>':''}${front&&guided?'<button type="button" class="ms-btn quiet ms-wording-preview-toggle" data-action="wizard-caption-preview" aria-expanded="false" aria-controls="ms-instagram-preview-text ms-instagram-count">Show caption preview</button>':''}<p class="ms-caption-label" id="ms-caption-label">${e(isMusicKind(kind)?'Private storyboard':profile.label)} preview</p><p id="ms-instagram-preview-text" aria-labelledby="ms-caption-label"></p><p class="ms-muted" id="ms-instagram-count"></p>${simplePhoto?'<div class="ms-photo-review-link"><strong>Destination link</strong><p data-review-link></p></div>':''}<details class="ms-post-exports" ${guided?'':'open'}><summary>Export options</summary>${btn('Download post image','instagram-download','quiet')}${profile.vertical&&kind!=='Instagram / Facebook Story'?btn('Export silent 6-second teaser','promotion-video'):''}${btn('Download editable image project','instagram-project')}<p class="ms-muted">Editable project: a Studio backup you can restore to change the design later.</p></details></div></div>${profile.vertical&&kind!=='Instagram / Facebook Story'?'<div data-wizard-part="video">'+musicMarkup(d,simpleVideo)+'</div>':''}<section data-wizard-part="review">${front&&guided?'<div class="ms-final-check-intro"><strong>Final check</strong><p>'+ (simplePhoto?'Check the preview and confirm you have permission to use the artwork. Next you can choose how to publish. Nothing is sent here.':'Check the finished content and confirm permission to use it. Approving alone does not publish anything.')+'</p></div>':''}${simplePhoto?photoReviewActions():''}${guided&&isMusicKind(kind)?'<div id="ms-final-video-summary"><h3>Review the actual finished video</h3><div id="ms-final-video-player"></div><p data-final-video-status role="status"></p><strong>Public caption</strong><p data-final-caption class="ms-final-caption"></p><strong>Destination</strong><p data-final-link></p></div>':''}<label class="ms-task"><input name="approved" type="checkbox" ${d?.approved?'checked':''}> I have checked the wording, link and artwork rights</label><div class="ms-form-actions" ${guided?'hidden':''}>${btn('Copy destination URL','instagram-copy-link')}${btn(isMusicKind(kind)?'Copy public video caption':'Copy text','copy-draft')}${d?.id?btn('Remove draft','remove-draft:'+d.id,'danger'):''}${submit('Save draft')}${d?.approved&&(['Instagram post','Facebook post'].includes(kind)||(isMusicKind(kind)&&d.videoId&&d.videoApproved))?btn('Schedule approved post','pub-start','primary'):''}</div></section>${guided?'<div class="ms-wizard-actions"><p id="ms-wizard-status" role="status"></p>'+btn('Back','wizard-back','quiet')+btn('Continue','wizard-next','primary')+'<button class="ms-btn primary" type="submit" data-publish-after>'+ (simplePhoto?'Approve &amp; continue':'Approve &amp; publish')+'</button>'+(simplePhoto?'<details class="ms-photo-review-options" hidden><summary>Save without publishing</summary><button class="ms-btn quiet" type="submit">Approve &amp; save</button>'+btn('Save for later','wizard-later','quiet')+'</details>'+btn('Save for later','wizard-later','quiet','data-save-before-review'):'<button class="ms-btn quiet" type="submit">Approve &amp; save</button>'+btn('Save for later','wizard-later','quiet'))+'</div>':''}</form>`,'',{draftId:d?.id,kind,instagram:true,igImage:null,igData:'',igProjectSaved:false,igLastCTA:M.promotionCTA(kind,o),lesson:false,simpleVideo,simplePhoto,simpleGuide:simpleVideo,wizard:guided?{index:M.resumePromotionStep(d,kind),parts:isMusicKind(kind)?['wording','artwork','video','review']:['wording','artwork','review']}:null});
+ const eventReview=root.querySelector('[data-dex-past-event-review]'),editor=modal;
+ eventReview?.addEventListener('click',()=>{
+  if(modal!==editor||wizardBusy())return;
+  const w=editor.wizard,index=w?.parts.indexOf('wording')??-1;
+  if(index>=0){w.index=index;wizardRender();}
+ });
+ bindPastEventFollowUp(x,d,editor);
+ facebookCampaignLinkUI(root.querySelector('#ms-draft-form'));placeVideoCaption('wording');instagramDraw();if(isMusicKind(kind))videoStyleDescription();if(guided)wizardRender(false);restorePromotionAssets(modal,d);
 }
 function placeVideoCaption(part){const f=root.querySelector('#ms-draft-form'),field=f?.elements.videoCaption?.closest('label'),slot=f?.querySelector(part==='video'?'#ms-video-caption-review':'#ms-video-caption-wording');if(field&&slot&&field.parentElement!==slot)slot.append(field);}
 function invalidateRenderedVideo(reason,ref=modal){
@@ -2770,7 +4468,7 @@ function updateWizardGuide(){
  const title=host.querySelector('[data-guide-title]'),detail=host.querySelector('[data-guide-detail]'),button=host.querySelector('[data-action="wizard-show-next"]');
  if(title.textContent!==g.title)title.textContent=g.title;if(detail.textContent!==g.detail)detail.textContent=g.detail;
  // The ordinary Continue/Save buttons already provide the primary action.
- button.hidden=!g.target||['next','save'].includes(g.target);const slot=host.querySelector('[data-editor-help]'),step=modal?.wizard?.parts[modal.wizard.index];if(slot&&slot.dataset.step!==step){slot.dataset.step=step;slot.innerHTML=M.editorHelp(step).map(id=>visibleHelp().find(a=>a.id===id)).filter(Boolean).map(helpArticle).join('');slot.parentElement.open=false;}
+ button.hidden=!g.target||['next','save'].includes(g.target)||(modal?.simpleVideo&&!['artwork-step','wording-step','video-step'].includes(g.target));const slot=host.querySelector('[data-editor-help]'),step=modal?.wizard?.parts[modal.wizard.index];if(slot&&slot.dataset.step!==step){slot.dataset.step=step;slot.innerHTML=M.editorHelp(step).map(id=>visibleHelp().find(a=>a.id===id)).filter(Boolean).map(helpArticle).join('');slot.parentElement.open=false;}
 }
 function showWizardNext(){
  const f=root.querySelector('#ms-draft-form'),w=modal?.wizard,g=currentPromotionGuide();if(!f||!w||!g||wizardBusy())return;
@@ -2784,6 +4482,7 @@ function updateVideoReview(ref=modal){
  const f=root.querySelector('#ms-draft-form'),note=f?.querySelector('#ms-video-review-status'),approval=f?.elements.videoApproved;
  if(!f||!isMusicKind(ref?.kind)){updateWizardGuide();return;}
  const dirty=!!ref.music?.footageDirty,ready=!!ref.music?.blob&&!dirty;
+ if(ref.simpleVideo&&f.dataset.wizardCurrent==='video')f.querySelector('[data-action="wizard-next"]').hidden=!ready;
  if(approval){if(!('mediaDisabled' in approval.dataset))approval.disabled=dirty;if(dirty)approval.checked=false;}
  if(note){note.hidden=!dirty;note.textContent=dirty?'Video needs updating. Your previous video is kept for reference, but cannot be approved or published until you create or import a replacement.':'';}
  const summary=f.querySelector('#ms-final-video-summary');if(summary){summary.querySelector('[data-final-caption]').textContent=f.elements.videoCaption.value;summary.querySelector('[data-final-link]').textContent=f.elements.postLink.value||'No destination link supplied';summary.querySelector('[data-final-video-status]').textContent=ready?'Review the finished video and public caption.':'Return to the video step to create or approve a current video.';}updateWizardGuide();
@@ -2791,7 +4490,7 @@ function updateVideoReview(ref=modal){
 function placeFinalVideo(part){
  const f=root.querySelector('#ms-draft-form'),video=f?.querySelector('#ms-music-preview'),slot=f?.querySelector(part==='review'?'#ms-final-video-player':'#ms-video-player-slot');if(video&&slot&&video.parentElement!==slot){video.pause();slot.append(video);}
 }
-function wizardRender(focus=true){const f=root.querySelector('#ms-draft-form'),w=modal?.wizard;if(!f||!w)return;const part=w.parts[w.index];placeVideoCaption(part);placeFinalVideo(part);f.dataset.wizardCurrent=part;const previewToggle=f.querySelector('[data-action="wizard-caption-preview"]');if(previewToggle){previewToggle.hidden=part!=='wording';setWizardCaptionPreview(!!w.captionPreview);}const previewLabel=f.querySelector('.ms-instagram-header small');if(previewLabel)previewLabel.textContent=part==='wording'?'Live wording preview — updates as you edit':M.promotionProfile(modal.kind).preview;const names={wording:'Check your wording and link',artwork:'Choose your artwork',video:'Create and review your video',review:'Approve your finished draft'};const progress=f.querySelector('#ms-wizard-progress');progress.innerHTML=front?guidedSteps(w.parts.map(p=>({wording:'Wording',artwork:'Artwork',video:'Video',review:'Review'})[p]),w.index)+'<h3 tabindex="-1">'+e(names[part])+'</h3>':'<span class="ms-eyebrow">STEP '+(w.index+1)+' OF '+w.parts.length+'</span><h3 tabindex="-1">'+e(names[part])+'</h3><div class="ms-journey-track" aria-hidden="true">'+w.parts.map((_,i)=>'<span class="'+(i<w.index?'done':i===w.index?'current':'')+'"></span>').join('')+'</div>';for(const el of f.querySelectorAll('[data-wizard-part]'))el.hidden=el.dataset.wizardPart!==part;f.querySelector('[data-wizard-inputs]').hidden=!['wording','artwork'].includes(part);const grid=f.querySelector('.ms-instagram-grid');grid.hidden=part==='video'||(part==='review'&&isMusicKind(modal.kind));grid.classList.toggle('ms-wizard-preview-only',part==='review');f.querySelector('[data-action="wizard-back"]').hidden=w.index===0;const next=f.querySelector('[data-action="wizard-next"]');next.hidden=part==='review';next.textContent=part==='wording'?'Continue to artwork':part==='artwork'?(w.parts.includes('video')?'Continue to video':'Review my draft'):'Review my draft';for(const button of f.querySelectorAll('.ms-wizard-actions button[type="submit"]'))button.hidden=part!=='review';f.querySelector('#ms-wizard-status').textContent='';instagramDraw();updateVideoReview();if(focus){progress.querySelector('h3').focus();progress.scrollIntoView({block:'start'});}}
+function wizardRender(focus=true){const f=root.querySelector('#ms-draft-form'),w=modal?.wizard;if(!f||!w)return;const part=w.parts[w.index];placeVideoCaption(part);placeFinalVideo(part);f.dataset.wizardCurrent=part;const previewToggle=f.querySelector('[data-action="wizard-caption-preview"]');if(previewToggle){previewToggle.hidden=part!=='wording';setWizardCaptionPreview(!!w.captionPreview);}const previewLabel=f.querySelector('.ms-instagram-header small');if(previewLabel)previewLabel.textContent=part==='wording'?'Live wording preview — updates as you edit':M.promotionProfile(modal.kind).preview;const names={wording:'Check your wording and link',artwork:modal.simpleVideo?'Review your cover':'Choose your artwork',video:modal.simpleVideo?'Make your video':'Create and review your video',review:modal.simplePhoto?'Review your post':'Approve your finished draft'};const progress=f.querySelector('#ms-wizard-progress');progress.innerHTML=modal.simpleVideo?'<span class="ms-eyebrow">STEP '+(w.index+1)+' OF '+w.parts.length+'</span><h3 tabindex="-1">'+e(names[part])+'</h3>':front?guidedSteps(w.parts.map(p=>({wording:'Wording',artwork:'Artwork',video:'Video',review:'Review'})[p]),w.index)+'<h3 tabindex="-1">'+e(names[part])+'</h3>':'<span class="ms-eyebrow">STEP '+(w.index+1)+' OF '+w.parts.length+'</span><h3 tabindex="-1">'+e(names[part])+'</h3><div class="ms-journey-track" aria-hidden="true">'+w.parts.map((_,i)=>'<span class="'+(i<w.index?'done':i===w.index?'current':'')+'"></span>').join('')+'</div>';for(const el of f.querySelectorAll('[data-wizard-part]'))el.hidden=el.dataset.wizardPart!==part;f.querySelector('[data-wizard-inputs]').hidden=!['wording','artwork'].includes(part);const grid=f.querySelector('.ms-instagram-grid');if(modal.simpleVideo){const preview=grid.querySelector('.ms-instagram-preview');if(part==='artwork'&&grid.firstElementChild!==preview)grid.prepend(preview);else if(part!=='artwork'&&grid.lastElementChild!==preview)grid.append(preview);}grid.hidden=part==='video'||(part==='review'&&isMusicKind(modal.kind));grid.classList.toggle('ms-wizard-preview-only',part==='review');f.querySelector('[data-action="wizard-back"]').hidden=w.index===0||(modal.simplePhoto&&part==='review');if(modal.simplePhoto){f.querySelector('.ms-photo-review-options').hidden=part!=='review';f.querySelector('[data-save-before-review]').hidden=part==='review';}const next=f.querySelector('[data-action="wizard-next"]');if(modal.simpleVideo){const actions=next.parentElement;actions.append(next,...actions.querySelectorAll('button[type="submit"]'),actions.querySelector('[data-action="wizard-back"]'),actions.querySelector('[data-action="wizard-later"]'));}next.hidden=part==='review';next.textContent=part==='wording'?'Continue to artwork':part==='artwork'?(w.parts.includes('video')?'Continue to video':'Review my draft'):'Review my draft';for(const button of f.querySelectorAll('.ms-wizard-actions button[type="submit"]'))button.hidden=part!=='review';f.querySelector('#ms-wizard-status').textContent='';instagramDraw();updateVideoReview();if(focus){progress.querySelector('h3').focus();progress.scrollIntoView({block:'start'});}}
 function setWizardCaptionPreview(open){
  const f=root.querySelector('#ms-draft-form'),w=modal?.wizard,b=f?.querySelector('[data-action="wizard-caption-preview"]');if(!f||!w||!b)return;
  w.captionPreview=!!open;f.dataset.captionPreview=String(w.captionPreview);b.setAttribute('aria-expanded',String(w.captionPreview));b.textContent=w.captionPreview?'Hide caption preview':'Show caption preview';
@@ -2803,7 +4502,7 @@ function wizardLater(){const f=root.querySelector('#ms-draft-form'),w=modal?.wiz
 function instagramValues(f){const x=c(),data=Object.fromEntries(new FormData(f));return M.promotionOptions(x,{post:data},modal.kind);}
 function artworkChoice(ref=modal){
  const status=root.querySelector('#ms-artwork-choice'),button=root.querySelector('[data-action="instagram-image-clear"]');if(!ref?.instagram||!status||!button)return;
- const custom=!!(ref.igImage||ref.igData||ref.igLoadError);showImageModel(root.querySelector('[data-action="instagram-image-ai"]'),ref.igModel);const undo=root.querySelector('[data-action="instagram-undo-ai"]');if(undo)undo.hidden=!ref.igPrevious;
+ const custom=!!(ref.igImage||ref.igData||ref.igLoadError);const reuse=root.querySelector('[data-action="dex-art-reuse"]');if(reuse)reuse.hidden=custom;showImageModel(root.querySelector('[data-action="instagram-image-ai"]'),ref.igModel);const undo=root.querySelector('[data-action="instagram-undo-ai"]');if(undo)undo.hidden=!ref.igPrevious;
  status.textContent=ref.igLoadError?'Saved artwork unavailable — restore it or switch to the free design.':custom?'Your selected image is in use.':front?'Free design active — ready to use.':'Free design active — your campaign graphic is already generated. No AI credits needed.';status.closest('.ms-artwork-choice').dataset.artworkState=ref.igLoadError?'error':custom?'custom':'ready';
  button.textContent=custom?'Switch to free design':'View free design';
  const theme=root.querySelector('#ms-draft-form [name="postTheme"]');if(theme)for(const tile of root.querySelectorAll('[data-action^="instagram-theme-pick:"]'))tile.setAttribute('aria-pressed',String(tile.dataset.action==='instagram-theme-pick:'+theme.value));
@@ -2839,7 +4538,7 @@ function instagramDraw(){
   modal.igPaint={canvas,signature,image,logo};
  }
  const nextCTA=M.promotionCTA(modal.kind,o);if(modal.igLastCTA&&modal.igLastCTA!==nextCTA&&f.elements.text.value.includes(modal.igLastCTA)){f.elements.text.value=f.elements.text.value.replace(modal.igLastCTA,nextCTA);f.elements.approved.checked=false;}modal.igLastCTA=nextCTA;const caption=isMusicKind(modal.kind)?f.elements.videoCaption.value:f.elements.text.value;root.querySelector('#ms-caption-label').textContent=isMusicKind(modal.kind)?'Public video caption preview':M.promotionProfile(modal.kind).label+' preview';root.querySelector('#ms-instagram-preview-text').textContent=caption;root.querySelector('#ms-instagram-count').textContent=caption.length+' / 2,200 characters'+(modal.wizard?.parts[modal.wizard.index]==='wording'?'':' · '+canvas.width+' × '+canvas.height+' px');
- artworkChoice();const link=M.instagramLink(f.elements.postLink.value);root.querySelector('#ms-instagram-link-status').textContent=link?M.promotionProfile(modal.kind).guidance+' Check it opens the right page before publishing.':'No destination URL yet. Use a follow-for-updates call to action, or add a release link.';updateWizardGuide();
+ artworkChoice();const link=M.instagramLink(f.elements.postLink.value),reviewLink=f.querySelector('[data-review-link]');if(reviewLink)reviewLink.textContent=link||'No link added';root.querySelector('#ms-instagram-link-status').textContent=link?M.promotionProfile(modal.kind).guidance+' Check it opens the right page before publishing.':'No destination URL yet. Use a follow-for-updates call to action, or add a release link.';updateWizardGuide();
 }
 function instagramTemplate(){const f=root.querySelector('#ms-draft-form');if(!modal?.instagram||!f||aiBusy)return;const o=instagramValues(f);f.elements.text.value=M.promotionText(c(),brand(),modal.kind,o);if(isMusicKind(modal.kind)){f.elements.videoCaption.value=M.promotionText(c(),brand(),'General promotion',o).replace(/Find out more: https?:\/\/\S+/,'Find out more via our profile.');f.elements.videoApproved.checked=false;}f.elements.approved.checked=false;f.dataset.edited='1';const status=f.querySelector('[data-smart-status]');if(status)status.textContent='Suggested wording restored. Review before saving.';f.querySelector('[data-writing-details]')?.remove();clearRecovery(status,'ai');instagramDraw();}
 async function instagramAI(){
@@ -2957,9 +4656,142 @@ function mobilePerformancePage(p,groups){
  return '<section class="ms-campaign-launch"><h2>Your campaign performance</h2><p>Based on saved figures, not live platform analytics.</p>'+summary+(next?'<p><strong>Next:</strong> Record results for '+e(next.name)+'.</p>'+btn('Record campaign results','performance-open:'+next.id,'primary'):btn('View campaigns','nav:campaigns','primary'))+'</section>'+dexPerformanceFocus()+panel('Campaign results',p.records.length?p.records.map(r=>'<article class="ms-performance-card"><h3>'+e(r.name)+'</h3><p>'+e(r.comparable?'Reporting scope confirmed':'Incomplete reporting context')+'</p><small>'+e(r.results.from&&r.results.to?date(r.results.from)+' – '+date(r.results.to):'Reporting period not recorded')+'</small>'+metricsTiles(r.results)+btn('Review campaign','performance-open:'+r.id,'primary')+'</article>').join(''):'<p>No campaign figures recorded yet.</p>')+(missing.length?campaignTools('Campaigns awaiting results',missing.map(x=>'<div class="ms-campaign-row"><strong>'+e(x.name)+'</strong>'+btn('Record results','performance-open:'+x.id,'quiet')+'</div>').join('')):'')+campaignTools('Compare promotional results',promotionalComparisonPanel())+campaignTools('Comparable cost per click','<p>Comparable reporting scope only. Lower cost does not prove higher value.</p>'+(groups.length?groups.map(g=>'<section class="ms-panel"><strong>'+e(g.label)+'</strong>'+g.rows.map(r=>'<div class="ms-campaign-row"><span>'+e(r.name)+'</span><strong>'+e(money(r.metrics.cpc))+'</strong></div>').join('')+'</section>').join(''):'<p>Not enough comparable records yet.</p>'))+campaignTools('Learn from previous campaigns',p.records.map(r=>'<div class="ms-panel"><strong>'+e(r.name)+'</strong><ul>'+M.performanceAdvice(state.campaigns.find(c=>c.id===r.id)).map(z=>'<li>'+e(z)+'</li>').join('')+'</ul></div>').join('')||'<p>Record results to receive guidance.</p>');
 }
 function performancePage(){const p=M.performance(state.campaigns),groups=M.compareGroups(p.records);if(front)return mobilePerformancePage(p,groups);return panel('Your campaign performance',`<p>Recorded campaign results only.</p><div class="ms-metrics-grid"><div><small>Campaigns measured</small><strong>${p.recorded}</strong></div><div><small>Scope confirmed</small><strong>${p.verified.length}</strong></div><div><small>No results yet</small><strong>${p.unmeasured}</strong></div></div>`,'ms-guide')+dexPerformanceFocus()+panel('Campaign results',p.records.length?p.records.map(r=>`<div class="ms-panel"><h3>${e(r.name)}</h3><p>${e(r.type||'Campaign')} · ${e(r.comparable?'Scope confirmed':'Incomplete reporting context')}</p>${metricsTiles(r.results)}${btn('Review campaign','performance-open:'+r.id,'primary')}</div>`).join(''):'<p>No campaign figures recorded. Open a campaign and save results when you have platform reports.</p>'+btn('View campaigns','nav:campaigns'))+promotionalComparisonPanel()+campaignTools('Comparable cost per click',`<p>Comparable reporting scope only. Lower cost does not prove higher value.</p>${groups.length?groups.map(g=>`<section class="ms-panel"><strong>${e(g.label)}</strong>${g.rows.map(r=>`<div class="ms-campaign-row"><span>${e(r.name)}</span><strong>${e(money(r.metrics.cpc))}</strong></div>`).join('')}</section>`).join(''):'<p class="ms-muted">Not enough comparable campaign records yet. Record consistent reporting periods and outbound link clicks.</p>'}`)+campaignTools('Learn from previous campaigns',p.records.length?p.records.map(r=>{const x=state.campaigns.find(c=>c.id===r.id);return `<div class="ms-panel"><strong>${e(r.name)}</strong><ul>${M.performanceAdvice(x).map(z=>'<li>'+e(z)+'</li>').join('')}</ul></div>`;}).join(''):'<p>Recommendations appear as you record real results.</p>');}
-function review(x){const r={...M.targetSuggestion(x),...(x.results||{})};return (front?panel('Results at a glance','<p class="ms-muted">'+(M.measured(x.results||{})?'Your last saved report.':'No results recorded yet. Add the figures below.')+'</p>'+metricsTiles(x.results||{}),'ms-mobile-result-overview'):'')+panel('Record actual results',`<p>Use platform reports. Leave unknown figures blank; avoid double counting.</p><details><summary>Help with results</summary>${lessonMarkup('results',true)}</details><details><summary>Where do I find these figures?</summary><p>Open the analytics or insights area of the platform you promoted on. Views or impressions describe how often content was viewed or shown, link clicks describe visits to a destination, and conversions describe recorded actions such as sales or enquiries. Use the same reporting period and avoid adding overlapping counts.</p></details><form id="ms-results-form">${measurementInputs(r)}<details class="ms-result-target"><summary>Numerical target (optional)</summary>${select('Target metric','targetMetric',['Not specified','views','clicks','conversions'],r.targetMetric||'Not specified')}${choiceField('Target value','target',r.target,'min="0" max="1000000000" step="1"','number')}</details>${area('What worked?','worked',r.worked,'maxlength="3000"')}${smartWriteButton('results','Analyse these figures and suggest improvements')}${choiceField('What will you improve?','improve',r.improve,'maxlength="3000"','textarea',false,[],'learning',true)}${submit('Save results')}</form>${front?'':metricsTiles(r)}`)+experimentPanel(x)+lessons(x)+breakdown(x)+campaignTools('Additional results guidance',assistantCard('review'))+tasks(x,'review')+stepEnd(x,'review');}
+function review(x){const r={...M.targetSuggestion(x),...(x.results||{})};return (front?panel('Results at a glance','<p class="ms-muted">'+(M.measured(x.results||{})?'Your last saved report.':'No results recorded yet. Add the figures below.')+'</p>'+metricsTiles(x.results||{}),'ms-mobile-result-overview'):'')+panel('Record actual results',`<p>For posts sent through Buffer, check Dex’s weekly review for available stats. Use platform reports or website analytics for outbound clicks and sales. Leave unknown figures blank; avoid double counting.</p><details><summary>Help with results</summary>${lessonMarkup('results',true)}</details><details><summary>Where do I find these figures?</summary><p>Open the analytics or insights area of the platform you promoted on. Views or impressions describe how often content was viewed or shown, link clicks describe visits to a destination, and conversions describe recorded actions such as sales or enquiries. Use the same reporting period and avoid adding overlapping counts.</p></details><form id="ms-results-form">${measurementInputs(r)}<details class="ms-result-target"><summary>Numerical target (optional)</summary>${select('Target metric','targetMetric',['Not specified','views','clicks','conversions'],r.targetMetric||'Not specified')}${choiceField('Target value','target',r.target,'min="0" max="1000000000" step="1"','number')}</details>${area('What worked?','worked',r.worked,'maxlength="3000"')}${smartWriteButton('results','Analyse these figures and suggest improvements')}${choiceField('What will you improve?','improve',r.improve,'maxlength="3000"','textarea',false,[],'learning',true)}${submit('Save results')}</form>${front?'':metricsTiles(r)}`)+experimentPanel(x)+lessons(x)+breakdown(x)+campaignTools('Additional results guidance',assistantCard('review'))+tasks(x,'review')+stepEnd(x,'review');}
 const setupProviders=[{id:'gemini',title:'Gemini',desc:'Campaign plans and writing assistance',url:'https://aistudio.google.com/apikey',model:true,example:'Suggested: gemini-3.8-flash. Check your project and free-plan eligibility; older 2.5 models may no longer be available.',colour:'blue'},{id:'groq',title:'Groq',desc:'Fast writing and optional backup',url:'https://console.groq.com/keys',model:true,example:'Default: openai/gpt-oss-20b. Check availability in your account.',colour:'purple'},{id:'cloudflare',title:'Cloudflare text',desc:'Optional writing assistance',url:'https://dash.cloudflare.com/',model:true,account:true,example:'Default: @cf/meta/llama-3.1-8b-instruct. Check availability.',colour:'orange'},{id:'cloudflare_image',title:'Cloudflare artwork',desc:'FLUX artwork and backgrounds',url:'https://dash.cloudflare.com/',account:true,example:'Cloudflare artwork shares the text connection’s credentials but has a separate Studio attempt limit. On a genuinely free-only account, choose the provider allowance instead of the three-attempt default.',colour:'teal'},{id:'pollinations_image',title:'Pollinations artwork',desc:'Optional earned-credit fallback',url:'https://enter.pollinations.ai/',example:'Use a dedicated secret key restricted to earned Quest credits, with account:usage permission and no paid balance or automatic top-ups. Studio checks the account balance before generation; access to earned credits may be restricted.',colour:'teal'},{id:'tavily',title:'Tavily',desc:'Public web research',url:'https://app.tavily.com/',colour:'green'}];
 let setupData=null,setupBusy=false,geminiModels=[];
+function launchProgress(){
+ const p=state.launchSetup||{};
+ return {step:['brand','channels','social','email','finish'].includes(p.step)?p.step:'brand',
+  social:p.social===true,email:p.email===true,done:p.done===true,paused:p.paused===true,
+  socialMode:['buffer','phone'].includes(p.socialMode)?p.socialMode:''};
+}
+const launchLink=(label,href,style='quiet')=>'<a class="ms-btn '+style+'" href="'+e(href)+'" target="_blank" rel="noopener noreferrer">'+e(label)+' ↗</a>';
+let launchAccounts=null,launchMail=null;
+function launchMailLink(step){const href=safeUrl(cfg.mailDesk);if(!href)return '';const url=new URL(href);url.searchParams.set('mail_step',step);return url.href;}
+function launchUrl(value){
+ const href=safeUrl(String(value||'').trim());if(!href)return '';
+ const u=new URL(href);return !u.username&&!u.password&&href.length<=300?href:'';
+}
+function launchTitle(step){return {brand:'Your brand and website',channels:'How do you want to promote?',social:'Set up social publishing',email:'Set up email marketing',finish:'Your setup summary'}[step];}
+function launchStatus(text){const target=root.querySelector('[data-launch-status]');if(target)target.textContent=text;}
+function launchNav(next,back){
+ return (next?btn(next[0],next[1],'primary'):'')+(back?btn('Back','launch-step:'+back,'quiet'):'')+btn('Finish later','launch-pause','text-link');
+}
+function launchShow(step=launchProgress().step,autoRead=true){
+ if(!cfg.launchWizard)return;
+ const p=launchProgress(),steps=['brand','channels',...(p.social||step==='social'?['social']:[]),...(p.email||step==='email'?['email']:[]),'finish'];
+ const currentStep=Math.max(0,steps.indexOf(step));
+ const header='<div class="ms-launch-progress"><span class="ms-eyebrow">STUDIO SETUP</span><ol aria-label="Setup progress">'+steps.map((s,i)=>'<li '+(s===step?'aria-current="step"':'')+' data-complete="'+(i<currentStep)+'">'+(i+1)+'<span> '+e(({brand:'Brand',channels:'Channels',social:'Social',email:'Email',finish:'Finish'})[s])+'</span></li>').join('')+'</ol></div>';
+ const status='<p data-launch-status role="status" aria-live="polite" class="ms-launch-status"></p>';
+ let body='',footer='';
+ if(step==='brand'){
+  const hasLogo=M.validLogoId(state.defaultLogoId),hasOptions=M.mediaCatalogue(state).some(row=>row.kind==='Logo');
+  const opts=hasOptions?logoSelect('defaultLogoId',hasLogo):'<input type="hidden" name="defaultLogoId" value="">';
+  body='<p>Use these defaults for new campaigns. Existing campaigns won’t change.</p><form id="ms-launch-brand">'+
+   field('Brand name','brand',defaultBrand(),'text','required maxlength="120"')+
+   field('Main website or shop link','site',state.defaultPromotionUrl||'','url','maxlength="300" placeholder="https://your-website.co.uk"')+
+   '<p class="ms-muted">Used as a starting link for new posts and emails. Replace it with a product or release link any time.</p>'+
+   '<div class="ms-launch-card">'+(hasLogo?'<p><strong>Saved logo selected</strong></p>':'')+
+   opts+'<label class="ms-field"><span>Upload a new logo (optional)</span><input name="logo" type="file" accept="image/png,image/jpeg,image/webp"></label><small class="ms-muted">Use a logo you have permission to use. Transparent PNG works well.</small></div>'+
+   '<details><summary>Import content from a different WordPress site?</summary>'+field('WordPress site for imports','source',state.sourceWebsite||'','url','maxlength="300" placeholder="https://your-wordpress-site.co.uk"')+'<small class="ms-muted">If left blank, Studio uses your main website as its suggested import address.</small></details>'+
+   status+'</form>';
+  footer='<button class="ms-btn primary" type="submit" form="ms-launch-brand">Save &amp; continue</button>'+btn('Finish later','launch-pause','text-link');
+ }else if(step==='channels'){
+  body='<p>Pick one or both. You can also skip both and add them later.</p><form id="ms-launch-channels"><div class="ms-launch-picks"><label><input type="checkbox" name="social" '+(p.social?'checked':'')+'><span><strong>Social media</strong><small>Use Buffer or publish from your phone.</small></span></label><label><input type="checkbox" name="email" '+(p.email?'checked':'')+'><span><strong>Email marketing</strong><small>Collect signups and test a newsletter.</small></span></label></div></form>';
+  footer='<button class="ms-btn primary" type="submit" form="ms-launch-channels">Continue</button>'+launchNav(null,'brand');
+ }else if(step==='social'){
+  const rows=launchAccounts?.rows,orgs=launchAccounts?.orgs,org=launchAccounts?.org;
+  body='<p>Buffer can schedule approved posts to your connected accounts. If you prefer, use your phone and skip Buffer.</p>'+
+   (rows?'<div class="ms-launch-card"><strong>'+e(rows.length?rows.length+' supported account'+(rows.length===1?'':'s')+' found':'No supported accounts found')+'</strong>'+
+    (rows.length?'<ul>'+rows.map(ch=>'<li>'+e(ch.name)+' <small>· '+e(ch.service)+' · '+(pubDelivery(ch)==='automatic'?'Automatic':ch.hasActiveMemberDevice?'Phone reminder':'Needs Buffer mobile setup')+'</small></li>').join('')+'</ul>':'<p>Connect a Facebook Page, Instagram account or TikTok account in Buffer, then check again.</p>')+'</div>':'')+
+   (orgs?.length>1?'<form id="ms-launch-org"><label class="ms-field"><span>Buffer workspace</span><select name="org">'+orgs.map(o=>'<option value="'+e(o.id)+'" '+(org===o.id?'selected':'')+'>'+e(o.name)+'</option>').join('')+'</select></label>'+submit('Check this workspace')+'</form>':'')+
+   (!rows?.length?btn('Check an existing Buffer connection','launch-buffer-check','primary'):'')+
+   '<details '+(rows&&!rows.length?'open':'')+'><summary>New to Buffer? Connect in three steps</summary><ol class="ms-launch-steps"><li><strong>Create or sign in to Buffer</strong>'+launchLink('See Buffer plans','https://buffer.com/pricing')+'</li><li><strong>Connect your social accounts</strong>'+launchLink('Open Buffer to add channels','https://publish.buffer.com/')+' <small>Choose a Facebook Page or your professional Instagram account. '+launchLink('Buffer’s channel guide','https://support.buffer.com/en-us/articles/connecting-your-channels-to-buffer-HvWLgAJvL9','text-link')+'</small></li><li><strong>Create an API key</strong>'+launchLink('Open Buffer API settings','https://publish.buffer.com/settings/api')+'<small>Choose Personal Access → New Key. Give it account/channel read, post creation and asset upload permissions. Paste it below.</small></li></ol>'+
+   '<form id="ms-launch-buffer">'+field('Buffer API key','key','','password','required autocomplete="new-password" maxlength="512"')+
+   '<label class="ms-task"><input type="checkbox" name="free" value="yes" required> I’ve checked my Buffer plan and limits.</label>'+submit('Save key & check accounts')+'</form></details>'+status;
+  const usable=rows?.some(ch=>pubDelivery(ch)==='automatic'||ch.hasActiveMemberDevice);
+  body+='<details class="ms-launch-alternatives"><summary>Other social options</summary>'+(usable?btn('Use my phone instead','launch-social:phone','quiet'):'')+btn('Skip social setup','launch-social:','quiet')+'</details>';
+  footer=launchNav(usable?['Use these Buffer accounts','launch-social:buffer']:['Use my phone instead','launch-social:phone'],'channels');
+ }else if(step==='email'){
+  const href=launchMailLink(canConfigure?'setup':'compose');
+  body='<p>'+ (canConfigure?'Set up signups and review delivery limits in Email marketing. Then send a private preview to check it arrives in your own inbox.':'You can draft and test a newsletter. The site administrator manages signup placement and sending to subscribers.')+'</p>'+
+   '<div class="ms-launch-card"><ul><li>Signup form: <strong>'+(launchMail?launchMail.signups?'Enabled':'Not enabled':'Not checked')+'</strong></li><li>Subscriber sends: <strong>'+(launchMail?launchMail.sending?'Limits configured':'Not enabled':'Not checked')+'</strong></li><li>Inbox delivery: <strong>Check with a private test</strong></li></ul></div>'+
+   (href?launchLink(canConfigure?'Open newsletter setup':'Open email composer',href,'primary'):'')+
+   '<p class="ms-muted">Opens in a new tab. Return here after saving, then check your settings.</p>'+btn('Recheck email settings','launch-mail-check','quiet')+status;
+  footer=launchNav(['Continue to summary','launch-step:finish'],p.social?'social':'channels');
+ }else{
+  body='<p>Start with a draft when you’re ready. This setup doesn’t send emails or schedule social posts.</p><div class="ms-launch-card"><ul><li><strong>'+e(defaultBrand())+'</strong> · '+(M.validLogoId(state.defaultLogoId)?'Logo saved':'No default logo')+(state.defaultPromotionUrl?' · Website saved':'')+'</li>'+(p.social?'<li>Social: '+(p.socialMode==='buffer'?'Buffer accounts checked':p.socialMode==='phone'?'Publish from your phone':'Not connected')+'</li>':'')+(p.email?'<li>Email: '+(launchMail?.sending?'Sending limits configured; test your inbox before sending':'Draft and test available; check signup and sending settings')+'</li>':'')+'</ul></div>';
+  footer=launchNav(['Finish setup','launch-finish'],p.email?'email':p.social?'social':'channels');
+ }
+ show(launchTitle(step),header+body,footer,{lesson:false,simpleGuide:true,launchStep:step});
+ if(step==='email'&&autoRead&&!launchMail)queueMicrotask(launchCheckMail);
+ if(step==='brand'&&M.validLogoId(state.defaultLogoId)){
+  const ref=modal;loadMedia(state.defaultLogoId).then(data=>{if(modal!==ref)return;const card=root.querySelector('#ms-launch-brand .ms-launch-card');const img=document.createElement('img');img.className='ms-launch-logo';img.alt='Saved brand logo';img.src=data.data;card?.prepend(img);}).catch(()=>{});
+ }
+}
+async function launchSaveStep(step,changes={}){
+ if(busy||dirty||err||!modal?.launchStep||publishingBusy)return;
+ state.launchSetup={...launchProgress(),...changes,step,paused:false};
+ await confirmedChange(()=>launchShow(step));
+}
+async function launchBrandSave(f,d){
+ if(!modal?.launchStep||busy||dirty||err||mediaSaving)return;
+ const name=d.brand.trim(),site=launchUrl(d.site),source=launchUrl(d.source);
+ if(!name||d.site.trim()&&!site||d.source.trim()&&!source){launchStatus('Enter a brand name and check the website links. Use http or https with no login details.');return;}
+ const logos=M.mediaCatalogue(state).filter(r=>r.kind==='Logo');
+ let id=logos.some(r=>r.id===d.defaultLogoId)?d.defaultLogoId:'';
+ const file=f.elements.logo.files[0],ref=modal;
+ if(file){
+  mediaSaving=true;lockMediaForm(f,true);launchStatus('Saving your private logo…');
+  try{id=await storeMedia(await window.DTRMSArt.readFile(file));if(modal!==ref)return;}
+  catch(ex){if(modal===ref)launchStatus(ex.message);return;}
+  finally{mediaSaving=false;if(f.isConnected)lockMediaForm(f,false);}
+ }
+ if(modal!==ref)return;
+ state.brand=name;state.defaultLogoId=id;state.defaultPromotionUrl=site;state.sourceWebsite=source;
+ await launchSaveStep('channels');
+}
+async function launchBufferCheck(f=null,d={},organization=''){
+ if(modal?.launchStep!=='social'||publishingBusy)return;
+ const ref=modal;publishingBusy=true;if(f)lockMediaForm(f,true);launchStatus('Checking Buffer. Nothing will be scheduled…');
+ try{
+  let orgs=launchAccounts?.orgs||[];
+  if(!organization){
+   const result=await request('dtrms_pub_settings',f?{key:d.key,free:d.free,verify:'yes'}:{});
+   if(modal!==ref)return;if(f)f.elements.key.value='';
+   if(!result.connected){launchStatus('No saved key yet. Open “New to Buffer?” for the three steps.');return;}
+   orgs=result.organizations||((await request('dtrms_pub_orgs',{})).organizations||[]);
+   if(modal!==ref)return;
+   organization=orgs.length===1?orgs[0].id:launchAccounts?.org||'';
+  }
+  const channels=organization?(await request('dtrms_pub_channels',{org:organization})).channels||[]:null;
+  if(modal!==ref)return;
+  launchAccounts={orgs,org:organization,rows:channels?.filter(c=>['facebook','instagram','tiktok'].includes(c.service))||null};
+  launchShow('social');
+  if(orgs.length===0)launchStatus('No Buffer workspace found. Open Buffer and connect a social account first.');
+  else if(!organization)launchStatus('Choose the Buffer workspace that contains your social accounts.');
+ }catch(ex){if(modal===ref)launchStatus(ex.message);}
+ finally{publishingBusy=false;if(f?.isConnected)lockMediaForm(f,false);}
+}
+async function launchCheckMail(){
+ if(modal?.launchStep!=='email'||launchCheckMail.busy)return;
+ const ref=modal;launchCheckMail.busy=true;launchStatus('Checking newsletter settings…');
+ try{const data=await request('dtrms_launch_status',{});if(modal!==ref)return;launchMail=data;launchShow('email',false);launchStatus('Saved settings checked. No email was sent.');}
+ catch(ex){if(modal===ref)launchStatus(ex.message);}finally{launchCheckMail.busy=false;}
+}
+async function launchLeave(finish){
+ const step=modal?.launchStep;
+ if(!step||busy||dirty||err||mediaSaving||publishingBusy||!await close())return;
+ const p=launchProgress();
+ state.launchSetup={...p,step,done:finish||p.done,paused:!finish};state.welcome=true;
+ await confirmedChange(()=>{
+  if(!finish)return;
+  const options=(p.social||!p.email?btn('Create a campaign','new','primary'):'')+
+   (p.email&&cfg.mailDesk?launchLink('Write your first email',launchMailLink('compose'),p.social?'quiet':'primary'):'')+btn('Explore Studio','close','quiet');
+  show('You’re ready to create a draft','<p>Review every draft before publishing. You can return to guided setup from More or Help &amp; settings.</p>',options,{lesson:false,simpleGuide:true});
+ });
+}
+
 function onboarding(){return state.onboarding&&typeof state.onboarding==='object'?state.onboarding:{stage:'new',index:0};}
 function guidedSetupActive(){return canConfigure&&onboarding().stage==='connections';}
 function startOnboarding(){close(true);state.onboarding={stage:'connections',index:0};save();go('setup');setupLoad();}
@@ -3026,12 +4858,131 @@ async function refreshAIAvailability(){
  const b=root.querySelector('[data-action="ai-availability-check"]'),s=root.querySelector('#ms-ai-availability-status');if(!b||!s||b.disabled)return;b.disabled=true;s.textContent='Checking enabled services…';
  try{const data=await request('dtrms_provider_status',{});if(!data?.providers)throw Error('No service status returned. Try again.');if(!s.isConnected)return;s.textContent=writing().length?'AI writing available: '+writing().map(p=>providerLabels[p]).join(', ')+'.':'Free guidance available. No writing service is ready at the moment.';const usage=root.querySelector('#ms-ai-usage-list');if(usage)usage.innerHTML=settingsAIUsage();}catch(ex){if(s.isConnected)s.textContent=ex.message;}finally{if(b.isConnected)b.disabled=false;}
 }
+function showPublicHeaderMark(){
+ const frame=root.querySelector('[data-app-icon]');if(!frame)return;
+ const url=safeUrl(cfg.publicAppMark||'');frame.hidden=true;
+ frame.onload=()=>{if(frame.getAttribute('src')===url)frame.hidden=false;};
+ frame.onerror=()=>{frame.hidden=true;};
+ if(url)frame.src=url;else frame.removeAttribute('src');
+}
+const iconImages=new WeakMap();
+async function readBrandImage(file){
+ if(file.size>5500000)throw Error('Choose an image under 5.5 MB.');
+ const bytes=new Uint8Array(await file.slice(0,12).arrayBuffer()),prefix=String.fromCharCode(...bytes);
+ const type=prefix.startsWith('\x89PNG\r\n\x1a\n')?'image/png':bytes[0]===255&&bytes[1]===216&&bytes[2]===255?'image/jpeg':prefix.startsWith('RIFF')&&prefix.slice(8)==='WEBP'?'image/webp':'';
+ if(!type)throw Error('Choose a PNG, JPEG or WebP image.');
+ const art=window.DTRMSArt;return art.imageFromData(await art.readFile(new Blob([file],{type})));
+}
+function preparePublicIcon(file){
+ if(!iconImages.has(file))iconImages.set(file,(async()=>{
+  const img=await readBrandImage(file),canvas=document.createElement('canvas');
+  try{
+   canvas.width=canvas.height=512;
+   const w=img.naturalWidth,h=img.naturalHeight,ratio=360/Math.max(w,h);
+   canvas.getContext('2d').drawImage(img,(512-w*ratio)/2,(512-h*ratio)/2,w*ratio,h*ratio);
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+   if(!blob)throw Error('This image could not be prepared. Try a different one.');
+   return {blob,preview:canvas.toDataURL('image/png')};
+  }finally{canvas.width=canvas.height=1;}
+ })());
+ return iconImages.get(file);
+}
+function installedIconSettings(){
+ const icon=cfg.installIcon;if(!canConfigure||!icon)return '';
+ return panel('Android app icon & launch screen',`<p>Set the icon Android uses and the colour behind it. The saved icon also appears beside the Studio name.</p><form id="ms-install-icon"><div class="ms-install-preview" data-install-preview style="background:${e(studioColour(icon.colour,'#0b4430'))}" aria-label="Android launch preview"><img src="${e(icon.preview)}" alt="Android app icon"></div><label class="ms-field"><span>Home-screen icon</span><select name="mode"><option value="built-in" ${icon.mode==='built-in'?'selected':''}>Built-in Studio icon</option><option value="upload" ${icon.mode==='upload'?'selected':''}>Upload a Studio icon</option>${icon.siteAvailable?'<option value="site" '+(icon.mode==='site'?'selected':'')+'>Use the WordPress Site Icon</option>':''}</select></label><div data-install-upload ${icon.mode==='upload'?'':'hidden'}><label class="ms-field"><span>${icon.hasUpload?'Replace icon image':'Choose icon image'}</span><input type="file" name="artwork" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"></label></div>${field('Android launch background','colour',studioColour(icon.colour,'#0b4430'),'color')}<p data-icon-status role="status" tabindex="-1"></p>${submit('Save Android branding')}<p class="ms-muted">Use a public brand image. The icon and launch colour apply to everyone who installs Studio from this site.</p></form>`);
+}
+async function previewInstallIcon(form){
+ const icon=cfg.installIcon,mode=form.elements.mode.value,art=form.elements.artwork.files[0],box=form.querySelector('[data-install-preview]'),img=box.querySelector('img'),status=form.querySelector('[data-icon-status]');
+ form.querySelector('[data-install-upload]').hidden=mode!=='upload';
+ box.style.background=studioColour(form.elements.colour.value,'#0b4430');
+ const original=mode==='site'&&icon.sitePreview?icon.sitePreview:mode==='upload'&&icon.hasUpload?icon.preview:icon.defaultIcon;
+ if(mode!=='upload'||!art){img.src=original;status.textContent='Preview only. Tap Save Android branding to apply.';return;}
+ status.textContent='Preparing your chosen icon…';
+ const current=()=>form.isConnected&&form.elements.artwork.files[0]===art&&form.elements.mode.value==='upload'&&!form.querySelector('button').disabled;
+ try{
+  const data=await preparePublicIcon(art);
+  if(current()){img.src=data.preview;status.textContent='New icon ready. Tap Save Android branding to apply.';}
+ }catch(ex){if(current()){img.src=original;status.textContent=ex.message+' The saved icon has not changed.';}}
+}
+async function saveInstallIcon(form,d){
+ if(!canConfigure||!cfg.installIcon)return;
+ const button=form.querySelector('button'),status=form.querySelector('[data-icon-status]');if(!button||button.disabled)return;
+ const art=form.elements.artwork.files[0];
+ if(d.mode==='upload'&&!art&&!cfg.installIcon.hasUpload){status.textContent='Choose an image to use as the Android icon.';return;}
+ lockMediaForm(form,true);status.textContent='Saving Android branding…';
+ try{
+  const payload={mode:d.mode,colour:d.colour,barAccent:studioColour(state.studioTheme?.accent)};
+  if(d.mode==='upload'&&art)payload.artwork=(await preparePublicIcon(art)).blob;
+  cfg.installIcon=await request('dtrms_install_icon_save',payload);
+  cfg.publicAppMark=cfg.installIcon.mark||'';
+  showPublicHeaderMark();
+  hydrateSplashSettings();
+  if(form.isConnected){
+   const section=form.closest('.ms-panel'),replacement=document.createElement('div');
+   replacement.innerHTML=installedIconSettings();section.replaceWith(replacement.firstElementChild);
+   const next=root.querySelector('[data-icon-status]');
+   next.textContent='Saved. If Android keeps the old icon or bottom bar, reinstall the Studio web app from Chrome.';
+   next.focus({preventScroll:true});
+  }
+ }catch(ex){if(form.isConnected)status.textContent=ex.message;}finally{if(form.isConnected)lockMediaForm(form,false);}
+}
+function splashArtworkSettings(){
+ const id=M.validLogoId(state.splashArtworkId),colour=studioColour(state.splashBackground,'');
+ return panel('Studio splash artwork',`<p>Choose the artwork and background Studio shows after Android’s launch screen.</p><div class="ms-launch ms-splash-preview" data-splash-preview aria-label="Studio splash preview"><img class="ms-launch-art" alt="" hidden><h4>DTR Marketing Studio</h4><p>Opening your workspace…</p></div><form id="ms-splash-form">${field('Studio splash background','splashBackground',colour||'#0b4833','color')}<label class="ms-check ms-splash-default"><input name="themeColour" type="checkbox" ${colour?'':'checked'}> Use Studio theme colour</label><label class="ms-field"><span>${id?'Replace splash artwork':'Import splash artwork'}</span><input name="artwork" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"></label><p data-splash-status role="status"></p>${submit('Save Studio splash')}${id?'<button class="ms-btn quiet" type="submit" value="remove">Use brand logo instead</button>':''}</form>`);
+}
+function renderSplashColour(form){
+ const preview=root.querySelector('[data-splash-preview]');if(!preview)return;
+ const colour=form?.elements.themeColour.checked?'':studioColour(form?.elements.splashBackground.value,'');
+ if(colour){
+  preview.style.setProperty('--splash-bg',colour);
+  preview.style.setProperty('--splash-ink',themeLuminance(themeRGB(colour))>.179?'#000000':'#ffffff');
+ }else{preview.style.removeProperty('--splash-bg');preview.style.removeProperty('--splash-ink');}
+}
+function hydrateSplashSettings(){
+ const preview=root.querySelector('[data-splash-preview]');if(!preview)return;
+ renderSplashColour(root.querySelector('#ms-splash-form'));
+ const custom=M.validLogoId(state.splashArtworkId),logo=M.validLogoId(state.defaultLogoId);
+ const showMark=()=>{const img=preview.querySelector('img'),url=safeUrl(cfg.publicAppMark||'');if(url){preview.classList.remove('ms-splash-uses-logo');img.onload=()=>{img.hidden=false;};img.onerror=()=>{img.hidden=true;};img.src=url;}};
+ const fallback=()=>{preview.classList.add('ms-splash-uses-logo');showLogoIn(preview,logo,showMark);if(!logo)showMark();};
+ preview.classList.remove('ms-splash-uses-logo');
+ if(!custom){fallback();return;}
+ showLogoIn(preview,custom,()=>{const status=preview.parentElement?.querySelector('[data-splash-status]');if(status)status.textContent='Custom artwork is unavailable. Studio will use your brand logo or the default icon.';fallback();});
+}
+async function saveSplashArtwork(form,remove){
+ if(busy||dirty||err||mediaSaving)return;
+ const status=form.querySelector('[data-splash-status]'),file=form.elements.artwork.files[0];
+ const colour=form.elements.themeColour.checked?'':studioColour(form.elements.splashBackground.value,'');
+ mediaSaving=true;lockMediaForm(form,true);
+ try{
+  let id=remove?'':M.validLogoId(state.splashArtworkId);
+  if(!remove&&file){
+   status.textContent='Preparing your splash artwork…';
+   const image=await readBrandImage(file),canvas=document.createElement('canvas');
+   let edge=640,data='';
+   try{while(edge>=200){
+    const scale=Math.min(1,edge/Math.max(image.naturalWidth,image.naturalHeight));
+    canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#162333';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+    data=canvas.toDataURL('image/jpeg',.79);
+    if(data.startsWith('data:image/jpeg;base64,')&&data.length<=80000)break;
+    edge=Math.floor(edge*.75);
+   }}finally{canvas.width=canvas.height=1;}
+   if(edge<200)throw Error('Studio could not prepare this image. Try a different one.');
+   if(!form.isConnected)return;
+   status.textContent='Saving your artwork privately…';id=await storeMedia(data);
+  }
+  if(!form.isConnected)return;
+  state.splashArtworkId=id;state.splashBackground=colour;
+  await confirmedChange(()=>studioAlert(remove?'Default splash artwork restored.':'Studio splash saved. It will appear the next time Studio opens.'));
+ }catch(error){if(form.isConnected)status.textContent=error.message;}finally{mediaSaving=false;if(form.isConnected)lockMediaForm(form,false);}
+}
 function settings(){
- return panel('Brand',`<form id="ms-settings-form">${field('Brand name','brand',defaultBrand(),'text','required maxlength="120"')}${logoSelect('defaultLogoId',M.validLogoId(state.defaultLogoId))}<p class="ms-muted">Default logo applies to new campaigns only.</p>${btn('Add a logo','logo-upload','quiet')}<div class="ms-theme-fields">${field('Brand colour','accent',studioColour(state.studioTheme?.accent),'color')}${field('Background tint','background',studioColour(state.studioTheme?.background,'#f1f5f9'),'color')}${field('Text colour','textColour',studioColour(state.studioTheme?.text,'#162333'),'color')}</div><div class="ms-appearance-preview"><strong>Studio appearance</strong><p>Navigation, headings, buttons and the launch screen follow your colours.</p><span class="ms-btn primary" aria-hidden="true">Primary action</span><span class="ms-btn quiet" aria-hidden="true">Secondary action</span></div><p class="ms-muted">Text and button colours are adjusted for readability. Artwork and warning colours stay unchanged. Your phone may retain the old installed icon until you reinstall Studio.</p>${submit('Save settings')}</form>`)
+ return (cfg.launchWizard?panel('Guided setup','<p>Review your brand, website and publishing connections.</p>'+btn('Open guided setup','launch-open','primary')):'')+panel('Brand',`<form id="ms-settings-form">${field('Brand name','brand',defaultBrand(),'text','required maxlength="120"')}${logoSelect('defaultLogoId',M.validLogoId(state.defaultLogoId))}<div class="ms-brand-logo-preview" data-brand-logo-preview role="status"><img alt="Brand logo preview" hidden><span data-logo-fallback></span></div><p class="ms-muted">Shown in Studio and on its opening screen by default. Existing campaign artwork stays the same.</p>${btn('Add a logo','brand-logo-upload','quiet')}${studioThemeSettings()}<div class="ms-theme-fields">${field('Brand colour','accent',studioColour(state.studioTheme?.accent),'color')}${field('Background tint','background',studioColour(state.studioTheme?.background,'#f1f5f9'),'color')}${field('Text colour','textColour',studioColour(state.studioTheme?.text,'#162333'),'color')}</div><label class="ms-field"><span>Section colours</span><select name="sections" aria-label="Section colours"><option value="sections">Colourful sections</option><option value="brand" ${state.studioTheme?.sections==='brand'?'selected':''}>Use my brand colour throughout</option></select></label></details><div class="ms-appearance-preview"><strong>Studio appearance</strong><p>Live preview. Studio adjusts text contrast for readability.</p><div class="ms-appearance-actions"><span class="ms-btn primary" aria-hidden="true">Primary action</span><span class="ms-btn quiet" aria-hidden="true">Secondary action</span></div></div>${submit('Save settings')}</form>`)
+ +(front?installedIconSettings()+splashArtworkSettings():'')
  +panel('AI services',`<p id="ms-ai-availability-status" role="status">${writing().length?'AI writing available.':'Free guidance available.'}</p>${btn('Check AI availability','ai-availability-check','quiet')}${canConfigure?btn('Open AI configuration wizard','nav:setup','primary'):'<p>Your administrator manages AI services.</p>'}${guidedSetupActive()?btn('Return to guided AI setup','nav:setup'):''}${guidedSetupActive()?btn('Finish guided setup','onboarding-finish','quiet'):''}<details data-tool-group="settings-ai-usage"><summary>AI usage and billing</summary><div id="ms-ai-usage-list">${settingsAIUsage()}</div><p class="ms-muted">Last checked usage counts Studio attempts, not provider credits. Local limits do not guarantee free use. AI receives campaign details on request, not private contact lists or notes.</p></details>`)
  +((front||cfg.releaseCheck===true)&&appVersionValid(cfg.version)?panel('App updates',`<p id="ms-app-update-status" role="status"></p>${cfg.releaseCheck===true?'<p id="ms-release-status" role="status"></p>':''}${btn('Check for updates','app-update-check','quiet')}<p class="ms-muted">Published plugin updates require an authorised administrator. Studio refreshes an already installed version when safe.</p>`):'')
-  +panel('Website source',`<form id="ms-website-preferences">${field('Default public WordPress website','sourceWebsite',state.sourceWebsite||'','url','maxlength="300" placeholder="https://darktrooperrecordings.co.uk"')}<p class="ms-muted">Leave empty to use this WordPress site. No credentials are stored.</p>${submit('Save website address')}</form>`)+panel('Creation defaults',`<details data-tool-group="settings-creation"><summary>Preferred platforms &amp; creative style</summary>${creationPreferencesForm()}</details>`)
- +panel('Publishing',btn('Connect social publishing','pub-setup','quiet')+`<details data-tool-group="settings-publishing"><summary>Publishing preferences</summary>${publishingPreferencesForm()}</details>`)
+  +panel('Website source',`<form id="ms-website-preferences">${field('Default public WordPress website','sourceWebsite',state.sourceWebsite||'','url','maxlength="300" placeholder="https://darktrooperrecordings.co.uk"')}<p class="ms-muted">Leave empty to use your main website as the suggestion, or paste a different address when importing. No credentials are stored.</p>${submit('Save website address')}</form>`)+panel('Creation defaults',`<details data-tool-group="settings-creation"><summary>Preferred platforms &amp; creative style</summary>${creationPreferencesForm()}</details>`)
+ +panel('Publishing',btn('Connect social publishing','pub-setup','quiet')+btn('Automatic Buffer figures','buffer-figures','quiet')+`<details data-tool-group="settings-publishing"><summary>Publishing preferences</summary>${publishingPreferencesForm()}</details>`)
  +panel('Media library',btn('Open media library','nav:library','quiet')+`<details data-tool-group="settings-storage"><summary>Storage and cleanup</summary><p>Images: 100 files / 30 MB per user; 5.5 MB per image. Unused images can be removed after one day.</p>${btn('Clear unused artwork','media-cleanup','quiet')}<p>Audio and video: 40 MB per track, 16 MB per finished clip, 160 MB per user.</p>${btn('Clear unused audio and video','av-cleanup','quiet')}</details>`)
  +`<details class="ms-panel ms-support-tools" data-tool-group="settings-support"><summary>Backup &amp; support</summary><p>Studio version ${e(cfg.version||'Unknown')}</p><p>Keep JSON backups secure. Original media files must be downloaded separately.</p>${btn('Export workspace','export')}${btn('Show introduction','welcome')}${canConfigure?btn('Run system check','diagnostics'):''}</details>`+btn('Open help centre','nav:help','quiet');
 }
@@ -3044,15 +4995,15 @@ async function installStudio(){const prompt=installPrompt;if(!prompt){updateInst
 if(front){window.addEventListener('beforeinstallprompt',ev=>{ev.preventDefault();installPrompt=ev;if(modal?.installGuide)installStudioGuide();});window.addEventListener('appinstalled',()=>{installPrompt=null;updateInstallStatus('DTR Studio was installed. Open its home-screen icon.');});if(cfg.pwaWorker&&navigator.serviceWorker&&window.isSecureContext){const worker=new URL(cfg.pwaWorker,location.href),scope=new URL('./',worker);if(worker.origin===location.origin&&scope.pathname.endsWith('/studio/')&&location.pathname===scope.pathname)navigator.serviceWorker.register(worker.href,{scope:scope.pathname,updateViaCache:'none'}).catch(()=>{});}}
 function frontMore(){
  const group=items=>'<div class="ms-mobile-tile-grid">'+items.map(([label,dest])=>phoneTile(label,({daily:'Your next tasks',weekly:'Review the week',performance:'Track your results',library:'Images, music and video',help:'Find quick answers',training:'Learn without publishing',settings:'Personalise Studio'})[dest]||'Open tool','nav:'+dest,({daily:'tasks',weekly:'review',performance:'review',library:'library',help:'help',training:'help',settings:'campaign'})[dest]||'content')).join('')+'</div>';
- return panel('Marketing tools',group([['My daily marketing tasks','daily'],['Weekly marketing review','weekly'],['Campaign performance','performance'],['Media library','library']]))+panel('Help & settings',group([['Help centre','help'],['Practice campaign','training'],['Help & settings','settings']])+(canConfigure?'<div class="ms-front-more">'+btn('AI configuration','nav:setup','quiet')+'</div>':''))+panel('Your account','<p class="ms-muted">Signed in as <strong>'+e(cfg.name||'Marketing Studio Manager')+'</strong></p><div class="ms-front-more">'+btn(installedStudio()?'About installed app':'Install on my phone','pwa-guide','quiet')+btn('Sign out','front-logout','quiet')+'</div>');
+ return panel('Marketing tools',group([['My daily marketing tasks','daily'],['Weekly marketing review','weekly'],['Campaign performance','performance'],['Media library','library']]))+panel('Help & settings',group([['Help centre','help'],['Practice campaign','training'],['Help & settings','settings']])+(cfg.launchWizard?btn('Guided setup','launch-open','quiet'):'')+(canConfigure?'<div class="ms-front-more">'+btn('AI configuration','nav:setup','quiet')+'</div>':''))+panel('Your account','<p class="ms-muted">Signed in as <strong>'+e(cfg.name||'Marketing Studio Manager')+'</strong></p><div class="ms-front-more">'+btn(installedStudio()?'About installed app':'Install on my phone','pwa-guide','quiet')+btn('Sign out','front-logout','quiet')+'</div>');
 }
 function mobileNavIcon(kind){
  const shape={home:'<path d="m3 10 9-7 9 7v10h-6v-7H9v7H3z"/>',studio:phoneTileIcons.content,publishing:phoneTileIcons.calendar,campaigns:'<path d="M3 7V5h7l2 3h9v12H3z"/>',more:'<circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/>'}[kind];
  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+shape+'</svg>';
 }
-function frontTabs(){const campaign=['overview','plan','research','content','outreach','review','artwork','opportunities'].includes(view),active=campaign?'campaigns':view==='home'||view==='daily'?'home':['studio','batch','library'].includes(view)?'studio':view==='publishing'?'publishing':['campaigns'].includes(view)?view:'more';return `<nav class="ms-front-tabs" aria-label="Mobile navigation">${[['home','Today','⌂'],['studio','Content','▤'],['publishing','Calendar','▦'],['campaigns','Campaigns','▣'],['more','More','☰']].map(([dest,label,icon])=>`<button type="button" data-action="nav:${dest}" ${active===dest?'aria-current="page"':''}>${mobileNavIcon(dest)}<small>${label}</small></button>`).join('')}</nav>`;}
-function render(){calendarDeferred=false;stopMarketingVoice();studioTheme();const keepTitleFocus=!modal&&document.activeElement?.id==='ms-main-title';agendaObserver?.disconnect();agendaObserver=null;desktopCalendarObserver?.disconnect();desktopCalendarObserver=null;studioThumbObserver?.disconnect();studioThumbObserver=null;libraryThumbObserver?.disconnect();libraryThumbObserver=null;const x=c(),same=renderedView===view&&renderedCampaign===(x?.id||''),keepScroll=front&&same&&!modal?window.scrollY:null,expanded=same?new Map([...root.querySelectorAll('.ms-shell details[data-tool-group]')].map(el=>[el.dataset.toolGroup,el.open])):new Map();let body,title;if(view==='home'){title='Marketing Studio';body=home();}else if(view==='campaigns'){title='My campaigns';body=front?mobileCampaigns():adminCampaigns();}else if(view==='batch'){title='Campaign publishing';body=flowPage();}else if(view==='studio'){title='Content studio';body=centralStudio();}else if(view==='library'){title='Media library';body=mediaLibraryPage();}else if(view==='more'){title='More';body=frontMore();}else if(view==='daily'){title='My daily marketing tasks';body=dailyDashboard();}else if(view==='publishing'){title='Publishing calendar';body=calendarPage();}else if(view==='weekly'){title='Weekly marketing review';body=weeklyPage();}else if(view==='performance'){title='Campaign performance';body=performancePage();}else if(view==='training'){title='Practice campaign';body=trainingPage();}else if(view==='help'){title='Help centre';body=helpCentre();}else if(view==='setup'){title='AI configuration';body=setupPage();}else if(view==='settings'){title='Help & settings';body=settings();}else if(x){title='Your campaign';const inner=view==='overview'||view==='plan'?overview(x):view==='research'?research(x):view==='opportunities'?opportunityPage(x):view==='artwork'?artworkPage(x):view==='content'?content(x):view==='outreach'?outreach(x):review(x);body=headerCampaign(x)+(view!=='overview'&&view!=='plan'&&!(front&&view==='research')?stageSummary(x):'')+inner;}else{view='home';title='Marketing Studio';body=home();}root.innerHTML=`<div class="ms-shell ${front?'ms-front-shell':'ms-admin-shell'}"><header class="ms-top"><div class="ms-logo">DTR <span>/</span> MARKETING STUDIO</div><nav aria-label="Main navigation">${btn('Home','nav:home','quiet',view==='home'?'aria-current="page"':'')}${btn('Campaigns','nav:campaigns','quiet',view==='campaigns'||(x&&['overview','plan','research','content','outreach','review','artwork','opportunities'].includes(view))?'aria-current="page"':'')}${btn('Content studio','nav:studio','quiet',view==='studio'?'aria-current="page"':'')}${btn('Daily tasks','nav:daily','quiet',view==='daily'?'aria-current="page"':'')}${btn('Publishing','nav:publishing','quiet',view==='publishing'?'aria-current="page"':'')}${btn('Help','help','quiet',['help','setup','settings'].includes(view)?'aria-current="page"':'')}</nav></header>${front?frontTabs():''}${workspaceBackMarkup()}<div class="ms-titleline"><h1 id="ms-main-title" tabindex="-1">${e(title)}</h1><div class="ms-title-actions">${!front&&cfg.studioUrl?'<a class="ms-front-launch" href="'+e(cfg.studioUrl)+'" target="_blank" rel="noopener">Open Studio ↗</a>':''}${!['home','help','training'].includes(view)?btn('Screen help','screen-help','quiet'):''}${['studio','publishing','daily','weekly','performance','library'].includes(view)?btn('Ask Studio','marketing-assistant:'+(x?.id||''),'quiet'):''}<span id="ms-status" role="status" aria-live="polite" aria-atomic="true" class="ms-status"></span>${btn('Retry save','retry','quiet','id="ms-retry" hidden')}${btn('Export unsaved workspace','export','quiet','id="ms-recovery" hidden')}</div></div>${connectionMarkup()}${appUpdateMarkup()}${body}${view==='training'?'<footer class="ms-footer">Practice data only</footer>':''}</div><div id="ms-modal" class="ms-overlay" hidden></div>`;renderedView=view;renderedCampaign=x?.id||'';rememberWorkspace();for(const el of root.querySelectorAll('.ms-shell details[data-tool-group]'))if(expanded.has(el.dataset.toolGroup))el.open=expanded.get(el.dataset.toolGroup);status();drawModal();if(keepTitleFocus&&!modal)root.querySelector('#ms-main-title')?.focus({preventScroll:true});if(view==='training')trainingPreview();if(view==='publishing')hydrateCalendarPreviews();if(view==='home'&&!modal)queueMicrotask(dexRepeatDue);if(front&&view==='home')hydrateAgendaThumbs();if((front&&view==='studio')||view==='batch')hydratePhoneThumbs();if(front&&view==='library')hydrateLibraryThumbs();if(keepScroll!==null)window.scrollTo(0,keepScroll);}
-function welcome(){if(!canConfigure){show('Welcome to Studio','<p>Start with a real campaign, or practise with a fictional one. The practice guide does not publish posts or use AI credits. Your administrator manages optional AI services.</p>',btn('Start my first campaign','new','primary')+btn('Try the practice campaign','training-start')+btn('Explore first','close'),{lesson:false});return;}if(onboarding().stage!=='complete'){show('Welcome — let’s set up your marketing assistant','<p>First I’ll guide you through connecting the optional AI services. You do not need to subscribe or enter a key to use the studio.</p><p>Then we’ll practise a fictional release together, with an explanation and example for each field. Existing campaigns and practice progress are preserved.</p>',btn('Begin guided AI setup','onboarding-start','primary')+btn('Skip AI setup for now','onboarding-finish'));return;}show('Welcome to Marketing Studio','<p>Choose a guided fictional campaign or start a real promotion. You can revisit AI setup whenever you need it.</p>',btn('Try the practice campaign','training-start','primary')+btn('Start my first campaign','new')+btn('Explore first','close'));}
+function frontTabs(){const campaign=['overview','plan','research','content','outreach','review','artwork','opportunities'].includes(view),active=campaign?'campaigns':view==='home'||view==='daily'?'home':['studio','batch','library'].includes(view)?'studio':view==='publishing'?'publishing':['campaigns'].includes(view)?view:'more';return `<nav class="ms-front-tabs" aria-label="Mobile navigation">${[['home','Today','⌂'],['studio','Content','▤'],['publishing','Calendar','▦'],['dex','Dex',''],['campaigns','Campaigns','▣'],['more','More','☰']].map(([dest,label,icon])=>dest==='dex'?'<button type="button" class="ms-dex-tab" data-action="marketing-assistant" aria-label="Ask Dex" aria-haspopup="dialog"><span class="ms-dex-tab-mark">'+dexMark+'</span><small>Dex</small></button>':`<button type="button" data-action="nav:${dest}" ${active===dest?'aria-current="page"':''}>${mobileNavIcon(dest)}<small>${label}</small></button>`).join('')}</nav>`;}
+function render(){calendarDeferred=false;stopMarketingVoice();studioTheme();const keepTitleFocus=!modal&&document.activeElement?.id==='ms-main-title';agendaObserver?.disconnect();agendaObserver=null;desktopCalendarObserver?.disconnect();desktopCalendarObserver=null;studioThumbObserver?.disconnect();studioThumbObserver=null;libraryThumbObserver?.disconnect();libraryThumbObserver=null;const x=c(),same=renderedView===view&&renderedCampaign===(x?.id||''),keepScroll=front&&same&&!modal?window.scrollY:null,expanded=same?new Map([...root.querySelectorAll('.ms-shell details[data-tool-group]')].map(el=>[el.dataset.toolGroup,el.open])):new Map();let body,title;if(view==='home'){title='Marketing Studio';body=home();}else if(view==='campaigns'){title='My campaigns';body=front?mobileCampaigns():adminCampaigns();}else if(view==='batch'){title='Campaign publishing';body=flowPage();}else if(view==='studio'){title='Content studio';body=centralStudio();}else if(view==='library'){title='Media library';body=mediaLibraryPage();}else if(view==='more'){title='More';body=frontMore();}else if(view==='daily'){title='My daily marketing tasks';body=dailyDashboard();}else if(view==='publishing'){title='Publishing calendar';body=calendarPage();}else if(view==='weekly'){title='Weekly marketing review';body=weeklyPage();}else if(view==='performance'){title='Campaign performance';body=performancePage();}else if(view==='training'){title='Practice campaign';body=trainingPage();}else if(view==='help'){title='Help centre';body=helpCentre();}else if(view==='setup'){title='AI configuration';body=setupPage();}else if(view==='settings'){title='Help & settings';body=settings();}else if(x){title='Your campaign';const inner=view==='overview'||view==='plan'?overview(x):view==='research'?research(x):view==='opportunities'?opportunityPage(x):view==='artwork'?artworkPage(x):view==='content'?content(x):view==='outreach'?outreach(x):review(x);body=headerCampaign(x)+(view!=='overview'&&view!=='plan'&&!(front&&view==='research')?stageSummary(x):'')+inner;}else{view='home';title='Marketing Studio';body=home();}root.innerHTML=`<div class="ms-shell ${front?'ms-front-shell':'ms-admin-shell'}" ${front?'data-studio-view="'+e(view)+'"':''}><header class="ms-top"><div class="ms-logo">${'<span class="ms-header-brand" data-header-logo><img alt="'+e(defaultBrand()+' logo')+'" hidden><span class="ms-lettermark" data-logo-fallback>DTR</span></span><img class="ms-header-app-icon" data-app-icon alt="Studio app icon" hidden><span class="ms-wordmark">Marketing Studio</span>'}</div><nav aria-label="Main navigation">${btn('Home','nav:home','quiet',view==='home'?'aria-current="page"':'')}${btn('Campaigns','nav:campaigns','quiet',view==='campaigns'||(x&&['overview','plan','research','content','outreach','review','artwork','opportunities'].includes(view))?'aria-current="page"':'')}${btn('Content studio','nav:studio','quiet',view==='studio'?'aria-current="page"':'')}${btn('Daily tasks','nav:daily','quiet',view==='daily'?'aria-current="page"':'')}${btn('Publishing','nav:publishing','quiet',view==='publishing'?'aria-current="page"':'')}${btn('Help','help','quiet',['help','setup','settings'].includes(view)?'aria-current="page"':'')}</nav></header>${front?frontTabs():''}${workspaceBackMarkup()}<div class="ms-titleline"><h1 id="ms-main-title" tabindex="-1">${e(title)}</h1><div class="ms-title-actions">${!front&&cfg.studioUrl?'<a class="ms-front-launch" href="'+e(cfg.studioUrl)+'" target="_blank" rel="noopener">Open Studio ↗</a>':''}${!['home','help','training'].includes(view)?btn('Screen help','screen-help','quiet'):''}${!front&&['studio','publishing','daily','weekly','performance','library'].includes(view)?btn('Ask Studio','marketing-assistant:'+(x?.id||''),'quiet'):''}<span id="ms-status" role="status" aria-live="polite" aria-atomic="true" class="ms-status"></span>${btn('Retry save','retry','quiet','id="ms-retry" hidden')}${btn('Export unsaved workspace','export','quiet','id="ms-recovery" hidden')}</div></div>${connectionMarkup()}${appUpdateMarkup()}${body}${view==='training'?'<footer class="ms-footer">Practice data only</footer>':''}</div><div id="ms-modal" class="ms-overlay" hidden></div>`;renderedView=view;renderedCampaign=x?.id||'';rememberWorkspace();for(const el of root.querySelectorAll('.ms-shell details[data-tool-group]'))if(expanded.has(el.dataset.toolGroup))el.open=expanded.get(el.dataset.toolGroup);status();drawModal();if(keepTitleFocus&&!modal)root.querySelector('#ms-main-title')?.focus({preventScroll:true});if(view==='training')trainingPreview();if(view==='publishing')hydrateCalendarPreviews();if(view==='home'&&!modal)queueMicrotask(dexRepeatDue);if(front&&['home','campaigns'].includes(view))hydrateAgendaThumbs();if((front&&view==='studio')||view==='batch')hydratePhoneThumbs();if(front&&view==='library')hydrateLibraryThumbs();showLogoIn(root.querySelector('[data-header-logo]'),M.validLogoId(state.defaultLogoId));if(front)showPublicHeaderMark();if(view==='settings'){brandSettingsLogo();if(front)hydrateSplashSettings();}if(keepScroll!==null)window.scrollTo(0,keepScroll);}
+function welcome(){if(cfg.launchWizard){launchShow(launchProgress().done?'brand':launchProgress().step);return;}if(!canConfigure){show('Welcome to Studio','<p>Start with a real campaign, or practise with a fictional one. The practice guide does not publish posts or use AI credits. Your administrator manages optional AI services.</p>',btn('Start my first campaign','new','primary')+btn('Try the practice campaign','training-start')+btn('Explore first','close'),{lesson:false});return;}if(onboarding().stage!=='complete'){show('Welcome — let’s set up your marketing assistant','<p>First I’ll guide you through connecting the optional AI services. You do not need to subscribe or enter a key to use the studio.</p><p>Then we’ll practise a fictional release together, with an explanation and example for each field. Existing campaigns and practice progress are preserved.</p>',btn('Begin guided AI setup','onboarding-start','primary')+btn('Skip AI setup for now','onboarding-finish'));return;}show('Welcome to Marketing Studio','<p>Choose a guided fictional campaign or start a real promotion. You can revisit AI setup whenever you need it.</p>',btn('Try the practice campaign','training-start','primary')+btn('Start my first campaign','new')+btn('Explore first','close'));}
 function adviceEdited(){const field=root.querySelector('[name="advice-text"]');return !!(field&&modal&&field.value!==modal.originalAdvice);}
 function assistant(action,text,source='Free guide',savedId,notice=''){const x=c();if(!x||!M.titles[action])return;const output=text??M.freeAdvice(x,brand(),action);show(M.titles[action],`<p class="ms-note">${e(source)} · ${source.endsWith(' AI')?'AI suggestions are not verified live research. Review before use.':'Suggestions only — check facts and adapt to your campaign.'}</p><p id="ms-ai-status" class="ms-ai-progress" role="status" aria-live="polite">${e(notice)}</p>${area('Your suggested plan or guidance','advice-text',output,'rows="12" maxlength="16000"')}<details><summary>About AI guidance</summary><p class="ms-muted">${cfg.aiReady?'AI uses campaign details, not private contacts or notes. Provider allowances apply.':'The free guide works without AI.'}</p></details>`,btn('Save advice','save-advice','primary')+btn('Copy','copy-advice')+(writing().length?btn('Generate with AI','choose-ai'):btn('Copy external AI prompt','external-prompt'))+btn('Use free guide','free-advice')+(action==='content'||action==='outreach'?btn('Use as draft','advice-draft'):'')+(savedId?btn('Remove advice','remove-advice','danger'):''),{action,source,savedId,originalAdvice:output});}
 async function runAI(){
@@ -3090,12 +5041,16 @@ function unsavedRecovery(){let recovery=null;const allowed=['ms-campaign-form','
 function exportData(){const snapshot={...state},recovery=unsavedRecovery();if(recovery)snapshot.recovery=recovery;const blob=new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'});const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='dtr-marketing-backup-'+M.today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
 async function unsavedPage(){const f=root.querySelector('#ms-results-form[data-edited],#ms-settings-form[data-edited],#ms-training-form[data-edited],#ms-website-preferences[data-edited],#ms-creation-preferences[data-edited],#ms-publishing-preferences[data-edited]');return !f||await studioQuestion('You have unsaved changes. Continue without saving?',false,!!unsavedRecovery());}
 root.addEventListener('click',async ev=>{if(root.querySelector('.ms-confirm-dialog'))return;const b=ev.target.closest('[data-action]');if(!b||b.disabled)return;if(b.dataset.action==='screen-help'){screenHelp();return;}if(!modal&&!['session-check','app-update-check','app-update-apply','ai-availability-check'].includes(b.dataset.action)&&!b.dataset.action.startsWith('training-')&&!b.dataset.action.startsWith('multi-add:')&&!b.dataset.action.startsWith('choice-remember:')&&!['export','retry','diagnostics'].includes(b.dataset.action)&&!await unsavedPage())return;const a=b.dataset.action,i=a.indexOf(':'),op=i<0?a:a.slice(0,i),arg=i<0?'':a.slice(i+1),x=c();if(modal?.saveProgress&&busy&&!['export'].includes(op))return;switch(op){
-case 'dex-check-times':await dexSend(root.querySelector('#ms-dex-schedule'),true);break;case 'dex-space':dexSpace();break;case 'dex-prefs':dexPreferences(arg);break;case 'dex-org':{const org=modal?.dexOrgs?.[Number(arg)];if(org)await dexAccounts(modal.dexApproved,org.id);break;}case 'dex-time':dexTimeHint(Number(arg),true);break;case 'dex-fill':dexFill(Number(arg));break;case 'dex-review':await dexReview(modal?.dexItems);break;case 'dex-accounts':await dexAccounts(modal?.dexApproved);break;case 'dex-repeat':if(['week','month','off'].includes(arg))dexRepeatSave(arg);break;case 'dex-period':if(await close())show('How far ahead should Dex plan?','<p>Choose a period. You can review the ideas before Dex creates any drafts.</p><label class="ms-task"><input id="ms-dex-vertical" type="checkbox"> Include Stories and TikTok drafts</label><div class="ms-home-actions">'+btn('This week · next 7 days','autopilot','primary')+btn('Next month','dex-month','quiet')+'</div>',btn('Close','close'),{lesson:false,simpleGuide:true});break;
-case 'dex-month':case 'autopilot':{
+case 'dex-week-edit-schedule':dexWeekEditSchedule();break;case 'dex-check-times':await dexSend(root.querySelector('#ms-dex-schedule'),true);break;case 'dex-space':dexSpace();break;case 'dex-prefs':dexPreferences(arg);break;case 'dex-org':{const org=modal?.dexOrgs?.[Number(arg)];if(org)await dexAccounts(modal.dexApproved,org.id);break;}case 'dex-time':dexTimeHint(Number(arg),true);break;case 'dex-fill':dexFill(Number(arg));break;case 'dex-review':await dexReview(modal?.dexItems);break;case 'dex-accounts':await dexAccounts(modal?.dexApproved);break;case 'dex-repeat':if(['week','month','off'].includes(arg))dexRepeatSave(arg);break;case 'dex-period':if(await close())show('How far ahead should Dex plan?','<p>Choose a period. You can review the ideas before Dex creates any drafts.</p><label class="ms-task"><input id="ms-dex-vertical" type="checkbox"> Include Stories and TikTok drafts</label><div class="ms-home-actions">'+btn('This week · next 7 days','autopilot','primary')+btn('Next month','dex-month','quiet')+'</div>',btn('Close','close'),{lesson:false,simpleGuide:true});break;
+case 'dex-plan-retry':case 'dex-plan-reset':{
+ const opts=op==='dex-plan-retry'?modal?.autopilotRetry:modal?.autopilotOptions;
+ if(opts&&!opts.weekPick&&!modal.autopilotBusy&&await close(true))await autopilotOpen({...opts,shopQuery:op==='dex-plan-reset'?'':opts.shopQuery,repeatDue:null});
+ break;
+}case 'dex-month':case 'autopilot':{
  const vertical=!!root.querySelector('#ms-dex-vertical:checked');
  const options=op==='dex-month'?M.autopilotRequest('Plan next month',[],M.today()):{};
  if(await close())await autopilotOpen({...options,vertical});break;
-}case 'shop-link-issues':if(await close())await shopLinkIssues(arg);break;case 'shop-link-detail':shopLinkDetail(arg);break;case 'shop-link-edit':await editShopLinkDraft(arg);break;case 'shop-review':if(await close())await reviewShopProduct(arg);break;case 'shop-review-apply':await applyShopProductLink();break;case 'ai-availability-check':await refreshAIAvailability();break;case 'learned-preferences':reviewLearnedPreferences();break;case 'website-import':if(await close())websiteImportForm(arg==='products'?'Products':'Posts');break;case 'native-shop-reset':if(!modal?.websiteBusy)await nativeShop();break;case 'native-shop':{const q=modal?.shopQuery||'',v=modal?.shopVisibility||'All products',cat=modal?.shopCategory||'';if(await close())await nativeShop(Math.max(1,Number(arg)||1),q,v,cat);break;}case 'website-select':websiteSelect(arg);break;case 'website-new':{const r=modal?.websiteNew;if(r)marketingCampaignForm({name:r.title,type:r.type,link:r.status&&r.status!=='publish'?'':r.link,source:r,platforms:[]});break;}case 'marketing-open':if(await close()){current=arg;go('overview');}break;case 'marketing-voice':startMarketingVoice(b);break;case 'marketing-assistant':if(await close())marketingAssistant('',arg);break;case 'marketing-example':if(front)marketingAnswer(arg);else marketingAssistant(arg,modal?.marketingContext||'');break;case 'marketing-choose':{const p=modal?.marketingPlan,q=modal?.marketingQuery;if(p&&q)marketingAnswer(q,{...p,campaignId:''});break;}case 'marketing-go':await marketingGo(arg);break;case 'marketing-ai':await marketingAI();break;case 'wizard-show-next':showWizardNext();break;case 'wizard-caption-preview':setWizardCaptionPreview(!modal?.wizard?.captionPreview);break;case 'wizard-next':wizardMove(1);break;case 'wizard-back':wizardMove(-1);break;case 'wizard-later':wizardLater();break;case 'package-review':packageReview();break;
+}case 'shop-link-issues':if(await close())await shopLinkIssues(arg);break;case 'shop-link-detail':shopLinkDetail(arg);break;case 'shop-link-edit':await editShopLinkDraft(arg);break;case 'shop-review':if(await close())await reviewShopProduct(arg);break;case 'shop-review-apply':await applyShopProductLink();break;case 'ai-availability-check':await refreshAIAvailability();break;case 'learned-preferences':reviewLearnedPreferences();break;case 'website-import':if(await close())websiteImportForm(arg==='products'?'Products':'Auto');break;case 'native-shop-reset':if(!modal?.websiteBusy)await nativeShop();break;case 'native-shop':{const q=modal?.shopQuery||'',v=modal?.shopVisibility||'All products',cat=modal?.shopCategory||'';if(await close())await nativeShop(Math.max(1,Number(arg)||1),q,v,cat);break;}case 'website-select':websiteSelect(arg);break;case 'website-image':websitePreview(arg);break;case 'website-page':await websiteNextPage(arg);break;case 'website-use-link':if(modal?.websiteLink&&!modal.websiteBusy)marketingCampaignForm({link:modal.websiteLink,type:modal.websiteLinkType});break;case 'website-new':{const r=modal?.websiteNew;if(r)marketingCampaignForm({name:r.title,type:r.type,link:r.status&&r.status!=='publish'?'':r.link,source:r,platforms:[],websiteReturn:modal.websiteReturn});break;}case 'marketing-open':if(await close()){current=arg;go('overview');}break;case 'marketing-voice':startMarketingVoice(b);break;case 'marketing-assistant':if(await close()){if(b.matches('.ms-dex-tab'))b.focus({preventScroll:true});marketingAssistant('',arg);}break;case 'marketing-example':if(front)marketingAnswer(arg);else marketingAssistant(arg,modal?.marketingContext||'');break;case 'marketing-choose':{const p=modal?.marketingPlan,q=modal?.marketingQuery;if(p&&q)marketingAnswer(q,{...p,campaignId:''});break;}case 'marketing-go':await marketingGo(arg);break;case 'marketing-ai':await marketingAI();break;case 'wizard-show-next':showWizardNext();break;case 'wizard-caption-preview':setWizardCaptionPreview(!modal?.wizard?.captionPreview);break;case 'wizard-next':wizardMove(1);break;case 'wizard-back':wizardMove(-1);break;case 'wizard-review-edit':editPhotoReview(arg);break;case 'wizard-later':wizardLater();break;case 'package-review':packageReview();break;
 case 'package-create':packageCreate();break;
 case 'package-next':packageNext();break;case 'package-skip':packageNext(arg);break;case 'reuse-style':styleReview();break;
 case 'art-new':artForm();break;
@@ -3114,7 +5069,7 @@ case 'training-back':{if(root.querySelector('#ms-training-form[data-edited]')&&!
 case 'training-reset':if(await studioConfirm('Restart the fictional training and clear its practice answers? Real campaigns will not change.')){state.training=T.fresh();change();trainingHelp();}break;
 case 'training-leave':trainingLeave();break;
 case 'training-real':go('home');formCampaign();break;
-case 'close':{const statusCheck=modal?.statusCheck;if(await close()&&view==='batch'&&!statusCheck)calendarLoad();break;}case 'quick-create':if(await close())quickCreate(arg);break;case 'flow-start':if(await close())flowStart(arg==='quick');break;case 'flow-new':if(await close())flowNew({},arg==='quick');break;case 'flow-campaign':if(await close())flowPlatforms(arg);break;case 'flow-open':if(await close())openFlowBatch(arg);break;case 'flow-review':{const d=x?.drafts.find(z=>z.id===arg);if(!calendarLoaded||calendarLimited||calendarBusy){studioAlert('Check the complete saved publishing records first.');break;}if(d&&d.batchId&&!d.manualPublishedOn&&!d.manualHandoffAt&&!M.manualReminder(d)&&!calendarRecords.some(r=>r.campaign===x.id&&r.draft===d.id)){instagramForm(d,d.kind,true);modal.phoneIndividual=true;}break;}case 'new':formCampaign();break;case 'edit':if(x)formCampaign(x);break;case 'research-audience':researchAudienceForm();break;case 'app-update-check':await Promise.all([checkAppUpdate(true),checkRelease(true)]);break;case 'release-install':await installRelease();break;case 'app-update-apply':applyAppUpdate();break;case 'session-check':await renewStudioSession();break;case 'pwa-guide':installStudioGuide();break;case 'pwa-install':installStudio();break;case 'front-logout':if(busy||dirty||err){studioAlert('Save your changes before signing out.');break;}if(await close()&&await studioConfirm('Sign out of Studio?'))window.location.assign(cfg.logoutUrl);break;case 'nav':if(await close()){if(view==='help'&&arg!=='help')helpReturn=null;if(arg==='publishing'&&view!=='publishing'){calendarCampaignFilter='';}go(arg);if(['publishing','daily','weekly','studio'].includes(arg)||arg==='home'&&front&&!calendarLoaded)calendarLoad();}break;case 'dex-week-plan':if(state.campaigns.some(x=>x.id===arg))await autopilotOpen({ids:[arg]});break;case 'dex-copy':{const [cid,kind]=arg.split('|'),item=backgroundCopy.items?.find(i=>i.id===cid),copy=kind?item?.social?.[kind]:item?.copy;if(copy)await copyValue(copy,root.querySelector('[data-action="dex-copy:'+arg+'"]'));break;}case 'dex-background':await dexBackgroundChange(arg);break;case 'weekly-report':weeklyReport();break;case 'weekly-copy':if(modal?.weeklyReport)await copyValue(modal.weeklyReport,root.querySelector('[data-action="weekly-copy"]'));break;case 'weekly-download':weeklyReportDownload();break;case 'weekly-note':weeklyNote();break;case 'weekly-upcoming':dailyFilter='upcoming';go('daily');if(!calendarLoaded)calendarLoad();break;case 'phone-home-issues':case 'phone-home-manual-check':calendarCampaignFilter='';phoneCalendarFilter=op==='phone-home-manual-check'?'manual':'attention';phoneCalendarRange='agenda';go('publishing');calendarLoad();break;case 'phone-home-review':calendarCampaignFilter='';phoneCalendarFilter='attention';phoneCalendarRange='agenda';go('publishing');calendarLoad();break;case 'publish-preview':{const [cid,did]=arg.split('|'),campaign=state.campaigns.find(z=>z.id===cid),d=campaign?.drafts.find(z=>z.id===did);if(!d||!await close())break;current=cid;phonePostPreview(did);break;}case 'phone-home-preview':{const [cid,did]=arg.split('|'),campaign=state.campaigns.find(z=>z.id===cid),d=campaign?.drafts.find(z=>z.id===did);if(!d||!await close())break;current=cid;studioFilter='all';studioPlatform='all';studioQuery='';go('studio');phonePostPreview(did);break;}case 'phone-home-ready':calendarCampaignFilter='';phoneCalendarFilter='ready';phoneCalendarRange='agenda';go('publishing');calendarLoad();break;case 'phone-home-queued':calendarCampaignFilter='';phoneCalendarFilter='scheduled';phoneCalendarRange='agenda';go('publishing');calendarLoad();break;case 'phone-cal-filter':phoneCalendarFilter=arg;render();break;case 'phone-cal-range':phoneCalendarRange=arg;render();break;case 'phone-cal-preview':phoneCalendarPreview(arg,previewGallery('agenda',arg,b));break;case 'phone-cal-refresh':if(await close())await calendarRefresh(arg);break;case 'phone-cal-manual':if(await close())await calendarManual(arg);break;case 'phone-cal-draft':{const [cid,did]=arg.split('|'),campaign=state.campaigns.find(z=>z.id===cid),d=campaign?.drafts.find(z=>z.id===did);if(!d)break;current=cid;const status=phoneStatus(campaign,d);if(status.protected||!status.known){phonePostPreview(d.id,true);break;}if(M.promotionProfile(d.kind)&&!M.postReady(d)){instagramForm(d,d.kind,true);modal.phoneIndividual=true;}else draftForm(d.kind,d);break;}case 'phone-schedule':await phoneStartScheduling(arg);break;case 'pub-other-method':{if(publishingSession&&!publishingBusy){const arg=publishingSession.campaign+'|'+publishingSession.draft;if(await close(true))await publishingChoice(arg);}break;}case 'pub-check-attempt':await checkPublishingAttempt(publishingSession);break;case 'pub-return':if(publishingSession){publishingSession.uncertainChannel=null;publishingChannels(publishingSession.org,publishingSession.channels);}break;case 'pub-recover':{const item=calendarRecords.find(r=>r.key===arg);if(item?.receipt?.state==='pending'&&!item.receipt.id)showBufferRecovery(item);break;}case 'pub-resolve-absent':await resolveBufferAttempt(arg,true);break;case 'pub-resolve-link':await resolveBufferAttempt(arg,false);break;case 'calendar-load':calendarLoad();break;case 'calendar-bulk-check':await calendarBulkCheck();break;case 'calendar-bulk-stop':if(modal?.bulkChecking){modal.bulkStop=true;b.disabled=true;b.textContent='Stopping after this check…';}break;case 'calendar-refresh':calendarRefresh(arg);break;case 'calendar-filter':calendarFilter=arg;render();break;case 'mobile-deck':{const track=root.querySelector('.ms-mobile-deck-track'),card=track?.firstElementChild;if(track&&card){const amount=card.getBoundingClientRect().width+12;track.scrollBy({left:Number(arg)*amount,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}break;}case 'calendar-week':calendarWeek=arg==='0'?0:Math.max(-52,Math.min(52,calendarWeek+Number(arg)));render();break;case 'schedule-suggest':if(await close())reviewSuggestedDay(arg);break;case 'schedule-accept':await acceptSuggestedDay();break;case 'calendar-draft':calendarOpenDraft(arg);break;case 'calendar-manual':calendarManual(arg);break;case 'calendar-results':current=arg;go('review');break;case 'campaign-studio':if(state.campaigns.some(z=>z.id===arg)&&await close()){current=arg;studioFilter='all';studioPlatform='all';studioQuery='';go('studio');calendarLoad();}break;case 'campaign-calendar':if(state.campaigns.some(z=>z.id===arg)&&await close()){calendarCampaignFilter=arg;calendarFilter='priority';phoneCalendarFilter='all';phoneCalendarRange='agenda';go('publishing');calendarLoad();}break;case 'campaign-filter':if(['all','active','complete'].includes(arg)){campaignFilter=arg;updateCampaignCards();}break;case 'open':current=arg;go('overview');if(front&&!calendarLoaded&&!calendarBusy)calendarLoad();break;
+case 'close':{const statusCheck=modal?.statusCheck;if(await dismissStudioModal()&&view==='batch'&&!statusCheck)calendarLoad();break;}case 'quick-create':if(await close())quickCreate(arg);break;case 'flow-start':if(await close())flowStart(arg==='quick');break;case 'flow-new':if(await close())flowNew({},arg==='quick');break;case 'flow-campaign':if(await close())flowPlatforms(arg);break;case 'flow-open':if(await close())openFlowBatch(arg);break;case 'promotion-preflight':await openPromotionPreflight(arg);break;case 'dex-approval-check':await dexReviewedPost(arg);break;case 'flow-review':{const d=x?.drafts.find(z=>z.id===arg);if(!calendarLoaded||calendarLimited||calendarBusy){studioAlert('Check the complete saved publishing records first.');break;}if(d&&d.batchId&&!d.manualPublishedOn&&!d.manualHandoffAt&&!M.manualReminder(d)&&!calendarRecords.some(r=>r.campaign===x.id&&r.draft===d.id)){instagramForm(d,d.kind,true);modal.phoneIndividual=true;}break;}case 'new':formCampaign();break;case 'edit':if(x)formCampaign(x);break;case 'research-audience':researchAudienceForm();break;case 'app-update-check':await Promise.all([checkAppUpdate(true),checkRelease(true)]);break;case 'release-install':await installRelease();break;case 'app-update-apply':applyAppUpdate();break;case 'session-check':await renewStudioSession();break;case 'pwa-guide':installStudioGuide();break;case 'pwa-install':installStudio();break;case 'front-logout':if(busy||dirty||err){studioAlert('Save your changes before signing out.');break;}if(await close()&&await studioConfirm('Sign out of Studio?'))window.location.assign(cfg.logoutUrl);break;case 'nav':if(await close()){if(view==='help'&&arg!=='help')helpReturn=null;if(arg==='publishing'&&view!=='publishing'){calendarCampaignFilter='';}go(arg);if(['publishing','daily','weekly','studio'].includes(arg)||arg==='home'&&front&&!calendarLoaded)calendarLoad();}break;case 'dex-week-calendar':if(view==='weekly'&&!modal&&dexNext(weeklyData()).calendar===arg){calendarFromDex={calendarCampaignFilter,calendarFilter,phoneCalendarFilter,phoneCalendarRange,calendarWeek};calendarCampaignFilter='';calendarFilter=arg;phoneCalendarFilter=arg;phoneCalendarRange='agenda';calendarWeek=0;go('publishing');calendarLoad(false);}break;case 'dex-calendar-back':if(view==='publishing'&&calendarFromDex&&await close()){go('weekly');(root.querySelector('[data-dex-week] [data-action^="dex-week-calendar:"]')||root.querySelector('#ms-dex-next-title'))?.focus({preventScroll:true});}break;case 'buffer-figures':await bufferMetricsSettings(arg||'');break;case 'dex-week-figures':await dexRefreshWeeklyFigures();break;case 'dex-week-example':await dexWeekExample(arg);break;case 'dex-week-draft':await dexOpenSavedWeekDraft(arg);break;case 'dex-week-pick':await dexOpenWeekPick(arg);break;case 'dex-week-plan':if(state.campaigns.some(x=>x.id===arg))await autopilotOpen({ids:[arg]});break;case 'dex-batch-link':dexBatchLink();break;case 'dex-week-queue':if(await close())await dexWeekQueueOpen();break;case 'dex-week-buffer':await dexWeekBufferOpen();break;case 'dex-week-approve':await dexWeekApproveOpen();break;case 'dex-week-booking':await dexWeekCheckBooking();break;case 'dex-week-followup':await dexWeekFollowup();break;case 'dex-week-followup-refresh':await dexWeekFollowup(true);break;case 'dex-week-queue-mode':await dexWeekQueueUpdate(arg);break;case 'dex-week-queue-skip':{const row=modal?.dexQueueRows?.[Number(arg)];if(row&&!row.saved&&!row.skipped)await dexWeekQueueUpdate('skip',row.key);break;}case 'dex-batch':dexOpenBatch(arg);break;case 'dex-draft':await dexOpenCaption(arg);break;case 'dex-copy':{const [cid,kind]=arg.split('|'),item=dexCurrentBackgroundItems().find(i=>i.id===cid),copy=kind==='Facebook'?item?.copy:item?.social?.[kind];if(copy)await copyValue(copy,root.querySelector('[data-action="dex-copy:'+arg+'"]'));break;}case 'dex-background':await dexBackgroundChange(arg);break;case 'weekly-report':weeklyReport();break;case 'weekly-copy':if(modal?.weeklyReport)await copyValue(modal.weeklyReport,root.querySelector('[data-action="weekly-copy"]'));break;case 'weekly-download':weeklyReportDownload();break;case 'weekly-note':weeklyNote();break;case 'weekly-upcoming':dailyFilter='upcoming';go('daily');if(!calendarLoaded)calendarLoad();break;case 'phone-home-handoff':await openTodayHandoff(arg);break;case 'phone-home-issues':calendarCampaignFilter='';phoneCalendarFilter='attention';phoneCalendarRange='agenda';go('publishing');calendarLoad();break;case 'phone-home-review':calendarCampaignFilter='';phoneCalendarFilter='review';phoneCalendarRange='agenda';go('publishing');calendarLoad();break;case 'publish-preview':{const [cid,did]=arg.split('|'),campaign=state.campaigns.find(z=>z.id===cid),d=campaign?.drafts.find(z=>z.id===did);if(!d||!await close())break;current=cid;phonePostPreview(did);break;}case 'phone-home-preview':{const [cid,did]=arg.split('|'),campaign=state.campaigns.find(z=>z.id===cid),d=campaign?.drafts.find(z=>z.id===did);if(!d||!await close())break;current=cid;studioFilter='all';studioPlatform='all';studioQuery='';go('studio');phonePostPreview(did);break;}case 'phone-home-ready':calendarCampaignFilter='';phoneCalendarFilter='ready';phoneCalendarRange='agenda';go('publishing');calendarLoad();break;case 'phone-home-queued':calendarCampaignFilter='';phoneCalendarFilter='scheduled';phoneCalendarRange='agenda';go('publishing');calendarLoad();break;case 'phone-cal-reset':calendarCampaignFilter='';phoneCalendarFilter='all';phoneCalendarRange='agenda';calendarWeek=0;root.querySelector('details[data-tool-group="calendar-filters"]')?.removeAttribute('open');render();root.querySelector('.ms-agenda-tile[data-action="phone-cal-filter:all"]')?.focus({preventScroll:true});break;case 'phone-cal-filter':phoneCalendarFilter=arg;render();(root.querySelector('.ms-agenda-tile[data-action="phone-cal-filter:'+arg+'"]')||root.querySelector('.ms-agenda-statuses [data-action="phone-cal-filter:'+arg+'"]'))?.focus({preventScroll:true});break;case 'phone-cal-range':phoneCalendarRange=arg;render();root.querySelector('[data-action="phone-cal-range:'+arg+'"]')?.focus({preventScroll:true});break;case 'phone-cal-preview':phoneCalendarPreview(arg,previewGallery('agenda',arg,b));break;case 'phone-cal-refresh':if(await close())await calendarRefresh(arg);break;case 'phone-cal-manual':if(await close())await calendarManual(arg);break;case 'phone-cal-draft':{const [cid,did]=arg.split('|'),campaign=state.campaigns.find(z=>z.id===cid),d=campaign?.drafts.find(z=>z.id===did);if(!d)break;current=cid;const status=phoneStatus(campaign,d);if(status.protected||!status.known){phonePostPreview(d.id,true);break;}if(M.promotionProfile(d.kind)&&!M.postReady(d)){instagramForm(d,d.kind,true);modal.phoneIndividual=true;}else draftForm(d.kind,d);break;}case 'phone-schedule':await phoneStartScheduling(arg);break;case 'pub-other-method':{if(publishingSession&&!publishingBusy){const arg=publishingSession.campaign+'|'+publishingSession.draft;if(await close(true))await publishingChoice(arg);}break;}case 'pub-check-attempt':await checkPublishingAttempt(publishingSession);break;case 'pub-return':if(publishingSession){publishingSession.uncertainChannel=null;publishingChannels(publishingSession.org,publishingSession.channels);}break;case 'pub-recover':{const item=calendarRecords.find(r=>r.key===arg);if(item?.receipt?.state==='pending'&&!item.receipt.id)showBufferRecovery(item);break;}case 'pub-resolve-absent':await resolveBufferAttempt(arg,true);break;case 'pub-resolve-link':await resolveBufferAttempt(arg,false);break;case 'today-refresh-status':await todayRefreshStatus();break;case 'calendar-load':calendarLoad();break;case 'calendar-bulk-check':await calendarBulkCheck();break;case 'calendar-bulk-stop':if(modal?.bulkChecking){modal.bulkStop=true;b.disabled=true;b.textContent='Stopping after this check…';}break;case 'calendar-refresh':calendarRefresh(arg);break;case 'calendar-filter':calendarFilter=arg;render();break;case 'mobile-deck':{const track=root.querySelector('.ms-mobile-deck-track'),card=track?.firstElementChild;if(track&&card){const amount=card.getBoundingClientRect().width+12;track.scrollBy({left:Number(arg)*amount,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}break;}case 'calendar-week':calendarWeek=arg==='0'?0:Math.max(-52,Math.min(52,calendarWeek+Number(arg)));render();break;case 'schedule-suggest':if(await close())reviewSuggestedDay(arg);break;case 'schedule-accept':await acceptSuggestedDay();break;case 'calendar-draft':calendarOpenDraft(arg);break;case 'calendar-manual':calendarManual(arg);break;case 'calendar-results':current=arg;go('review');break;case 'campaign-studio':if(state.campaigns.some(z=>z.id===arg)&&await close()){current=arg;studioFilter='all';studioPlatform='all';studioQuery='';go('studio');calendarLoad();}break;case 'campaign-calendar':if(state.campaigns.some(z=>z.id===arg)&&await close()){calendarCampaignFilter=arg;calendarFilter='priority';phoneCalendarFilter='all';phoneCalendarRange='agenda';go('publishing');calendarLoad();}break;case 'campaign-filter':if(['all','active','complete'].includes(arg)){campaignFilter=arg;updateCampaignCards();}break;case 'open':current=arg;go('overview');if(front&&!calendarLoaded&&!calendarBusy)calendarLoad();break;
 case 'performance-open':current=arg;go('review');break;
 case 'experiment-choose':experimentChoose();break;case 'experiment-plan':experimentForm(arg);break;case 'experiment-edit':experimentForm();break;case 'experiment-remove':if(x?.experiment&&await studioConfirm('Remove the experiment plan? Recorded campaign results will not change.')){delete x.experiment;change();}break;
 case 'metric-new':measurementForm();break;
@@ -3125,7 +5080,17 @@ case 'daily-open':dailyOpen(arg);break;
 case 'daily-done':dailyDone(arg);break;
 case 'resume-campaign':{if(!x)break;const n=M.next(x);if(n){go(n.id);guide(n);}else go('overview');break;}
 case 'recommend':{const p=state.campaigns.filter(z=>M.next(z)).pop();if(p){current=p.id;go('overview');guide(M.next(p));}else formCampaign();break;}
-case 'guided-skip-outreach':{if(x&&['o1','o2'].includes(arg)&&!M.shortlist(x.contacts).length&&M.guidedNext(x,'outreach').taskId===arg&&await studioConfirm('Record this action as not required? No message or collaboration will be recorded.')){close(true);x.skippedActions=x.skippedActions||{};x.skippedActions[arg]='No creator outreach required';x.checked[arg]=true;change();go('outreach');guide(M.steps.find(s=>s.id==='outreach'));}break;}case 'guided-focus':if(await close())focusGuided(arg==='#ms-saved-drafts'?arg:'[data-task="'+arg+'"]');break;case 'guided-do':guidedDo(arg);break;case 'guided-confirm':guidedConfirm(arg);break;case 'guided-free-search':guidedFreeSearch();break;case 'guide':guide(M.steps.find(s=>s.id===arg));break;case 'step':if(await close())go(arg);break;case 'help':if(view==='help'){root.querySelector('#ms-help-search')?.focus();}else contextualHelp();break;case 'help-download':downloadHelp();break;case 'help-quick':quickHelp(arg);break;case 'help-best':if(helpQuery.trim())openHelpAnswer();else root.querySelector('#ms-help-search')?.focus();break;case 'help-clear':helpQuery='';helpGroup='';{const group=root.querySelector('#ms-help-group');if(group)group.value='';const field=root.querySelector('#ms-help-search');if(field){field.value='';field.focus();}updateHelpSearch();}break;case 'help-full':if(await close()){helpReturn={view,current};helpQuery='';helpGroup='';go('help');}break;case 'help-return':if(helpReturn&&await close()){const back=helpReturn;helpReturn=null;current=back.current;go(back.view);if(['publishing','daily','weekly','studio','batch'].includes(back.view))calendarLoad();}break;case 'diagnostics':diagnostics();break;case 'onboarding-start':startOnboarding();break;case 'onboarding-next':onboardingNext();break;case 'onboarding-finish':onboardingFinish();break;case 'setup-load':setupLoad();break;case 'setup-provider':if(setupData)setupForm(arg);else setupLoad(arg);break;case 'setup-default-model':resetSetupModel();break;case 'setup-provider-allowance':useProviderAllowance();break;case 'setup-models':setupModels();break;case 'setup-test':setupTest(arg);break;case 'setup-generation':setupTest(arg,true);break;case 'welcome':welcome();break;
+case 'guided-skip-outreach':{if(x&&['o1','o2'].includes(arg)&&!M.shortlist(x.contacts).length&&M.guidedNext(x,'outreach').taskId===arg&&await studioConfirm('Record this action as not required? No message or collaboration will be recorded.')){close(true);x.skippedActions=x.skippedActions||{};x.skippedActions[arg]='No creator outreach required';x.checked[arg]=true;change();go('outreach');guide(M.steps.find(s=>s.id==='outreach'));}break;}case 'guided-focus':if(await close())focusGuided(arg==='#ms-saved-drafts'?arg:'[data-task="'+arg+'"]');break;case 'guided-do':guidedDo(arg);break;case 'guided-confirm':guidedConfirm(arg);break;case 'guided-free-search':guidedFreeSearch();break;case 'guide':guide(M.steps.find(s=>s.id===arg));break;case 'step':if(await close())go(arg);break;case 'help':if(view==='help'){root.querySelector('#ms-help-search')?.focus();}else contextualHelp();break;case 'help-download':downloadHelp();break;case 'help-quick':quickHelp(arg);break;case 'help-best':if(helpQuery.trim())openHelpAnswer();else root.querySelector('#ms-help-search')?.focus();break;case 'help-clear':helpQuery='';helpGroup='';{const group=root.querySelector('#ms-help-group');if(group)group.value='';const field=root.querySelector('#ms-help-search');if(field){field.value='';field.focus();}updateHelpSearch();}break;case 'help-full':if(await close()){helpReturn={view,current};helpQuery='';helpGroup='';go('help');}break;case 'help-return':if(helpReturn&&await close()){const back=helpReturn;helpReturn=null;current=back.current;go(back.view);if(['publishing','daily','weekly','studio','batch'].includes(back.view))calendarLoad();}break;case 'diagnostics':diagnostics();break;case 'launch-open':if(await close())launchShow(launchProgress().done?'brand':launchProgress().step);break;
+case 'launch-step':if(modal?.launchStep&&['brand','channels','social','email','finish'].includes(arg)&&!publishingBusy&&!mediaSaving&&await close()){if(arg==='brand'||arg==='channels'||arg==='social')launchShow(arg);else{launchShow(arg);await launchSaveStep(arg);}}break;
+case 'launch-buffer-check':await launchBufferCheck();break;
+case 'launch-mail-check':await launchCheckMail();break;
+case 'launch-social':if(modal?.launchStep==='social'&&['','phone','buffer'].includes(arg)&&!publishingBusy&&(!arg||arg==='phone'||launchAccounts?.rows?.some(ch=>pubDelivery(ch)==='automatic'||ch.hasActiveMemberDevice))){const p=launchProgress();
+ if(arg){const prefs={...state.publishingPrefs},keys=arg==='phone'?['facebook','instagram','tiktok']:launchAccounts.rows.filter(ch=>pubDelivery(ch)==='automatic'||ch.hasActiveMemberDevice).map(ch=>ch.service);
+ for(const k of keys)if(!prefs[k]||prefs[k]==='Ask me each time')prefs[k]=arg==='phone'?'Use my phone':'Schedule through Buffer';
+ state.publishingPrefs=prefs;}
+ await launchSaveStep(p.email?'email':'finish',{socialMode:arg});}break;
+case 'launch-pause':await launchLeave(false);break;case 'launch-finish':await launchLeave(true);break;
+case 'onboarding-start':startOnboarding();break;case 'onboarding-next':onboardingNext();break;case 'onboarding-finish':onboardingFinish();break;case 'setup-load':setupLoad();break;case 'setup-provider':if(setupData)setupForm(arg);else setupLoad(arg);break;case 'setup-default-model':resetSetupModel();break;case 'setup-provider-allowance':useProviderAllowance();break;case 'setup-models':setupModels();break;case 'setup-test':setupTest(arg);break;case 'setup-generation':setupTest(arg,true);break;case 'welcome':welcome();break;
 case 'example':{const f=root.querySelector('#ms-campaign-form');f.dataset.edited='1';Object.entries({name:'Underground Frequencies EP (example)',type:'Music release',date:M.offsetDate(M.today(),28),budget:'100',genre:'Drum & bass / jungle',audience:'UK underground DnB fans',goal:'100 release link clicks'}).forEach(([k,v])=>assignAnswer(f.elements[k],v));break;}
 case 'opp-search':opportunitySearch(arg);break;
 case 'opp-new':opportunityForm(null,arg);break;
@@ -3135,7 +5100,7 @@ case 'opp-task':opportunityTask(x.opportunities.find(o=>o.id===arg));break;
 case 'opp-remove':if(await studioConfirm('Remove this opportunity and any linked campaign task?')){x.opportunities=x.opportunities.filter(o=>o.id!==arg);delete x.checked['opp-'+arg];close(true);change();}break;
 case 'opp-task-remove':{const o=x.opportunities.find(z=>z.id===arg);if(o&&await studioConfirm('Remove the linked task but keep the opportunity?')){delete o.action;delete o.due;delete x.checked['opp-'+arg];close(true);change();}break;}
 case 'audience-add-suggestion':{const f=root.querySelector('#ms-research-audience'),box=f?.querySelector('.ms-multi'),profile=M.audienceProfiles(c())[Number(arg)];if(!box||!profile)break;const name=profile.name.slice(0,150),option=multiBoxes(box).find(el=>el.value.toLowerCase()===name.toLowerCase())||multiEnsureOption(box,name);option.checked=true;if(multiCommit(box))box.querySelector('details').open=true;break;}case 'audience-profile':{const form=root.querySelector('#ms-search-form'),choice=[...(form?.querySelectorAll('[name="researchTarget"]')||[])].find(el=>el.value===arg);if(choice){choice.checked=true;choice.dispatchEvent(new Event('change',{bubbles:true}));choice.closest('label')?.scrollIntoView({block:'center'});choice.focus({preventScroll:true});}break;}case 'contact-directory':contactDirectoryScreen();break;case 'contact-reuse':await reuseDirectoryContact(Number(arg));break;case 'live-search':researchForm();break;case 'research-retry-targeted':{const x=c();if(x){x.researchSearchMode=((Number(x.researchSearchMode)||0)+1)%3;save();researchForm(x.researchSearchMode);}break;}
-case 'recovery-open':if(modal?.researchPicker)recoveryScreen(modal.researchQuery,modal.originLead,{total:modal.results.length,saved:modal.results.filter(z=>z.alreadySaved).length});break;case 'recovery-ai':recoveryAI();break;case 'recovery-run':recoveryRun();break;case 'recovery-back':if(modal?.recovery)recoveryScreen(modal.query,modal.originLead,modal.counts);break;case 'recovery-free':if(modal?.recovery)window.open('https://www.google.com/search?q='+encodeURIComponent(modal.plan.query),'_blank','noopener,noreferrer');break;case 'recovery-content':recoveryContent();break;case 'research-rank':rankResearchAI();break;case 'research-top':selectTopResearch();break;case 'research-summary-refine':recoveryScreen(searchHistory(c()).at(-1)||M.targetedSearch(c()),'',{});break;case 'research-resume':individualResearch=false;if(c()?.contacts.length)startLeadReview();else reviewSummary();break;case 'research-individual':individualResearch=true;nextLeadReview();break;case 'research-batch-accept':await acceptResearchBatch();break;case 'research-finish-current':finishCurrentResearch();break;case 'research-keep':await keepResearchLeads();break;case 'lead-assess':assessLeadAI(contactById(arg));break;case 'lead-retry':assessLeadAI(contactById(arg),true);break;case 'lead-find':findBetterLead(contactById(arg));break;case 'lead-return':{const p=contactById(arg);if(p){if(p.reviewDecision){individualResearch=false;nextLeadReview();}else leadRecommendation(p,p.leadAssessment||M.localLeadReview(p,c()));}break;}case 'contact-next-check':focusContactCheck();break;case 'lead-fill-evidence':fillLeadEvidence();break;case 'lead-manual':{const p=contactById(arg);if(p){contactForm(p,true);}break;}case 'lead-choices':leadChoices(contactById(arg));break;case 'lead-submission':leadDecision(arg,'submission');break;case 'lead-potential':leadDecision(arg,'potential');break;case 'music-scene-ai':musicSceneAI();break;case 'music-scene-clear':if(modal?.instagram&&!modal.sceneBusy&&!modal.music?.controller){musicSceneSet(modal,'',null);invalidateRenderedVideo('Additional scene removed.',modal);root.querySelector('#ms-draft-form').dataset.edited='1';root.querySelector('#ms-music-scene-status').textContent='Using your cover only for the next video.';}break;case 'av-cleanup':cleanupAV();break;case 'music-direction':recommendVideoDirection();break;case 'music-direction-local':recommendVideoDirection(true);break;case 'music-direction-clear':clearVideoDirection();break;case 'music-style-preview':stopMotionPreview(modal);previewMusicStyle();break;case 'music-motion-preview':motionPreview();break;case 'stock-search':stockSearch();break;case 'stock-import':stockImport(Number(arg));break;case 'footage-remove':footageRemove(Number(arg));break;case 'library-quick':{const [target,kind,id]=arg.split('|'),select=root.querySelector('#ms-library-'+target);if(!select)break;const row=mediaLibraryRows().find(r=>r.related&&r.kind===kind&&r.id===id);if(!row||![...select.options].some(o=>o.value===kind+'|'+id))break;select.value=kind+'|'+id;await libraryUse(target);break;}case 'library-use':libraryUse(arg);break;case 'logo-upload':if(await close())logoUploadDialog();break;case 'library-pin':libraryPin(arg);break;case 'library-filter':if(['All assets','Images','Music track','Videos','Favourites'].includes(arg)){libraryFilter=arg;updateMobileLibrary();}break;case 'library-preview':await libraryPreview(arg,previewGallery('media',arg,b));break;case 'library-download':libraryDownload(arg);break;case 'music-style-pick':{const select=root.querySelector('#ms-music-style');if(!select||!modal?.music?.audio||wizardBusy()||!window.DTRMSMusic.styles.includes(arg))break;if(select.value===arg&&!videoDirection())break;select.value=arg;select.dispatchEvent(new Event('change',{bubbles:true}));break;}case 'music-auto-settings':openMusicSettings();break;case 'music-auto-footage':openMusicSettings(true);break;case 'music-auto-render':musicRender(true);break;case 'music-retry-light':{if(modal?.music&&!wizardBusy()){root.querySelector('#ms-video-performance').value='Lightweight';autoMusicSummary();musicRender(!!modal.music.lastRenderAutomatic,true);}break;}case 'music-render':musicRender();break;case 'music-cancel':modal?.music?.controller?.abort();break;case 'music-download':musicDownload();break;case 'pub-setup':publishingSetup();break;case 'pub-start':startPublishing();break;case 'pub-disconnect':publishingDisconnect();break;case 'instagram-ai':instagramAI();break;case 'instagram-template':{const f=root.querySelector('#ms-draft-form');if(f&&await studioConfirm('Replace the caption with a fresh suggestion using these details?'))instagramTemplate();break;}case 'image-status':await checkImageAvailability(true);break;case 'instagram-undo-ai':{const ref=modal,f=root.querySelector('#ms-draft-form'),old=ref?.igPrevious;if(old&&f&&!wizardBusy()){ref.igData=old.data||'';ref.igImage=old.image||null;ref.igModel=old.model||'';ref.igPrevious=null;ref.igProjectSaved=false;f.elements.postImageMode.value=old.mode||'Add campaign text';f.elements.approved.checked=false;f.dataset.edited='1';instagramDraw();invalidateRenderedVideo('Previous artwork restored.',ref);root.querySelector('#ms-instagram-image-status').textContent='Previous artwork restored. Save the draft to retain this choice.';}break;}case 'instagram-image-ai':instagramImageAI();break;case 'instagram-image-clear':await useFreeDesign();break;case 'instagram-design-theme':{const picker=root.querySelector('#ms-artwork-theme-picker'),details=root.querySelector('#ms-image-style'),theme=root.querySelector('#ms-draft-form [name="postTheme"]');if(!theme||wizardBusy())break;if(picker){picker.hidden=!picker.hidden;b.setAttribute('aria-expanded',String(!picker.hidden));b.textContent=picker.hidden?'Choose a colour theme':'Hide colour themes';if(!picker.hidden)picker.scrollIntoView({block:'nearest'});}else if(details){details.open=true;theme.focus();theme.scrollIntoView({block:'nearest'});}break;}case 'instagram-layout':{const [name,value]=arg.split('|'),form=root.querySelector('#ms-draft-form'),select=form?.elements[name];if(!modal?.instagram||wizardBusy()||!['postFormat','postImageFit','postImageMode'].includes(name)||!select||select.disabled||!Array.from(select.options).some(o=>o.value===value)||select.value===value)break;if(name!=='postFormat'&&!modal.igImage)break;select.value=value;select.dispatchEvent(new Event('input',{bubbles:true}));break;}case 'instagram-theme-pick':{const theme=root.querySelector('#ms-draft-form [name="postTheme"]');if(!theme||wizardBusy()||!Object.hasOwn(window.DTRMSArt.themes,arg)||theme.value===arg)break;theme.value=arg;theme.dispatchEvent(new Event('input',{bubbles:true}));break;}case 'promotion-video':promotionVideo();break;case 'media-cleanup':cleanupArtwork();break;case 'artwork-enlarge':enlargeArtwork();break;case 'instagram-download':instagramExport();break;case 'instagram-project':instagramExport(true);break;case 'instagram-copy-link':{const link=M.instagramLink(root.querySelector('#ms-draft-form')?.elements.postLink?.value);if(link){try{await navigator.clipboard.writeText(link);b.textContent='Copied ✓';}catch{root.querySelector('#ms-draft-form').elements.postLink.select();b.textContent='Select and copy URL manually';}}else studioAlert('Add a valid release or website URL first.');break;}case 'smart-write':smartWrite(arg);break;case 'lead-background':leadDecision(arg,'background');break;case 'lead-reject':leadDecision(arg,'rejected');break;case 'lead-defer':leadDecision(arg,'deferred');break;case 'lead-finish':finishLeadReview();break;case 'lead-resume':startLeadReview();break;case 'lead-verify-potential':{const p=contactById(arg);if(p){contactForm(p,true);}break;}case 'lead-reopen':{const p=contactById(arg);if(p){if(M.assess(p).blocked){contactForm(p);break;}delete p.reviewDecision;delete x.checked.r2;delete x.done.research;change();startLeadReview();}break;}
+case 'recovery-open':if(modal?.researchPicker)recoveryScreen(modal.researchQuery,modal.originLead,{total:modal.results.length,saved:modal.results.filter(z=>z.alreadySaved).length});break;case 'recovery-ai':recoveryAI();break;case 'recovery-run':recoveryRun();break;case 'recovery-back':if(modal?.recovery)recoveryScreen(modal.query,modal.originLead,modal.counts);break;case 'recovery-free':if(modal?.recovery)window.open('https://www.google.com/search?q='+encodeURIComponent(modal.plan.query),'_blank','noopener,noreferrer');break;case 'recovery-content':recoveryContent();break;case 'research-rank':rankResearchAI();break;case 'research-top':selectTopResearch();break;case 'research-summary-refine':recoveryScreen(searchHistory(c()).at(-1)||M.targetedSearch(c()),'',{});break;case 'research-resume':individualResearch=false;if(c()?.contacts.length)startLeadReview();else reviewSummary();break;case 'research-individual':individualResearch=true;nextLeadReview();break;case 'research-batch-accept':await acceptResearchBatch();break;case 'research-finish-current':finishCurrentResearch();break;case 'research-keep':await keepResearchLeads();break;case 'lead-assess':assessLeadAI(contactById(arg));break;case 'lead-retry':assessLeadAI(contactById(arg),true);break;case 'lead-find':findBetterLead(contactById(arg));break;case 'lead-return':{const p=contactById(arg);if(p){if(p.reviewDecision){individualResearch=false;nextLeadReview();}else leadRecommendation(p,p.leadAssessment||M.localLeadReview(p,c()));}break;}case 'contact-next-check':focusContactCheck();break;case 'lead-fill-evidence':fillLeadEvidence();break;case 'lead-manual':{const p=contactById(arg);if(p){contactForm(p,true);}break;}case 'lead-choices':leadChoices(contactById(arg));break;case 'lead-submission':leadDecision(arg,'submission');break;case 'lead-potential':leadDecision(arg,'potential');break;case 'dex-video-reuse':await useDexCampaignVideo();break;case 'music-scene-ai':musicSceneAI();break;case 'music-scene-clear':if(modal?.instagram&&!modal.sceneBusy&&!modal.music?.controller){musicSceneSet(modal,'',null);invalidateRenderedVideo('Additional scene removed.',modal);root.querySelector('#ms-draft-form').dataset.edited='1';root.querySelector('#ms-music-scene-status').textContent='Using your cover only for the next video.';}break;case 'av-cleanup':cleanupAV();break;case 'music-direction':recommendVideoDirection();break;case 'music-direction-local':recommendVideoDirection(true);break;case 'music-direction-clear':clearVideoDirection();break;case 'music-style-preview':previewMusicStyle();break;case 'music-motion-preview':motionPreview();break;case 'stock-search':stockSearch();break;case 'stock-import':stockImport(Number(arg));break;case 'footage-remove':footageRemove(Number(arg));break;case 'library-quick':{const [target,kind,id]=arg.split('|'),select=root.querySelector('#ms-library-'+target);if(!select)break;const row=mediaLibraryRows().find(r=>r.related&&r.kind===kind&&r.id===id);if(!row||![...select.options].some(o=>o.value===kind+'|'+id))break;select.value=kind+'|'+id;await libraryUse(target);break;}case 'library-use':libraryUse(arg);break;case 'brand-logo-upload':if(await unsavedPage()&&await close())logoUploadDialog(true);break;case 'logo-upload':if(await close())logoUploadDialog();break;case 'library-pin':libraryPin(arg);break;case 'library-filter':if(['All assets','Images','Music track','Videos','Favourites'].includes(arg)){libraryFilter=arg;updateMobileLibrary();}break;case 'library-preview':await libraryPreview(arg,previewGallery('media',arg,b));break;case 'library-download':libraryDownload(arg);break;case 'music-style-pick':{const select=root.querySelector('#ms-music-style');if(!select||!modal?.music?.audio||wizardBusy()||!window.DTRMSMusic.styles.includes(arg))break;if(select.value===arg&&!videoDirection())break;select.value=arg;select.dispatchEvent(new Event('change',{bubbles:true}));break;}case 'music-auto-settings':openMusicSettings();break;case 'music-auto-footage':openMusicSettings(true);break;case 'music-auto-render':musicRender(true);break;case 'music-retry-light':musicRender(!!modal?.music?.lastRenderAutomatic,true);break;case 'music-recovery-file':showFinishedVideoPicker();break;case 'music-render':musicRender();break;case 'music-cancel':modal?.music?.controller?.abort();break;case 'music-download':musicDownload();break;case 'pub-setup':publishingSetup();break;case 'pub-start':startPublishing();break;case 'pub-disconnect':publishingDisconnect();break;case 'instagram-ai':instagramAI();break;case 'instagram-template':{const f=root.querySelector('#ms-draft-form');if(f&&await studioConfirm('Replace the caption with a fresh suggestion using these details?'))instagramTemplate();break;}case 'image-status':await checkImageAvailability(true);break;case 'instagram-undo-ai':{const ref=modal,f=root.querySelector('#ms-draft-form'),old=ref?.igPrevious;if(old&&f&&!wizardBusy()){ref.igData=old.data||'';ref.igImage=old.image||null;ref.igModel=old.model||'';ref.igPrevious=null;ref.igProjectSaved=false;f.elements.postImageMode.value=old.mode||'Add campaign text';f.elements.approved.checked=false;f.dataset.edited='1';instagramDraw();invalidateRenderedVideo('Previous artwork restored.',ref);root.querySelector('#ms-instagram-image-status').textContent='Previous artwork restored. Save the draft to retain this choice.';}break;}case 'instagram-image-ai':instagramImageAI();break;case 'dex-art-reuse':await useDexSiblingArtwork(root.querySelector('[data-action="dex-art-reuse"]'));break;case 'instagram-image-clear':await useFreeDesign();break;case 'instagram-design-theme':{const picker=root.querySelector('#ms-artwork-theme-picker'),details=root.querySelector('#ms-image-style'),theme=root.querySelector('#ms-draft-form [name="postTheme"]');if(!theme||wizardBusy())break;if(picker){picker.hidden=!picker.hidden;b.setAttribute('aria-expanded',String(!picker.hidden));b.textContent=picker.hidden?'Choose a colour theme':'Hide colour themes';if(!picker.hidden)picker.scrollIntoView({block:'nearest'});}else if(details){details.open=true;theme.focus();theme.scrollIntoView({block:'nearest'});}break;}case 'instagram-layout':{const [name,value]=arg.split('|'),form=root.querySelector('#ms-draft-form'),select=form?.elements[name];if(!modal?.instagram||wizardBusy()||!['postFormat','postImageFit','postImageMode'].includes(name)||!select||select.disabled||!Array.from(select.options).some(o=>o.value===value)||select.value===value)break;if(name!=='postFormat'&&!modal.igImage)break;select.value=value;select.dispatchEvent(new Event('input',{bubbles:true}));break;}case 'instagram-theme-pick':{const theme=root.querySelector('#ms-draft-form [name="postTheme"]');if(!theme||wizardBusy()||!Object.hasOwn(window.DTRMSArt.themes,arg)||theme.value===arg)break;theme.value=arg;theme.dispatchEvent(new Event('input',{bubbles:true}));break;}case 'promotion-video':promotionVideo();break;case 'media-cleanup':cleanupArtwork();break;case 'artwork-enlarge':enlargeArtwork();break;case 'instagram-download':instagramExport();break;case 'instagram-project':instagramExport(true);break;case 'instagram-copy-link':{const link=M.instagramLink(root.querySelector('#ms-draft-form')?.elements.postLink?.value);if(link){try{await navigator.clipboard.writeText(link);b.textContent='Copied ✓';}catch{root.querySelector('#ms-draft-form').elements.postLink.select();b.textContent='Select and copy URL manually';}}else studioAlert('Add a valid release or website URL first.');break;}case 'smart-write':smartWrite(arg);break;case 'lead-background':leadDecision(arg,'background');break;case 'lead-reject':leadDecision(arg,'rejected');break;case 'lead-defer':leadDecision(arg,'deferred');break;case 'lead-finish':finishLeadReview();break;case 'lead-resume':startLeadReview();break;case 'lead-verify-potential':{const p=contactById(arg);if(p){contactForm(p,true);}break;}case 'lead-reopen':{const p=contactById(arg);if(p){if(M.assess(p).blocked){contactForm(p);break;}delete p.reviewDecision;delete x.checked.r2;delete x.done.research;change();startLeadReview();}break;}
 case 'result':{const z=modal.results?.[Number(arg)];if(z&&!z.alreadySaved){if(!await studioConfirm('Have you reviewed the original source and confirmed that it is relevant?'))break;contactForm({url:z.url,name:'',evidence:''});}break;}
 case 'relationship':relationship(contactById(arg));break;
 case 'rel-draft':{const p=contactById(arg);if(p)messageForm(p);break;}case 'rel-open-draft':{const p=contactById(modal?.relationshipId),d=x?.drafts.find(z=>z.id===arg&&z.contactId===p?.id);if(p&&d&&M.canOutreach(p))messageForm(p,d.outreachKind||'',d.outreachPersonal||'',d.text,d.id);break;}case 'rel-history':{const section=root.querySelector('[data-relationship-history]');if(section){section.open=true;section.scrollIntoView({block:'start'});section.querySelector('summary')?.focus();}break;}
@@ -3149,7 +5114,7 @@ case 'rel-deal':dealForm(contactById(arg));break;
 case 'rel-deal-edit':{const p=contactById(modal.relationshipId);if(p)dealForm(p,(p.collaborations||[]).find(r=>r.id===arg));break;}
 case 'rel-deal-remove':{const p=contactById(modal.relationshipId);if(p&&await studioConfirm('Remove this collaboration record?')){p.collaborations=(p.collaborations||[]).filter(r=>r.id!==arg);relBack(p);}break;}
 case 'shortlist':{const p=x.contacts.find(z=>z.id===arg);if(!p||!M.assess(p).candidate)break;const inQueue=modal?.leadQueue===true;p.shortlisted=!p.shortlisted;if(p.shortlisted)delete p.reviewDecision;if(modal)close(true);change();if(inQueue)nextLeadReview();else if(p.shortlisted&&guidedHere('research'))guide(M.steps.find(s=>s.id==='research'));break;}
-case 'contact':contactForm(x.contacts.find(p=>p.id===arg));break;case 'draft':draftForm(arg);break;case 'manual-plan':await manualPlan(arg);break;case 'manual-ics':exportManualICS(arg);break;case 'manual-cancel':await cancelManualPlan(arg);break;case 'preferred-publish':await openPreferredPublishing(arg);break;case 'phone-share-direct':{const [cid,did]=arg.split('|');if(await close())await phonePrepareShare(did,cid);break;}case 'publish-choice':await publishingChoice(arg);break;case 'hybrid-server':{const [cid,did]=arg.split('|');if(await freshPublishingChoice(cid,did,'server'))await phoneStartScheduling(arg);break;}case 'phone-handoff':await keepPhoneHandoff(arg);break;case 'phone-handoff-clear':await clearPhoneHandoff(arg);break;case 'phone-next-platform':await openNextPlatform(arg);break;case 'phone-published':await recordPhonePublication(arg);break;case 'phone-share-link':if(modal?.shareLink){try{await navigator.clipboard.writeText(modal.shareLink);b.textContent='Link copied ✓';}catch{root.querySelector('[name="share-link"]')?.select();b.textContent='Select and copy the link manually';}}break;case 'phone-share':await phonePrepareShare(arg);break;case 'phone-share-now':phoneShareNow();break;case 'phone-share-recover':recoverNativeShare();break;case 'phone-share-download':phoneShareDownload();break;case 'phone-share-release':await releaseUnusedPhoneShare();break;case 'phone-share-retry':await retryPhoneShare();break;case 'phone-share-caption':await copyShareCaption();break;case 'phone-caption-manual':manualShareCaption();break;case 'phone-preview':phonePostPreview(arg,false,previewGallery('draft',arg,b));break;case 'preview-move':await movePhonePreview(Number(arg));break;case 'preview-video':await loadPreviewMedia();break;case 'phone-preview-check':if(await close())await calendarLoad();break;case 'reload-studio':if(busy||dirty||err||publishingBusy){studioAlert('Save or export your work before reloading.');break;}if(await close()&&!busy&&!dirty&&!err&&!publishingBusy)window.location.reload();break;case 'resume-saved-draft':await resumeSavedDraft(arg);break;case 'phone-review':{const d=x?.drafts.find(z=>z.id===arg);if(d&&phoneStatus(x,d).review){instagramForm(d,d.kind,true);modal.phoneIndividual=true;}break;}case 'studio-new-post':phoneNewPost();break;case 'phone-new':if(M.promotionProfile(arg)){instagramForm(null,arg,true);modal.phoneIndividual=true;}break;case 'jump-posts':{
+case 'contact':contactForm(x.contacts.find(p=>p.id===arg));break;case 'draft':draftForm(arg);break;case 'dex-group-reminder':await openDuePromotionReminder(arg);break;case 'manual-plan':await manualPlan(arg);break;case 'manual-ics':exportManualICS(arg);break;case 'manual-cancel':await cancelManualPlan(arg);break;case 'preferred-publish':await openPreferredPublishing(arg);break;case 'phone-share-direct':{const [cid,did]=arg.split('|');if(await close())await phonePrepareShare(did,cid);break;}case 'publish-choice':await publishingChoice(arg);break;case 'hybrid-server':{const [cid,did]=arg.split('|');if(await freshPublishingChoice(cid,did,'server'))await phoneStartScheduling(arg);break;}case 'phone-handoff':await keepPhoneHandoff(arg);break;case 'phone-handoff-clear':await clearPhoneHandoff(arg);break;case 'phone-next-platform':await openNextPlatform(arg);break;case 'phone-published':await recordPhonePublication(arg);break;case 'phone-share-link':if(modal?.shareLink){try{await navigator.clipboard.writeText(modal.shareLink);b.textContent='Link copied ✓';}catch{root.querySelector('[name="share-link"]')?.select();b.textContent='Select and copy the link manually';}}break;case 'phone-share':await phonePrepareShare(arg);break;case 'phone-share-now':phoneShareNow();break;case 'phone-share-recover':recoverNativeShare();break;case 'phone-share-check':await reviewInterruptedShare();break;case 'phone-share-download':phoneShareDownload();break;case 'phone-share-release':await releaseUnusedPhoneShare();break;case 'phone-share-retry':await retryPhoneShare();break;case 'phone-share-caption':await copyShareCaption();break;case 'phone-caption-manual':manualShareCaption();break;case 'phone-preview':phonePostPreview(arg,false,previewGallery('draft',arg,b));break;case 'preview-move':await movePhonePreview(Number(arg));break;case 'preview-video':await loadPreviewMedia();break;case 'phone-preview-check':if(await close())await calendarLoad();break;case 'reload-studio':if(busy||dirty||err||publishingBusy){studioAlert('Save or export your work before reloading.');break;}if(await close()&&!busy&&!dirty&&!err&&!publishingBusy)window.location.reload();break;case 'resume-saved-draft':await resumeSavedDraft(arg);break;case 'phone-review':{const d=x?.drafts.find(z=>z.id===arg);if(d&&phoneStatus(x,d).review){instagramForm(d,d.kind,true);modal.phoneIndividual=true;}break;}case 'studio-new-post':phoneNewPost();break;case 'phone-new':if(M.promotionProfile(arg)){instagramForm(null,arg,true);modal.phoneIndividual=true;}break;case 'jump-posts':{
  const heading=root.querySelector('.ms-phone-library h3');
  if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});heading.scrollIntoView({block:'start'});}
  break;
@@ -3162,7 +5127,9 @@ case 'post-layout':{
  for(const button of library.querySelectorAll('.ms-layout-choice button'))button.setAttribute('aria-pressed',String(button.dataset.action==='post-layout:'+arg));
  break;
 }
-case 'studio-filter':studioFilter=arg;render();break;case 'studio-create':go('content');packageReview(true);break;case 'cross-platform':await crossPlatformOpen(arg);break;case 'cross-multiple':await crossMultipleOpen(arg);break;case 'flow-quick-publish':await flowQuickPublish(arg);break;case 'cross-target':await crossPlatformTarget(arg);break;case 'cross-ai':await crossRewrite(arg);break;case 'quick-copy':await reuseQuickChoice(arg);break;case 'reuse-as-is':await reuseAsIs(arg);break;case 'reuse-modify':await reuseModify(arg);break;case 'quick-edit':quickPostForm(arg,false);break;case 'reuse-post':reuseOptions(arg);break;case 'review-draft':{const d=x.drafts.find(p=>p.id===arg);if(d){if(M.promotionProfile(d.kind)&&(!d.approved||isMusicKind(d.kind)&&!d.videoApproved)){instagramForm(d,d.kind,true);modal.packageGuided=!!d.packageDate;}else draftForm(d.kind,d);}break;}case 'draft-edit':{const d=x.drafts.find(p=>p.id===arg);if(d)draftForm(d.kind,d);break;}
+case 'studio-filter':if(!['all','review','ready'].includes(arg))break;studioFilter=arg;if(front&&view==='studio')updatePhoneStudio();else render();break;
+case 'studio-reset-filters':{const input=root.querySelector('#ms-studio-search'),select=root.querySelector('#ms-studio-platform');if(!input||!select)break;studioFilter='all';studioPlatform='all';studioQuery='';input.value='';select.value='all';updatePhoneStudio();input.focus({preventScroll:true});break;}
+case 'studio-show-groups':{const heading=root.querySelector('.ms-mobile-groups h3');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});heading.scrollIntoView({block:'start'});}break;}case 'studio-create':go('content');packageReview(true);break;case 'cross-platform':await crossPlatformOpen(arg);break;case 'cross-multiple':await crossMultipleOpen(arg);break;case 'flow-quick-publish':await flowQuickPublish(arg);break;case 'cross-target':await crossPlatformTarget(arg);break;case 'cross-ai':await crossRewrite(arg);break;case 'quick-copy':await reuseQuickChoice(arg);break;case 'reuse-as-is':await reuseAsIs(arg);break;case 'reuse-modify':await reuseModify(arg);break;case 'quick-edit':quickPostForm(arg,false);break;case 'reuse-post':reuseOptions(arg);break;case 'review-draft':{const d=x.drafts.find(p=>p.id===arg);if(d){if(M.promotionProfile(d.kind)&&(!d.approved||isMusicKind(d.kind)&&!d.videoApproved)){instagramForm(d,d.kind,true);modal.packageGuided=!!d.packageDate;}else draftForm(d.kind,d);}break;}case 'draft-edit':{const d=x.drafts.find(p=>p.id===arg);if(d)draftForm(d.kind,d);break;}
 case 'remove-contact':if(await studioConfirm('Remove this contact from this campaign?')){x.contacts=x.contacts.filter(p=>p.id!==arg);delete x.checked['follow-'+arg];close(true);change();}break;case 'remove-draft':if(x.drafts.find(p=>p.id===arg)?.manualHandoffAt){studioAlert('Resolve the phone handover before removing this draft.');break;}if(await studioConfirm('Remove this draft?')){x.drafts=x.drafts.filter(p=>p.id!==arg);close(true);change();}break;
 case 'copy-draft':{const f=root.querySelector('#ms-draft-form'),d=x.drafts.find(z=>z.id===modal.draftId);if(d?.contactId&&!M.canOutreach(contactById(d.contactId))){studioAlert('Contact is restricted.');break;}if(!f.elements.approved.checked){studioAlert('Review and approve the wording before copying.');break;}const video=isMusicKind(modal.kind),target=video?f.elements.videoCaption:f.elements.text;if(d?.contactId&&M.outreachMessageIssue(target?.value)){studioAlert(M.outreachMessageIssue(target?.value));break;}if(modal.instagram){const issue=M.captionIssue(target?.value,f.elements.postPhase?.value);if(issue||!target?.value.trim()||video&&!f.elements.videoApproved.checked){studioAlert(issue||'Review and approve the public video caption before copying.');break;}}copyValue(target.value,b,target);break;}
 case 'assist':assistant(arg);break;case 'choose-ai':runAI();break;
@@ -3179,10 +5146,49 @@ case 'advice-draft':{const value=root.querySelector('[name="advice-text"]').valu
 case 'finish':finishStage(arg);break;
 case 'reopen':delete x.done[arg];change();break;case 'save-continue':retryContinuation();break;case 'save-return':saveContinuation=null;close(true);break;case 'retry':if(saveRetryBlocked())break;if(modal?.saveRecovery)retryContinuation();else save();break;case 'export':exportData();break;}});
 root.addEventListener('focusin',ev=>{const item=ev.target.closest('.ms-guided-field');if(!item)return;const form=item.closest('form');form?.querySelectorAll('.ms-guided-field.current').forEach(el=>el.classList.remove('current'));item.classList.add('current');});
-root.addEventListener('input',ev=>{if(ev.target.id==='ms-flow-campaign-search'){updateFlowCampaignChoices(ev.target.value);return;}if(ev.target.id==='ms-library-search'){libraryQuery=ev.target.value;updateMobileLibrary();return;}if(ev.target.id==='ms-campaign-search'){campaignQuery=ev.target.value;updateCampaignCards();return;}if(ev.target.id==='ms-studio-search'){studioQuery=ev.target.value;updatePhoneStudio();return;}if(ev.target.id==='ms-help-search'){helpQuery=ev.target.value;updateHelpSearch();return;}if(ev.target.closest('#ms-music-tools')){if(['videoCaption','videoApproved','musicSceneBrief'].includes(ev.target.name)){const f=ev.target.closest('form');f.dataset.edited='1';if(ev.target.name==='videoCaption'){f.elements.videoApproved.checked=false;f.elements.approved.checked=false;instagramDraw();}}updateWizardGuide();return;}const f=ev.target.closest('.ms-dialog form,#ms-results-form,#ms-settings-form,#ms-training-form,#ms-website-preferences,#ms-creation-preferences,#ms-publishing-preferences');if(f){f.dataset.edited='1';if(f.id==='ms-settings-form'&&['accent','background','textColour'].includes(ev.target.name)){studioTheme({accent:f.elements.accent.value,background:f.elements.background.value,text:f.elements.textColour.value});}if(ev.target.matches('[data-choice-picker],[data-multi-value],[data-multi-custom],[data-multi-remember]'))return;if(['ms-draft-form','ms-rel-draft-form'].includes(f.id)&&ev.target.name==='text')f.elements.approved.checked=false;if(modal?.instagram&&f.id==='ms-draft-form'&&ev.target.name!=='approved'){f.elements.approved.checked=false;if(ev.target.name==='videoCaption'&&f.elements.videoApproved)f.elements.videoApproved.checked=false;if(ev.target.name==='text'){const status=f.querySelector('[data-smart-status]');if(status)status.textContent='Your edited wording is shown in the live preview.';f.querySelector('[data-writing-details]')?.remove();clearRecovery(status,'ai');}if(['postTheme','postFormat','postImageMode','postImageFit','postImageBrief','postAlt'].includes(ev.target.name))modal.igProjectSaved=false;instagramDraw();if(['postTheme','postFormat','postImageMode','postImageFit','postPhase'].includes(ev.target.name))invalidateRenderedVideo('Artwork or release phase changed.',modal);}if(f.id==='ms-draft-form')updateWizardGuide();if(f.id==='ms-cross-platform'&&modal?.crossCandidate&&ev.target.name==='text'){const host=f.querySelector('.ms-cross-checks');if(host)host.outerHTML=crossChecks(modal.crossCandidate,ev.target.value);}if(f.id==='ms-cross-multiple'&&modal?.crossCandidates&&/^caption\d+$/.test(ev.target.name)){const i=Number(ev.target.name.slice(7)),host=ev.target.closest('[data-cross-index]')?.querySelector('.ms-cross-checks');if(host&&modal.crossCandidates[i])host.outerHTML=crossChecks(modal.crossCandidates[i],ev.target.value);}if(f.id==='ms-quick-post'){const preview=f.querySelector('#ms-quick-caption');if(preview){const old=modal.quickLink||'',next=f.elements.link.value.trim(),caption=f.elements.text.value;preview.textContent=M.captionLinkChange(caption,old,next).text;}}if(f.id==='ms-marketing-campaign')marketingCampaignPreview();if(f.id==='ms-training-form')trainingPreview();if(f.id==='ms-contact-form')previewFit(f);if(f.id==='ms-art-form'){if(artSession)artSession.projectSaved=false;artDraw();}if(f.id==='ms-opp-search-form'){const link=f.querySelector('#ms-opp-link');if(link)link.href='https://www.google.com/search?q='+encodeURIComponent(f.elements.query.value);}}});
-root.addEventListener('change',async ev=>{const t=ev.target;if(t.closest('#ms-dex-schedule')&&/^(account|due)\d+$/.test(t.name)){dexTimeHint(Number(t.name.match(/\d+$/)[0]));return;}if(['timing','channel'].includes(t.name)&&t.closest('#ms-publishing-post'))updateScheduleTiming(t.closest('form'));if(t.closest('#ms-website-import')&&['base','query','custom','collection'].includes(t.name)){if(t.name==='collection'){const box=root.querySelector('#ms-website-custom');if(box)box.hidden=t.value!=='Custom content';}if(modal?.websiteRows?.length){modal.websiteRows=[];root.querySelector('#ms-website-results').innerHTML='';root.querySelector('#ms-website-status').textContent='Search again to see matching content.';}}if(t.name==='sourceArtwork'&&t.closest('#ms-marketing-campaign')){root.querySelector('#ms-source-art-options').hidden=t.value==='none';root.querySelector('#ms-source-art-file').hidden=t.value!=='upload';}if(t.closest('#ms-marketing-campaign'))marketingCampaignPreview();if(t.name==='platform'&&t.closest('#ms-cross-multiple')){if(!t.checked&&modal?.crossMedia?.[Number(t.value)]==='error')delete modal.crossMedia[Number(t.value)];crossMultipleUpdate(t.closest('form'));return;}if(t.name==='platform'&&t.closest('#ms-flow-platforms')){const f=t.closest('form'),chosen=Array.from(f.querySelectorAll('[name="platform"]:checked')).map(el=>el.value),guide=f.querySelector('#ms-platform-guide');if(guide){guide.dataset.guideState=chosen.length?'ready':'attention';guide.querySelector('strong').textContent=chosen.length?chosen.length+' platform'+(chosen.length===1?'':'s')+' selected':'Select your platforms';guide.querySelector('p').textContent=chosen.length?'Check the date, then prepare your posts.':'Tap the platforms you use.';}const prepare=f.querySelector('#ms-flow-prepare');if(prepare)prepare.disabled=!chosen.length;return;}if(t.id==='ms-calendar-campaign'){calendarCampaignFilter=t.value;render();return;}if(t.id==='ms-studio-platform'){studioPlatform=t.value;updatePhoneStudio();return;}if(t.id==='ms-studio-campaign'){if(!state.campaigns.some(c=>c.id===t.value))return;current=t.value;studioFilter='all';studioPlatform='all';studioQuery='';render();return;}if(t.matches('[data-research-select]')){const n=root.querySelectorAll('[data-research-select]:checked').length,b=root.querySelector('#ms-research-save');if(b){b.textContent='Save selected leads ('+n+')';b.disabled=n===0;}return;}if(t.matches('[data-multi-value]')){multiCommit(t.closest('.ms-multi'));return;}if(t.matches('[data-choice-picker]')){choiceChanged(t);return;}if(t.closest('#ms-training-form'))trainingPreview();if(t.id==='ms-music-scene-file'){musicSceneUpload(t);return;}if(t.id==='ms-help-group'){helpGroup=t.value;updateHelpSearch();return;}if(t.id==='ms-library-filter'){libraryFilter=t.value;render();return;}if(t.id==='ms-music-file'){musicLoad(t);return;}if(t.id==='ms-footage-files'){footageUpload(t);return;}if(t.id==='ms-stock-query'){stockLinks();return;}if(t.id==='ms-stock-file'){stockFile(t);return;}if(t.id==='ms-video-performance'){stopMotionPreview(modal);autoMusicSummary();const form=t.closest('form');if(form)form.dataset.edited='1';return;}if(['ms-music-length','ms-music-start','ms-music-style','ms-music-intensity'].includes(t.id)){if(['ms-music-length','ms-music-start'].includes(t.id))musicUpdateClip(modal,t.id==='ms-music-length');if(videoDirection()){if(t.id==='ms-music-intensity'){modal.music.direction.intensity=t.value;modal.music.directionSource='Custom direction';directionSummary();}else clearVideoDirection();}videoStyleDescription();const f=t.closest('form');if(f){f.dataset.edited='1';if(modal?.music?.blob){f.elements.videoApproved.checked=false;f.elements.approved.checked=false;invalidateRenderedVideo('Video settings changed.',modal);}}return;}if(['ms-instagram-upload','ms-instagram-camera'].includes(t.id)){instagramUpload(t);return;}if(t.id==='ms-finished-video'){finishedVideoLoad(t);return;}if(t.id==='ms-instagram-import'){instagramUpload(t,true);return;}if(t.id==='ms-art-bg'){artUpload(t,'background');return;}if(t.id==='ms-art-logo'){artUpload(t,'logo');return;}if(t.id==='ms-art-import'){artImport(t);return;}if(t.closest('#ms-art-form'))artDraw();if(t.closest('#ms-contact-form'))previewFit(t.closest('#ms-contact-form'));if(t.dataset.task&&c()){if(!await unsavedPage()){t.checked=!t.checked;return;}const x=c();x.checked[t.dataset.task]=t.checked;const step=M.taskList(x).find(z=>z.id===t.dataset.task)?.step;if(!t.checked&&step)delete x.done[step];change();if(t.checked&&step&&guidedHere(step))guide(M.steps.find(s=>s.id===step));}});
+function invalidateWebsiteResults(){
+ if(!modal?.websiteLink)return;
+ modal.websiteRows=[];modal.websiteLink='';modal.websitePage=0;modal.websiteCanNext=false;
+ root.querySelector('#ms-website-results').replaceChildren();
+ root.querySelector('#ms-website-status').textContent='Search again to see matching content.';
+}
+root.addEventListener('input',ev=>{if(ev.target.matches('[data-facebook-tag-label]'))return;if(ev.target.form?.id==='ms-dex-schedule'&&modal?.dexSchedule?.weekly){dexWeekBufferInvalidate(ev.target.form,modal.dexSchedule);return;}if(ev.target.form?.id==='ms-dex-week-approval')return;if(ev.target.form?.id==='ms-splash-form'&&ev.target.name==='splashBackground'){ev.target.form.elements.themeColour.checked=false;renderSplashColour(ev.target.form);return;}if(ev.target.matches('[data-dex-week-edit]')){ev.target.form.dataset.edited='1';const preview=ev.target.closest('.ms-dex-caption-card')?.querySelector('[data-dex-week-preview]');if(preview)preview.textContent=ev.target.value;}if(ev.target.closest('#ms-website-import')&&ev.target.tagName==='INPUT')invalidateWebsiteResults();if(ev.target.id==='ms-flow-campaign-search'){updateFlowCampaignChoices(ev.target.value);return;}if(ev.target.id==='ms-library-search'){libraryQuery=ev.target.value;updateMobileLibrary();return;}if(ev.target.id==='ms-campaign-search'){campaignQuery=ev.target.value;updateCampaignCards();return;}if(ev.target.id==='ms-studio-search'){studioQuery=ev.target.value;updatePhoneStudio();return;}if(ev.target.id==='ms-help-search'){helpQuery=ev.target.value;updateHelpSearch();return;}if(ev.target.closest('#ms-music-tools')){if(['videoCaption','videoApproved','musicSceneBrief'].includes(ev.target.name)){const f=ev.target.closest('form');f.dataset.edited='1';if(ev.target.name==='videoCaption'){f.elements.videoApproved.checked=false;f.elements.approved.checked=false;instagramDraw();}}updateWizardGuide();return;}const f=ev.target.closest('.ms-dialog form,#ms-results-form,#ms-settings-form,#ms-training-form,#ms-website-preferences,#ms-creation-preferences,#ms-publishing-preferences');if(f){if(f.id==='ms-dex-caption-batch'){if(ev.target.matches('[data-dex-caption]'))dexUpdateBatchCaption(ev.target,f);return;}f.dataset.edited='1';if(f.id==='ms-settings-form'&&['palette','accent','background','textColour','sections'].includes(ev.target.name))previewStudioSettings(f,ev.target.name);if(ev.target.matches('[data-choice-picker],[data-multi-value],[data-multi-custom],[data-multi-remember]'))return;if(['ms-draft-form','ms-rel-draft-form'].includes(f.id)&&ev.target.name==='text')f.elements.approved.checked=false;if(modal?.instagram&&f.id==='ms-draft-form'&&ev.target.name!=='approved'){f.elements.approved.checked=false;if(ev.target.name==='videoCaption'&&f.elements.videoApproved)f.elements.videoApproved.checked=false;if(ev.target.name==='text'){const status=f.querySelector('[data-smart-status]');if(status)status.textContent='Your edited wording is shown in the live preview.';f.querySelector('[data-writing-details]')?.remove();clearRecovery(status,'ai');}if(['postTheme','postFormat','postImageMode','postImageFit','postImageBrief','postAlt'].includes(ev.target.name))modal.igProjectSaved=false;instagramDraw();if(['postTheme','postFormat','postImageMode','postImageFit','postPhase'].includes(ev.target.name))invalidateRenderedVideo('Artwork or release phase changed.',modal);}if(f.id==='ms-draft-form')updateWizardGuide();if(f.id==='ms-cross-platform'&&modal?.crossCandidate&&ev.target.name==='text'){const host=f.querySelector('.ms-cross-checks');if(host)host.outerHTML=crossChecks(modal.crossCandidate,ev.target.value);}if(f.id==='ms-cross-multiple'&&modal?.crossCandidates&&/^caption\d+$/.test(ev.target.name)){const i=Number(ev.target.name.slice(7)),host=ev.target.closest('[data-cross-index]')?.querySelector('.ms-cross-checks');if(host&&modal.crossCandidates[i])host.outerHTML=crossChecks(modal.crossCandidates[i],ev.target.value);}if(f.id==='ms-quick-post'){const preview=f.querySelector('#ms-quick-caption');if(preview){const old=modal.quickLink||'',next=f.elements.link.value.trim(),caption=f.elements.text.value;preview.textContent=M.captionLinkChange(caption,old,next).text;}}if(f.id==='ms-marketing-campaign')marketingCampaignPreview();if(f.id==='ms-training-form')trainingPreview();if(f.id==='ms-contact-form')previewFit(f);if(f.id==='ms-art-form'){if(artSession)artSession.projectSaved=false;artDraw();}if(f.id==='ms-opp-search-form'){const link=f.querySelector('#ms-opp-link');if(link)link.href='https://www.google.com/search?q='+encodeURIComponent(f.elements.query.value);}}});
+// Reveal any folded field that needs attention before the browser focuses it.
+root.addEventListener('invalid',ev=>{
+ const field=ev.target;
+ if(!field.closest('#ms-flow-new,#ms-flow-platforms'))return;
+ for(let panel=field.closest('details');panel;panel=panel.parentElement.closest('details'))panel.open=true;
+},true);
+root.addEventListener('change',async ev=>{const t=ev.target;if(t.form?.id==='ms-splash-form'&&t.name==='themeColour'){renderSplashColour(t.form);return;}if(t.form?.id==='ms-install-icon'){t.form.querySelector('[data-icon-status]').textContent='';previewInstallIcon(t.form);return;}if(t.form?.id==='ms-settings-form'&&t.name==='defaultLogoId')brandSettingsLogo();if(t.id==='ms-campaign-picker'){
+ campaignPicker=t.value;
+ const custom=campaignPicker==='custom',field=root.querySelector('#ms-campaign-custom');
+ field.hidden=!custom;
+ if(campaignPicker.startsWith('id:'))campaignFilter='all';
+ updateCampaignCards();
+ if(custom)field.querySelector('input').focus();
+ return;
+ }if(t.closest('#ms-dex-schedule')&&/^(account|due)\d+$/.test(t.name)){dexTimeHint(Number(t.name.match(/\d+$/)[0]));return;}if(['timing','channel'].includes(t.name)&&t.closest('#ms-publishing-post'))updateScheduleTiming(t.closest('form'));if(t.closest('#ms-website-import')&&t.name==='collection'){root.querySelector('#ms-website-custom').hidden=t.value!=='Custom content';invalidateWebsiteResults();}if(t.name==='sourceArtwork'&&t.closest('#ms-marketing-campaign')){root.querySelector('#ms-source-art-options').hidden=t.value==='none';root.querySelector('#ms-source-art-file').hidden=t.value!=='upload';}if(t.closest('#ms-marketing-campaign'))marketingCampaignPreview();if(t.name==='platform'&&t.closest('#ms-cross-multiple')){if(!t.checked&&modal?.crossMedia?.[Number(t.value)]==='error')delete modal.crossMedia[Number(t.value)];crossMultipleUpdate(t.closest('form'));return;}if(t.name==='platform'&&t.closest('#ms-flow-platforms')){const f=t.closest('form'),chosen=Array.from(f.querySelectorAll('[name="platform"]:checked')).map(el=>el.value),guide=f.querySelector('#ms-platform-guide');if(guide){guide.dataset.guideState=chosen.length?'ready':'attention';guide.querySelector('strong').textContent=chosen.length?chosen.length+' platform'+(chosen.length===1?'':'s')+' selected':'Select your platforms';guide.querySelector('p').textContent=chosen.length?'Tap a tile to change your selection.':'Tap one or more tiles to choose where to post.';}const prepare=f.querySelector('#ms-flow-prepare');if(prepare)prepare.disabled=!chosen.length;return;}if(t.id==='ms-calendar-campaign'){calendarCampaignFilter=t.value;render();if(front)root.querySelector('#ms-calendar-campaign')?.focus({preventScroll:true});return;}if(t.id==='ms-studio-platform'){studioPlatform=t.value;updatePhoneStudio();return;}if(t.id==='ms-studio-campaign'){if(!state.campaigns.some(c=>c.id===t.value))return;current=t.value;studioFilter='all';studioPlatform='all';studioQuery='';render();return;}if(t.matches('[data-research-select]')){const n=root.querySelectorAll('[data-research-select]:checked').length,b=root.querySelector('#ms-research-save');if(b){b.textContent='Save selected leads ('+n+')';b.disabled=n===0;}return;}if(t.matches('[data-multi-value]')){multiCommit(t.closest('.ms-multi'));return;}if(t.matches('[data-choice-picker]')){choiceChanged(t);return;}if(t.closest('#ms-training-form'))trainingPreview();if(t.id==='ms-music-scene-file'){musicSceneUpload(t);return;}if(t.id==='ms-help-group'){helpGroup=t.value;updateHelpSearch();return;}if(t.id==='ms-library-filter'){libraryFilter=t.value;render();return;}if(t.id==='ms-music-file'){musicLoad(t);return;}if(t.id==='ms-footage-files'){footageUpload(t);return;}if(t.id==='ms-stock-query'){stockLinks();return;}if(t.id==='ms-stock-file'){stockFile(t);return;}if(t.id==='ms-video-performance'){stopMotionPreview(modal);autoMusicSummary();const form=t.closest('form');if(form)form.dataset.edited='1';return;}if(['ms-music-length','ms-music-start','ms-music-style','ms-music-intensity'].includes(t.id)){resetVideoPreviews(modal);if(['ms-music-length','ms-music-start'].includes(t.id))musicUpdateClip(modal,t.id==='ms-music-length');if(videoDirection()){if(t.id==='ms-music-intensity'){modal.music.direction.intensity=t.value;modal.music.directionSource='Custom direction';directionSummary();}else clearVideoDirection();}videoStyleDescription();const f=t.closest('form');if(f){f.dataset.edited='1';if(modal?.music?.blob){f.elements.videoApproved.checked=false;f.elements.approved.checked=false;invalidateRenderedVideo('Video settings changed.',modal);}}return;}if(['ms-instagram-upload','ms-instagram-camera'].includes(t.id)){instagramUpload(t);return;}if(t.id==='ms-finished-video'){finishedVideoLoad(t);return;}if(t.id==='ms-instagram-import'){instagramUpload(t,true);return;}if(t.id==='ms-art-bg'){artUpload(t,'background');return;}if(t.id==='ms-art-logo'){artUpload(t,'logo');return;}if(t.id==='ms-art-import'){artImport(t);return;}if(t.closest('#ms-art-form'))artDraw();if(t.closest('#ms-contact-form'))previewFit(t.closest('#ms-contact-form'));if(t.dataset.task&&c()){if(!await unsavedPage()){t.checked=!t.checked;return;}const x=c();x.checked[t.dataset.task]=t.checked;const step=M.taskList(x).find(z=>z.id===t.dataset.task)?.step;if(!t.checked&&step)delete x.done[step];change();if(t.checked&&step&&guidedHere(step))guide(M.steps.find(s=>s.id===step));}});
+root.addEventListener('input',ev=>{if(ev.target.form?.id==='ms-dex-week-approval')return;if(ev.target.form?.id==='ms-splash-form'&&ev.target.name==='splashBackground'){ev.target.form.elements.themeColour.checked=false;renderSplashColour(ev.target.form);return;}
+ const form=ev.target.closest('#ms-flow-new,#ms-flow-platforms');
+ if(!form)return;
+ const timing=form.querySelector('[data-flow-timing]'),basics=form.querySelector('[data-flow-basics]');
+ const day=M.offsetDate(form.elements.date.value,0);
+ if(timing)timing.textContent=(day?date(day):'Choose a day')+' · Not scheduled';
+ if(basics)basics.textContent=(day?date(day):'Choose a date')+' · '+(form.elements.link.value.trim()?'Link added':'No link added');
+});
+root.addEventListener('invalid',ev=>{
+ if(!ev.target.closest('#ms-flow-new,#ms-flow-platforms'))return;
+ const details=ev.target.closest('details');if(details)details.open=true;
+},true);
 root.addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.target,d=Object.fromEntries(new FormData(f)),x=c();switch(f.id){
-case 'ms-dex-review':await dexApprove(f,ev.submitter?.value==='buffer');break;case 'ms-dex-schedule':await dexSend(f);break;case 'ms-autopilot':await applyAutopilot(f);break;case 'ms-native-shop':if(!modal?.websiteBusy)await nativeShop(1,d.query,d.visibility,d.category);break;case 'ms-website-import':await websiteSearch(f,d);break;case 'ms-marketing-campaign':await saveMarketingCampaign(f);break;case 'ms-marketing-assistant':{if(marketingVoice){stopMarketingVoice('Review the captured words, then continue.');return;}if(!d.query.trim())return;delete f.dataset.edited;marketingAnswer(d.query.trim());break;}case 'ms-marketing-followup':{if(marketingVoice){stopMarketingVoice('Review the captured words, then continue.');return;}if(!d.reply.trim()||!modal?.marketingPlan)return;const p=M.marketingFollowup(modal.marketingPlan,d.reply,state.campaigns),q=modal.marketingQuery;delete f.dataset.edited;marketingAnswer(d.reply.trim(),p,'',q);break;}case 'ms-flow-new':{if(!d.name.trim()||!M.offsetDate(d.date,0)||d.link&&!safeUrl(d.link)||state.campaigns.length>=100){studioAlert('Check the name, date and link, or the campaign limit.');return;}const x=M.newCampaign(identityForNewCampaign({...d,name:d.name.trim(),type:d.type||'Music release',genre:d.genre||'',audience:d.audience||'',goal:d.goal||'Awareness',budget:d.budget||'0'}));state.campaigns.push(x);current=x.id;state.welcome=true;const requested=modal?.assistantPlatforms||[],quick=modal?.quickNew===true;close(true);await confirmedChange(()=>flowPlatforms(x.id,quick,requested));break;}case 'ms-flow-platforms':{if(!x||modal?.flowCampaign!==x.id)return;const prefs=savedCreationDefaults(),kinds=new FormData(f).getAll('platform'),quick=modal.quickCreate===true,posts=M.promotionBatch(x,brand(),{...d,kinds,defaults:prefs});if(!posts.length||x.drafts.length+posts.length>100){f.querySelector('#ms-flow-status').textContent='Choose at least one platform and a valid date. Check the draft limit.';return;}if(busy||dirty||err||publishingBusy)return;state.creationDefaults=M.creationDefaults({...savedCreationDefaults(null),platforms:kinds});x.drafts.push(...posts);delete x.checked.c1;delete x.done.content;const arg=x.id+'|'+posts[0].batchId;close(true);await confirmedChange(async()=>{if(!quick){openFlowBatch(arg);return;}current=x.id;activeBatch=posts[0].batchId;go('batch');if(!calendarBusy)await calendarLoad();if(view==='batch'&&current===x.id&&activeBatch===posts[0].batchId&&!modal&&calendarLoaded&&!calendarLimited&&!calendarBusy&&!calendarRecords.some(r=>r.campaign===x.id&&r.draft===posts[0].id)){instagramForm(posts[0],posts[0].kind,true);modal.phoneIndividual=true;}});break;}case 'ms-manual-plan':await saveManualPlan(f,d);break;case 'ms-cross-platform':await saveCrossPlatform(f,d);break;case 'ms-cross-multiple':await saveCrossMultiple(f);break;case 'ms-quick-post':await saveQuickPost(f,{...d,quickPublish:ev.submitter?.name==='quickPublish'?'yes':''});break;case 'ms-reuse-form':await applyReuse(f);break;case 'ms-weekly-form':{const w=weeklyData(),note=String(d.note||'').trim();if(modal?.weeklyWeek!==w.start||!note){studioAlert('Enter a focus for the current week. Reopen the review if the week changed.');return;}const rows=Array.isArray(state.weeklyReviews)?state.weeklyReviews:[];state.weeklyReviews=[{week:w.start,date:M.today(),note:note.slice(0,500)},...rows.filter(r=>r.week!==w.start)].sort((a,b)=>b.week.localeCompare(a.week)).slice(0,52);close(true);change();break;}
+case 'ms-dex-week-approval':await dexWeekApproveSave(f);break;case 'ms-dex-week-queue':await dexWeekQueueSave(f);break;case 'ms-dex-caption-batch':await dexSaveBatch(f);break;case 'ms-dex-review':await dexApprove(f,ev.submitter?.value==='buffer');break;case 'ms-dex-schedule':await dexSend(f,f.hasAttribute('data-week-mobile')&&!modal?.dexSchedule?.checked);break;case 'ms-autopilot':await applyAutopilot(f);break;case 'ms-dex-shop-search':{
+ const opts=modal?.autopilotOptions,query=String(d.query||'').trim().slice(0,100);
+ if(query&&opts&&cfg.nativeShop&&!opts.weekPick&&!opts.ids?.length&&!modal.autopilotBusy&&await close(true))await autopilotOpen({...opts,shopQuery:query,repeatDue:null});break;
+}case 'ms-native-shop':if(!modal?.websiteBusy)await nativeShop(1,d.query,d.visibility,d.category);break;case 'ms-website-import':await websiteSearch(f,d);break;case 'ms-marketing-campaign':await saveMarketingCampaign(f);break;case 'ms-marketing-assistant':{if(marketingVoice){stopMarketingVoice('Review the captured words, then continue.');return;}if(!d.query.trim())return;delete f.dataset.edited;marketingAnswer(d.query.trim());break;}case 'ms-marketing-followup':{if(marketingVoice){stopMarketingVoice('Review the captured words, then continue.');return;}if(!d.reply.trim()||!modal?.marketingPlan)return;const p=M.marketingFollowup(modal.marketingPlan,d.reply,state.campaigns),q=modal.marketingQuery;delete f.dataset.edited;marketingAnswer(d.reply.trim(),p,'',q);break;}case 'ms-flow-new':{if(!d.name.trim()||!M.offsetDate(d.date,0)||d.link&&!safeUrl(d.link)||state.campaigns.length>=100){studioAlert('Check the name, date and link, or the campaign limit.');return;}const x=M.newCampaign(identityForNewCampaign({...d,name:d.name.trim(),type:d.type||'Music release',genre:d.genre||'',audience:d.audience||'',goal:d.goal||'Awareness',budget:d.budget||'0'}));state.campaigns.push(x);current=x.id;state.welcome=true;const requested=modal?.assistantPlatforms||[],quick=modal?.quickNew===true;close(true);await confirmedChange(()=>flowPlatforms(x.id,quick,requested));break;}case 'ms-flow-platforms':{if(!x||modal?.flowCampaign!==x.id)return;const prefs=savedCreationDefaults(),kinds=new FormData(f).getAll('platform'),quick=modal.quickCreate===true,posts=M.promotionBatch(x,brand(),{...d,kinds,defaults:prefs});if(!posts.length||x.drafts.length+posts.length>100){f.querySelector('#ms-flow-status').textContent='Choose at least one platform and a valid date. Check the draft limit.';return;}if(busy||dirty||err||publishingBusy)return;state.creationDefaults=M.creationDefaults({...savedCreationDefaults(null),platforms:kinds});x.drafts.push(...posts);delete x.checked.c1;delete x.done.content;const arg=x.id+'|'+posts[0].batchId;close(true);await confirmedChange(async()=>{if(!quick){openFlowBatch(arg);return;}current=x.id;activeBatch=posts[0].batchId;go('batch');if(!calendarBusy)await calendarLoad();if(view==='batch'&&current===x.id&&activeBatch===posts[0].batchId&&!modal&&calendarLoaded&&!calendarLimited&&!calendarBusy&&!calendarRecords.some(r=>r.campaign===x.id&&r.draft===posts[0].id)){instagramForm(posts[0],posts[0].kind,true);modal.phoneIndividual=true;}});break;}case 'ms-manual-plan':await saveManualPlan(f,d);break;case 'ms-cross-platform':await saveCrossPlatform(f,d);break;case 'ms-cross-multiple':await saveCrossMultiple(f);break;case 'ms-quick-post':await saveQuickPost(f,{...d,quickPublish:ev.submitter?.name==='quickPublish'?'yes':''});break;case 'ms-reuse-form':await applyReuse(f);break;case 'ms-weekly-form':{const w=weeklyData(),note=String(d.note||'').trim();if(modal?.weeklyWeek!==w.start||!note){studioAlert('Enter a focus for the current week. Reopen the review if the week changed.');return;}const rows=Array.isArray(state.weeklyReviews)?state.weeklyReviews:[];state.weeklyReviews=[{week:w.start,date:M.today(),note:note.slice(0,500)},...rows.filter(r=>r.week!==w.start)].sort((a,b)=>b.week.localeCompare(a.week)).slice(0,52);close(true);change();break;}
+case 'ms-launch-brand':await launchBrandSave(f,d);break;
+case 'ms-launch-channels':{if(modal?.launchStep!=='channels')break;const social=!!d.social,email=!!d.email;await launchSaveStep(social?'social':email?'email':'finish',{social,email,socialMode:social?launchProgress().socialMode:''});break;}
+case 'ms-launch-buffer':await launchBufferCheck(f,d);break;
+case 'ms-launch-org':if(launchAccounts?.orgs?.some(o=>o.id===d.org))await launchBufferCheck(null,{},d.org);break;
 case 'ms-publishing-key':publishingConnect(f,d);break;case 'ms-publishing-org':publishingLoadOrg(f,d);break;case 'ms-publishing-post':submitPublishing(f,d);break;
 case 'ms-art-form':{const d=artValues();if(!d||!d.headline.trim()){artStatus('Enter a headline first.');return;}if(!Array.isArray(x.artworks))x.artworks=[];const old=x.artworks.find(z=>z.id===artSession.id);if(!old&&x.artworks.length>=30){artStatus('Design limit reached. Export or remove older designs.');return;}if(mediaSaving||artSession.loading)return;if(artSession.loadError){artStatus('A saved image could not be restored. Close and reopen the design before saving, so its original layers remain protected.');return;}const session=artSession;mediaSaving=true;lockMediaForm(f,true);artStatus('Saving your design and artwork privately…');try{const backgroundId=await persistArtLayer(session,'background'),logoId=await persistArtLayer(session,'logo');if(artSession!==session)return;const record={design:d,backgroundId,logoId};if(old)Object.assign(old,record);else{x.artworks.push({id:M.id(),...record});session.id=x.artworks.at(-1).id;}for(const key of ['background','logo']){session[key+'StoredId']=record[key+'Id'];session[key+'StoredData']=session[key+'Data'];}session.projectSaved=true;delete f.dataset.edited;await save();artStatus(err?'Artwork stored, but campaign saving failed. Retry saving before leaving.':'Design and artwork saved to your campaign.');}catch(ex){artStatus(ex.message+' Your previous saved design is unchanged.');}finally{mediaSaving=false;if(f.isConnected)lockMediaForm(f,false);}break;}
 case 'ms-opp-search-form':opportunityWeb(f,d);break;
@@ -3197,12 +5203,18 @@ case 'ms-rel-log-form':{const p=contactById(modal.relationshipId);if(!p||!M.comm
 case 'ms-rel-follow-form':{const p=contactById(modal.relationshipId);if(!M.canOutreach(p)||!M.offsetDate(d.followup,0)){studioAlert('Check contact preferences and date.');return;}if(['Agreed','Published'].includes(p.stage)){studioAlert('This contact no longer needs a follow-up reminder.');return;}if(p.followup!==d.followup||x.checked['follow-'+p.id]){p.followup=d.followup;delete x.checked['follow-'+p.id];delete x.done.outreach;}close(true);await confirmedChange(()=>relationship(p));break;}
 case 'ms-rel-deal-form':{const p=contactById(modal.relationshipId),fee=d.fee===''?'':Number(d.fee);if(!p||!M.collaborationStages.includes(d.stage)||!d.deliverables.trim()||!M.offsetDate(d.due,0)||(fee!==''&&(!Number.isFinite(fee)||fee<0||fee>1000000))){studioAlert('Check the collaboration details.');return;}if(['Agreed externally','Delivered'].includes(d.stage)&&(!d.terms.trim()||!d.reference.trim()||!await studioConfirm('Confirm this arrangement was agreed externally. This does not create a contract or authorise a payment.'))){studioAlert('Enter the agreed terms and external reference before recording an agreement.');return;}if(!Array.isArray(p.collaborations))p.collaborations=[];const old=p.collaborations.find(r=>r.id===modal.dealId);if(!old&&p.collaborations.length>=30){studioAlert('Collaboration limit reached.');return;}const data={stage:d.stage,deliverables:d.deliverables.trim().slice(0,1500),fee:fee===''?'':Math.round(fee*100)/100,due:d.due,terms:d.terms.trim().slice(0,2000),reference:d.reference.trim().slice(0,300)};if(old)Object.assign(old,data);else p.collaborations.push({...data,id:M.id()});relBack(p);break;}
 case 'ms-contact-form':{const data=contactData(f);if(!safeUrl(data.url)){studioAlert('Enter a valid public http or https URL.');return;}if(data.reviewedOn&&(!M.offsetDate(data.reviewedOn,0)||data.reviewedOn>M.today())){studioAlert('Choose a valid review date no later than today.');return;}const inQueue=modal.leadQueue===true;const old=x.contacts.find(p=>p.id===modal.contactId),key=M.profileKey(data.url);if(M.restrictedContactSource(state.campaigns,data.url)&&data.permission!=='Do not contact'){studioAlert('This source has a recorded do-not-contact restriction in your workspace. Keep that restriction.');return;}if(key&&x.contacts.some(p=>p.id!==old?.id&&M.profileKey(p.url)===key)){studioAlert('This source is already in your campaign. Review the existing contact instead.');return;}if(old){if(old.followup!==data.followup){delete x.checked['follow-'+old.id];if(data.followup)delete x.done.outreach;}Object.assign(old,data);old.sourceLead=false;if(inQueue&&old.reviewDecision==='potential'&&M.assess({...old,reviewDecision:undefined}).reviewed)delete old.reviewDecision;if(!M.assess(old).candidate)old.shortlisted=false;if(!M.canOutreach(old)){for(const draft of x.drafts)if(draft.contactId===old.id)draft.approved=false;}}else{if(x.contacts.length>=200){studioAlert('Contact limit reached.');return;}x.contacts.push({...data,id:M.id(),shortlisted:false});}close(true);change();const saved=old||x.contacts.at(-1);if(inQueue){leadReviewSaved(saved);break;}if(M.assess(saved).candidate&&!saved.shortlisted)show('This looks like a strong match','<p>Your checks indicate a good potential fit. Would you like to shortlist this creator for your campaign? No message will be sent.</p>',btn('Add to shortlist','shortlist:'+saved.id,'primary')+btn('Not now',guidedHere('research')?'guide:research':'close'));else if(guidedHere('research'))guide(M.steps.find(s=>s.id==='research'));break;}
-case 'ms-draft-form':{if(modal?.instagram&&d.approved){const issue=M.captionIssue(isMusicKind(modal.kind)?d.videoCaption:d.text,d.postPhase);if(issue){f.elements.approved.checked=false;if(f.elements.videoApproved)f.elements.videoApproved.checked=false;studioAlert(issue+' Your draft has not been approved or sent.');return;}}const wizard=modal?.wizard;if(wizard){if(wizardBusy()||!wizardValidate(f))return;if(!wizard.saveLater&&wizard.parts[wizard.index]!=='review'){wizardMove(1);return;}if(!wizard.saveLater&&(!f.elements.approved.checked||(isMusicKind(modal.kind)&&!(modal.music?.blob&&!modal.music.footageDirty&&f.elements.videoApproved.checked&&f.elements.videoCaption.value.trim())))){f.querySelector('#ms-wizard-status').textContent='Please confirm you have checked the finished content and rights, or choose Save for later.';return;}}if(modal?.footagePreparing||modal?.videoImporting||modal?.music?.controller||modal?.music?.loading||modal?.sceneBusy||modal?.musicRestoring)return;const old=x.drafts.find(p=>p.id===modal.draftId),data={kind:modal.kind,text:d.text,approved:!!d.approved,resumeStep:wizard?.saveLater?wizard.parts[wizard.index]:''};if(modal.instagram){if(d.postLink&&!M.instagramLink(d.postLink)){studioAlert('Enter a valid public http or https destination URL, or leave it blank.');return;}if(mediaSaving||modal.igLoading||artBusy)return;if(!old&&x.drafts.length>=100){studioAlert('Draft limit reached.');return;}if(old?.contactId&&!M.canOutreach(contactById(old.contactId))){studioAlert('Contact is restricted.');return;}if(isMusicKind(modal.kind)&&d.approved&&modal.music?.footageDirty){studioAlert('Create a new video using the changed media or settings before approving it. You can save for later.');return;}data.post=instagramValues(f);const ref=modal,s=root.querySelector('#ms-wizard-status')||root.querySelector('#ms-instagram-image-status');mediaSaving=true;clearRecovery(s,'media-save');lockMediaForm(f,true);s.textContent='Saving your private artwork and draft…';try{data.imageId=await savePostImage(ref,f);data.imageModel=ref.igData?String(ref.igModel||'').slice(0,80):'';if(modal!==ref)return;Object.assign(data,await saveMusicAssets(ref,f,s));if(modal!==ref)return;}catch(ex){s.textContent='Your draft has not been saved.';recoveryInline(s,'media-save',ex.message);return;}finally{mediaSaving=false;if(f.isConnected)lockMediaForm(f,false);}}const publishAfter=!!ev.submitter?.hasAttribute('data-publish-after')&&!!data.approved&&!wizard?.saveLater,packageGuided=modal.packageGuided===true,individual=modal.phoneIndividual===true,savedId=old?.id||M.id();if(old){if(old.manualHandoffAt){studioAlert('Resolve the phone handover before editing this draft. Use a separate version for new content.');return;}if(old.contactId&&!M.canOutreach(contactById(old.contactId))){studioAlert('Contact is restricted.');return;}Object.assign(old,data);if(!M.postReady(old))delete old.manualReminderAt;}else{if(x.drafts.length>=100){studioAlert('Draft limit reached.');return;}x.drafts.push({...data,id:savedId});}const savedBatch=x.drafts.find(z=>z.id===savedId);if(savedBatch?.batchId){savedBatch.batchWaiting=false;M.seedBatch(x,brand(),savedBatch);}if(individual&&!M.postReady(x.drafts.find(z=>z.id===savedId))){delete x.checked.c1;delete x.done.content;}close(true);if(publishAfter&&M.postReady(savedBatch)){await confirmedChange(()=>front?openPreferredPublishing(x.id+'|'+savedId):publishingChoice(x.id+'|'+savedId));}else if(savedBatch?.batchId&&view==='batch'){await confirmedChange(()=>openFlowBatch(x.id+'|'+savedBatch.batchId));}else if(individual){await confirmedChange(()=>{const saved=x.drafts.find(z=>z.id===savedId),ready=M.postReady(saved);show(ready?'Post approved and saved':'Draft saved for later',`<p>${ready?'Your approved post is ready for the next action.':'Your draft is saved. You can return to finish it whenever you are ready.'} Nothing has been published.</p>`,(ready?btn('Choose how to publish','publish-choice:'+x.id+'|'+savedId,'primary')+btn('View saved post','phone-preview:'+savedId,'quiet'):front?btn('Resume editing','resume-saved-draft:'+x.id+'|'+savedId,'primary')+btn('View saved post','phone-preview:'+savedId,'quiet'):btn('View saved post','phone-preview:'+savedId,'primary'))+(ready?crossPlatformButton(x,saved):'')+(ready&&M.reuseTargets(x,saved,brand()).length?btn('Adapt for other platforms','reuse-post:'+savedId,'quiet'):'')+btn('Return to Content Studio','nav:studio','text-link'),{lesson:false,simpleGuide:true});});}else if(packageGuided){await confirmedChange(()=>{const pending=M.pendingPackage(x),ready=!pending.some(z=>z.id===old?.id),next=pending.find(z=>z.id!==old?.id);show(ready?'Draft approved and saved':'Draft saved for later',`<p>${ready?'Your review is saved.':'Your draft still needs review.'} ${pending.length} prepared draft(s) still need attention.</p>${next?'<p>Next: <strong>'+e(next.kind)+'</strong></p>':''}`,next?(ready&&M.reuseTargets(x,old,brand()).length?btn('Adapt this post for other platforms','reuse-post:'+old.id,'primary')+btn('Continue to next draft','package-skip:'+old.id,'text-link'):btn('Continue to next draft','package-skip:'+old.id,'primary'))+btn('Pause review','close','text-link'):ready?(M.promotionReviewReady(x)&&M.guidedNext(x,'content').taskId==='c1'?btn('Confirm promotion is ready','guided-confirm:content','primary'):btn('Continue campaign','guide:content','primary')):btn('Return to promotion','close','primary'),{lesson:false,simpleGuide:true});});}else if(guidedHere('content'))await confirmedChange(()=>guide(M.steps.find(s=>s.id==='content')));else await change();break;}
+case 'ms-draft-form':{if(modal?.instagram&&d.approved){const issue=M.captionIssue(isMusicKind(modal.kind)?d.videoCaption:d.text,d.postPhase);if(issue){f.elements.approved.checked=false;if(f.elements.videoApproved)f.elements.videoApproved.checked=false;studioAlert(issue+' Your draft has not been approved or sent.');return;}}const wizard=modal?.wizard,saveLater=wizard?.saveLater===true;if(wizard){if(wizardBusy()||!wizardValidate(f))return;if(!saveLater&&wizard.parts[wizard.index]!=='review'){wizardMove(1);return;}if(!saveLater&&(!f.elements.approved.checked||(isMusicKind(modal.kind)&&!(modal.music?.blob&&!modal.music.footageDirty&&f.elements.videoApproved.checked&&f.elements.videoCaption.value.trim())))){f.querySelector('#ms-wizard-status').textContent='Please confirm you have checked the finished content and rights, or choose Save for later.';return;}}if(modal?.footagePreparing||modal?.videoImporting||modal?.music?.controller||modal?.music?.loading||modal?.sceneBusy||modal?.musicRestoring)return;const old=x.drafts.find(p=>p.id===modal.draftId),data={kind:modal.kind,text:d.text,approved:!!d.approved,resumeStep:saveLater?wizard.parts[wizard.index]:''};if(modal.instagram){if(d.postLink&&!M.instagramLink(d.postLink)){studioAlert('Enter a valid public http or https destination URL, or leave it blank.');return;}if(mediaSaving||modal.igLoading||artBusy)return;if(!old&&x.drafts.length>=100){studioAlert('Draft limit reached.');return;}if(old?.contactId&&!M.canOutreach(contactById(old.contactId))){studioAlert('Contact is restricted.');return;}if(isMusicKind(modal.kind)&&d.approved&&modal.music?.footageDirty){studioAlert('Create a new video using the changed media or settings before approving it. You can save for later.');return;}data.post=instagramValues(f);const ref=modal,s=root.querySelector('#ms-wizard-status')||root.querySelector('#ms-instagram-image-status');mediaSaving=true;clearRecovery(s,'media-save');lockMediaForm(f,true);s.textContent='Saving your private artwork and draft…';try{data.imageId=await savePostImage(ref,f);data.imageModel=ref.igData?String(ref.igModel||'').slice(0,80):'';if(modal!==ref)return;Object.assign(data,await saveMusicAssets(ref,f,s));if(modal!==ref)return;}catch(ex){s.textContent='Your draft has not been saved.';recoveryInline(s,'media-save',ex.message);return;}finally{mediaSaving=false;if(f.isConnected)lockMediaForm(f,false);}}const publishAfter=!!ev.submitter?.hasAttribute('data-publish-after')&&!!data.approved&&!saveLater,packageGuided=modal.packageGuided===true,individual=modal.phoneIndividual===true,simplePhoto=modal.simplePhoto===true,savedId=old?.id||M.id();if(old){if(old.manualHandoffAt){studioAlert('Resolve the phone handover before editing this draft. Use a separate version for new content.');return;}if(old.contactId&&!M.canOutreach(contactById(old.contactId))){studioAlert('Contact is restricted.');return;}Object.assign(old,data);if(!M.postReady(old))delete old.manualReminderAt;}else{if(x.drafts.length>=100){studioAlert('Draft limit reached.');return;}x.drafts.push({...data,id:savedId,...(modal.dexNewDraft?{dexBackground:true}:{})});}const savedBatch=x.drafts.find(z=>z.id===savedId);if(savedBatch?.batchId){savedBatch.batchWaiting=false;M.seedBatch(x,brand(),savedBatch);}if(individual&&!M.postReady(x.drafts.find(z=>z.id===savedId))){delete x.checked.c1;delete x.done.content;}const paused=front&&saveLater&&M.savedDraftStep(savedBatch);
+const weeklyResume=modal.weeklyResume===true&&view==='weekly';
+const afterSave=next=>confirmedChange(()=>{if(paused)rememberPausedPost(x.id,savedId);next?.();});
+close(true);if(publishAfter&&M.postReady(savedBatch)){await afterSave(()=>front&&!simplePhoto?openPreferredPublishing(x.id+'|'+savedId):publishingChoice(x.id+'|'+savedId));}else if(savedBatch?.batchId&&view==='batch'){const groupKey=x.id+'|'+savedBatch.batchId;if(data.approved&&['Dex weekly drafts','Dex shop suggestion'].includes(savedBatch.batchLabel))await afterSave(()=>dexReviewedPost(groupKey+'|'+savedId));else await afterSave(()=>openFlowBatch(groupKey));}else if(individual){await afterSave(()=>{const saved=x.drafts.find(z=>z.id===savedId),ready=M.postReady(saved);
+if(weeklyResume&&!ready){show('Draft saved for later',`<p>Saved${paused?' at '+e(M.savedDraftStep(saved)):''}. You can pick it up again in Dex’s weekly review. Nothing has been published.</p>`,
+btn('Back to weekly review','close','primary')+btn('Resume editing','dex-week-draft:'+x.id+'|'+savedId,'quiet'),{lesson:false,simpleGuide:true,mobileSheet:front});return;}
+show(ready?'Post approved and saved':'Draft saved for later',`<p>${ready?'Your approved post is ready for the next action.':paused?'Saved at '+M.savedDraftStep(saved)+'. Return from Today on this device or find it in Content.':'Your draft is saved. You can return to finish it whenever you are ready.'} Nothing has been published.</p>`,(ready?btn('Choose how to publish','publish-choice:'+x.id+'|'+savedId,'primary')+btn('View saved post','phone-preview:'+savedId,'quiet'):front?btn('Resume editing','resume-saved-draft:'+x.id+'|'+savedId,'primary')+btn('View saved post','phone-preview:'+savedId,'quiet'):btn('View saved post','phone-preview:'+savedId,'primary'))+(ready?crossPlatformButton(x,saved):'')+(ready&&M.reuseTargets(x,saved,brand()).length?btn('Adapt for other platforms','reuse-post:'+savedId,'quiet'):'')+(weeklyResume?btn('Back to weekly review','close','text-link'):btn(paused?'Back to Today':'Return to Content Studio',paused?'nav:home':'nav:studio','text-link')),{lesson:false,simpleGuide:true});});}else if(packageGuided){await afterSave(()=>{const pending=M.pendingPackage(x),ready=!pending.some(z=>z.id===old?.id),next=pending.find(z=>z.id!==old?.id);show(ready?'Draft approved and saved':'Draft saved for later',`<p>${ready?'Your review is saved.':'Your draft still needs review.'} ${pending.length} prepared draft(s) still need attention.</p>${next?'<p>Next: <strong>'+e(next.kind)+'</strong></p>':''}`,next?(ready&&M.reuseTargets(x,old,brand()).length?btn('Adapt this post for other platforms','reuse-post:'+old.id,'primary')+btn('Continue to next draft','package-skip:'+old.id,'text-link'):btn('Continue to next draft','package-skip:'+old.id,'primary'))+btn('Pause review','close','text-link'):ready?(M.promotionReviewReady(x)&&M.guidedNext(x,'content').taskId==='c1'?btn('Confirm promotion is ready','guided-confirm:content','primary'):btn('Continue campaign','guide:content','primary')):btn('Return to promotion','close','primary'),{lesson:false,simpleGuide:true});});}else if(guidedHere('content'))await afterSave(()=>guide(M.steps.find(s=>s.id==='content')));else if(paused)await afterSave(()=>render());else await change();break;}
 case 'ms-experiment-form':{if(!x||modal?.experimentCampaign!==x.id||!modal.experimentBaseline||!d.action.trim())return;x.experiment={baseline:modal.experimentBaseline,action:d.action.trim().slice(0,1000),created:M.today()};close(true);change();break;}
 case 'ms-measurement-form':{const error=validMeasurement(d);if(error||!d.label.trim()||!M.measured(d)){studioAlert(error||'Enter a label and at least one measured figure.');return;}if(!Array.isArray(x.measurements))x.measurements=[];const old=x.measurements.find(r=>r.id===modal.measurementId);if(!old&&x.measurements.length>=100){studioAlert('Result limit reached.');return;}if(old)Object.assign(old,{...d,complete:d.complete||''});else x.measurements.push({...d,complete:d.complete||'',id:M.id()});close(true);change();break;}
 case 'ms-setup-form':setupSave(f,d);break;
-case 'ms-results-form':{const error=validMeasurement(d);if(error||(d.target!==''&&(M.metric(d.target)===null||!Number.isInteger(Number(d.target))||!['views','clicks','conversions'].includes(d.targetMetric)))){studioAlert(error||'Choose a target metric and a valid whole-number target.');return;}x.results={...d,complete:d.complete||''};delete f.dataset.edited;if(guidedHere('review'))await confirmedChange(()=>guide(M.steps.find(s=>s.id==='review')));else await change();break;}case 'ms-website-preferences':{if(busy||dirty||err)return;const raw=String(d.sourceWebsite||'').trim(),base=M.websiteBase(raw);if(raw&&!base){studioAlert('Enter a public HTTPS WordPress website address.');return;}state.sourceWebsite=base;delete f.dataset.edited;await confirmedChange(()=>show('Website address saved','<p>The importer will use this address next time.</p>',btn('Done','close','primary'),{lesson:false,simpleGuide:true}));break;}case 'ms-creation-preferences':{if(busy||dirty||err)return;state.creationDefaults=M.creationDefaults({...d,platforms:new FormData(f).getAll('platform'),videoStyle:window.DTRMSMusic?.styles.includes(d.videoStyle)?d.videoStyle:'Liquid Chrome'});delete f.dataset.edited;await change();break;}case 'ms-publishing-preferences':{state.publishingPrefs={};for(const key of ['instagram','facebook','tiktok','story'])state.publishingPrefs[key]=M.publishingPreference(Object.keys(M.publishingPlatformKeys).find(k=>M.publishingPlatformKeys[k]===key),d);delete f.dataset.edited;await confirmedChange(()=>show('Publishing preferences saved','<p>Your preferred method will be suggested next time. No post has been sent.</p>',btn('Done','close','primary'),{lesson:false,simpleGuide:true}));break;}case 'ms-logo-upload':await saveLibraryLogo(f,d);break;case 'ms-settings-form':{state.brand=d.brand;state.defaultLogoId=M.mediaCatalogue(state).some(r=>r.kind==='Logo'&&r.id===d.defaultLogoId)?d.defaultLogoId:'';state.studioTheme={accent:studioColour(d.accent),background:studioColour(d.background,'#f1f5f9'),text:studioColour(d.textColour,'#162333')};if(await change())updateInstallAppearance();break;}}});
-root.addEventListener('keydown',async ev=>{if(root.querySelector('.ms-confirm-dialog'))return;if(ev.target.id==='ms-help-search'&&ev.key==='Enter'&&!ev.isComposing){ev.preventDefault();if(helpQuery.trim())openHelpAnswer();return;}if(!modal)return;if(ev.key==='Escape'){ev.preventDefault();close();}if(ev.key==='Tab'){const dialog=root.querySelector('#ms-modal .ms-dialog');if(!dialog)return;const nodes=[...dialog.querySelectorAll('button,input,select,textarea,a[href],summary,[tabindex],audio[controls],video[controls]')].filter(el=>!el.disabled&&el.tabIndex>=0&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden'&&!el.closest('[inert]')&&![...dialog.querySelectorAll('details:not([open])')].some(d=>d.contains(el)&&!d.querySelector(':scope > summary')?.contains(el)));if(!nodes.length){ev.preventDefault();dialog.querySelector('h2')?.focus();return;}const first=nodes[0],last=nodes[nodes.length-1],active=document.activeElement;if(ev.shiftKey&&(active===first||!nodes.includes(active))){ev.preventDefault();last.focus();}else if(!ev.shiftKey&&(active===last||!nodes.includes(active))){ev.preventDefault();first.focus();}}});
+case 'ms-results-form':{const error=validMeasurement(d);if(error||(d.target!==''&&(M.metric(d.target)===null||!Number.isInteger(Number(d.target))||!['views','clicks','conversions'].includes(d.targetMetric)))){studioAlert(error||'Choose a target metric and a valid whole-number target.');return;}x.results={...d,complete:d.complete||''};delete f.dataset.edited;if(guidedHere('review'))await confirmedChange(()=>guide(M.steps.find(s=>s.id==='review')));else await change();break;}case 'ms-website-preferences':{if(busy||dirty||err)return;const raw=String(d.sourceWebsite||'').trim(),base=M.websiteBase(raw);if(raw&&!base){studioAlert('Enter a public HTTPS WordPress website address.');return;}state.sourceWebsite=base;delete f.dataset.edited;await confirmedChange(()=>show('Website address saved','<p>The importer will use this address next time.</p>',btn('Done','close','primary'),{lesson:false,simpleGuide:true}));break;}case 'ms-creation-preferences':{if(busy||dirty||err)return;state.creationDefaults=M.creationDefaults({...d,platforms:new FormData(f).getAll('platform'),videoStyle:window.DTRMSMusic?.styles.includes(d.videoStyle)?d.videoStyle:'Liquid Chrome'});delete f.dataset.edited;await change();break;}case 'ms-publishing-preferences':{state.publishingPrefs={};for(const key of ['instagram','facebook','tiktok','story'])state.publishingPrefs[key]=M.publishingPreference(Object.keys(M.publishingPlatformKeys).find(k=>M.publishingPlatformKeys[k]===key),d);delete f.dataset.edited;await confirmedChange(()=>show('Publishing preferences saved','<p>Your preferred method will be suggested next time. No post has been sent.</p>',btn('Done','close','primary'),{lesson:false,simpleGuide:true}));break;}case 'ms-install-icon':await saveInstallIcon(f,d);break;case 'ms-splash-form':await saveSplashArtwork(f,ev.submitter?.value==='remove');break;case 'ms-logo-upload':await saveLibraryLogo(f,d);break;case 'ms-settings-form':{state.brand=d.brand;state.defaultLogoId=M.mediaCatalogue(state).some(r=>r.kind==='Logo'&&r.id===d.defaultLogoId)?d.defaultLogoId:'';state.studioTheme={accent:studioColour(d.accent),background:studioColour(d.background,'#f1f5f9'),text:studioColour(d.textColour,'#162333'),sections:d.sections==='brand'?'brand':'sections'};if(await change())updateInstallAppearance();break;}}});
+root.addEventListener('keydown',async ev=>{if(root.querySelector('.ms-confirm-dialog'))return;if(ev.target.id==='ms-campaign-search'&&ev.key==='Enter'){ev.preventDefault();ev.target.blur();return;}if(ev.target.id==='ms-help-search'&&ev.key==='Enter'&&!ev.isComposing){ev.preventDefault();if(helpQuery.trim())openHelpAnswer();return;}if(!modal)return;if(ev.key==='Escape'){ev.preventDefault();if(websiteQuickLook){closeWebsiteQuickLook();return;}void dismissStudioModal();}if(ev.key==='Tab'){const dialog=root.querySelector('#ms-modal .ms-dialog');if(!dialog)return;const nodes=[...dialog.querySelectorAll('button,input,select,textarea,a[href],summary,[tabindex],audio[controls],video[controls]')].filter(el=>!el.disabled&&el.tabIndex>=0&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden'&&!el.closest('[inert]')&&![...dialog.querySelectorAll('details:not([open])')].some(d=>d.contains(el)&&!d.querySelector(':scope > summary')?.contains(el)));if(!nodes.length){ev.preventDefault();dialog.querySelector('h2')?.focus();return;}const first=nodes[0],last=nodes[nodes.length-1],active=document.activeElement;if(ev.shiftKey&&(active===first||!nodes.includes(active))){ev.preventDefault();last.focus();}else if(!ev.shiftKey&&(active===last||!nodes.includes(active))){ev.preventDefault();first.focus();}}});
 if(front){window.addEventListener('offline',()=>{connectionNote='';status();});window.addEventListener('online',()=>{connectionNote='Connection restored. Retry any interrupted save or action; nothing is published automatically.';status();});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')status();});}
-window.addEventListener('beforeunload',ev=>{if(marketingVoice||busy||dirty||aiBusy||artBusy||mediaSaving||publishingBusy||modal?.shareBusy||modal?.music?.controller||modal?.videoImporting||modal?.footagePreparing||modal?.musicRestoring||modal?.igLoading||modal?.sceneBusy||adviceEdited()||root.querySelector('form[data-edited]')){ev.preventDefault();ev.returnValue='';}});document.addEventListener('visibilitychange',dexRepeatDue);render();if(guidedSetupActive()){go('setup');setupLoad();}else if(canConfigure?onboarding().stage!=='complete'||(!state.welcome&&!state.campaigns.length):!state.campaigns.length&&!state.welcome)welcome();else if(state.campaigns.length)calendarLoad();startAppUpdates();
+window.addEventListener('beforeunload',ev=>{if(marketingVoice||busy||dirty||aiBusy||artBusy||mediaSaving||publishingBusy||modal?.shareBusy||modal?.music?.controller||modal?.videoImporting||modal?.footagePreparing||modal?.musicRestoring||modal?.igLoading||modal?.sceneBusy||adviceEdited()||root.querySelector('form[data-edited]')){ev.preventDefault();ev.returnValue='';}});document.addEventListener('visibilitychange',dexRepeatDue);render();if(cfg.launchWizard){const p=launchProgress();if(!p.done&&!p.paused&&(!state.campaigns.length&&!state.welcome||p.step!=='brand'))launchShow();else if(state.campaigns.length)calendarLoad();}else if(guidedSetupActive()){go('setup');setupLoad();}else if(canConfigure?onboarding().stage!=='complete'||(!state.welcome&&!state.campaigns.length):!state.campaigns.length&&!state.welcome)welcome();else if(state.campaigns.length)calendarLoad();startAppUpdates();
 })();

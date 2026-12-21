@@ -67,11 +67,16 @@ jobs:
           node --check assets/av.js
           node --check assets/studio-worker.js
           node --check tests/browser.cjs
+          node --check tests/phone-facebook-browser.cjs
+          node --check tests/today-browser.cjs
+          node --check tests/dex-caption-browser.cjs
+          node --check tests/dex-week-browser.cjs
           node --check tests/login-browser.cjs
           php tests/pwa.php
           php tests/access.php
           php tests/login.php
           php tests/recovery.php
+          php tests/dex-weekly.php
           php tests/upgrade.php
           php tests/updates.php
           php tests/av.php
@@ -103,6 +108,10 @@ jobs:
       - name: Browser smoke checks
         run: |
           node tests/browser.cjs
+          node tests/phone-facebook-browser.cjs
+          node tests/today-browser.cjs
+          node tests/dex-caption-browser.cjs
+          node tests/dex-week-browser.cjs
           node tests/login-browser.cjs
       - name: Package
         id: package
@@ -152,6 +161,7 @@ jobs:
           mkdir -p "$site" "$fixtures"
           cp "package/dtr-marketing-studio-$VERSION.zip" "$fixtures/current.zip"
           cp tests/integration/wordpress.php "$fixtures/integration.php"
+          cp tests/integration/woocommerce.php "$fixtures/woocommerce.php"
           gh release download v0.91.0 --pattern dtr-marketing-studio.zip --dir "$fixtures"
           mv "$fixtures/dtr-marketing-studio.zip" "$fixtures/previous.zip"
           # Both images are public Docker Official Images. Isolate the disposable
@@ -229,6 +239,16 @@ jobs:
           # Confirm the restored database can be upgraded again, not just read.
           wp plugin install /fixtures/current.zip --force --activate
           wp eval-file /fixtures/integration.php verify "$VERSION"
+          if [[ "$WP_VERSION" == latest ]]; then
+            # Use a pinned, verified WordPress.org WooCommerce fixture. Do not
+            # enable it in the minimum-WP job (WooCommerce 10.8 requires WP 6.9).
+            curl -fsS --location --retry 3 --max-time 90 \
+              https://downloads.wordpress.org/plugin/woocommerce.10.8.0.zip -o "$fixtures/woocommerce.zip"
+            echo "37acec830f566941e561e7e8da95b3b8182ac24f77513905e0ad15842ed11f5b  $fixtures/woocommerce.zip" | sha256sum --check
+            wp plugin install /fixtures/woocommerce.zip --activate
+            wp option update woocommerce_custom_orders_table_enabled yes
+            wp eval-file /fixtures/woocommerce.php
+          fi
 
   publish:
     name: Publish installable WordPress ZIP
