@@ -2228,3 +2228,5 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .ms-facebook-tags [role=status]:empty{display:none}
 
 [data-dex-past-event] [data-dex-past-event-review]{min-height:44px;max-width:100%}
+
+[data-dex-event-follow-up]{margin-top:8px}[data-dex-event-follow-up] summary{display:list-item;align-content:center;min-height:44px;cursor:pointer}[data-event-follow-up-sample]{white-space:pre-line;overflow-wrap:anywhere}[data-dex-event-follow-up] .ms-btn{min-height:44px}

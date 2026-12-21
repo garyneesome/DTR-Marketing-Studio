@@ -377,6 +377,35 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   assert.equal(await editor.locator('[name=text]').inputValue(),eventDraft.text,'The saved invitation is not silently overwritten');
   assert.equal(await editor.locator('[name=postLink]').inputValue(),eventDraft.post.postLink);
   assert.equal(saves.length,5,'Showing missed-event guidance does not save or publish');
+  const followChoice=dialog.locator('[data-dex-event-follow-up]');
+  const useWording=followChoice.getByRole('button',{name:'Use this wording',exact:true});
+  const undoWording=followChoice.getByRole('button',{name:'Undo',exact:true});
+  assert.equal(await useWording.isVisible(),false,'The optional rewrite is collapsed by default');
+  await followChoice.getByText('See a suggested follow-up',{exact:true}).click();
+  await followChoice.getByText(/future edition/).waitFor();
+  const beforeFollowUp=actions.length;
+  await useWording.click();
+  assert.match(await editor.locator('[name=text]').inputValue(),/Winter Listening Party[\s\S]*future edition/);
+  assert.equal(await editor.locator('[name=postLink]').inputValue(),'');
+  assert.equal(await editor.locator('[name=postPhase]').inputValue(),'After launch');
+  assert.equal(actions.length,beforeFollowUp,'Using the sample does not yet save or publish');
+  await undoWording.click();
+  assert.equal(await editor.locator('[name=text]').inputValue(),eventDraft.text);
+  assert.equal(await editor.locator('[name=postLink]').inputValue(),eventDraft.post.postLink);
+  assert.equal(await editor.locator('[name=postPhase]').inputValue(),eventDraft.post.postPhase);
+  await useWording.click();
+  const newText='A real highlight from the Winter Listening Party.';
+  await editor.locator('[name=text]').fill(newText);
+  await undoWording.click();
+  assert.equal(await editor.locator('[name=text]').inputValue(),newText,'Undo does not clobber newer edits');
+  await editor.getByRole('button',{name:'Save for later',exact:true}).click();
+  await dialog.getByRole('heading',{name:'Draft saved for later',exact:true}).waitFor();
+  const savedFollowUp=saves[5].campaigns.find(c=>c.id==='event');
+  assert.equal(savedFollowUp.link,'https://example.test/event-details');
+  assert.equal(savedFollowUp.drafts[0].text,newText);
+  assert.equal(savedFollowUp.drafts[0].post.postLink,'');
+  assert.equal(savedFollowUp.drafts[0].approved,false);
+
 
   assert.ok(actions.every(r=>['dtrms_save','dtrms_pub_calendar','dtrms_pub_refresh','dtrms_pub_preview','dtrms_pub_metrics_settings'].includes(r.action)));
   assert.deepEqual(errors,[]);
