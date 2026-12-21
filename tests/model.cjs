@@ -697,6 +697,12 @@ console.log('Quick edit safety and exact caption link checks passed');
   assert.equal(d.approved,false);
   assert.equal(M.draftCaptionIssue(d),'');
  }
+ const datedEventDraft={...onEvent[0],dexReviewWeek:'2026-12-14'};
+ assert.equal(M.weeklyEventDraftNeedsReview(show,datedEventDraft,'2026-12-17'),true);
+ assert.equal(M.weeklyEventDraftNeedsReview(show,datedEventDraft,'2026-12-16'),false);
+ assert.equal(M.weeklyEventDraftNeedsReview(show,onEvent[0],'2026-12-17'),false);
+ assert.equal(M.weeklyEventDraftNeedsReview({...show,type:'Music release'},datedEventDraft,'2026-12-17'),false);
+ assert.equal(M.weeklyEventDraftNeedsReview(show,{...followUp[0],dexReviewWeek:'2026-12-14'},'2026-12-18'),false);
  const noEventLink=M.autopilotDrafts({...show,link:''},'DTR',{...timed,date:show.date,kinds:['Facebook post']})[0];
  assert.equal(noEventLink.post.postLink,'');
  assert.doesNotMatch(noEventLink.text,/Event details:|https?:/);

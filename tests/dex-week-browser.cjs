@@ -355,6 +355,17 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await dialog.getByRole('button',{name:'Review this draft',exact:true}).click();
   await editor.waitFor();
   assert.equal(await editor.locator('[name=text]').inputValue(),eventDraft.text);
+  assert.equal(await dialog.locator('[data-dex-past-event]').count(),0,'Nothing has expired on event day');
+  await page.clock.setFixedTime(new Date('2026-12-18T12:00:00Z'));
+  await openWeekly({...saves[4],revision:saves[4].revision+1});
+  await resume.click();
+  await editor.waitFor();
+  await dialog.getByText('This event date has passed',{exact:true}).waitFor();
+  await dialog.getByText(/Replace or remove the old event link/).waitFor();
+  assert.equal(await editor.locator('[name=text]').inputValue(),eventDraft.text,'The saved invitation is not silently overwritten');
+  assert.equal(await editor.locator('[name=postLink]').inputValue(),eventDraft.post.postLink);
+  assert.equal(saves.length,5,'Showing missed-event guidance does not save or publish');
+
   assert.ok(actions.every(r=>['dtrms_save','dtrms_pub_calendar','dtrms_pub_refresh','dtrms_pub_preview','dtrms_pub_metrics_settings'].includes(r.action)));
   assert.deepEqual(errors,[]);
   console.log('Dex weekly plan: exact campaign, day and format; occupied slots fail closed; saved draft resumes across reload; booked posts stay read-only; weekly figures refresh is limited and never publishes');
