@@ -250,8 +250,10 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   assert.ok((await calendar.boundingBox()).height>=44);
   await calendar.click();
   await calendarHeading.waitFor();
-  assert.equal(await calendarHeading.evaluate(node=>document.activeElement===node),true);
   await page.locator('#ms-phone-calendar-status').filter({hasText:'Saved records loaded.'}).waitFor();
+  // The calendar replaces its heading when saved records arrive. Check the
+  // live heading, not a locator handle captured just before that redraw.
+  await page.waitForFunction(()=>document.activeElement===document.getElementById('ms-main-title')&&document.activeElement.textContent==='Publishing calendar');
   assert.equal(await page.locator('[data-action="phone-cal-filter:all"][aria-pressed="true"]').count(),1);
   await back.click();
   await calendar.waitFor();
