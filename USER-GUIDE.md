@@ -1,6 +1,8 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.114. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.115. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+
+In Dex’s weekly review, open **What worked last week → How Dex compares posts** to see how many automatic Buffer posts meet the comparison requirements, have partial or ineligible figures, or have no saved figures. Check website analytics for website visits.
 
 When you reuse a tagged Facebook post as an email, Studio keeps the destination but drops the Facebook tags from the matching link. In **Button link → Measure visits from this email**, review the suggested campaign label and choose **Add campaign tags** if you want website visits credited to email. Nothing is tagged or sent automatically.
 

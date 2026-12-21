@@ -1341,6 +1341,17 @@ async function dexWeekExample(key){
   show('What worked last week','<p><strong>'+e(win.name)+'</strong> · '+e(win.kind)+'</p><p class="ms-muted">'+(post.video?'Saved cover and caption, not playback or a live copy.':'Artwork and caption saved when Studio submitted the post. Later platform edits aren’t reflected.')+'</p>'+(image?'<img class="ms-dex-example-image" src="'+e(image)+'" alt="Saved submitted artwork">':'')+(text?'<p class="ms-phone-caption">'+e(text)+'</p>':''),footer,{lesson:false,simpleGuide:true,mobileSheet:front});
  }catch{if(modal===ref)show('What worked last week','<p>The saved submission is unavailable. The weekly figures are unchanged.</p>',footer,{lesson:false,simpleGuide:true,mobileSheet:front});}
 }
+function dexWeekCoverageDetails(b){
+ if(!b)return '';
+ const partial=b.counted-b.eligible,missing=b.sent-b.counted;
+ const rows=b.sent?'<ul class="ms-dex-coverage" aria-label="Last week’s figure coverage">'+
+  '<li><strong>'+b.eligible+'</strong> '+(b.eligible===1?'meets':'meet')+' the comparison requirements</li>'+
+  '<li><strong>'+partial+'</strong> '+(partial===1?'has saved figures but doesn’t meet':'have saved figures but don’t meet')+' the requirements</li>'+
+  '<li><strong>'+missing+'</strong> '+(missing===1?'has':'have')+' no saved figures</li></ul>':'';
+ return '<details class="ms-dex-week-details" data-tool-group="dex-week-coverage"><summary>How Dex compares posts</summary>'+rows+
+  '<p>Dex compares posts on the same account in the same format. Each post needs at least 100 impressions and a reported click count. It excludes known mismatches with the submitted post.</p>'+
+  '<p>A missing figure does not mean zero. Buffer sometimes returns zero for an unreported figure, so new checks leave those zeros out. For missing social figures, check the platform’s own report. For website visits, check your website analytics.</p></details>';
+}
 function dexWeekCard(w){
  const d=dexNext(w),b=weeklyBufferData(w),saved=w.loaded&&!calendarLimited?dexSavedWeekDraft(w):null;
  const resume=saved&&!saved.locked,dateLabel=saved?.d.packageDate?' · '+date(saved.d.packageDate):'';
@@ -1356,8 +1367,7 @@ function dexWeekCard(w){
   (different||d.calendar?recommendation+plan('quiet'):'')+newsletter+'</details>':'';
  const next='<section class="ms-dex-week-next" aria-label="What to promote next" aria-busy="'+String(calendarBusy)+'"><h4 id="ms-dex-next-title" tabindex="-1">What to promote next</h4>'+
   (resume?draftAction+extras:recommendation+plan('primary')+savedOptions)+'</section>';
- const details=b?'<details class="ms-dex-week-details"><summary>How Dex compares posts</summary><p>Post clicks aren’t necessarily website visits. Dex compares saved cumulative totals for posts on the same account in the same format, with at least 100 impressions and a reported click count. A missing figure does not mean zero. New Buffer checks skip zeros because Buffer also uses them for unreported metrics. A post whose submitted content didn’t match cannot lead or be used in the comparison.</p></details>':'';
- const evidence='<section aria-label="What worked last week"><h4>What worked last week</h4>'+(b?'<p class="ms-muted">'+e(weeklyBufferRange(b)+' · '+weeklyBufferCoverage(b))+'</p>':'')+dexWeekWinCard(b)+weeklyFiguresControls(w)+details+'</section>';
+ const evidence='<section aria-label="What worked last week"><h4>What worked last week</h4>'+(b?'<p class="ms-muted">'+e(weeklyBufferRange(b)+' · '+weeklyBufferCoverage(b))+'</p>':'')+dexWeekWinCard(b)+weeklyFiguresControls(w)+dexWeekCoverageDetails(b)+'</section>';
  return '<section class="ms-context-guide ms-dex-week-brief" data-dex-week><h3>Dex · Your week in brief</h3>'+next+evidence+'</section>';
 }
 function dexMailLink(x,d,label='Prepare a newsletter'){

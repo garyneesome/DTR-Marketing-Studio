@@ -1828,6 +1828,8 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .ms-dex-week-brief .ms-btn{margin-top:6px;max-width:100%;white-space:normal}
 .ms-dex-week-evidence{display:grid;justify-items:start;gap:4px;margin:8px 0;padding:10px;border:1px solid var(--studio-line,#bdcee3);border-radius:10px;background:var(--studio-panel,#fff);overflow-wrap:anywhere}
 .ms-dex-week-evidence p{margin:0}
+.ms-dex-coverage{display:grid;gap:5px;margin:8px 0;padding:0;list-style:none}
+.ms-dex-coverage strong{display:inline-block;min-width:1.3em;font-variant-numeric:tabular-nums}
 .ms-dex-week-count{font-variant-numeric:tabular-nums;font-weight:700}
 .ms-dex-week-next{min-width:0;border:1px solid var(--studio-line,#bdcee3);border-radius:12px;padding:12px;background:var(--studio-panel,#fff)}
 .ms-dex-week-next p{margin:6px 0}
