@@ -1665,7 +1665,9 @@ function autopilotDrafts(c,brand,values,product){
  // Only the one-post weekly recommendation uses the reviewed campaign date
  // as a timing commitment. Ordinary plans and shop promotion are unchanged.
  const launch=offsetDate(c.date,0),post=offsetDate(values.date,0);
- const followUp=values.weeklyRecommendation===true&&!product&&launch&&post&&post>launch;
+ const timed=values.weeklyRecommendation===true&&!product&&launch&&post;
+ const followUp=timed&&post>launch;
+ const eventDay=timed&&post===launch&&weeklyEventType(c.type);
  const drafts=promotionBatch(c,brand,followUp?{...values,phase:'After launch'}:values);
  if(!autopilotProduct(product)){
   if(followUp&&weeklyEventType(c.type)){
@@ -1678,6 +1680,21 @@ function autopilotDrafts(c,brand,values,product){
      d.videoCaption=message;
      d.videoApproved=false;
     }else d.text=message;
+   }
+  }else if(eventDay){
+   const title=String(c.name||'The event').trim().slice(0,120)||'The event';
+   const date=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(launch+'T12:00:00Z'));
+   for(const d of drafts){
+    const link=d.post.postLink,heading=title+'\n\n'+date+'.';
+    if(d.kind==='TikTok video'){
+     d.text='0–3 seconds • HOOK\nShow the event title and date.\n\n3–10 seconds • PREVIEW\nUse a relevant photo or clip you have permission to share.\n\n10–15 seconds • CALL TO ACTION\nShow confirmed details for how to join, if available.';
+     d.videoCaption=heading+'\n\nWill you be joining us?';
+     d.videoApproved=false;
+    }else if(d.kind==='Instagram / Facebook Story'){
+     d.text=title+'\n'+date+'\nSee you there?';
+    }else{
+     d.text=heading+'\n\n'+(d.kind==='Facebook post'&&link?'Event details: '+link:'Will you be joining us?');
+    }
    }
   }
   return drafts;

@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.118
+Stable tag: 0.275.119
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.119: Write event-day weekly recommendations as dated invitations without inventing event details.
 0.275.118: Match weekly follow-up drafts to the promotion date and leave past event links out of new drafts.
 0.275.117: Show promotion timing and a relevant writing tip in Dex weekly recommendations.
 0.275.116: Explain why individual Buffer posts were not compared in Dex.

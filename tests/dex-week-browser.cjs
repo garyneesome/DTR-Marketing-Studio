@@ -337,6 +337,25 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   assert.equal(await editor.locator('[name=postLink]').inputValue(),'');
   assert.equal(await editor.locator('[name=text]').inputValue(),followUp.text);
   assert.ok(actions.every(r=>['dtrms_save','dtrms_pub_calendar','dtrms_pub_refresh','dtrms_pub_preview','dtrms_pub_metrics_settings'].includes(r.action)));
+  // A saved event on the suggestion date gets a date-specific invitation, not a release claim.
+  await openWeekly({revision:7,brand:'DTR',welcome:true,campaigns:[{id:'event',name:'Winter Listening Party',type:'Event',date:'2026-12-17',link:'https://example.test/event-details'}]});
+  await next.getByText('On the event date',{exact:true}).waitFor();
+  await plan.click();
+  await dialog.getByText('On the event date',{exact:true}).waitFor();
+  assert.equal(saves.length,4,'Review does not save or publish');
+  await dialog.getByRole('button',{name:'Prepare this draft',exact:true}).click();
+  await dialog.getByRole('heading',{name:'Dex · Weekly draft saved'}).waitFor();
+  assert.equal(saves.length,5);
+  const eventDraft=saves[4].campaigns.find(c=>c.id==='event').drafts[0];
+  assert.equal(eventDraft.packageDate,'2026-12-17');
+  assert.equal(eventDraft.approved,false);
+  assert.equal(eventDraft.post.postLink,'https://example.test/event-details');
+  assert.match(eventDraft.text,/Winter Listening Party[\s\S]*17 December 2026/);
+  assert.doesNotMatch(eventDraft.text,/available now|live now|tickets|link in bio/i);
+  await dialog.getByRole('button',{name:'Review this draft',exact:true}).click();
+  await editor.waitFor();
+  assert.equal(await editor.locator('[name=text]').inputValue(),eventDraft.text);
+  assert.ok(actions.every(r=>['dtrms_save','dtrms_pub_calendar','dtrms_pub_refresh','dtrms_pub_preview','dtrms_pub_metrics_settings'].includes(r.action)));
   assert.deepEqual(errors,[]);
   console.log('Dex weekly plan: exact campaign, day and format; occupied slots fail closed; saved draft resumes across reload; booked posts stay read-only; weekly figures refresh is limited and never publishes');
  } finally {await browser.close();}

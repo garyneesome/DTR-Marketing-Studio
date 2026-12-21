@@ -686,6 +686,22 @@ console.log('Quick edit safety and exact caption link checks passed');
   assert.doesNotMatch(d.videoCaption||d.text,/tune-in|available now|replay|tickets/i);
   assert.equal(M.draftCaptionIssue(d),'');
  }
+ const onEvent=M.autopilotDrafts(show,'DTR',{...timed,date:show.date});
+ assert.equal(onEvent.length,4);
+ for(const d of onEvent){
+  const caption=d.videoCaption||d.text;
+  assert.match(caption,/Thursday Radio[\s\S]*16 December 2026/);
+  assert.doesNotMatch(caption,/available now|live now|link in bio|tickets|today/i);
+  assert.equal(caption.includes(show.link),d.kind==='Facebook post');
+  assert.equal(d.post.postLink,show.link);
+  assert.equal(d.approved,false);
+  assert.equal(M.draftCaptionIssue(d),'');
+ }
+ const noEventLink=M.autopilotDrafts({...show,link:''},'DTR',{...timed,date:show.date,kinds:['Facebook post']})[0];
+ assert.equal(noEventLink.post.postLink,'');
+ assert.doesNotMatch(noEventLink.text,/Event details:|https?:/);
+ const onRelease=M.autopilotDrafts({...show,type:'Music release'},'DTR',{...timed,date:show.date,kinds:['Facebook post']})[0];
+ assert.match(onRelease.text,/Available now/);
  const normal=M.autopilotDrafts(show,'DTR',{...timed,kinds:['Facebook post'],weeklyRecommendation:false})[0];
  assert.equal(normal.post.postLink,show.link);
  assert.equal(normal.post.postPhase,'Launch day / available now');
