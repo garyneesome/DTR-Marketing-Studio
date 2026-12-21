@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.109
+Stable tag: 0.275.110
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.110: Open the relevant publishing calendar view from Dex and return to the weekly review.
 0.275.109: Keep Dex’s weekly review open when resuming and saving a weekly draft.
 0.275.108: Let Dex resume an unfinished weekly draft first and keep saved, booked posts read-only.
 0.275.107: Put Dex’s next recommendation before last week’s results and group optional Buffer controls.
