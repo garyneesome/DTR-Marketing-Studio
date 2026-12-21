@@ -1375,10 +1375,11 @@ function weeklyBuffer(campaigns,records,start){
  excluded.sort((a,b)=>b.day.localeCompare(a.day));
  return {from,to,sent:posts.length,counted,eligible,leaders,wins,excluded};
 }
+function weeklyEventType(type){return /radio|event|show|livestream/i.test(type||'');}
 function weeklyPromotionTiming(plan){
  const launch=offsetDate(plan?.release,0),post=offsetDate(plan?.date,0);
  if(!launch||!post)return null;
- const event=/radio|event|show|livestream/i.test(plan.type||'');
+ const event=weeklyEventType(plan.type);
  if(post<launch)return event?
   {label:'Before the event',verb:'Preview',tip:'Say who it’s for and double-check the event details.'}:
   {label:'Before launch',verb:'Preview',tip:'Give people one reason to look out for it. Mention a pre-save only if it’s available.'};
@@ -1386,7 +1387,7 @@ function weeklyPromotionTiming(plan){
   {label:'On the event date',verb:'Highlight',tip:'Lead with what’s happening and check the time and how to join before posting.'}:
   {label:'On the launch date',verb:'Highlight',tip:'Lead with what’s new and check that the link will be ready when the post goes out.'};
  return event?
-  {label:'After the event date',verb:'Follow up on',tip:'Share one real highlight. Only mention a replay if there’s one to link to.'}:
+  {label:'After the event date',verb:'Follow up on',tip:'Share one real highlight. Dex leaves the old event link out of the draft. Only mention a replay if there’s one to link to.'}:
   {label:'After the launch date',verb:'Follow up on',tip:'Give people a fresh reason to take a look. Check that the offer or link still applies.'};
 }
 function weeklyPick(plans,wins,day){
@@ -1661,8 +1662,26 @@ function dexCaption(value,title,phase){
  return clean;
 }
 function autopilotDrafts(c,brand,values,product){
- const drafts=promotionBatch(c,brand,values);
- if(!autopilotProduct(product))return drafts;
+ // Only the one-post weekly recommendation uses the reviewed campaign date
+ // as a timing commitment. Ordinary plans and shop promotion are unchanged.
+ const launch=offsetDate(c.date,0),post=offsetDate(values.date,0);
+ const followUp=values.weeklyRecommendation===true&&!product&&launch&&post&&post>launch;
+ const drafts=promotionBatch(c,brand,followUp?{...values,phase:'After launch'}:values);
+ if(!autopilotProduct(product)){
+  if(followUp&&weeklyEventType(c.type)){
+   const title=String(c.name||'The event').trim().slice(0,120);
+   const message=title+'\n\nWhat would you like to hear or see in a future edition?';
+   for(const d of drafts){
+    d.post.postLink='';
+    if(d.kind==='TikTok video'){
+     d.text='0–3 seconds • HOOK\nShow the event title.\n\n'+'3–10 seconds • PREVIEW\nUse only a real highlight you have permission to share.\n\n'+'10–15 seconds • CALL TO ACTION\nAsk what people would like to see next.';
+     d.videoCaption=message;
+     d.videoApproved=false;
+    }else d.text=message;
+   }
+  }
+  return drafts;
+ }
  const title=websiteText(product.title,120),type=shopCampaignType(title),b=websiteText(brand||'Dark Trooper Recordings',120);
  const topic=type==='Mentoring'?'Explore the mentoring programme and see if it is right for you.':type==='Education course'?'Explore the course details and what you can learn.':'Take a closer look at the product and shop details.';
  const tags=type==='Mentoring'?'#MusicMentoring #IndependentMusic':type==='Education course'?'#MusicEducation #IndependentMusic':'#Merchandise #IndependentMusic';

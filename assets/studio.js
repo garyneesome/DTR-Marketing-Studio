@@ -2345,7 +2345,7 @@ async function applyAutopilot(f){
   for(const r of chosen){
    const existing=state.campaigns.find(c=>c.id===r.campaignId);
    const x=existing||M.newCampaign(identityForNewCampaign({name:r.title,type:r.type,date:r.date,link:r.link,nativeProductId:r.productId,genre:'',audience:'',goal:'Awareness',budget:'0'}));
-   const product=products.find(p=>p.id===r.productId),prefs=M.campaignCreationDefaults(x,state.creationDefaults),drafts=M.autopilotDrafts(x,brand(x),{kinds:r.platforms,date:r.date,phase:r.phase,label:ref.autopilotOptions.monthly?'Dex monthly promotion':'Dex weekly promotion',defaults:prefs},product);
+   const product=products.find(p=>p.id===r.productId),prefs=M.campaignCreationDefaults(x,state.creationDefaults),drafts=M.autopilotDrafts(x,brand(x),{kinds:r.platforms,date:r.date,phase:r.phase,label:ref.autopilotOptions.monthly?'Dex monthly promotion':'Dex weekly promotion',defaults:prefs,weeklyRecommendation:!!reviewWeek},product);
    if(!drafts.length||x.drafts.length+drafts.length>100||drafts.some(d=>d.approved))throw Error('A promotion could not be prepared. No changes have been saved.');
    prepared.push({x,existing,drafts,product});
   }

@@ -313,13 +313,30 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   // An earlier event gets a follow-up idea, not an invitation to a past event.
   publishingRecord=null;
   records.length=0;
-  await openWeekly({revision:7,brand:'DTR',welcome:true,campaigns:[{id:'radio',name:'Thursday Radio',type:'Radio show',date:'2026-12-12'}]});
+  await openWeekly({revision:7,brand:'DTR',welcome:true,campaigns:[{id:'radio',name:'Thursday Radio',type:'Radio show',date:'2026-12-12',link:'https://example.test/tune-in'}]});
   await next.getByText(/Follow up on “Thursday Radio”/).waitFor();
   await next.getByText('After the event date',{exact:true}).waitFor();
   await plan.click();
   await dialog.getByText('After the event date',{exact:true}).waitFor();
   await dialog.getByText(/Only mention a replay if/).waitFor();
   assert.equal(saves.length,3,'Opening timing guidance does not create a draft');
+  await dialog.getByRole('button',{name:'Prepare this draft',exact:true}).click();
+  await dialog.getByRole('heading',{name:'Dex · Weekly draft saved'}).waitFor();
+  assert.equal(saves.length,4);
+  const radio=saves[3].campaigns.find(c=>c.id==='radio');
+  assert.equal(radio.link,'https://example.test/tune-in','The saved campaign itself still has its original link');
+  assert.equal(radio.drafts.length,1);
+  const followUp=radio.drafts[0];
+  assert.match(followUp.text,/Thursday Radio[\s\S]*future edition/);
+  assert.doesNotMatch(followUp.text,/tune-in|available now|replay|tickets/i);
+  assert.equal(followUp.post.postLink,'');
+  assert.equal(followUp.post.postPhase,'After launch');
+  assert.equal(followUp.approved,false);
+  await dialog.getByRole('button',{name:'Review this draft',exact:true}).click();
+  await editor.waitFor();
+  assert.equal(await editor.locator('[name=postLink]').inputValue(),'');
+  assert.equal(await editor.locator('[name=text]').inputValue(),followUp.text);
+  assert.ok(actions.every(r=>['dtrms_save','dtrms_pub_calendar','dtrms_pub_refresh','dtrms_pub_preview','dtrms_pub_metrics_settings'].includes(r.action)));
   assert.deepEqual(errors,[]);
   console.log('Dex weekly plan: exact campaign, day and format; occupied slots fail closed; saved draft resumes across reload; booked posts stay read-only; weekly figures refresh is limited and never publishes');
  } finally {await browser.close();}

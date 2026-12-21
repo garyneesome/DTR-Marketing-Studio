@@ -674,6 +674,24 @@ console.log('Quick edit safety and exact caption link checks passed');
  assert.equal(timing('2026-12-16','Radio show').label,'On the event date');
  assert.match(timing('2026-12-17','Radio show').tip,/Only mention a replay if/);
  assert.equal(timing('invalid'),null);
+ const show={id:'radio',name:'Thursday Radio',type:'Radio show',date:'2026-12-16',link:'https://example.test/tune-in'};
+ const timed={kinds:['Facebook post','Instagram post','TikTok video','Instagram / Facebook Story'],date:'2026-12-17',phase:'Launch day / available now',weeklyRecommendation:true};
+ const followUp=M.autopilotDrafts(show,'DTR',timed);
+ assert.equal(followUp.length,4);
+ for(const d of followUp){
+  assert.equal(d.post.postPhase,'After launch');
+  assert.equal(d.post.postLink,'');
+  assert.equal(d.approved,false);
+  assert.match(d.videoCaption||d.text,/Thursday Radio[\s\S]*future edition/);
+  assert.doesNotMatch(d.videoCaption||d.text,/tune-in|available now|replay|tickets/i);
+  assert.equal(M.draftCaptionIssue(d),'');
+ }
+ const normal=M.autopilotDrafts(show,'DTR',{...timed,kinds:['Facebook post'],weeklyRecommendation:false})[0];
+ assert.equal(normal.post.postLink,show.link);
+ assert.equal(normal.post.postPhase,'Launch day / available now');
+ const afterRelease=M.autopilotDrafts({...show,type:'Music release'},'DTR',{...timed,kinds:['Facebook post']})[0];
+ assert.equal(afterRelease.post.postPhase,'After launch');
+ assert.equal(afterRelease.post.postLink,show.link);
  const pool=campaigns.map(c=>({campaignId:c.id,platforms:['Facebook post'],release:'2026-11-01'}));
  assert.equal(M.weeklyPick(pool,summary.wins,'2026-12-14').campaignId,'b');
  assert.equal(M.weeklyPick(pool,summary.wins,'2026-12-14').evidence.key,'key-2');
