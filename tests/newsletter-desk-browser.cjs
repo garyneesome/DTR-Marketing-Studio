@@ -139,6 +139,19 @@ module.exports = async function newsletterDesk(browser) {
         const subject=page.getByRole('textbox',{name:'Subject line'});
         const message=page.getByRole('textbox',{name:'Message'});
         assert.equal(await starter.evaluate(el=>el.open),false);
+        const quick=page.locator('details[data-dm-live]');
+        const extras=page.getByRole('group',{name:'Optional extras'});
+        const imageTile=extras.locator('.dm-image-editor');
+        const linkTile=extras.locator('.dm-link-editor');
+        assert.equal(await quick.evaluate(el=>el.open),width>=840);
+        assert.equal(await extras.locator('details[open]').count(),0);
+        assert.ok(await page.locator('select[name="topic"]').evaluate(node=>
+            !!(node.compareDocumentPosition(document.querySelector('.dm-compose-extras'))&Node.DOCUMENT_POSITION_FOLLOWING)));
+        assert.ok((await imageTile.locator('summary').boundingBox()).height>=44);
+        assert.ok((await linkTile.locator('summary').boundingBox()).height>=44);
+        assert.ok((await quick.locator('summary').boundingBox()).height>=44);
+        assert.ok((await page.getByRole('button',{name:/Save and preview/}).boundingBox()).height>=44);
+
         assert.equal(await page.getByText('Let Dex write a product email').isVisible(),false);
         assert.ok((await subject.boundingBox()).y < 500, 'The subject is reachable on the first mobile screen');
         assert.ok((await message.boundingBox()).y < (await page.locator('select[name="topic"]').boundingBox()).y);
@@ -163,9 +176,22 @@ module.exports = async function newsletterDesk(browser) {
         await starter.locator(':scope > summary').click();
         assert.equal(await page.locator('[data-dm-subject]').textContent(), '<Try our new release>');
         assert.equal(await page.locator('[data-dm-body]').textContent(), 'First line\nSecond line');
-        await page.locator('summary').filter({ hasText: 'Button link' }).click();
-        await page.getByRole('textbox', { name: 'Destination' }).fill('https://example.test/release');
+        await linkTile.locator('summary').click();
+        const destination=page.getByRole('textbox',{name:'Destination'});
+        await destination.fill('not-a-url');
+        await linkTile.locator('summary').click();
+        const beforeInvalid=savePosts;
+        await page.getByRole('button',{name:/Save and preview/}).click();
+        assert.equal(await linkTile.evaluate(el=>el.open),true,'Invalid optional link opens its panel for correction');
+        assert.equal(await destination.evaluate(el=>el===document.activeElement),true);
+        assert.equal(savePosts,beforeInvalid);
+        await destination.fill('https://example.test/release');
+        await linkTile.locator('summary').getByText('Added').waitFor();
+        await linkTile.locator('summary').click();
+        if(width<840)await quick.locator('summary').click();
         assert.ok(await page.locator('[data-dm-link]').isVisible());
+        assert.equal(await message.inputValue(),'First line\nSecond line');
+        assert.equal(savePosts+mockMail+queuePosts,0,'Expanding the preview does not save or send anything');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         assert.deepEqual(errors, []);
         if(process.env.DTRMS_NEWSLETTER_SCREENSHOTS)await page.screenshot({path:process.env.DTRMS_NEWSLETTER_SCREENSHOTS+'/'+width+'.png',fullPage:true});

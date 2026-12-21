@@ -35,8 +35,8 @@
 .dm-desk input::placeholder,.dm-desk textarea::placeholder{color:var(--desk-muted)}
 .dm-start details{margin:8px 0;border-radius:10px}
 .dm-composer>section,.dm-live{min-width:0}
-.dm-live{margin:16px 0;background:var(--desk-tint);border:1px solid var(--desk-line);border-radius:16px;padding:18px}
-.dm-live .dm-kicker{color:var(--desk-deep)}
+.dm-desk .dm-live{margin:0;background:var(--desk-tint);border:1px solid var(--desk-line);border-radius:16px;padding:18px}
+.dm-desk .dm-live>summary{color:var(--desk-deep);font-weight:750;padding-block:8px}
 .dm-envelope{padding:16px;margin-top:10px;border:1px solid #364b3e;border-top:4px solid var(--dm-accent,#a5f682);border-radius:12px;background:#0e1913}
 .dm-envelope [data-dm-topic]{color:var(--dm-accent,#a5f682);font-weight:700;font-size:.8rem}
 .dm-envelope [data-dm-body]{white-space:pre-wrap;max-height:16rem;overflow:auto}
@@ -68,15 +68,21 @@
 .dm-write form[data-dm-compose]>label{display:block;font-weight:650}
 .dm-write form[data-dm-compose]>label :is(small,input,textarea,select){font-weight:400}
 .dm-write textarea[name="body"]{min-height:8rem}
+.dm-compose-extras{display:grid;gap:8px;margin:12px 0 16px}
+.dm-desk .dm-compose-extras>details{margin:0;padding:0 12px;border-radius:11px}
+.dm-desk .dm-compose-extras>details[open]{padding-bottom:12px}
+.dm-desk .dm-compose-extras summary{padding-block:8px;color:var(--desk-deep)}
+.dm-compose-extras summary small{margin-inline-start:.4em;font-weight:500;color:var(--desk-muted)}
+.dm-save-area{border-top:1px solid var(--desk-line);padding-top:14px;margin-top:16px}
+.dm-save-area>small{display:block;margin-top:8px;color:var(--desk-muted);text-align:center}
 .dm-save-actions{display:flex;flex-wrap:wrap;gap:8px}
-.dm-save-actions>button{flex:1 1 160px;min-height:44px;margin:0}
+.dm-desk .dm-save-actions>button{flex:1 1 160px;min-height:44px;margin:0}
 .dm-resume{margin-top:12px;border:1px solid var(--desk-line);border-radius:14px;padding:14px;background:var(--desk-panel)}
 .dm-resume h3{overflow-wrap:anywhere;margin:6px 0}
 .dm-resume a{min-height:44px;margin:4px 5px 0 0}
-@media(max-width:479px){.dm-save-actions>button{flex-basis:100%}.dm-resume a{display:flex;justify-content:center;margin-right:0}}
-.dm-write form>small:last-child{text-align:center}
+@media(max-width:479px){.dm-desk .dm-save-actions>button{flex-basis:100%}.dm-resume a{display:flex;justify-content:center;margin-right:0}}
 .dm-plain{margin-top:12px}
-@media(min-width:840px){.dm-save-actions>button{flex:0 1 auto}.dm-write form>small:last-child{text-align:start}}
+@media(min-width:840px){.dm-desk .dm-save-actions>button{flex:0 1 auto}.dm-save-area>small{text-align:start}}
 
 /* Keep a private inbox check distinct from a real subscriber send. */
 .dm-review{display:grid;gap:12px;margin:16px 0}

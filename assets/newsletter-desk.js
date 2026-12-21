@@ -17,6 +17,8 @@
     let uploadedFile = null;
     let uploadedURL = '';
     const link = preview.querySelector('[data-dm-link]');
+    const linkState = editor.querySelector('[data-dm-link-state]');
+    const imageState = editor.querySelector('.dm-image-editor summary small');
     function update() {
         const name = editor.elements.topic.value;
         const theme = Object.hasOwn(themes, name) ? themes[name] : themes.music;
@@ -27,6 +29,7 @@
         let valid = false;
         try { valid = new URL(editor.elements.url.value).protocol === 'https:'; } catch (_) {}
         link.hidden = !valid;
+        if (linkState) linkState.textContent = editor.elements.url.value.trim() ? 'Added' : 'Optional';
         link.textContent = theme[1];
         if (picture && upload) {
             const file = upload.files[0] || null;
@@ -40,6 +43,8 @@
             if (src) picture.src = src;
             else picture.removeAttribute('src');
             picture.hidden = !src;
+            if (imageState) imageState.textContent = src ? 'Included' :
+                (file || (!sourcePicture && imageState.dataset.missing === 'yes') ? 'Check image' : 'Optional');
             picture.alt = editor.elements.email_image_alt.value;
             const above = editor.elements.email_image_position.value !== 'below';
             if (above && picture.nextElementSibling !== body) body.before(picture);
@@ -66,8 +71,15 @@
             preserveEdits(event);
         }
     });
+    if (imageState?.textContent === 'Check image') imageState.dataset.missing = 'yes';
+    editor.addEventListener('invalid', event => {
+        for (let container = event.target.closest('details'); container; container = container.parentElement?.closest('details')) {
+            container.open = true;
+        }
+    }, true);
     editor.addEventListener('input', update);
     editor.addEventListener('change', update);
     update();
+    preview.open = window.matchMedia('(min-width: 840px)').matches;
     preview.hidden = false;
 })();
