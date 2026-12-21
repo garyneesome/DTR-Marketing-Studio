@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.107
+Stable tag: 0.275.108
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.108: Let Dex resume an unfinished weekly draft first and keep saved, booked posts read-only.
 0.275.107: Put Dex’s next recommendation before last week’s results and group optional Buffer controls.
 0.275.106: Add a phone shortcut to the private newsletter test and put the test next to the saved preview on desktop.
 0.275.105: Streamline the phone email composer with optional image and link controls and an expandable quick preview.

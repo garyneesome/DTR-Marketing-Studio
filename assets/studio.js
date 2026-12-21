@@ -1327,10 +1327,21 @@ async function dexWeekExample(key){
  }catch{if(modal===ref)show('What worked last week','<p>The saved submission is unavailable. The weekly figures are unchanged.</p>',footer,{lesson:false,simpleGuide:true,mobileSheet:front});}
 }
 function dexWeekCard(w){
- const d=dexNext(w),b=weeklyBufferData(w),saved=dexSavedWeekDraft(w);
- const followup=saved?'<div class="ms-note" data-dex-week-draft><strong>'+ (saved.locked?'Saved weekly post':'Weekly draft ready to finish')+'</strong><p>'+e(saved.x.name+' · '+saved.d.kind+(saved.d.packageDate?' · '+date(saved.d.packageDate):''))+'</p>'+btn(saved.locked?'View saved weekly post':'Continue weekly draft','dex-week-draft:'+saved.x.id+'|'+saved.d.id,saved.locked?'quiet':'primary')+dexMailLink(saved.x,saved.d)+'</div>':'';
+ const d=dexNext(w),b=weeklyBufferData(w),saved=w.loaded&&!calendarLimited?dexSavedWeekDraft(w):null;
+ const resume=saved&&!saved.locked,dateLabel=saved?.d.packageDate?' · '+date(saved.d.packageDate):'';
+ const different=d.id&&(!saved||d.id!==saved.x.id||d.kind!==saved.d.kind||d.day!==saved.d.packageDate);
+ const recommendation='<p>'+e(d.text)+'</p>'+(d.why?'<p class="ms-muted">'+e(d.why)+'</p>':'');
+ const plan=style=>different?btn('Plan this promotion','dex-week-pick:'+d.token,style):'';
+ const draftAction=resume?'<div class="ms-dex-week-resume" data-dex-week-draft><p><strong>'+e(saved.x.name)+'</strong><br>'+e(saved.d.kind+dateLabel)+'</p><p class="ms-muted">Pick up where you left off. Nothing is published from here.</p>'+
+  btn('Continue weekly draft','dex-week-draft:'+saved.x.id+'|'+saved.d.id,'primary')+'</div>':'';
+ const newsletter=saved?dexMailLink(saved.x,saved.d):'';
+ const savedOptions=saved&&!resume?'<details class="ms-dex-week-options" data-tool-group="dex-week-saved"><summary>Saved weekly post</summary><div data-dex-week-draft><p>'+e(saved.x.name+' · '+saved.d.kind+dateLabel)+'</p>'+
+  btn('View saved weekly post','dex-week-draft:'+saved.x.id+'|'+saved.d.id,'quiet')+newsletter+'</div></details>':'';
+ const extras=resume&&(different||newsletter)?'<details class="ms-dex-week-options" data-tool-group="dex-week-alternatives"><summary>Other options</summary>'+
+  (different?recommendation+plan('quiet'):'')+newsletter+'</details>':'';
+ const next='<section class="ms-dex-week-next" aria-label="What to promote next"><h4>What to promote next</h4>'+
+  (resume?draftAction+extras:recommendation+plan('primary')+savedOptions)+'</section>';
  const details=b?'<details class="ms-dex-week-details"><summary>How Dex compares posts</summary><p>Post clicks aren’t necessarily website visits. Dex compares saved cumulative totals for posts on the same account in the same format, with at least 100 impressions and a reported click count. A missing figure does not mean zero. New Buffer checks skip zeros because Buffer also uses them for unreported metrics. A post whose submitted content didn’t match cannot lead or be used in the comparison.</p></details>':'';
- const next='<section class="ms-dex-week-next" aria-label="What to promote next"><h4>What to promote next</h4><p>'+e(d.text)+'</p>'+(d.why?'<p class="ms-muted">'+e(d.why)+'</p>':'')+followup+(d.id?btn('Plan this promotion','dex-week-pick:'+d.token,saved&&!saved.locked?'quiet':'primary'):'')+'</section>';
  const evidence='<section aria-label="What worked last week"><h4>What worked last week</h4>'+(b?'<p class="ms-muted">'+e(weeklyBufferRange(b)+' · '+weeklyBufferCoverage(b))+'</p>':'')+dexWeekWinCard(b)+weeklyFiguresControls(w)+details+'</section>';
  return '<section class="ms-context-guide ms-dex-week-brief" data-dex-week><h3>Dex · Your week in brief</h3>'+next+evidence+'</section>';
 }
