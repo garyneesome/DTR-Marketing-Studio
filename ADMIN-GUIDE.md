@@ -1,6 +1,6 @@
 # DTR Marketing Studio — administrator guide
 
-Release candidate 0.275.106. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
+Release candidate 0.275.107. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
 
 **More → Settings → Android app icon & launch screen** lets a WordPress administrator upload a Studio-only PNG, JPEG or WebP, choose the Android launch background, or use the built-in icon. Optionally reuse an existing public WordPress Site Icon. Use artwork you are comfortable making public: the Android icon is shared by everyone on this installation. Private Studio logos and splash artwork are never used as installation metadata. If Android retains the old look, uninstall only the Studio web app and reinstall it from Chrome.
 

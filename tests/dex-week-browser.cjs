@@ -3,7 +3,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
 (async()=>{
  const browser=await chromium.launch(process.env.DTR_CHROMIUM?{executablePath:process.env.DTR_CHROMIUM}:{});
  try{
-  const page=await browser.newPage({viewport:{width:390,height:900},timezoneId:'Europe/London'}),actions=[],saves=[],errors=[],refreshes=[];
+  const page=await browser.newPage({viewport:{width:Number(process.env.DTR_DEX_WEEK_WIDTH)||390,height:900},timezoneId:'Europe/London'}),actions=[],saves=[],errors=[],refreshes=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(9000);
   await page.clock.setFixedTime(new Date('2026-12-17T12:00:00Z'));
@@ -62,7 +62,18 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await openWeekly();
   const hint=page.locator('[data-dex-week]'),dialog=page.locator('#ms-modal'),plan=hint.getByRole('button',{name:'Plan this promotion',exact:true});
   await plan.waitFor();
-  const automatic=hint.getByRole('button',{name:'Automatic Buffer figures',exact:true});
+  const next=hint.getByRole('region',{name:'What to promote next'}),previous=hint.getByRole('region',{name:'What worked last week'});
+  assert.equal(await next.evaluate(node=>node.nextElementSibling.getAttribute('aria-label')),'What worked last week','Reading order puts the next promotion before results');
+  assert.ok((await next.boundingBox()).y<(await previous.boundingBox()).y,'The recommendation is the first part of the brief');
+  assert.ok((await plan.boundingBox()).height>=44);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const figures=hint.locator('.ms-dex-figure-tools'),figureToggle=figures.getByText('Buffer figure tools',{exact:true});
+  const automatic=figures.getByRole('button',{name:'Automatic Buffer figures',exact:true});
+  assert.equal(await automatic.isVisible(),false,'Figure settings belong under optional tools');
+  assert.ok((await figureToggle.boundingBox()).height>=44);
+  if(process.env.DTR_DEX_WEEK_SCREEN)await hint.screenshot({path:process.env.DTR_DEX_WEEK_SCREEN});
+  await figureToggle.click();
+  assert.deepEqual(statsModes,[],'Opening the tools does not contact Buffer');
   await automatic.click();
   await dialog.getByText('Collection is off',{exact:true}).waitFor();
   assert.deepEqual(statsModes,[''],'Opening settings does not start collection');
@@ -150,10 +161,13 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   other.receipt.sentAt='2026-12-15T12:00:00Z';manual.receipt.delivery='notification';recent.receipt.checkedAt='2026-12-17T11:58:00Z';
   records.push(...['third','fourth','fifth','sixth'].map(key=>entry(key,'older',1)),other,manual,recent);
   await openWeekly(persisted);
-  const refresh=hint.getByRole('button',{name:'Refresh last week’s figures',exact:true}),status=hint.locator('#ms-dex-figures-status');
+  const refresh=figures.getByRole('button',{name:'Refresh last week’s figures',exact:true}),status=hint.locator('#ms-dex-figures-status');
+  await figureToggle.click();
   await refresh.click();
   await status.filter({hasText:'Checked 5 posts; 5 have newly saved figures. 1 post is still to check.'}).waitFor();
   assert.deepEqual(refreshes,['receipt-a','receipt-b','third','fourth','fifth']);
+  assert.equal(await figures.evaluate(node=>node.open),true,'Refresh leaves the tools open');
+  assert.equal(await refresh.evaluate(node=>document.activeElement===node),true,'Refresh returns keyboard focus to the same control');
   assert.match(await hint.innerText(),/30 post clicks from 250 impressions/);
   refreshFailure='sixth';
   await refresh.click();

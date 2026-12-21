@@ -1829,6 +1829,16 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .ms-dex-week-evidence{display:grid;justify-items:start;gap:4px;margin:8px 0;padding:10px;border:1px solid var(--studio-line,#bdcee3);border-radius:10px;background:var(--studio-panel,#fff);overflow-wrap:anywhere}
 .ms-dex-week-evidence p{margin:0}
 .ms-dex-week-count{font-variant-numeric:tabular-nums;font-weight:700}
+.ms-dex-week-next{min-width:0;border:1px solid var(--studio-line,#bdcee3);border-radius:12px;padding:12px;background:var(--studio-panel,#fff)}
+.ms-dex-week-next p{margin:6px 0}
+.ms-dex-figure-tools{margin-block:8px;border:1px solid var(--studio-line,#bdcee3);border-radius:10px;padding-inline:10px}
+.ms-dex-figure-actions{display:flex;flex-wrap:wrap;gap:8px;padding-bottom:8px}
+.ms-dex-week-brief .ms-dex-figure-actions>.ms-btn{margin:0}
+.ms-dex-figure-tools>[role=status]{margin-block:0}
+.ms-dex-figure-tools>[role=status]:not(:empty){padding-bottom:8px}
+@media(max-width:479px){
+ .ms-dex-week-next>.ms-btn,.ms-dex-figure-actions>.ms-btn{width:100%;justify-content:center;text-align:center}
+}
 .ms-dex-example-image{display:block;width:auto;max-width:100%;max-height:45vh;object-fit:contain;margin:10px auto;border-radius:10px;outline:1px solid #0002;outline-offset:-1px}
 
 :is(.ms-dex-mail,.ms-dex-options){margin-block:12px;border-top:1px solid var(--studio-line,#bdcee3);padding-top:6px}

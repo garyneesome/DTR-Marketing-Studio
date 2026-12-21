@@ -1068,9 +1068,10 @@ function weeklyFiguresControls(w){
  if(!w.loaded||calendarLimited)return '';
  const b=M.weeklyBuffer(state.campaigns,calendarRecords,w.start);
  const setting=bufferConfigured===true?btn('Automatic Buffer figures','buffer-figures','quiet'):'';
- if(!b.sent)return setting;
- return setting+btn('Refresh last week’s figures','dex-week-figures','quiet',calendarBusy||bufferStatsBusy?'disabled':'')+
- '<p id="ms-dex-figures-status" role="status">'+e(weeklyFiguresNotice.week===w.start?weeklyFiguresNotice.text:'')+'</p>';
+ const refresh=b.sent?btn('Refresh last week’s figures','dex-week-figures','quiet',calendarBusy||bufferStatsBusy?'disabled':''):'';
+ if(!refresh&&!setting)return '';
+ return '<details class="ms-dex-figure-tools" data-tool-group="dex-figures"><summary>Buffer figure tools</summary><div class="ms-dex-figure-actions">'+refresh+setting+'</div>'+
+ (refresh?'<p id="ms-dex-figures-status" role="status">'+e(weeklyFiguresNotice.week===w.start?weeklyFiguresNotice.text:'')+'</p>':'')+'</details>';
 }
 async function dexRefreshWeeklyFigures(){
  if(view!=='weekly'||modal||calendarBusy||bufferStatsBusy||!calendarLoaded||calendarLimited||busy||dirty||err||publishingBusy||sessionMismatch)return;
@@ -1329,7 +1330,9 @@ function dexWeekCard(w){
  const d=dexNext(w),b=weeklyBufferData(w),saved=dexSavedWeekDraft(w);
  const followup=saved?'<div class="ms-note" data-dex-week-draft><strong>'+ (saved.locked?'Saved weekly post':'Weekly draft ready to finish')+'</strong><p>'+e(saved.x.name+' · '+saved.d.kind+(saved.d.packageDate?' · '+date(saved.d.packageDate):''))+'</p>'+btn(saved.locked?'View saved weekly post':'Continue weekly draft','dex-week-draft:'+saved.x.id+'|'+saved.d.id,saved.locked?'quiet':'primary')+dexMailLink(saved.x,saved.d)+'</div>':'';
  const details=b?'<details class="ms-dex-week-details"><summary>How Dex compares posts</summary><p>Post clicks aren’t necessarily website visits. Dex compares saved cumulative totals for posts on the same account in the same format, with at least 100 impressions and a reported click count. A missing figure does not mean zero. New Buffer checks skip zeros because Buffer also uses them for unreported metrics. A post whose submitted content didn’t match cannot lead or be used in the comparison.</p></details>':'';
- return '<section class="ms-context-guide ms-dex-week-brief" data-dex-week><h3>Dex · Your week in brief</h3><section aria-label="What worked last week"><h4>What worked last week</h4>'+(b?'<p class="ms-muted">'+e(weeklyBufferRange(b)+' · '+weeklyBufferCoverage(b))+'</p>':'')+dexWeekWinCard(b)+weeklyFiguresControls(w)+details+'</section><section aria-label="What to promote next"><h4>What to promote next</h4><p>'+e(d.text)+'</p>'+(d.why?'<p class="ms-muted">'+e(d.why)+'</p>':'')+followup+(d.id?btn('Plan this promotion','dex-week-pick:'+d.token,saved&&!saved.locked?'quiet':'primary'):'')+'</section></section>';
+ const next='<section class="ms-dex-week-next" aria-label="What to promote next"><h4>What to promote next</h4><p>'+e(d.text)+'</p>'+(d.why?'<p class="ms-muted">'+e(d.why)+'</p>':'')+followup+(d.id?btn('Plan this promotion','dex-week-pick:'+d.token,saved&&!saved.locked?'quiet':'primary'):'')+'</section>';
+ const evidence='<section aria-label="What worked last week"><h4>What worked last week</h4>'+(b?'<p class="ms-muted">'+e(weeklyBufferRange(b)+' · '+weeklyBufferCoverage(b))+'</p>':'')+dexWeekWinCard(b)+weeklyFiguresControls(w)+details+'</section>';
+ return '<section class="ms-context-guide ms-dex-week-brief" data-dex-week><h3>Dex · Your week in brief</h3>'+next+evidence+'</section>';
 }
 function dexMailLink(x,d,label='Prepare a newsletter'){
  if(!cfg.mailDesk||!x?.id||!d?.batchId||(x.nativeProductId&&!cfg.nativeShop))return '';
