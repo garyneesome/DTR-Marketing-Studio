@@ -11,12 +11,18 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   const records=[entry('receipt-a','older',0),entry('receipt-b','release',20)];
   records[1].receipt.hasPreview=true;
   const conflict={key:'occupied',campaign:'different',draft:'already-scheduled',kind:'Instagram post',channelId:'dtr-ig',receipt:{state:'queued',status:'scheduled',id:'occupied-post',dueAt:'2026-12-20T12:00:00Z'}};
-  let occupied=false,publishingRecord=null,refreshFailure='',limited=false,previewMissing=false;
+  let occupied=false,publishingRecord=null,refreshFailure='',limited=false,previewMissing=false,statsEnabled=false;
+  const statsModes=[];
   await page.route('https://studio.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body>'}));
   await page.route('https://studio.test/save',r=>{
    const p=new URLSearchParams(r.request().postData()),action=p.get('action');
    actions.push({action,revision:p.get('revision')});
-   if(action==='dtrms_pub_calendar')return r.fulfill({json:{success:true,data:{limited,items:[...records,...(occupied?[conflict]:[]),...(publishingRecord?[publishingRecord]:[])]}}});
+   if(action==='dtrms_pub_calendar')return r.fulfill({json:{success:true,data:{limited,bufferConfigured:true,items:[...records,...(occupied?[conflict]:[]),...(publishingRecord?[publishingRecord]:[])]}}});
+   if(action==='dtrms_pub_metrics_settings'){
+    const mode=p.get('mode')||'';statsModes.push(mode);
+    if(mode)statsEnabled=mode==='on';
+    return r.fulfill({json:{success:true,data:{enabled:statsEnabled,connected:true,last:'',checked:0}}});
+   }
    if(action==='dtrms_pub_preview'){
     assert.equal(p.get('key'),'receipt-b');
     if(previewMissing)return r.fulfill({status:404,json:{success:false,data:{message:'No saved submission preview.'}}});
@@ -56,13 +62,26 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await openWeekly();
   const hint=page.locator('[data-dex-week]'),dialog=page.locator('#ms-modal'),plan=hint.getByRole('button',{name:'Plan this promotion',exact:true});
   await plan.waitFor();
+  const automatic=hint.getByRole('button',{name:'Automatic Buffer figures',exact:true});
+  await automatic.click();
+  await dialog.getByText('Collection is off',{exact:true}).waitFor();
+  assert.deepEqual(statsModes,[''],'Opening settings does not start collection');
+  await dialog.getByRole('button',{name:'Turn on automatic collection'}).click();
+  await dialog.getByText('Collection is on',{exact:true}).waitFor();
+  await dialog.getByRole('button',{name:'Close',exact:true}).last().click();
+  await automatic.click();
+  await dialog.getByText('Collection is on',{exact:true}).waitFor();
+  await dialog.getByRole('button',{name:'Pause automatic collection'}).click();
+  await dialog.getByText('Collection is off',{exact:true}).waitFor();
+  assert.deepEqual(statsModes,['','on','','off']);
+  await dialog.getByRole('button',{name:'Close',exact:true}).last().click();
   const evidence=hint.locator('.ms-dex-week-evidence'),example=hint.getByRole('button',{name:'View submitted post',exact:true});
   assert.match(await evidence.innerText(),/20 post clicks from 200 impressions/);
   assert.match(await evidence.innerText(),/2 comparable posts on the same account in this format/);
   await hint.getByRole('region',{name:'What to promote next'}).getByText('A post in this format led a comparable group for this campaign last week (20 clicks from 200 impressions). Try a different opening.',{exact:true}).waitFor();
   const details=hint.getByText('How Dex compares posts',{exact:true});
   await details.click();
-  await hint.getByText(/A reported zero counts; missing figures don’t/).waitFor();
+  await hint.getByText(/A missing figure does not mean zero/).waitFor();
   await details.click();
   await example.click();
   await dialog.getByText('Caption as originally submitted to Buffer.',{exact:true}).waitFor();
@@ -152,7 +171,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await hint.getByText('Check the publishing calendar before comparing results.',{exact:true}).waitFor();
   assert.equal(await example.count(),0);
   assert.equal(await plan.count(),0);
-  assert.ok(actions.every(r=>['dtrms_save','dtrms_pub_calendar','dtrms_pub_refresh','dtrms_pub_preview'].includes(r.action)),JSON.stringify(actions));
+  assert.ok(actions.every(r=>['dtrms_save','dtrms_pub_calendar','dtrms_pub_refresh','dtrms_pub_preview','dtrms_pub_metrics_settings'].includes(r.action)),JSON.stringify(actions));
   assert.ok(actions.filter(r=>r.revision==='7').length>=4);
   assert.deepEqual(errors,[]);
   console.log('Dex weekly plan: exact campaign, day and format; occupied slots fail closed; saved draft resumes across reload; booked posts stay read-only; weekly figures refresh is limited and never publishes');

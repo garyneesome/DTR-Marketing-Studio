@@ -1,6 +1,6 @@
 # DTR Marketing Studio — user guide
 
-Release candidate 0.275.101. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.102. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
 
 In Campaigns, choose a saved campaign or **Enter my own search…**. Under **More → Settings → Brand**, choose section colours or apply your brand colour throughout. Email Marketing uses the same Studio colours; the email your customers receive is unchanged. **Settings → Studio splash artwork** lets you choose a private background colour and artwork for the screen Studio shows while opening.
 
@@ -463,3 +463,7 @@ When you reopen **Review my week**, choose **Continue saved promotion** if it ap
 On the phone, follow the main Review or Publish button in a promotion. Open **Your posts and progress** to preview a different platform or check what is already scheduled. Approving a draft doesn’t publish it.
 
 On the phone, **Save for later** keeps your place. **Today** offers the last draft you paused on that device; open **Other saved drafts** to resume an earlier one. Find the saved posts themselves under **Content**.
+
+### Collect Buffer figures automatically
+
+In the weekly review, open **Automatic Buffer figures** and turn collection on. WordPress checks up to three saved Buffer posts per day, starting with posts that haven’t been checked recently. The same switch is under **More → Settings → Publishing**. It never schedules or sends posts. Results depend on what Buffer and your network share. Post clicks are not necessarily website visits or sales, and these figures do not change your saved campaign totals. Collection depends on WordPress scheduled tasks running.

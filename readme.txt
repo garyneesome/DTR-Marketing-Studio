@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.101
+Stable tag: 0.275.102
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.102: Opt in to daily read-only Buffer figures in Dex; unavailable or ambiguous figures do not replace your campaign totals.
 0.275.101: Show which weekly posts Buffer booked, which need checking, and which were not sent.
 0.275.100: Plan approved weekly Facebook and Instagram posts in Buffer with explicit account and time checks before scheduling.
 0.275.99: Review this week’s Facebook and Instagram drafts together and approve selected posts without scheduling or sending.

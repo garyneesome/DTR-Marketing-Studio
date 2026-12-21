@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.275.101
+ * Version: 0.275.102
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -29,7 +29,7 @@ require_once __DIR__.'/includes/publishing.php';
 require_once __DIR__.'/includes/dex.php';
 require_once __DIR__.'/includes/dex-weekly.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.275.101';
+    const VERSION = '0.275.102';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('init',['DTRMS_Newsletter','init']);
@@ -44,6 +44,8 @@ final class DTR_Marketing_Studio {
         add_filter('upgrader_pre_download',['DTRMS_Updates','verify_download'],PHP_INT_MAX,4);
         add_action('admin_post_dtrms_public_shop_image',['DTRMS_Shop','public_image']);
         add_action('admin_post_dtrms_install_release',['DTRMS_Updates','install']);
+        add_action(DTRMS_Publishing::METRICS_HOOK,['DTRMS_Publishing','metrics_run']);
+        add_action('deleted_user',['DTRMS_Publishing','metrics_pause']);
         add_action(DTRMS_Dex::HOOK,['DTRMS_Dex','run']);
         add_action(DTRMS_Dex_Weekly::HOOK,['DTRMS_Dex_Weekly','run']);
         add_action('deleted_user',['DTRMS_Dex_Weekly','delete_user']);
@@ -74,7 +76,7 @@ final class DTR_Marketing_Studio {
             'media_cleanup'=>['DTRMS_Media','cleanup'],
         ];
         foreach (['begin','put','finish','info','read','cleanup'] as $method)$actions['av_'.$method]=['DTRMS_AV',$method];
-        foreach (['settings','organizations','channels','slots','receipt','schedule','calendar','refresh','preview','resolve'] as $method)$actions['pub_'.($method==='organizations'?'orgs':$method)]=['DTRMS_Publishing',$method];
+        foreach (['settings','organizations','channels','slots','receipt','schedule','calendar','refresh','preview','resolve','metrics_settings'] as $method)$actions['pub_'.($method==='organizations'?'orgs':$method)]=['DTRMS_Publishing',$method];
         foreach($actions as $name=>$handler) {
             $admin=in_array($name,['diagnostics','install_icon_save'],true)||strpos($name,'config_')===0;
             self::register_ajax('wp_ajax_dtrms_'.$name,$handler,$admin);
