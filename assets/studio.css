@@ -2177,3 +2177,24 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .ms-dex-approval-list{list-style:none;padding:0;display:grid;gap:.6rem;min-width:0}
 .ms-dex-approval-list li{min-width:0;overflow-wrap:anywhere}
 .ms-dex-approval-list p{margin:.25rem 0 0}
+
+/* Two clear steps for Dex scheduling on a phone. Keep actions in the flow. */
+#dtrms-app [data-week-mobile] [hidden]{display:none!important}
+#dtrms-app [data-week-mobile] .ms-week-step{display:grid;gap:.28rem;padding:1rem;border:1px solid var(--studio-line,var(--line));border-radius:18px;background:linear-gradient(140deg,var(--studio-tint),var(--studio-panel));scroll-margin-top:12px}
+#dtrms-app .ms-week-step span{font-size:.74rem;color:var(--studio-accent);font-weight:760;letter-spacing:.045em;text-transform:uppercase;font-variant-numeric:tabular-nums}
+#dtrms-app .ms-week-step strong{font-size:1.12rem;line-height:1.25;text-wrap:balance}
+#dtrms-app .ms-week-step p,#dtrms-app .ms-week-caption{margin:.15rem 0 0;text-wrap:pretty}
+#dtrms-app [data-week-mobile] .ms-week-card-head{display:grid;gap:6px;margin-bottom:10px}
+#dtrms-app .ms-week-platform{justify-self:start;padding:4px 9px;border-radius:999px;font-size:.74rem;line-height:1.2;font-weight:750;color:var(--studio-accent);background:var(--studio-tint)}
+#dtrms-app [data-week-mobile] .ms-week-platform[data-network="instagram"]{color:#783e68;background:#f8eaf3}
+#dtrms-app [data-week-mobile] .ms-week-platform[data-network="facebook"]{color:#234f85;background:#eaf2ff}
+#dtrms-app [data-week-mobile] .ms-week-options{margin:10px 0 0}
+#dtrms-app [data-week-mobile] .ms-week-options summary{display:list-item;align-content:center;min-height:44px;cursor:pointer;font-weight:650}
+#dtrms-app [data-week-mobile] .ms-week-options img{border-radius:10px;outline:1px solid #0002;outline-offset:-1px}
+#dtrms-app [data-week-mobile] .ms-week-caption{white-space:pre-wrap}
+#dtrms-app [data-week-mobile] .ms-week-message:not(:empty){margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:14px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;text-wrap:pretty}
+#dtrms-app [data-week-mobile] .ms-week-message ul{padding-left:18px;margin:.55rem 0}
+#dtrms-app [data-week-mobile] .ms-week-message li+li{margin-top:.55rem}
+#dtrms-app [data-week-mobile] .ms-week-actions .ms-btn{display:block;width:100%;min-height:46px;margin:8px 0 0}
+
+#dtrms-app [data-week-mobile] .ms-dex-approval-card:has(select option[value=""]:checked) .ms-week-time{display:none}

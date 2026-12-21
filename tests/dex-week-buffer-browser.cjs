@@ -49,7 +49,7 @@ module.exports=async browser=>{
     return {workspace:{revision:0,brand:'DTR',welcome:true,campaigns},weekly:{enabled:true,prepared:true,week:today,items:[]}};
    },mixed));
    items.push({key:'previous',campaign:'booked',draft:workspace.campaigns[3].drafts[0].id,channelId:'fb-page',receipt:{id:'previous',state:'scheduled',status:'scheduled',delivery:'automatic',dueAt:new Date(Date.now()+86400000).toISOString()}});
-   await page.evaluate(({front,workspace,weekly})=>{window.DTRMS={front,state:workspace,dexWeekly:weekly,ajax:'https://dexplan.test/ajax',nonce:'test',version:'0.275.101'};},{front,workspace,weekly});
+   await page.evaluate(({front,workspace,weekly})=>{window.DTRMS={front,state:workspace,dexWeekly:weekly,ajax:'https://dexplan.test/ajax',nonce:'test',version:'0.275.103'};},{front,workspace,weekly});
    await page.addScriptTag({path:path.resolve('assets/studio.js')});
    const guide=page.getByRole('button',{name:'Close guide',exact:true});if(await guide.count())await guide.click();
    const dialog=page.locator('#ms-modal'),plan=dialog.getByRole('button',{name:'Plan approved posts in Buffer',exact:true});
@@ -69,8 +69,21 @@ module.exports=async browser=>{
    await dialog.getByRole('button',{name:'Back to weekly review'}).click();
    await plan.click();
    await dialog.getByRole('button',{name:'Second test workspace'}).click();
-   const f=dialog.locator('#ms-dex-schedule'),next=f.getByRole('button',{name:'Schedule checked posts'}),check=f.getByRole('button',{name:'Check accounts and times'});
-   await next.waitFor();
+   const f=dialog.locator('#ms-dex-schedule'),next=f.locator('button[type=submit]'),check=f.getByRole('button',{name:'Check accounts and times'});
+   await next.waitFor({state:'attached'});
+   if(front){
+    await f.getByText('Step 1 of 2',{exact:true}).waitFor();
+    assert.equal(await next.isVisible(),false);
+    assert.equal(await f.getByRole('img').count(),0);
+    assert.equal(await f.locator('input[type=datetime-local]:visible').count(),0);
+    assert.equal(await dialog.getByRole('button',{name:'Step help'}).count(),0);
+    const preview=f.getByText(/^Preview post/).first();
+    await preview.click();
+    await f.getByRole('img',{name:'Approved artwork'}).waitFor();
+    await preview.click();
+    assert.ok(await check.evaluate(el=>el.getBoundingClientRect().height>=44));
+    if(width===320&&!mixed&&process.env.DTR_MOBILE_SCREENSHOTS)await page.screenshot({path:process.env.DTR_MOBILE_SCREENSHOTS+'/phone-plan.png'});
+   }
    const select=f.locator('select');
    if(mixed){
     for(const [title,time] of [['Demo release','20:00'],['Demo event','20:30'],['Third promotion','21:00']]){
@@ -102,6 +115,7 @@ module.exports=async browser=>{
    assert.equal(await next.isEnabled(),false);
    const facebook=f.locator('section').filter({hasText:'Demo release'});
    await facebook.locator('select').selectOption('0');
+   await facebook.locator('input[type=datetime-local]').waitFor();
    const day=workspace.campaigns[0].drafts[0].packageDate;
    await facebook.locator('[type=datetime-local]').fill(day+'T20:00');
    await check.click();await f.getByText('Demo release · Facebook post',{exact:false}).last().waitFor();
@@ -109,6 +123,17 @@ module.exports=async browser=>{
    assert.match(await f.getByRole('status').innerText(),/Test Facebook page[\s\S]*Skipped 1/);
    assert.ok(await next.isEnabled());
    assert.equal(attempts.length,0);
+   if(front){
+    await f.getByText('Step 2 of 2',{exact:true}).waitFor();
+    assert.equal(await check.isVisible(),false);
+    assert.ok(await next.evaluate(el=>el.getBoundingClientRect().height>=44));
+    assert.ok(await f.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    if(width===320&&process.env.DTR_MOBILE_SCREENSHOTS)await page.screenshot({path:process.env.DTR_MOBILE_SCREENSHOTS+'/phone-review.png'});
+    await f.getByRole('button',{name:'Edit accounts and times'}).click();
+    assert.equal(await facebook.locator('[type=datetime-local]').inputValue(),day+'T20:00');
+    assert.equal(await next.isVisible(),false);
+    await f.getByText('Step 1 of 2',{exact:true}).waitFor();
+   }
    await facebook.locator('[type=datetime-local]').fill(day+'T20:30');
    assert.equal(await next.isEnabled(),false);
    await check.click();await f.getByText(/No clashes found/).waitFor();
@@ -117,6 +142,7 @@ module.exports=async browser=>{
    await f.getByText(/Already scheduled in Buffer or Studio/).waitFor();
    assert.equal(attempts.length,0,'A fresh clash must prevent submission');
    assert.equal(await next.isEnabled(),false);
+   if(front)assert.equal(await check.isVisible(),true);
    conflict=false;
    await check.click();await f.getByText(/No clashes found/).waitFor();
    await next.click();
