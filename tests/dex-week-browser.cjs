@@ -109,8 +109,11 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await dialog.getByText('The saved submission is unavailable. The weekly figures are unchanged.',{exact:true}).waitFor();
   await dialog.getByRole('button',{name:'Back to weekly review',exact:true}).click();
   assert.match(await hint.innerText(),/Winter Release.*20\/12\/2026.*Instagram post/);
+  await next.getByText('On the launch date',{exact:true}).waitFor();
   await plan.click();
   await dialog.getByRole('heading',{name:'Dex · Review the recommended post'}).waitFor();
+  await dialog.getByText('On the launch date',{exact:true}).waitFor();
+  await dialog.getByText(/check that the link will be ready/).waitFor();
   const row=dialog.locator('.ms-autopilot-choice');
   assert.equal(await row.count(),1);assert.match(await row.innerText(),/20\/12\/2026.*Instagram post/);assert.doesNotMatch(await row.innerText(),/Facebook/);
   assert.equal(saves.length,0);
@@ -307,6 +310,16 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   assert.deepEqual(actions.slice(issueRequests).map(r=>r.action),['dtrms_pub_calendar']);
   assert.ok(actions.every(r=>['dtrms_save','dtrms_pub_calendar','dtrms_pub_refresh','dtrms_pub_preview','dtrms_pub_metrics_settings'].includes(r.action)),JSON.stringify(actions));
   assert.ok(actions.filter(r=>r.revision==='7').length>=4);
+  // An earlier event gets a follow-up idea, not an invitation to a past event.
+  publishingRecord=null;
+  records.length=0;
+  await openWeekly({revision:7,brand:'DTR',welcome:true,campaigns:[{id:'radio',name:'Thursday Radio',type:'Radio show',date:'2026-12-12'}]});
+  await next.getByText(/Follow up on “Thursday Radio”/).waitFor();
+  await next.getByText('After the event date',{exact:true}).waitFor();
+  await plan.click();
+  await dialog.getByText('After the event date',{exact:true}).waitFor();
+  await dialog.getByText(/Only mention a replay if/).waitFor();
+  assert.equal(saves.length,3,'Opening timing guidance does not create a draft');
   assert.deepEqual(errors,[]);
   console.log('Dex weekly plan: exact campaign, day and format; occupied slots fail closed; saved draft resumes across reload; booked posts stay read-only; weekly figures refresh is limited and never publishes');
  } finally {await browser.close();}

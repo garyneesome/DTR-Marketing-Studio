@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.116
+Stable tag: 0.275.117
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.117: Show promotion timing and a relevant writing tip in Dex weekly recommendations.
 0.275.116: Explain why individual Buffer posts were not compared in Dex.
 0.275.115: Show which automatic Buffer posts have enough figures to compare in Dex.
 0.275.114: Reuse a Facebook campaign label for email without carrying the Facebook source into the email draft.
