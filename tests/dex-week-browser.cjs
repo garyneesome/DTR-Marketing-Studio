@@ -220,6 +220,16 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await coverage.getByText('1 has saved figures but doesn’t meet the requirements',{exact:true}).waitFor();
   await coverage.getByText('1 has no saved figures',{exact:true}).waitFor();
   const refresh=figures.getByRole('button',{name:'Refresh last week’s figures',exact:true}),status=hint.locator('#ms-dex-figures-status');
+  const notCompared=previous.getByRole('list',{name:'Posts not compared'});
+  assert.equal(await notCompared.isVisible(),false);
+  const beforeExclusions=actions.length;
+  const excludedToggle=previous.getByText('Which posts weren’t compared?',{exact:true});
+  await excludedToggle.click();
+  await notCompared.getByText('No figures saved yet.',{exact:true}).waitFor();
+  await notCompared.getByText('Clicks weren’t reported.',{exact:true}).waitFor();
+  assert.equal(await notCompared.getByRole('listitem').count(),2);
+  assert.equal(actions.length,beforeExclusions,'Inspecting excluded posts does not make any requests');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await figureToggle.click();
   await refresh.click();
   await status.filter({hasText:'Checked 5 posts; 5 have newly saved figures. 1 post is still to check.'}).waitFor();
@@ -228,6 +238,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   assert.equal(await refresh.evaluate(node=>document.activeElement===node),true,'Refresh returns keyboard focus to the same control');
   assert.match(await hint.innerText(),/30 post clicks from 250 impressions/);
   assert.equal(await coverage.isVisible(),true,'Reading coverage stays open after a refresh');
+  assert.equal(await notCompared.isVisible(),true,'The breakdown stays open after a refresh');
   refreshFailure='sixth';
   await refresh.click();
   await status.filter({hasText:'A Buffer check didn’t complete. Existing figures were kept.'}).waitFor();
@@ -256,6 +267,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await next.and(page.locator('[aria-busy="false"]')).waitFor();
   await hint.getByText('Check the publishing calendar before comparing results.',{exact:true}).waitFor();
   assert.equal(await coverage.count(),0,'Incomplete publishing history must not report a complete breakdown');
+  assert.equal(await notCompared.count(),0);
   assert.equal(await example.count(),0);
   assert.equal(await plan.count(),0);
   assert.equal(await resume.count(),0,'Incomplete records cannot establish an editable next action');

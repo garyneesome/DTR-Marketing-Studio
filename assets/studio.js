@@ -1348,7 +1348,12 @@ function dexWeekCoverageDetails(b){
   '<li><strong>'+b.eligible+'</strong> '+(b.eligible===1?'meets':'meet')+' the comparison requirements</li>'+
   '<li><strong>'+partial+'</strong> '+(partial===1?'has saved figures but doesn’t meet':'have saved figures but don’t meet')+' the requirements</li>'+
   '<li><strong>'+missing+'</strong> '+(missing===1?'has':'have')+' no saved figures</li></ul>':'';
- return '<details class="ms-dex-week-details" data-tool-group="dex-week-coverage"><summary>How Dex compares posts</summary>'+rows+
+ const reasons={'no-figures':'No figures saved yet.','content-mismatch':'The published post didn’t match the submitted version.','missing-context':'The campaign, account or post format isn’t available.','no-impressions':'Impressions weren’t reported.','no-clicks':'Clicks weren’t reported.','inconsistent':'The saved click count is higher than the impression count.','low-impressions':'Fewer than 100 impressions.','no-peer':'No other eligible post on the same account in this format.'};
+ const omitted=b.excluded.length-8;
+ const posts=b.excluded.length?'<details class="ms-dex-exclusions" data-tool-group="dex-week-exclusions"><summary>Which posts weren’t compared?</summary>'+
+  '<ul aria-label="Posts not compared">'+b.excluded.slice(0,8).map(row=>'<li><strong>'+e(row.name)+'</strong><small>'+e([row.kind,row.channel,date(row.day)].filter(Boolean).join(' · '))+'</small><span>'+e(reasons[row.reason])+'</span></li>').join('')+'</ul>'+
+  (omitted>0?'<p class="ms-muted">Showing the latest eight; '+omitted+' more '+(omitted===1?'post isn’t':'posts aren’t')+' listed.</p>':'')+'</details>':'';
+ return '<details class="ms-dex-week-details" data-tool-group="dex-week-coverage"><summary>How Dex compares posts</summary>'+rows+posts+
   '<p>Dex compares posts on the same account in the same format. Each post needs at least 100 impressions and a reported click count. It excludes known mismatches with the submitted post.</p>'+
   '<p>A missing figure does not mean zero. Buffer sometimes returns zero for an unreported figure, so new checks leave those zeros out. For missing social figures, check the platform’s own report. For website visits, check your website analytics.</p></details>';
 }

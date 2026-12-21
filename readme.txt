@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.115
+Stable tag: 0.275.116
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.116: Explain why individual Buffer posts were not compared in Dex.
 0.275.115: Show which automatic Buffer posts have enough figures to compare in Dex.
 0.275.114: Reuse a Facebook campaign label for email without carrying the Facebook source into the email draft.
 0.275.113: Add optional campaign tags to public links in editable Facebook drafts.

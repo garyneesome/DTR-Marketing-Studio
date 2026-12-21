@@ -1830,6 +1830,9 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 .ms-dex-week-evidence p{margin:0}
 .ms-dex-coverage{display:grid;gap:5px;margin:8px 0;padding:0;list-style:none}
 .ms-dex-coverage strong{display:inline-block;min-width:1.3em;font-variant-numeric:tabular-nums}
+.ms-dex-exclusions ul{display:grid;gap:6px;margin:8px 0;padding:0;list-style:none}
+.ms-dex-exclusions li{display:grid;gap:3px;padding:8px 10px;border:1px solid var(--studio-line,#bdcee3);border-radius:8px;background:var(--studio-panel,#fff);overflow-wrap:anywhere}
+.ms-dex-exclusions small{color:var(--studio-muted,inherit)}
 .ms-dex-week-count{font-variant-numeric:tabular-nums;font-weight:700}
 .ms-dex-week-next{min-width:0;border:1px solid var(--studio-line,#bdcee3);border-radius:12px;padding:12px;background:var(--studio-panel,#fff)}
 .ms-dex-week-next p{margin:6px 0}
