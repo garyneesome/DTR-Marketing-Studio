@@ -1810,7 +1810,7 @@ async function dexWeekQueueSave(f){
   if(state.campaigns.length+newCampaigns>100)throw Error('Campaign limit reached. Deselect the shop product or remove an unused campaign first.');
   for(const items of perCampaign.values()){
    const {item,productId}=items[0].row;
-   const x=items[0].row.x||M.newCampaign(identityForNewCampaign({name:item.name,type:M.shopCampaignType(item.name),date:M.today(),link:item.link,nativeProductId:productId,genre:'',audience:'',goal:'Awareness',budget:'0'}));
+   const x=items[0].row.x||M.newCampaign(identityForNewCampaign({name:item.name,type:M.businessImportType(item.name,item.link,'Products',workspaceImportProfile())||M.shopCampaignType(item.name),date:M.today(),link:item.link,nativeProductId:productId,genre:businessValue('genre'),audience:businessValue('audience'),goal:businessValue('goal')||'Awareness',budget:'0'}));
    if(x.drafts.length+items.length>100)throw Error('Draft limit reached for '+x.name+'. No drafts were saved.');
    const video=items.filter(z=>z.row.kind==='TikTok video'),posts=items.filter(z=>z.row.kind!=='TikTok video');
    for(const [group,label] of [[posts,productId?'Dex shop suggestion':'Dex weekly drafts'],[video,'Dex weekly TikTok']]){
@@ -1994,7 +1994,7 @@ function dexRepeatDue(){
 }
 async function autopilotOpen(options={}){
  if(busy||dirty||err||mediaSaving||publishingBusy){studioAlert('Finish saving your work first.');return;}
- const opts={start:M.today(),days:7,...options};
+ const opts={start:M.today(),days:7,...options,...(state.businessProfile?{businessProfile:workspaceBusiness(),brandName:defaultBrand()}:{} )};
  const query=opts.weekPick?'':String(opts.shopQuery||'').trim().slice(0,100);
  show('Dex · Plan my marketing','<p role="status">Reading your saved publishing records and available products…</p>',btn('Close','close','quiet'),{lesson:false,simpleGuide:true,autopilotBusy:true});const ref=modal;
  try{
@@ -2002,8 +2002,8 @@ async function autopilotOpen(options={}){
   if(!snapshot||snapshot.limited)throw Error('Complete publishing records are required to avoid duplicate promotions. Check the calendar and try again.');
   if(modal!==ref)return;
   verifyDexWeekPick(opts,snapshot.items);
-  let products=[],shopNote=opts.weekPick?'Rechecked the recommended platform and day against saved publishing records.':'No connected local shop. Only suitable saved campaigns were considered.';
-  if(cfg.nativeShop&&!opts.weekPick){
+  let products=[],shopNote=opts.weekPick?'Rechecked the recommended platform and day against saved publishing records.':'No local catalogue selected for this business. Only suitable saved campaigns were considered.';
+  if(selectedNativeShop()&&!opts.weekPick){
    try{
     let more=false;
     for(let page=1;page<=2;page++){
@@ -2030,7 +2030,7 @@ async function autopilotOpen(options={}){
  }catch(ex){if(modal===ref)show('Dex · Plan unavailable','<p>'+e(ex.message)+'</p>',(opts.weekPick?btn('Refresh weekly review','nav:weekly','primary'):btn('Try again','dex-plan-retry','primary'))+btn('Close','close','quiet'),{lesson:false,simpleGuide:true,autopilotRetry:opts});}
 }
 function dexShopSearch(opts){
- if(!cfg.nativeShop||opts.weekPick||opts.ids?.length)return '';
+ if(!selectedNativeShop()||opts.weekPick||opts.ids?.length)return '';
  const query=opts.shopQuery||'';
  return '<details class="ms-dex-shop-search"'+(query?' open':'')+'><summary>Find a shop product</summary><p>Search published products by name or use <code>sku:ABC123</code> for an exact SKU. You can select hidden products if their direct link is meant to be public.</p><form id="ms-dex-shop-search">'+field('Product name or SKU','query',query,'search','required maxlength="100"')+submit('Search shop')+'</form>'+(query?btn('Back to all ideas','dex-plan-reset','quiet'):'')+'</details>';
 }
@@ -2354,6 +2354,7 @@ async function applyAutopilot(f){
   const reviewWeek=verifyDexWeekPick(ref.autopilotOptions,snapshot.items);
   const products=ref.autopilotProducts.slice();
   for(const row of chosen.filter(r=>r.productId)){
+   if(!selectedNativeShop())throw Error('The selected business no longer matches this local shop. Regenerate the plan.');
    const data=await request('dtrms_shop_product_review',{id:String(row.productId)});if(modal!==ref)return;
    const p=data?.product;
    if(!M.autopilotProduct(p)||p.id!==row.productId||p.link!==row.link||p.visibility!==row.visibility)throw Error('A selected shop product changed or is no longer eligible. Close and regenerate the plan. Nothing was created.');
@@ -2365,7 +2366,7 @@ async function applyAutopilot(f){
   const prepared=[];
   for(const r of chosen){
    const existing=state.campaigns.find(c=>c.id===r.campaignId);
-   const x=existing||M.newCampaign(identityForNewCampaign({name:r.title,type:r.type,date:r.date,link:r.link,nativeProductId:r.productId,genre:'',audience:'',goal:'Awareness',budget:'0'}));
+   const x=existing||M.newCampaign(identityForNewCampaign({name:r.title,type:r.type,date:r.date,link:r.link,nativeProductId:r.productId,genre:businessValue('genre'),audience:businessValue('audience'),goal:businessValue('goal')||'Awareness',budget:'0'}));
    const product=products.find(p=>p.id===r.productId),prefs=M.campaignCreationDefaults(x,state.creationDefaults),drafts=M.autopilotDrafts(x,brand(x),{kinds:r.platforms,date:r.date,phase:r.phase,label:ref.autopilotOptions.monthly?'Dex monthly promotion':'Dex weekly promotion',defaults:prefs,weeklyRecommendation:!!reviewWeek},product);
    if(!drafts.length||x.drafts.length+drafts.length>100||drafts.some(d=>d.approved))throw Error('A promotion could not be prepared. No changes have been saved.');
    prepared.push({x,existing,drafts,product});
@@ -2379,7 +2380,7 @@ async function applyAutopilot(f){
     if(modal!==ref||!f.isConnected)return;
     const feeds=p.drafts.filter(d=>['Facebook post','Instagram post'].includes(d.kind)),o=feeds[0].post;
     const name=M.websiteText(p.product.title,120);
-    const ctx={...M.context({name,type:p.x.type,date:p.x.date},brand(p.x),'instagram_post'),postTone:o.postTone,postPhase:o.postPhase,draftKind:'Instagram post',postDetail:'Write a short caption including the exact product name. No pricing, claims, offers, links or calls to action.'};
+    const ctx={...M.context({name,type:p.x.type,date:p.x.date,businessType:p.x.businessType},brand(p.x),'instagram_post'),postTone:o.postTone,postPhase:o.postPhase,draftKind:'Instagram post',postDetail:'Write a short caption including the exact product name. No pricing, claims, offers, links or calls to action.'};
     const result=await guidedAI(ctx,ref,t=>M.dexCaption(t,name,o.postPhase),status);
     if(modal!==ref||!f.isConnected)return;
     if(!result)break;
@@ -2431,15 +2432,26 @@ async function applyAutopilot(f){
  }catch(ex){if(modal===ref)status.textContent=ex.message;}
  finally{ref.autopilotBusy=false;if(f.isConnected)lockMediaForm(f,false);}
 }
+function selectedNativeShop(){
+ return !!cfg.nativeShop&&M.businessNativeShop(state,cfg.siteHome||cfg.siteUrl||location.origin+'/',cfg.websiteBrand?.links||[]);
+}
+function workspaceImportProfile(){return state.businessProfile?workspaceBusiness():null;}
+function websiteImportHint(profile){
+ if(!profile||M.isMusicBusiness(profile))return {url:'https://darktrooperrecordings.co.uk/shop/',query:'e.g. hoodie',text:'Use the public link you would share with a customer. No API key needed.'};
+ const hints={hair:['https://your-salon.co.uk/services/','e.g. hair colour','Studio looks for public service and booking pages first.'],coffee:['https://your-cafe.co.uk/menu/','e.g. coffee and cake','Studio looks for menu pages and public updates first.'],property:['https://your-estate-agency.co.uk/properties/','e.g. viewings','Studio looks for public property pages and listings.'],retail:['https://your-shop.co.uk/shop/','e.g. gifts','Studio looks for shop products and public pages.'],online:['https://your-shop.co.uk/shop/','e.g. new arrivals','Studio looks for shop products and public pages.'],restaurant:['https://your-restaurant.co.uk/menu/','e.g. menu','Studio looks for menu and booking pages first.'],pub:['https://your-pub.co.uk/whats-on/','e.g. quiz','Studio looks for event and menu pages first.'],services:['https://your-business.co.uk/services/','e.g. consultations','Studio looks for service pages and public updates first.']};
+ const [url,query,text]=hints[profile.id]||['https://your-business.co.uk/','e.g. your service','Studio looks for public pages, posts and available shop products.'];
+ return {url,query,text:text+' Use public customer-facing links; no API key needed.'};
+}
 async function nativeShop(page=1,query='',visibility='All products',category=''){
- show('Promote a shop product','<p>Choose any product you can edit, including hidden and pre-launch products.</p><form id="ms-native-shop">'+field('Search products','query',query,'search','maxlength="100" placeholder="Product name or sku:ABC123" aria-describedby="ms-shop-search-tip"')+'<p id="ms-shop-search-tip" class="ms-muted">Search by name, or enter sku: followed by the exact SKU (including a variation SKU).</p>'+select('Show','visibility',['All products','Hidden','Published','Unpublished'],visibility)+'<label class="ms-field"><span>Category</span><select name="category"><option value="">All categories</option></select></label>'+ '<div class="ms-home-actions">'+submit('Find products')+(query||visibility!=='All products'||category?btn('Clear filters','native-shop-reset','quiet'):'')+'</div></form><p id="ms-shop-status" role="status">Loading products…</p><div id="ms-shop-results"></div>',btn('Close','close','quiet'),{lesson:false,simpleGuide:true,websiteImport:true,websiteRows:[],websiteBusy:true,shopQuery:query,shopVisibility:visibility,shopCategory:category});
+ if(!selectedNativeShop()){websiteImportForm('Products');return;}
+ show('Promote a shop product','<p>Browsing this WordPress shop'+(cfg.websiteBrand?.name?' · '+e(cfg.websiteBrand.name):'')+'. Choose a product you can edit, including hidden and pre-launch products.</p><form id="ms-native-shop">'+field('Search products','query',query,'search','maxlength="100" placeholder="Product name or sku:ABC123" aria-describedby="ms-shop-search-tip"')+'<p id="ms-shop-search-tip" class="ms-muted">Search by name, or enter sku: followed by the exact SKU (including a variation SKU).</p>'+select('Show','visibility',['All products','Hidden','Published','Unpublished'],visibility)+'<label class="ms-field"><span>Category</span><select name="category"><option value="">All categories</option></select></label>'+ '<div class="ms-home-actions">'+submit('Find products')+(query||visibility!=='All products'||category?btn('Clear filters','native-shop-reset','quiet'):'')+'</div></form><p id="ms-shop-status" role="status">Loading products…</p><div id="ms-shop-results"></div>',btn('Close','close','quiet'),{lesson:false,simpleGuide:true,websiteImport:true,websiteRows:[],websiteBusy:true,shopQuery:query,shopVisibility:visibility,shopCategory:category});
  const ref=modal,host=root.querySelector('#ms-shop-results'),status=root.querySelector('#ms-shop-status'),form=root.querySelector('#ms-native-shop');
  if(form)lockMediaForm(form,true);
  try{
  const data=await request('dtrms_shop_products',{page,query,visibility,category});
  if(modal!==ref||!host?.isConnected)return;
  const categorySelect=root.querySelector('#ms-native-shop [name="category"]');if(categorySelect){for(const item of data.categories||[]){const option=document.createElement('option');option.value=String(item.id);option.textContent=item.name;categorySelect.append(option);}if(category&&!Array.from(categorySelect.options).some(o=>o.value===String(category))){const option=document.createElement('option');option.value=String(category);option.textContent='Previously selected category';categorySelect.append(option);}categorySelect.value=String(category);}
- const rows=(data.products||[]).map(p=>({...p,nativeProductId:M.nativeProductId(p.id),type:M.shopCampaignType(p.title),shopContext:{shopPage:page,shopQuery:query,shopVisibility:visibility,shopCategory:category}}));
+ const rows=(data.products||[]).map(p=>({...p,nativeProductId:M.nativeProductId(p.id),type:M.businessImportType(p.title,p.link,'Products',workspaceImportProfile())||M.shopCampaignType(p.title),shopContext:{shopPage:page,shopQuery:query,shopVisibility:visibility,shopCategory:category}}));
  ref.websiteRows=rows;
  const suggestions=rows.map((p,i)=>({p,i,existing:M.websiteCampaignMatches(p,state.campaigns).length>0})).filter(x=>x.p.status==='publish'&&x.p.visibility==='visible'&&x.p.link&&!x.p.passwordProtected&&x.p.inStock&&!x.existing).sort((a,b)=>Number(b.p.onSale)-Number(a.p.onSale)).slice(0,3);
  const suggested=suggestions.length?'<section class="ms-context-guide"><strong>Dex recommends from these results</strong><p>Available products without an existing saved campaign.</p><div class="ms-flow-picker">'+suggestions.map(({p,i})=>'<button type="button" class="ms-flow-campaign" data-action="website-select:'+i+'"><strong>'+e(p.title)+'</strong><small>'+ (p.onSale?'Currently on sale — consider a special offer campaign.':'No saved campaign — consider a product spotlight.')+'</small></button>').join('')+'</div></section>':'';
@@ -2507,9 +2519,9 @@ async function editShopLinkDraft(arg){
  if(await close())calendarOpenDraft(arg);
 }
 function websiteImportForm(collection='Auto'){
- if(collection==='Products'&&cfg.nativeShop){nativeShop();return;}
- const initial=M.websiteBase(state.sourceWebsite)||M.websiteBase(state.defaultPromotionUrl)||'';
- show(collection==='Products'?'Promote a shop product':'Import website content','<p>Paste a home page, shop or a link to the exact thing you want to promote. Studio looks for the right content for you.</p><form id="ms-website-import" class="ms-import-form">'+field('Website link','base',initial,'text','required inputmode="url" autocomplete="url" maxlength="300" placeholder="https://darktrooperrecordings.co.uk/shop/" aria-describedby="ms-website-hint"')+'<p id="ms-website-hint" class="ms-muted">Use the link you would share with a customer. No API key needed.</p>'+submit('Find website content')+'<details class="ms-import-filters"><summary>Narrow the search (optional)</summary>'+field('Search by name','query','','search','maxlength="100" placeholder="e.g. hoodie"')+select('Look for','collection',['Auto','Products','Pages','Posts','Custom content'],collection)+'<div id="ms-website-custom" hidden>'+field('Collection name','custom','','text','maxlength="60" placeholder="e.g. releases"')+'<p class="ms-muted">Only needed to search a specific public WordPress collection.</p></div></details><p id="ms-website-status" role="status" aria-live="polite"></p></form><div id="ms-website-results"></div>'+(cfg.nativeShop?'<p class="ms-muted">Promoting a product from this WordPress site?</p>'+btn('Browse this site’s shop','native-shop-reset','quiet'):''),btn('Close','close','quiet'),{lesson:false,simpleGuide:true,websiteImport:true,websiteRows:[]});
+ if(collection==='Products'&&selectedNativeShop()){nativeShop();return;}
+ const profile=workspaceImportProfile(),initial=profile?(M.websiteTarget(state.sourceWebsite||state.defaultPromotionUrl)?.link||''):(M.websiteBase(state.sourceWebsite)||M.websiteBase(state.defaultPromotionUrl)||''),hint=websiteImportHint(profile);
+ show(collection==='Products'?'Promote a shop product':'Import website content','<p>Paste a home page, shop or a link to the exact thing you want to promote. Studio looks for the right content for you.</p><form id="ms-website-import" class="ms-import-form">'+field('Website link','base',initial,'text','required inputmode="url" autocomplete="url" maxlength="300" placeholder="'+e(hint.url)+'" aria-describedby="ms-website-hint"')+'<p id="ms-website-hint" class="ms-muted">'+e(hint.text)+'</p>'+submit('Find website content')+'<details class="ms-import-filters"><summary>Narrow the search (optional)</summary>'+field('Search by name','query','','search','maxlength="100" placeholder="'+e(hint.query)+'"')+select('Look for','collection',['Auto','Products','Pages','Posts','Custom content'],collection)+'<div id="ms-website-custom" hidden>'+field('Collection name','custom','','text','maxlength="60" placeholder="e.g. releases"')+'<p class="ms-muted">Only needed to search a specific public WordPress collection.</p></div></details><p id="ms-website-status" role="status" aria-live="polite"></p></form><div id="ms-website-results"></div>'+(selectedNativeShop()?'<p class="ms-muted">Promoting a product from this WordPress site?</p>'+btn('Browse this site’s shop','native-shop-reset','quiet'):''),btn('Close','close','quiet'),{lesson:false,simpleGuide:true,websiteImport:true,websiteRows:[]});
  const picker=root.querySelector('#ms-website-import [name="collection"]');
  const auto=picker&&Array.from(picker.options).find(o=>o.value==='Auto');if(auto){auto.value='Auto';auto.textContent='Let Studio decide';}
 }
@@ -2652,20 +2664,20 @@ function websitePreview(arg){
  wireWebsiteImages(root.querySelector('#ms-modal'));
 }
 async function websiteSearch(f,d,requestedPage){
- const ref=modal,host=f.parentElement?.querySelector('#ms-website-results'),status=f.querySelector('#ms-website-status'),target=M.websiteTarget(d.base),query=String(d.query||'').trim();
+ const ref=modal,host=f.parentElement?.querySelector('#ms-website-results'),status=f.querySelector('#ms-website-status'),target=state.businessProfile?M.businessWebsiteTarget(d.base,state.sourceWebsite,cfg.siteHome||cfg.siteUrl):M.websiteTarget(d.base),query=String(d.query||'').trim();
  if(!ref?.websiteImport||ref.websiteBusy||!host)return;
  closeWebsiteQuickLook();
  if(!target){status.textContent='Paste the public website, shop or item link. Use HTTPS and leave out any login details.';return;}
  if(d.collection==='Custom content'&&!M.websiteCustomCollection(d.custom)){status.textContent='Enter the collection name, or choose Let Studio decide.';return;}
  const exact=target.slug&&!query;
- const selected=d.collection==='Auto'?(target.kind==='shop'||target.kind==='product'?['Products']:['Products','Pages','Posts']):[d.collection];
+ const selected=M.businessImportCollections(workspaceImportProfile(),target,d.collection);
  const paged=!exact&&selected.length===1&&selected[0]==='Products',page=paged?M.websitePage(requestedPage??target.page):1;
- if(cfg.nativeShop&&target.kind==='shop'&&['Auto','Products'].includes(d.collection)&&target.base===M.websiteTarget(cfg.siteUrl||location.origin)?.base&&/^\/(?:shop|store|products)(?:\/page\/\d+)?\/$/i.test(new URL(target.link).pathname)){
+ if(selectedNativeShop()&&target.kind==='shop'&&['Auto','Products'].includes(d.collection)&&M.websiteSameScope(target.link,cfg.siteHome||cfg.siteUrl||location.origin+'/')&&(!state.businessProfile?/^\/(?:shop|store|products)(?:\/page\/\d+)?\/$/i.test(new URL(target.link).pathname):true)){
   await nativeShop(page,query);return;
  }
  ref.websiteBusy=true;ref.websiteRows=[];ref.websiteLink='';lockMediaForm(f,true);host.innerHTML='';status.textContent=paged?'Loading products on page '+page+'…':'Looking for public website content…';
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);ref.websiteController=controller;
- const bases=[...new Set([target.preferredBase,target.base].filter(Boolean))];
+ const bases=workspaceImportProfile()&&target.preferredBase?[target.preferredBase]:[...new Set([target.preferredBase,target.base].filter(Boolean))];
  const get=async builder=>{
   let failure;
   for(const base of bases){
@@ -2683,7 +2695,7 @@ async function websiteSearch(f,d,requestedPage){
     ?await request('dtrms_public_shop_products',{query,slug,page:String(page)})
     :await get((b,p)=>M.websiteEndpoint(b,collection,query,custom,slug,p,page));
   if(!Array.isArray(data.items))throw Error('Unexpected response');
-  const rows=M.websiteItems(data.items,collection,target.base);
+  const rows=M.websiteItems(data.items,collection,target.base,workspaceImportProfile()).filter(r=>!workspaceImportProfile()||!target.preferredBase||M.websiteSameScope(r.link,target.preferredBase));
   return {...entry,count:data.items.length,totalPages:M.websiteTotalPages(data.totalPages),rows:exact?rows.filter(r=>r.link.replace(/\/$/,'')===target.link.replace(/\/$/,'')):rows};
  };
  try{
@@ -2703,7 +2715,7 @@ async function websiteSearch(f,d,requestedPage){
    }).join('');
    return buttons?'<section class="ms-import-group"><h3>'+e(group.label)+'</h3><div class="ms-flow-picker">'+buttons+'</div></section>':'';
   }).join('');
-  ref.websiteRows=rows;ref.websiteLink=target.link;ref.websiteLinkType=selected.length===1&&selected[0]==='Products'&&target.kind!=='shop'?'Merchandise':'Other';delete f.dataset.edited;
+  ref.websiteRows=rows;ref.websiteLink=target.link;ref.websiteLinkType=selected.length===1&&selected[0]==='Products'&&target.kind!=='shop'?(M.businessImportType('',target.link,'Products',workspaceImportProfile())||'Merchandise'):'Other';delete f.dataset.edited;
   const failed=!resolved.length,shop=target.kind==='shop'||selected.length===1&&selected[0]==='Products';
   status.textContent=rows.length?(exact?'Found a match for your link.':(paged?'Page '+page+': '+rows.length+' products.':rows.length+' items found.')+' Choose one to promote.'):failed?(shop?(exact?'This product’s details could not be read.':'This shop did not share its product list with Studio.'):'Studio couldn’t read the public details from this website.'):(exact?'No public item matched this exact link.':'No matching public items found. Try a different name or link.');
   const products=paged?resolved.find(g=>g.collection==='Products'):null,totalPages=products?.totalPages;
@@ -5425,7 +5437,7 @@ root.addEventListener('invalid',ev=>{
 root.addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.target,d=Object.fromEntries(new FormData(f)),x=c();switch(f.id){
 case 'ms-dex-week-approval':await dexWeekApproveSave(f);break;case 'ms-dex-week-queue':await dexWeekQueueSave(f);break;case 'ms-dex-caption-batch':await dexSaveBatch(f);break;case 'ms-dex-review':await dexApprove(f,ev.submitter?.value==='buffer');break;case 'ms-dex-schedule':await dexSend(f,f.hasAttribute('data-week-mobile')&&!modal?.dexSchedule?.checked);break;case 'ms-autopilot':await applyAutopilot(f);break;case 'ms-dex-shop-search':{
  const opts=modal?.autopilotOptions,query=String(d.query||'').trim().slice(0,100);
- if(query&&opts&&cfg.nativeShop&&!opts.weekPick&&!opts.ids?.length&&!modal.autopilotBusy&&await close(true))await autopilotOpen({...opts,shopQuery:query,repeatDue:null});break;
+ if(query&&opts&&selectedNativeShop()&&!opts.weekPick&&!opts.ids?.length&&!modal.autopilotBusy&&await close(true))await autopilotOpen({...opts,shopQuery:query,repeatDue:null});break;
 }case 'ms-native-shop':if(!modal?.websiteBusy)await nativeShop(1,d.query,d.visibility,d.category);break;case 'ms-website-import':await websiteSearch(f,d);break;case 'ms-marketing-campaign':await saveMarketingCampaign(f);break;case 'ms-marketing-assistant':{if(marketingVoice){stopMarketingVoice('Review the captured words, then continue.');return;}if(!d.query.trim())return;delete f.dataset.edited;marketingAnswer(d.query.trim());break;}case 'ms-marketing-followup':{if(marketingVoice){stopMarketingVoice('Review the captured words, then continue.');return;}if(!d.reply.trim()||!modal?.marketingPlan)return;const p=M.marketingFollowup(modal.marketingPlan,d.reply,state.campaigns),q=modal.marketingQuery;delete f.dataset.edited;marketingAnswer(d.reply.trim(),p,'',q);break;}case 'ms-flow-new':{if(!d.name.trim()||!M.offsetDate(d.date,0)||d.link&&!safeUrl(d.link)||state.campaigns.length>=100){studioAlert('Check the name, date and link, or the campaign limit.');return;}const x=M.newCampaign(identityForNewCampaign({...d,name:d.name.trim(),type:d.type||'Music release',genre:d.genre||'',audience:d.audience||'',goal:d.goal||'Awareness',budget:d.budget||'0'}));state.campaigns.push(x);current=x.id;state.welcome=true;const requested=modal?.assistantPlatforms||[],quick=modal?.quickNew===true;close(true);await confirmedChange(()=>flowPlatforms(x.id,quick,requested));break;}case 'ms-flow-platforms':{if(!x||modal?.flowCampaign!==x.id)return;const prefs=savedCreationDefaults(),kinds=new FormData(f).getAll('platform'),quick=modal.quickCreate===true,posts=M.promotionBatch(x,brand(),{...d,kinds,defaults:prefs});if(!posts.length||x.drafts.length+posts.length>100){f.querySelector('#ms-flow-status').textContent='Choose at least one platform and a valid date. Check the draft limit.';return;}if(busy||dirty||err||publishingBusy)return;state.creationDefaults=M.creationDefaults({...savedCreationDefaults(null),platforms:kinds});x.drafts.push(...posts);delete x.checked.c1;delete x.done.content;const arg=x.id+'|'+posts[0].batchId;close(true);await confirmedChange(async()=>{if(!quick){openFlowBatch(arg);return;}current=x.id;activeBatch=posts[0].batchId;go('batch');if(!calendarBusy)await calendarLoad();if(view==='batch'&&current===x.id&&activeBatch===posts[0].batchId&&!modal&&calendarLoaded&&!calendarLimited&&!calendarBusy&&!calendarRecords.some(r=>r.campaign===x.id&&r.draft===posts[0].id)){instagramForm(posts[0],posts[0].kind,true);modal.phoneIndividual=true;}});break;}case 'ms-manual-plan':await saveManualPlan(f,d);break;case 'ms-cross-platform':await saveCrossPlatform(f,d);break;case 'ms-cross-multiple':await saveCrossMultiple(f);break;case 'ms-quick-post':await saveQuickPost(f,{...d,quickPublish:ev.submitter?.name==='quickPublish'?'yes':''});break;case 'ms-reuse-form':await applyReuse(f);break;case 'ms-weekly-form':{const w=weeklyData(),note=String(d.note||'').trim();if(modal?.weeklyWeek!==w.start||!note){studioAlert('Enter a focus for the current week. Reopen the review if the week changed.');return;}const rows=Array.isArray(state.weeklyReviews)?state.weeklyReviews:[];state.weeklyReviews=[{week:w.start,date:M.today(),note:note.slice(0,500)},...rows.filter(r=>r.week!==w.start)].sort((a,b)=>b.week.localeCompare(a.week)).slice(0,52);close(true);change();break;}
 case 'ms-launch-brand':await launchBrandNext(f,d);break;case 'ms-launch-appearance':await launchBrandSave(f,d);break;
 case 'ms-launch-channels':{if(modal?.launchStep!=='channels')break;const social=!!d.social,email=!!d.email;await launchSaveStep(social?'social':email?'email':'finish',{social,email,socialMode:social?launchProgress().socialMode:''});break;}

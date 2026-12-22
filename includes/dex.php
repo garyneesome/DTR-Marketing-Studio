@@ -1,9 +1,10 @@
 <?php
 if (!defined('ABSPATH')) exit;
+require_once __DIR__.'/business-scope.php';
 final class DTRMS_Dex {
  const HOOK='dtrms_background_copy';
  static function key($uid){return 'dtrms_copy_'.(int)$uid;}
- static function read($uid){return get_option(self::key($uid),[]);}
+ static function read($uid){$value=get_option(self::key($uid),[]);if(!empty($value['items']))$value['items']=DTRMS_Business_Scope::current_items($uid,$value['items']);return $value;}
  private static function valid_day($day){
   return is_string($day)&&preg_match('/^\d{4}-\d{2}-\d{2}$/D',$day)&&checkdate((int)substr($day,5,2),(int)substr($day,8,2),(int)substr($day,0,4));
  }
@@ -40,11 +41,16 @@ final class DTRMS_Dex {
   $next=$has_window?$scheduled:$today->modify($monthly?'first day of next month':'+7 days')->format('Y-m-d');
   $state=get_user_meta($uid,DTR_Marketing_Studio::META,true);
   $rows=[];
-  foreach(($state['campaigns']??[]) as $c){
+  foreach(DTRMS_Business_Scope::current_campaigns($uid) as $c){
    if(!is_array($c)||!empty($c['nativeProductId'])||!is_string($c['name']??null)||!is_string($c['id']??null)||!self::valid_day($c['date']??null)||!is_string($c['type']??null))continue;
-   if(!in_array($c['type'],['Music release','Radio show','Event','Podcast'],true)||$c['date']<$day||$c['date']>=$next)continue;
+   if(DTRMS_Business_Scope::music($c)&&!in_array($c['type'],['Music release','Radio show','Event','Podcast'],true)||$c['date']<$day||$c['date']>=$next)continue;
    $name=sanitize_text_field($c['name']);
    if(!$name||!preg_match('/^[a-zA-Z0-9_-]{1,80}$/D',$c['id']))continue;
+   if(!DTRMS_Business_Scope::music($c)){
+    $copy='Discover '.$name.'.';
+    $rows[]=['id'=>$c['id'],'name'=>$name,'date'=>$c['date'],'type'=>$c['type'],'social'=>['Instagram'=>$copy."\n\nFind out more via our profile.",'Story'=>$name."\nFind out more",'TikTok'=>$copy."\nLearn more about our business."],'copy'=>$copy."\n\nGet in touch to find out more."];
+    continue;
+   }
    $hook=['Radio show'=>'Tune in for ','Music release'=>'Get ready to hear ','Event'=>'Join us for ','Podcast'=>'Listen out for '][$c['type']];
    $rows[]=['id'=>$c['id'],'name'=>$name,'date'=>$c['date'],'type'=>$c['type'],'social'=>[
     'Instagram'=>$hook.$name." on ".wp_date('j F',strtotime($c['date'].' 12:00 UTC'),new DateTimeZone('UTC')).".\n\nTag your listening partner. #IndependentMusic",

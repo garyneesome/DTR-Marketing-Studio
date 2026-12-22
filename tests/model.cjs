@@ -970,3 +970,28 @@ assert.match(M.instagramOptions(localBusiness).postImageBrief,/natural lighting/
 assert.match(M.marketingLesson('discovery',localBusiness).example,/café/);
 assert.ok(M.taskList(M.normalize(M.newCampaign({businessType:'Dark Trooper Recordings',date:M.today()})),'outreach').some(t=>t.id==='o1'));
 console.log('Business campaign own-channel path, sector research, small package and saved sector checks passed');
+
+const externalCafe={brand:'Riverside Café',businessProfile:{id:'coffee'},sourceWebsite:'https://cafe.example.test/'};
+assert.equal(M.businessNativeShop(externalCafe,'https://staging.example.test/'),false);
+assert.equal(M.businessNativeShop({...externalCafe,sourceWebsite:'https://staging.example.test/'},'https://staging.example.test/'),true);
+assert.equal(M.businessNativeShop({...externalCafe,sourceWebsite:'https://staging.example.test/other/'},'https://staging.example.test/'),false);
+assert.equal(M.businessNativeShop({brand:'Legacy DTR'},'https://staging.example.test/'),true);
+assert.equal(M.businessNativeShop({...externalCafe,sourceWebsite:'https://staging.example.test/cafe/'},'https://staging.example.test/cafe/'),true);
+assert.equal(M.businessNativeShop({...externalCafe,sourceWebsite:'https://staging.example.test/other/shop/'},'https://staging.example.test/cafe/'),false);
+assert.equal(M.businessWebsiteTarget('https://site.example.test/sub/','https://site.example.test/sub/','').kind,'site');
+assert.equal(M.businessWebsiteTarget('https://site.example.test/sub/menu/','https://site.example.test/sub/','').preferredBase,'https://site.example.test/sub/');
+assert.deepEqual(M.businessImportCollections({id:'coffee'},M.websiteTarget('https://cafe.example.test/')),['Pages','Posts']);
+assert.deepEqual(M.businessImportCollections({id:'coffee'},M.websiteTarget('https://cafe.example.test/shop/')),['Products']);
+assert.equal(M.businessImportType('Book a hair appointment','https://salon.example.test/book/','Pages',{id:'hair'}),'Appointments');
+assert.equal(M.businessImportType('Cinnamon cake','https://cafe.example.test/product/cake/','Products',{id:'coffee'}),'Menu highlight');
+assert.equal(M.businessImportType('DJ course','https://darktrooperrecordings.co.uk/product/dj-course/','Products',{id:'dtr'}),'');
+const businessProduct={id:987,title:'Cinnamon cake',status:'publish',visibility:'visible',passwordProtected:false,inStock:true,link:'https://cafe.example.test/product/cake/'};
+const oldDtr=M.normalize(M.newCampaign({name:'Earlier radio show',businessType:'Dark Trooper Recordings',type:'Radio show',date:M.today(),link:'https://darktrooperrecordings.co.uk/show/'}));
+const cafeOptions={start:M.today(),days:7,businessProfile:{id:'coffee'},brandName:'Riverside Café'};
+const newPlan=M.autopilotPlan([oldDtr],[businessProduct],[],cafeOptions);
+assert.ok(newPlan.length&&newPlan.every(r=>r.type==='Menu highlight'));
+assert.equal(M.autopilotPlan([oldDtr],[],[],cafeOptions).length,0);
+const newCafe=M.normalize(M.newCampaign({name:businessProduct.title,businessType:'Coffee shop',type:'Menu highlight',date:M.today(),link:businessProduct.link}));
+const cafeDrafts=M.autopilotDrafts(newCafe,'Riverside Café',{kinds:['Facebook post','Instagram post'],date:M.today(),phase:'Launch day / available now'},businessProduct);
+assert.ok(cafeDrafts.every(d=>d.text.includes('Cinnamon cake')&&!/#IndependentMusic|MusicMentoring|MusicEducation/.test(d.text)));
+console.log('Business import site scope, sector classification, cross-workspace Dex filtering and verified local product caption checks passed');

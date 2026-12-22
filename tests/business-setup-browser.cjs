@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),crypto=require('node:crypto'),path=re
 const M=require('../assets/model.js');
 module.exports=async function businessSetup(browser){
  const origin='https://business-setup.test',page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(12000);
- let websiteBrand=null,websiteLogoData='',saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'},requests=[],media=new Map(),errors=[];
+ let websiteBrand=null,websiteLogoData='',nativeAvailable=false,nativeRows=[],saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'},requests=[],media=new Map(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.route(origin+'/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
  await page.route(origin+'/ajax',route=>{
@@ -16,9 +16,10 @@ module.exports=async function businessSetup(browser){
   if(action==='dtrms_launch_website_logo')data={data:websiteLogoData};
   if(action==='dtrms_launch_status')data={signups:false,sending:false};
   if(action==='dtrms_pub_calendar')data={items:[],limited:false};
+  if(action==='dtrms_shop_products')data={products:nativeRows,categories:[],more:false};
   return route.fulfill({json:{success:true,data}});
  });
- const open=async()=>{await page.goto(origin+'/');await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved,websiteBrand})=>{window.DTRMS={websiteBrand,front:true,launchWizard:true,canConfigure:true,sessionUser:42,ajax:origin+'/ajax',mailDesk:origin+'/mail?dtrms_mail=desk',nonce:'fixture',state:saved};},{origin,saved,websiteBrand});for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});};
+ const open=async()=>{await page.goto(origin+'/');await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved,websiteBrand,nativeAvailable})=>{window.DTRMS={websiteBrand,nativeShop:nativeAvailable,siteHome:origin+'/',siteUrl:origin+'/',front:true,launchWizard:true,canConfigure:true,sessionUser:42,ajax:origin+'/ajax',mailDesk:origin+'/mail?dtrms_mail=desk',nonce:'fixture',state:saved};},{origin,saved,websiteBrand,nativeAvailable});for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});};
  await open();
  let dialog=page.getByRole('dialog');
  await dialog.getByRole('heading',{name:'Choose your business'}).waitFor();
@@ -243,6 +244,53 @@ module.exports=async function businessSetup(browser){
  assert.deepEqual(saved.creationDefaults.platforms,['Instagram post','Facebook post','TikTok video']);
  assert.ok(saved.defaultLogoId&&saved.splashArtworkId);
  assert.equal(saved.campaigns.length,0);
+
+ // On a staging WordPress site, promote the selected cafe's own public content, not staging products.
+ nativeAvailable=true;
+ nativeRows=[{id:987,title:'Cinnamon cake',status:'publish',visibility:'visible',passwordProtected:false,inStock:true,link:origin+'/product/cake/',summary:'Real product'}];
+ websiteBrand={name:'Staging site',home:origin+'/',links:[{label:'Homepage',url:origin+'/'}],logo:false};
+ const cafeOrigin='https://cafe.example.test',remoteRequests=[];
+ await page.route(cafeOrigin+'/**',async route=>{
+  const u=new URL(route.request().url());remoteRequests.push(u.pathname);
+  const items=u.pathname.includes('/wp/v2/pages')?[{id:1,status:'publish',title:{rendered:'Cafe menu'},excerpt:{rendered:'Real menu'},link:cafeOrigin+'/menu/'}]:u.pathname.includes('/types')?{}:[];
+  return route.fulfill({json:items,headers:{'access-control-allow-origin':'*'}});
+ });
+ saved={revision:0,welcome:true,launchSetup:{done:true,paused:false},brand:'Riverside Café',businessProfile:{id:'coffee',label:'Coffee shop'},sourceWebsite:cafeOrigin+'/',defaultPromotionUrl:cafeOrigin+'/',campaigns:[legacy]};
+ await open();
+ const beforeNative=requests.filter(a=>a==='dtrms_shop_products').length;
+ await page.getByRole('button',{name:'Ask Dex',exact:true}).click();
+ await dialog.getByRole('button',{name:'Import website content',exact:true}).click();
+ assert.equal(await dialog.getByLabel('Website link').inputValue(),cafeOrigin+'/');
+ await dialog.getByRole('button',{name:'Find website content'}).click();
+ await dialog.getByRole('button',{name:/Cafe menu/}).waitFor();
+ assert.ok(!remoteRequests.some(u=>u.includes('/wc/store')));
+ assert.equal(requests.filter(a=>a==='dtrms_shop_products').length,beforeNative);
+ await dialog.getByRole('button',{name:/Cafe menu/}).click();
+ await dialog.getByRole('heading',{name:'Prepare my campaign'}).waitFor();
+ assert.equal(await dialog.locator('[name=type]').inputValue(),'Menu highlight');
+ await dialog.getByRole('button',{name:'Close guide'}).click();
+ await dialog.getByRole('button',{name:'Close',exact:true}).click();
+ await page.getByRole('button',{name:'Ask Dex',exact:true}).click();
+ await dialog.getByRole('button',{name:'Promote a shop product',exact:true}).click();
+ assert.ok(await dialog.locator('#ms-website-import').isVisible());
+ assert.equal(await dialog.getByLabel('Website link').inputValue(),cafeOrigin+'/');
+ assert.equal(requests.filter(a=>a==='dtrms_shop_products').length,beforeNative);
+ await dialog.getByRole('button',{name:'Close',exact:true}).click();
+ await page.getByRole('button',{name:'Ask Dex',exact:true}).click();
+ await dialog.getByRole('button',{name:'Plan my marketing',exact:true}).click();
+ await dialog.getByRole('button',{name:'This week · next 7 days'}).click();
+ await dialog.getByRole('heading',{name:'Dex · Your marketing plan'}).waitFor();
+ assert.equal(await dialog.locator('#ms-autopilot').count(),0);
+ assert.equal(requests.filter(a=>a==='dtrms_shop_products').length,beforeNative);
+ // The same cafe installed on its own WooCommerce site can browse its local catalogue.
+ saved.sourceWebsite=origin+'/';saved.defaultPromotionUrl=origin+'/';websiteBrand.name='Riverside Café';await open();
+ await page.getByRole('button',{name:'Ask Dex',exact:true}).click();
+ await dialog.getByRole('button',{name:'Promote a shop product',exact:true}).click();
+ await dialog.getByRole('button',{name:/Cinnamon cake/}).first().waitFor();
+ assert.ok(requests.filter(a=>a==='dtrms_shop_products').length>beforeNative);
+ await dialog.getByRole('button',{name:/Cinnamon cake/}).first().click();
+ await dialog.getByRole('heading',{name:'Prepare my campaign'}).waitFor();
+ assert.equal(await dialog.locator('[name=type]').inputValue(),'Menu highlight');
 
  assert.deepEqual(errors,[]);
  assert.ok(!requests.some(a=>a.includes('send')||a==='dtrms_pub_schedule'||a==='dtrms_ai'||a==='dtrms_artwork'));

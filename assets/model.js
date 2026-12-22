@@ -1688,6 +1688,57 @@ function websiteTarget(value){
   return {link,base:u.origin+'/',kind,slug:kind==='page'||kind==='product'?end:'',preferredBase:marker>0?u.origin+'/'+bits.slice(0,marker).join('/')+'/':'',page};
  }catch{return null;}
 }
+// Native WooCommerce can be used automatically only for the chosen site's own catalogue.
+function websiteSameScope(value,base){
+ const target=websiteTarget(value),home=websiteBase(base);if(!target||!home)return false;
+ const a=new URL(target.link),b=new URL(home);
+ return a.origin===b.origin&&(a.pathname===b.pathname||a.pathname.startsWith(b.pathname));
+}
+function businessNativeShop(state,home,links=[]){
+ if(!state?.businessProfile)return true; // preserve the legacy single-site workflow
+ const source=websiteTarget(state.sourceWebsite||state.defaultPromotionUrl||'');
+ const base=websiteBase(home);
+ if(!source||!base||!websiteSameScope(source.link,base))return false;
+ return source.link===base||source.kind==='shop'&&(!source.preferredBase||source.preferredBase===base)||
+  (Array.isArray(links)&&links.some(row=>websiteTarget(row?.url)?.link===source.link));
+}
+function businessWebsiteTarget(value,source,home){
+ const target=websiteTarget(value);if(!target)return null;
+ for(const root of [websiteBase(source),websiteBase(home)].filter(Boolean)){
+  const candidate=websiteTarget(root);if(!candidate||candidate.kind==='shop'||candidate.kind==='product'||!websiteSameScope(target.link,root))continue;
+  if(target.link===root)return {...target,kind:'site',slug:'',preferredBase:root!==target.base?root:''};
+  if(root!==target.base&&!target.preferredBase)return {...target,preferredBase:root};
+ }
+ return target;
+}
+function businessImportCollections(profile,target,choice='Auto'){
+ if(choice!=='Auto')return [choice];
+ if(target.kind==='shop'||target.kind==='product')return ['Products'];
+ const p=profile&&businessProfile(profile);
+ if(!p||isMusicBusiness(p)||['retail','online','custom'].includes(p.id))return ['Products','Pages','Posts'];
+ return ['Pages','Posts'];
+}
+function businessImportType(title,link,collection,profile){
+ const p=profile&&businessProfile(profile);
+ if(!p||isMusicBusiness(p))return '';
+ const t=(String(title||'')+' '+String(link||'')).toLowerCase();
+ const product=collection==='Products';
+ const rules={
+  hair:[[/book|appointment|availability/,'Appointments'],[/before.*after/,'Before & after'],[/product|shampoo|conditioner|serum/,'New product']],
+  coffee:[[/event/,'Local event'],[/seasonal/,'Seasonal special'],[/menu|dish|coffee|cake/,'Menu highlight']],
+  property:[[/valuation/,'Valuation service'],[/viewing|open.house/,'Open house'],[/letting|rent/,'Lettings promotion'],[/market/,'Market update']],
+  retail:[[/event/,'Shop event'],[/collection/,'Seasonal collection'],[/offer|sale/,'Special offer']],
+  online:[[/guide/,'Product guide'],[/restock/,'Restock'],[/collection/,'Collection launch'],[/offer|sale/,'Special offer']],
+  restaurant:[[/takeaway/,'Takeaway promotion'],[/event/,'Event'],[/menu/,'Seasonal menu'],[/offer|special/,'Special offer']],
+  pub:[[/quiz/,'Quiz night'],[/live.music|live-music/,'Live music'],[/event/,'Pub event'],[/menu|food/,'Food special']],
+  services:[[/availability|book|appointment/,'Availability'],[/event/,'Event'],[/case.study|testimonial/,'Customer story']],
+  custom:[[/event/,'Event'],[/offer/,'Special offer'],[/service|book/,'Service promotion']]
+ };
+ const match=(rules[p.id]||[]).find(([pattern])=>pattern.test(t));
+ if(match)return match[1];
+ const fallback={hair:product?'New product':'Salon service',coffee:'Menu highlight',property:'Property listing',retail:'Product launch',online:'Product launch',restaurant:'Dish highlight',pub:'Other',services:'Service promotion',custom:product?'Product promotion':'Other'};
+ return fallback[p.id]||'Other';
+}
 function websiteTypes(payload){
  if(!payload||typeof payload!=='object'||Array.isArray(payload))return [];
  return Object.values(payload).filter(t=>t?.rest_namespace==='wp/v2'&&websiteCustomCollection(t.rest_base)&&!['posts','pages','products','product','attachments','attachment'].includes(t.rest_base)&&websiteText(t.name,50)).slice(0,3).map(t=>({collection:'Custom content',custom:t.rest_base,label:websiteText(t.name,50)}));
@@ -1767,7 +1818,7 @@ function shopCampaignType(title){
  if(/\b(?:course|courses|academy|workshop|workshops|training|masterclass)\b/.test(text))return 'Education course';
  return 'Merchandise';
 }
-function websiteItems(payload,collection,base){
+function websiteItems(payload,collection,base,profile){
  if(!Array.isArray(payload)||!websiteBase(base)||!(collection==='Custom content'||Object.prototype.hasOwnProperty.call(websiteCollections,collection)))return [];
  const products=collection==='Products',out=[],seen=new Set();
  for(const v of payload.slice(0,12)){
@@ -1775,7 +1826,7 @@ function websiteItems(payload,collection,base){
   const title=websiteText(products?v.name:v.title?.rendered,120),link=websiteLink(products?v.permalink:v.link,base);
   if(!title||!link)continue;seen.add(v.id);
   const summary=websiteText(products?v.short_description||v.description:v.excerpt?.rendered,500),image=websiteLink(products?v.images?.[0]?.src:v._embedded?.['wp:featuredmedia']?.[0]?.source_url,base,true);
-  const hint=(title+' '+new URL(link).pathname).toLowerCase(),type=products?shopCampaignType(title):/\b(?:radio|podcast|mixcloud)\b/.test(hint)?'Radio show':/\b(?:course|academy|education|training)\b/.test(hint)?'Education course':/\bmentor(?:ing|ship)?\b/.test(hint)?'Mentoring':/\b(?:release|releases|single|album|ep)\b/.test(hint)?'Music release':'Other';
+  const hint=(title+' '+new URL(link).pathname).toLowerCase(),type=businessImportType(title,link,collection,profile)||(products?shopCampaignType(title):/\b(?:radio|podcast|mixcloud)\b/.test(hint)?'Radio show':/\b(?:course|academy|education|training)\b/.test(hint)?'Education course':/\bmentor(?:ing|ship)?\b/.test(hint)?'Mentoring':/\b(?:release|releases|single|album|ep)\b/.test(hint)?'Music release':'Other');
   const small=products?websiteLink(v.images?.[0]?.thumbnail,base,true):'',thumbnail=small||image;
   const proof=(kind)=>products&&/^[a-f0-9]{64}$/.test(v.images?.[0]?.[kind+'_proof']||'')?v.images[0][kind+'_proof']:'';
   out.push({id:v.id,title,link,summary,image,thumbnail,imageProof:proof('src'),thumbProof:proof(small?'thumbnail':'src'),type,inStock:products&&typeof v.is_in_stock==='boolean'?v.is_in_stock:undefined});
@@ -1891,9 +1942,9 @@ function autopilotDrafts(c,brand,values,product){
   }
   return drafts;
  }
- const title=websiteText(product.title,120),type=shopCampaignType(title),b=websiteText(brand||'Dark Trooper Recordings',120);
+ const title=websiteText(product.title,120),business=isBusinessCampaign(c),type=business?c.type:shopCampaignType(title),b=websiteText(brand||'Dark Trooper Recordings',120);
  const topic=type==='Mentoring'?'Explore the mentoring programme and see if it is right for you.':type==='Education course'?'Explore the course details and what you can learn.':'Take a closer look at the product and shop details.';
- const tags=type==='Mentoring'?'#MusicMentoring #IndependentMusic':type==='Education course'?'#MusicEducation #IndependentMusic':'#Merchandise #IndependentMusic';
+ const tags=business?'#IndependentBusiness':type==='Mentoring'?'#MusicMentoring #IndependentMusic':type==='Education course'?'#MusicEducation #IndependentMusic':'#Merchandise #IndependentMusic';
  for(const d of drafts){
   const o=d.post=promotionOptions(c,{post:{...d.post,postLink:product.link,postAlt:title,postImageBrief:'Promotional artwork for '+title+' from '+b+'. Bold brand-led design, no invented product appearance or lettering.'}},d.kind);
   const hook=o.postTone==='Professional'?'Explore '+title:o.postTone==='Friendly'?'Take a look at '+title:'Discover '+title;
@@ -1949,17 +2000,22 @@ function autopilotPlan(campaigns=[],products=[],records=[],options={},prefs={},d
   }
  }
  const candidates=[];
+ const profile=options.businessProfile?businessProfile(options.businessProfile):null;
  for(const c of all){
+  if(profile&&!ids.length&&!options.weekPick){
+   const cp=campaignBusinessProfile(c),same=profile.id===cp.id||isMusicBusiness(profile)&&isMusicBusiness(cp);
+   if(!same||!isMusicBusiness(profile)&&options.brandName&&c.identity?.name&&c.identity.name.toLowerCase()!==String(options.brandName).toLowerCase())continue;
+  }
   if(ids.length&&!ids.includes(c.id)||options.type&&c.type!==options.type||options.products&&!nativeProductId(c.nativeProductId)&&!['Merchandise','Mentoring','Education course'].includes(c.type))continue;
   if(!offsetDate(c.date,0)||c.date>end||recentCampaign(c)||c.drafts?.length>=100||!c.name)continue;
   const id=nativeProductId(c.nativeProductId),linked=products.find(p=>id?nativeProductId(p.id)===id:!!p.link&&p.link===c.link);
   if(options.shopQuery&&!autopilotProduct(linked))continue;
-  if((id||linked||['Merchandise','Mentoring','Education course'].includes(c.type))&&(!autopilotProduct(linked)||linked.link!==c.link))continue;
+  if((id||linked||!isBusinessCampaign(c)&&['Merchandise','Mentoring','Education course'].includes(c.type))&&(!autopilotProduct(linked)||linked.link!==c.link))continue;
   candidates.push({key:'campaign:'+c.id,campaignId:c.id,productId:linked?.id||0,visibility:linked?.visibility||'',title:c.name,type:c.type,link:c.link||'',release:c.date,reason:c.date>=start?'Upcoming campaign':'No dated promotion in the recent planning window',priority:c.date>=start?0:2,capacity:100-(c.drafts?.length||0)});
  }
  if(!ids.length&&all.length<100){
   for(const p of eligible){
-   const type=shopCampaignType(p.title);
+   const type=businessImportType(p.title,p.link,'Products',profile)||shopCampaignType(p.title);
    if(options.type&&type!==options.type||websiteCampaignMatches({...p,nativeProductId:p.id},all).length)continue;
    candidates.push({key:'product:'+p.id,campaignId:'',productId:p.id,visibility:p.visibility,title:p.title,type,link:p.link,release:'',reason:p.onSale?'Available shop product currently on sale; verify offer details':'Available shop product without a saved campaign',priority:p.onSale?1:3,capacity:4});
   }
@@ -2137,5 +2193,5 @@ function previewImageCache({limit=4,maxBytes=12*1024*1024,ttl=45000,now=Date.now
  }
  return {get,clear};
 }
-return {businessPresets,businessPreset,businessProfile,businessStarterPlan,campaignBusinessProfile,isBusinessCampaign,campaignTasks,opportunityKindsFor,isMusicBusiness,businessCreationDefaults,businessChoiceValues,weeklyEventFollowUpText,weeklyEventDraftNeedsReview,weeklyPromotionTiming,campaignTrackingLabel,facebookCampaignLink,promotionPreflight,weeklyPick,weeklyBuffer,weeklyBufferRefreshRows,dexUsualTime,dexCaption,autopilotDrafts,autopilotRequest,autopilotProduct,autopilotPlan,captionLinkChange,quickPostBlock,calendarSnapshot,dueBufferChecks,publishingWorkRows,nativeProductId,websiteCampaignMatches,shopLinkHistory,shopDraftLinkIssues,shopLinkReview,shopCampaignType,phoneCaptionReady,phoneTransferActions,helpQuickTopics,contextualMarketingIntent,marketingCampaignMatches,nextPlatformDraft,canChangeSuggestedDay,suggestedDayChange,websiteCustomCollection,promotionalComparisons,preferenceEvidence,proactiveLearning,websiteBase,websiteTarget,websiteTypes,websitePage,websiteTotalPages,websiteEndpoint,websiteItems,websiteText,schedulingInsights,marketingDate,marketingCampaignPlatforms,marketingCampaignPlan,marketingCampaignDrafts,marketingIntent,marketingRestricted,marketingFollowup,parseMarketingRoute,validLogoId,campaignIdentity,campaignIdentityFromForm,identityChoices,campaignCreationDefaults,homeCreativeActions,recommendedReuseTargets,previewQueue,previewImageCache,operationRecovery,phonePostStatus,phonePostStatuses,phoneStudioPriority,savedDraftStep,resumableStandalone,resumablePromotion,phoneLibrary,promotionGuidance,resumeWorkspace,batchJourney,dexWeeklyHandoff,dexWeeklySavedGroups,dexWeekFeedRows,dexWeeklyNextAction,dexWeeklyProgress,dexWeeklyFollowups,dexWeeklyDueBooking,dexWeeklyAfterGroup,dexMissedDay,dexReusableVideo,videoNeedsRender,resumePromotionStep,mediaKinds,mediaRecord,mediaCatalogue,mediaReuseChoices,captionIssue,cleanAICaption,publicCaption,draftCaptionIssue,batchPlatforms,creativeThemes,creationDefaults,quickCreationPlan,promotionBatch,batchGroups,seedBatch,contactGroups,publishingPreferenceOptions,publishingPlatformKeys,publishingPreference,manualReminder,reminderTime,reminderICS,publishingMethods,publishingAgenda,nextPublishingAction,publishingReceiptNeedsCheck,postReady,studioPosts,quickPost,reuseTargets,adaptedDraft,crossPlatformTargets,crossPlatformDraft,crossPlatformBatch,reusePublishingBlock,crossCaption,crossCompatibility,videoCompatibility,relatedReuseTrack,draftGroups,promotionReviewReady,guideAction,helpArticles,helpSearch,editorHelp,helpText,stageDraft,homeRecommendation,weeklyReview,reusableStyles,applyPromotionStyle,pendingPackage,learningBaseline,learningSuggestions,experimentResult,localDay,publicationAction,promotionalPackage,packageDraft,publicationStatus,publishingRows,promotionProfile,promotionProfileFor,promotionOptions,promotionCTA,promotionText,usablePromotion,instagramLink,instagramTones,instagramPhases,instagramOptions,instagramCTA,instagramCaption,usableInstagram,audienceProfiles,shortlistNextAction,audienceResearchPlan,freeResearchUrl,searchPurpose,submissionRoute,researchDecision,refinementAvailable,researchSuggestions,researchDecisionOptions,suggestedResearch,researchResultGuide,recoveryPlan,parseRecoveryPlan,marketingLesson,campaignLesson,leadType,leadNextSearch,leadRisk,targetedSearch,leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,researchWorkspaceAction,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,focusTasks,outreachKinds,communicationKinds,collaborationStages,canOutreach,suggestedOutreachKind,outreachMessageIssue,outreachMessageGuide,outreachDraft,sentCount,followupReviewState,followupTasks,collaborationTotals,relationshipDrafts,relationshipGuide,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,contactVerificationGuide,nextPotentialContact,shortlist,rankedContacts,contactDirectory,restrictedContactSource,applyContactRestrictions,reuseContact,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
+return {businessPresets,businessPreset,businessProfile,businessStarterPlan,businessNativeShop,businessWebsiteTarget,businessImportCollections,businessImportType,websiteSameScope,campaignBusinessProfile,isBusinessCampaign,campaignTasks,opportunityKindsFor,isMusicBusiness,businessCreationDefaults,businessChoiceValues,weeklyEventFollowUpText,weeklyEventDraftNeedsReview,weeklyPromotionTiming,campaignTrackingLabel,facebookCampaignLink,promotionPreflight,weeklyPick,weeklyBuffer,weeklyBufferRefreshRows,dexUsualTime,dexCaption,autopilotDrafts,autopilotRequest,autopilotProduct,autopilotPlan,captionLinkChange,quickPostBlock,calendarSnapshot,dueBufferChecks,publishingWorkRows,nativeProductId,websiteCampaignMatches,shopLinkHistory,shopDraftLinkIssues,shopLinkReview,shopCampaignType,phoneCaptionReady,phoneTransferActions,helpQuickTopics,contextualMarketingIntent,marketingCampaignMatches,nextPlatformDraft,canChangeSuggestedDay,suggestedDayChange,websiteCustomCollection,promotionalComparisons,preferenceEvidence,proactiveLearning,websiteBase,websiteTarget,websiteTypes,websitePage,websiteTotalPages,websiteEndpoint,websiteItems,websiteText,schedulingInsights,marketingDate,marketingCampaignPlatforms,marketingCampaignPlan,marketingCampaignDrafts,marketingIntent,marketingRestricted,marketingFollowup,parseMarketingRoute,validLogoId,campaignIdentity,campaignIdentityFromForm,identityChoices,campaignCreationDefaults,homeCreativeActions,recommendedReuseTargets,previewQueue,previewImageCache,operationRecovery,phonePostStatus,phonePostStatuses,phoneStudioPriority,savedDraftStep,resumableStandalone,resumablePromotion,phoneLibrary,promotionGuidance,resumeWorkspace,batchJourney,dexWeeklyHandoff,dexWeeklySavedGroups,dexWeekFeedRows,dexWeeklyNextAction,dexWeeklyProgress,dexWeeklyFollowups,dexWeeklyDueBooking,dexWeeklyAfterGroup,dexMissedDay,dexReusableVideo,videoNeedsRender,resumePromotionStep,mediaKinds,mediaRecord,mediaCatalogue,mediaReuseChoices,captionIssue,cleanAICaption,publicCaption,draftCaptionIssue,batchPlatforms,creativeThemes,creationDefaults,quickCreationPlan,promotionBatch,batchGroups,seedBatch,contactGroups,publishingPreferenceOptions,publishingPlatformKeys,publishingPreference,manualReminder,reminderTime,reminderICS,publishingMethods,publishingAgenda,nextPublishingAction,publishingReceiptNeedsCheck,postReady,studioPosts,quickPost,reuseTargets,adaptedDraft,crossPlatformTargets,crossPlatformDraft,crossPlatformBatch,reusePublishingBlock,crossCaption,crossCompatibility,videoCompatibility,relatedReuseTrack,draftGroups,promotionReviewReady,guideAction,helpArticles,helpSearch,editorHelp,helpText,stageDraft,homeRecommendation,weeklyReview,reusableStyles,applyPromotionStyle,pendingPackage,learningBaseline,learningSuggestions,experimentResult,localDay,publicationAction,promotionalPackage,packageDraft,publicationStatus,publishingRows,promotionProfile,promotionProfileFor,promotionOptions,promotionCTA,promotionText,usablePromotion,instagramLink,instagramTones,instagramPhases,instagramOptions,instagramCTA,instagramCaption,usableInstagram,audienceProfiles,shortlistNextAction,audienceResearchPlan,freeResearchUrl,searchPurpose,submissionRoute,researchDecision,refinementAvailable,researchSuggestions,researchDecisionOptions,suggestedResearch,researchResultGuide,recoveryPlan,parseRecoveryPlan,marketingLesson,campaignLesson,leadType,leadNextSearch,leadRisk,targetedSearch,leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,researchWorkspaceAction,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,focusTasks,outreachKinds,communicationKinds,collaborationStages,canOutreach,suggestedOutreachKind,outreachMessageIssue,outreachMessageGuide,outreachDraft,sentCount,followupReviewState,followupTasks,collaborationTotals,relationshipDrafts,relationshipGuide,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,contactVerificationGuide,nextPotentialContact,shortlist,rankedContacts,contactDirectory,restrictedContactSource,applyContactRestrictions,reuseContact,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
 });

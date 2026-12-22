@@ -1,5 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
+require_once __DIR__.'/business-scope.php';
 
 /** Private, review-only copy. Cron never writes the Studio workspace or calls a provider. */
 final class DTRMS_Dex_Weekly {
@@ -12,8 +13,8 @@ final class DTRMS_Dex_Weekly {
  private static function formats($uid){return ['Story'=>(bool)get_option(self::key($uid,'story_on'),false),'TikTok'=>(bool)get_option(self::key($uid,'tiktok_on'),false)];}
  private static function monday($now){return $now->modify('monday this week')->format('Y-m-d');}
  private static function valid_day($c){return is_string($c)&&preg_match('/^\d{4}-\d{2}-\d{2}$/D',$c)&&checkdate((int)substr($c,5,2),(int)substr($c,8,2),(int)substr($c,0,4));}
- private static function shop_available(){return function_exists('wc_get_products')&&function_exists('wc_get_product');}
- private static function shop_enabled($uid){return self::shop_available()&&(bool)get_option(self::key($uid,'shop_on'),false);}
+ private static function shop_available($uid){return function_exists('wc_get_products')&&function_exists('wc_get_product')&&DTRMS_Business_Scope::native_shop($uid);}
+ private static function shop_enabled($uid){return self::shop_available($uid)&&(bool)get_option(self::key($uid,'shop_on'),false);}
  private static function in_stock($product){
   return $product->get_stock_status()==='instock'&&(!$product->managing_stock()||$product->get_stock_quantity()>0);
  }
@@ -121,13 +122,13 @@ final class DTRMS_Dex_Weekly {
     }
    }
   }
-  $formats=self::formats($uid);$items=$on&&$ready?$queue['items']:[];
+  $formats=self::formats($uid);$items=$on&&$ready?DTRMS_Business_Scope::current_items($uid,$queue['items']??[]):[];
   // A concurrent refresh must not revive a suggestion after turning its option off.
   foreach($items as &$item)$item['drafts']=array_values(array_filter($item['drafts'],static function($draft)use($formats){return $formats[$draft['platform']]??true;}));
   unset($item);
   $items=array_values(array_filter($items,static function($item){return !empty($item['drafts']);}));
   return ['enabled'=>$on,'week'=>$week,'prepared'=>$on&&($ready||$shop!==null),'items'=>$items,
-   'storyEnabled'=>$formats['Story'],'tiktokEnabled'=>$formats['TikTok'],'shopAvailable'=>self::shop_available(),'shopEnabled'=>$shopOn,'shop'=>$shop,'shopReplacementKey'=>$replace,
+   'storyEnabled'=>$formats['Story'],'tiktokEnabled'=>$formats['TikTok'],'shopAvailable'=>self::shop_available($uid),'shopEnabled'=>$shopOn,'shop'=>$shop,'shopReplacementKey'=>$replace,
    'skipped'=>$on&&($ready||$shop!==null)?(array)get_option(self::key($uid,'skip_'.$week),[]):[]];
  }
  static function run($uid){
@@ -149,6 +150,11 @@ final class DTRMS_Dex_Weekly {
  }
  private static function caption_copy($campaign,$name,$date){
   $type=$campaign['type'];
+  if(!DTRMS_Business_Scope::music($campaign)){
+   $link=self::caption_link($campaign['link']??null);
+   $lead='Discover '.$name.'.';
+   return ['Facebook'=>$lead.($link!==''?"\n\nFind out more: ".$link:"\n\nGet in touch to find out more."),'Instagram'=>$lead."\n\nFind out more via our profile.",'Story'=>$name."\nFind out more",'TikTok'=>$lead."\n\nLearn more about the business."];
+  }
   $specific=[
    'Music release'=>[$name.' lands on '.$date.'.','Release details:','Save the release date.','Save this for release day.'],
    'Radio show'=>['Tune in for '.$name.' on '.$date.'.','Where to tune in:','Save the date and share it with someone who’ll tune in.','Save this for the next show.'],
@@ -175,8 +181,8 @@ final class DTRMS_Dex_Weekly {
   $items=[];$seen=[];$formats=self::formats($uid);
   $kinds=self::KINDS+array_intersect_key(['Story'=>self::STORY,'TikTok'=>self::TIKTOK],array_filter($formats));
   $eligible=['Music release','Radio show','Event','Podcast'];
-  foreach(self::campaigns($uid) as $c){
-   if(!is_array($c)||!empty($c['nativeProductId'])||!is_string($c['id']??null)||!preg_match('/^[a-zA-Z0-9_-]{1,80}$/D',$c['id'])||isset($seen[$c['id']])||!is_string($c['name']??null)||!self::valid_day($c['date']??null)||!is_string($c['type']??null)||!in_array($c['type'],$eligible,true)||$c['date']<$day||$c['date']>=$end)continue;
+  foreach(DTRMS_Business_Scope::current_campaigns($uid) as $c){
+   if(!is_array($c)||!empty($c['nativeProductId'])||!is_string($c['id']??null)||!preg_match('/^[a-zA-Z0-9_-]{1,80}$/D',$c['id'])||isset($seen[$c['id']])||!is_string($c['name']??null)||!self::valid_day($c['date']??null)||!is_string($c['type']??null)||DTRMS_Business_Scope::music($c)&&!in_array($c['type'],$eligible,true)||$c['date']<$day||$c['date']>=$end)continue;
    $seen[$c['id']]=true;
    $name=sanitize_text_field($c['name']);if($name==='')continue;
    $already=[];foreach((array)($c['drafts']??[]) as $d){if(is_array($d)&&empty($d['contactId'])&&is_string($d['kind']??null))$already[$d['kind']]=true;}
@@ -216,7 +222,7 @@ final class DTRMS_Dex_Weekly {
    update_option(self::key($uid,'on'),1,false);self::run($uid);
   }elseif($mode==='pause'){self::pause($uid);}
   elseif($mode==='shop-on'||$mode==='shop-off'){
-   if(!self::enabled($uid)||!self::shop_available())wp_send_json_error(['message'=>'Start weekly preparation on a site with WooCommerce first.'],409);
+   if($mode==='shop-on'&&(!self::enabled($uid)||!self::shop_available($uid)))wp_send_json_error(['message'=>'Choose this WordPress site as the business shop before enabling shop suggestions.'],409);
    if($mode==='shop-on'){update_option(self::key($uid,'shop_on'),1,false);self::run($uid);}
    else delete_option(self::key($uid,'shop_on'));
   }elseif($mode==='shop-replace'){

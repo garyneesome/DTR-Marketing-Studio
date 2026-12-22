@@ -270,3 +270,27 @@ expect_week(!DTRMS_Dex_Weekly::read(7)['enabled']&&!isset($events[7]),'Revoked a
 DTRMS_Dex_Weekly::delete_user(7);
 expect_week(!$opts,'Account deletion must clear weekly review options.');
 echo "Dex weekly staging: explicit opt-in, role and user isolation, bounded cron preparation, no overwrite, persistent skips, pause and next-week rollover passed\n";
+
+// New business types must not see old DTR campaigns or staging's WooCommerce catalogue in unattended suggestions.
+$roles[7]=true;$uid=7;$clock=$sameWeek;
+$workspace[7]=['brand'=>'Riverside Café','businessProfile'=>['id'=>'coffee','label'=>'Coffee shop'],'sourceWebsite'=>'https://external-cafe.test/','campaigns'=>[
+ campaign_week('old-release','2026-12-28','Music release',['businessType'=>'Dark Trooper Recordings','identity'=>['name'=>'Dark Trooper Recordings']]),
+ campaign_week('cafe-menu','2026-12-29','Menu highlight',['businessType'=>'Coffee shop','identity'=>['name'=>'Riverside Café']]),
+ campaign_week('other-cafe','2026-12-29','Menu highlight',['businessType'=>'Coffee shop','identity'=>['name'=>'Another Café']])
+]];
+$before=$workspace;$q=action_week(['mode'=>'start']);
+expect_week(!$q['shopAvailable']&&!$q['shopEnabled']&&array_column($q['items'],'id')===['cafe-menu'],'Wrong business or local staging shop suggested');
+expect_week(stripos($q['items'][0]['drafts'][0]['text'],'Discover')!==false,'Missing sector-appropriate draft');
+action_week(['mode'=>'shop-on'],false,409);
+expect_week($workspace===$before,'Weekly business scope changed saved workspace');
+$workspace[7]['sourceWebsite']='https://shop.test/';
+expect_week(DTRMS_Dex_Weekly::read(7)['shopAvailable']===true,'Matching local shop unavailable');
+$workspace[7]['sourceWebsite']='https://shop.test/other/';
+expect_week(DTRMS_Dex_Weekly::read(7)['shopAvailable']===false,'Unrelated subdirectory allowed');
+require_once __DIR__.'/../includes/dex.php';
+$opts[DTRMS_Dex::key(7)]=['mode'=>'weekly','next'=>'','items'=>[]];DTRMS_Dex::run(7);
+$background=DTRMS_Dex::read(7);
+expect_week(array_column($background['items'],'id')===['cafe-menu']&&strpos($background['items'][0]['social']['Instagram'],'#IndependentMusic')===false,'Background Dex returned wrong sector');
+$workspace[7]['businessProfile']=['id'=>'dtr'];$workspace[7]['brand']='Dark Trooper Recordings';
+expect_week(!DTRMS_Dex::read(7)['items']&&!DTRMS_Dex_Weekly::read(7)['items'],'Old cached suggestions survived sector change');
+echo "Business scope: local shop gating, weekly and background campaign isolation passed\n";

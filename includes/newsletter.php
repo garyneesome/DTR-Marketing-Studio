@@ -2,6 +2,7 @@
 if (!defined('ABSPATH')) exit;
 
 require_once __DIR__.'/newsletter-setup.php';
+require_once __DIR__.'/business-scope.php';
 
 final class DTRMS_Newsletter {
     use DTRMS_Newsletter_Setup;
@@ -934,10 +935,10 @@ final class DTRMS_Newsletter {
                 self::page($ok===false?'Please try again':'Preferences saved',$home);
             }
         }
-        self::page('Email preferences','<form method="post">'.$nonce.self::choices(explode(',',$row->topics)).(get_option('dtrms_mail_opens')?'<p><label><input type="checkbox" name="count_images" value="yes" '.checked(!empty($row->open_consent),true,false).'> Allow a small image in future newsletters so Dark Trooper can count image loads by campaign. Optional. Untick and save to stop future inclusion.</label></p>':'').'<button>Save selected topics</button><hr><button name="task" value="stop">Unsubscribe from marketing emails</button></form>');
+        self::page('Email preferences','<form method="post">'.$nonce.self::choices(explode(',',$row->topics)).(get_option('dtrms_mail_opens')?'<p><label><input type="checkbox" name="count_images" value="yes" '.checked(!empty($row->open_consent),true,false).'> Allow a small image in future newsletters so '.esc_html(self::business_mail()?self::brand_name():'Dark Trooper').' can count image loads by campaign. Optional. Untick and save to stop future inclusion.</label></p>':'').'<button>Save selected topics</button><hr><button name="task" value="stop">Unsubscribe from marketing emails</button></form>');
     }
     private static function shop_available(){
-        return function_exists('wc_get_product')&&current_user_can('edit_products');
+        return function_exists('wc_get_product')&&current_user_can('edit_products')&&DTRMS_Business_Scope::native_shop(get_current_user_id());
     }
     private static function product($id,$owner=0){
         if($owner){

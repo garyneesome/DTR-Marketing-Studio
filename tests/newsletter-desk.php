@@ -294,3 +294,9 @@ $workspace['campaigns']=[['id'=>'cafe','name'=>'Cafe menu','type'=>'Menu highlig
 must(count(DTRMS_Newsletter::sources($workspace))===1&&DTRMS_Newsletter::plan_copy($workspace,'cafe','batch')['topic']==='business_offers','Wrong promotion source or consent topic');
 must(!DTRMS_Newsletter::plan_copy($workspace,'wrong','batch'),'Wrong business reused');
 echo "Business email identity, topic isolation, starter copy and preview checks passed.\n";
+
+$GLOBALS['test_shop']=true;
+$GLOBALS['test_meta']['workspace']=['brand'=>'Riverside Café','businessProfile'=>['id'=>'coffee'],'sourceWebsite'=>'https://foreign.example.test/'];
+must(!invoke('shop_available'),'Email composer offered an unrelated local catalogue');
+$GLOBALS['test_meta']['workspace']['sourceWebsite']='https://desk.test/';
+must(invoke('shop_available'),'Configured local business catalogue unavailable in email');
