@@ -8,7 +8,17 @@ final class DTRMS_Business_Scope {
     public static function campaign($state,$campaign){
         $profile=self::profile($state);
         if(!$profile)return true;
-        if(in_array($profile['id'],['music','dtr'],true))return self::music($campaign);
+        if(in_array($profile['id'],['music','dtr'],true)){
+            if(!self::music($campaign))return false;
+            $brand=strtolower(trim((string)($state['brand']??'')));
+            $identity=strtolower(trim((string)(!empty($campaign['businessBrand'])?$campaign['businessBrand']:($campaign['identity']['name']??''))));
+            if(!$brand)return false;
+            $type=$campaign['businessType']??'';
+            $dtr=in_array($type,['dtr','Dark Trooper Recordings'],true);
+            if($dtr&&empty($campaign['businessBrand']))return $profile['id']==='dtr'&&($brand==='dark trooper recordings'||$brand===$identity);
+            if(!$type&&empty($campaign['businessBrand']))return $identity!==''&&$identity===$brand;
+            return $profile['id']===($dtr?'dtr':'music')&&$identity!==''&&$identity===$brand;
+        }
         $labels=['hair'=>'Hair & beauty','coffee'=>'Coffee shop','property'=>'Property & real estate','retail'=>'Local shops','online'=>'Online shop','restaurant'=>'Restaurant','pub'=>'Pub & bar','services'=>'Local services','custom'=>$profile['label']??'Custom business'];
         $type=$campaign['businessType']??'';
         if(!is_string($type)||!isset($labels[$profile['id']])||!in_array($type,[$profile['id'],$labels[$profile['id']]],true))return false;

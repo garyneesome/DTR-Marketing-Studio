@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.140
+Stable tag: 0.275.141
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.141: Keep Mike’s DTR and independent recording studio campaigns, creative preferences and Dex weekly/background suggestions separate, while preserving legacy artist identities and access to older campaigns.
 0.275.140: Scoped reusable dropdown answers, current-business identity reuse and creative preference evidence, optional explicit copy of legacy answers, clearly grouped other logos.
 0.275.139: Separate Buffer/phone publishing method preferences for each business, precise health checks of saved social accounts, no automatic scheduling for unmatched preferences.
 0.275.138: Business-specific verified Buffer account choices, matching live account suggestions, explicit selection for missing or unmatched destinations, and scoped batch account/time reuse.

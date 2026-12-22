@@ -294,3 +294,28 @@ expect_week(array_column($background['items'],'id')===['cafe-menu']&&strpos($bac
 $workspace[7]['businessProfile']=['id'=>'dtr'];$workspace[7]['brand']='Dark Trooper Recordings';
 expect_week(!DTRMS_Dex::read(7)['items']&&!DTRMS_Dex_Weekly::read(7)['items'],'Old cached suggestions survived sector change');
 echo "Business scope: local shop gating, weekly and background campaign isolation passed\n";
+
+
+// Music is a content type, not a shared business: Mike's DTR and an
+// independent recording studio must never share unattended suggestions.
+$workspace[7]['campaigns']=[
+ campaign_week('dtr-release','2026-12-28','Music release',['businessType'=>'Dark Trooper Recordings','businessBrand'=>'Dark Trooper Recordings','identity'=>['name'=>'DJ alias']]),
+ campaign_week('legacy-dtr','2026-12-28','Music release',['businessType'=>'Dark Trooper Recordings','identity'=>['name'=>'Earlier DJ alias']]),
+ campaign_week('indigo-release','2026-12-29','Music release',['businessType'=>'Recording studio','businessBrand'=>'Indigo Recording','identity'=>['name'=>'Other artist alias']]),
+ campaign_week('other-studio','2026-12-29','Music release',['businessType'=>'Recording studio','businessBrand'=>'Other Studio']),
+ campaign_week('legacy-indie','2026-12-29','Music release',['identity'=>['name'=>'Indigo Recording']]),
+ campaign_week('unknown-legacy','2026-12-29','Music release')
+];
+expect_week(array_column(DTRMS_Business_Scope::current_campaigns(7),'id')===['dtr-release','legacy-dtr'],'DTR scope leaked independent music campaigns');
+DTRMS_Dex::run(7,true);
+expect_week(array_column(DTRMS_Dex::read(7)['items'],'id')===['dtr-release','legacy-dtr'],'Background DTR suggestions contained another studio');
+DTRMS_Dex_Weekly::run(7);
+expect_week(array_column(DTRMS_Dex_Weekly::read(7)['items'],'id')===['dtr-release','legacy-dtr'],'Weekly DTR suggestions contained another studio');
+$workspace[7]['businessProfile']=['id'=>'music'];$workspace[7]['brand']='Indigo Recording';
+expect_week(!DTRMS_Dex::read(7)['items']&&!DTRMS_Dex_Weekly::read(7)['items'],'Old DTR suggestions survived a switch');
+expect_week(array_column(DTRMS_Business_Scope::current_campaigns(7),'id')===['indigo-release','legacy-indie'],'Independent studio scope leaked DTR or other studios');
+DTRMS_Dex::run(7,true);
+expect_week(array_column(DTRMS_Dex::read(7)['items'],'id')===['indigo-release','legacy-indie'],'Independent background suggestions contained another brand');
+DTRMS_Dex_Weekly::run(7);
+expect_week(array_column(DTRMS_Dex_Weekly::read(7)['items'],'id')===['indigo-release','legacy-indie'],'Weekly independent studio suggestions contained another brand');
+echo "Separate music business campaign filtering passed\n";

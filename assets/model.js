@@ -35,9 +35,18 @@ function isBusinessCampaign(c){return !!c?.businessType&&!isMusicBusiness(campai
 function currentBusinessCampaign(state,c){
  if(!state?.businessProfile)return true;
  const profile=businessProfile(state.businessProfile),cp=campaignBusinessProfile(c);
- if(isMusicBusiness(profile))return isMusicBusiness(cp);
- if(profile.id!==cp.id||profile.id==='custom'&&profile.label.toLowerCase()!==cp.label.toLowerCase())return false;
  const brand=String(state.brand||'').trim().toLowerCase(),identity=String(c?.businessBrand||c?.identity?.name||'').trim().toLowerCase();
+ if(isMusicBusiness(profile)){
+  if(!isMusicBusiness(cp)||!brand)return false;
+  // Historical DTR campaigns may contain an artist alias rather than the
+  // business name; only an explicit DTR type is evidence of that relationship.
+  if(c?.businessType&&cp.id==='dtr'&&!c.businessBrand)
+   return profile.id==='dtr'&&(brand==='dark trooper recordings'||brand===identity);
+  if(!c?.businessType&&!c?.businessBrand)
+   return !!identity&&identity===brand;
+  return profile.id===cp.id&&!!identity&&identity===brand;
+ }
+ if(profile.id!==cp.id||profile.id==='custom'&&profile.label.toLowerCase()!==cp.label.toLowerCase())return false;
  return !brand||!identity||brand===identity;
 }
 // A Buffer destination is a suggestion tied to the original business, not
@@ -156,7 +165,7 @@ function identityCampaignsForBusiness(state){
  return list.filter(c=>{
   if(bufferBusinessKey(state,c)===scope)return true;
   // Older DTR artist campaigns did not yet have a business-brand snapshot.
-  if(profile.id==='dtr'&&!c.businessBrand&&(c.businessType==='Dark Trooper Recordings'||c.businessType==='dtr'||!c.businessType))return true;
+  if(profile.id==='dtr'&&!c.businessBrand&&currentBusinessCampaign(state,c))return true;
   return false;
  });
 }
@@ -167,7 +176,13 @@ function businessCampaignGroups(state,campaigns=state?.campaigns||[]){
 }
 function snapshotLegacyCampaigns(state){
  const defaults={...creationDefaults(state.creationDefaults),logoId:validLogoId(state.defaultLogoId)},name=String(state.brand||'Dark Trooper Recordings');
- return (state.campaigns||[]).map(c=>c.identity?.name?c:{...c,identity:campaignIdentity(c.identity,name,defaults)});
+ return (state.campaigns||[]).map(c=>{
+  const migrated=c.identity?.name?c:{...c,identity:campaignIdentity(c.identity,name,defaults)};
+  // A pre-wizard Studio was a single music workspace. Capture its actual
+  // owner brand once so artist aliases cannot become a different business.
+  if(!state.businessProfile&&!c.businessType&&!c.businessBrand)return {...migrated,businessType:name.trim().toLowerCase()==='dark trooper recordings'?'Dark Trooper Recordings':'Recording studio',businessBrand:name};
+  return migrated;
+ });
 }
 
 // Readiness is based on saved settings or explicit read-only checks, never an assumed delivery.

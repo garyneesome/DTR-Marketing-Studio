@@ -1117,3 +1117,26 @@ console.log('Business publishing methods and exact account health verification p
  assert.deepEqual(M.savedChoiceLibrary(cafe,M.businessChoiceScope(cafe,cafe.campaigns[2])).goal,['100 release clicks']);
 }
 console.log('Business dropdown memories, preserved earlier answers and scoped identity reuse checks passed');
+
+
+{
+ const dtr={brand:'Dark Trooper Recordings',businessProfile:{id:'dtr'}};
+ const studio={brand:'Indigo Recording',businessProfile:{id:'music'}};
+ const campaigns=[
+  {id:'dtr',businessType:'Dark Trooper Recordings',businessBrand:'Dark Trooper Recordings',identity:{name:'DJ alias'}},
+  {id:'legacy-dtr',businessType:'Dark Trooper Recordings',identity:{name:'Another DJ alias'}},
+  {id:'indigo',businessType:'Recording studio',businessBrand:'Indigo Recording',identity:{name:'Artist account'}},
+  {id:'other-studio',businessType:'Recording studio',businessBrand:'Other Studio'},
+  {id:'legacy-indie',identity:{name:'Indigo Recording'}},
+  {id:'unknown-legacy',name:'Unknown legacy mix'}
+ ];
+ assert.deepEqual(M.businessCampaignGroups(dtr,campaigns).active.map(c=>c.id),['dtr','legacy-dtr']);
+ assert.deepEqual(M.businessCampaignGroups(studio,campaigns).active.map(c=>c.id),['indigo','legacy-indie']);
+ assert.deepEqual(M.identityCampaignsForBusiness({...dtr,campaigns}).map(c=>c.id),['dtr','legacy-dtr']);
+ const legacy={brand:'Indigo Recording',campaigns:[{id:'old',identity:{name:'Artist alias'},drafts:[{text:'Saved'}]}]};
+ const migrated=M.snapshotLegacyCampaigns(legacy)[0];
+ assert.equal(migrated.businessType,'Recording studio');assert.equal(migrated.businessBrand,'Indigo Recording');
+ assert.deepEqual(migrated.identity,legacy.campaigns[0].identity);assert.deepEqual(migrated.drafts,legacy.campaigns[0].drafts);
+ assert.ok(M.currentBusinessCampaign(studio,migrated));assert.ok(!M.currentBusinessCampaign(dtr,migrated));
+}
+console.log('Different music businesses and their legacy artist campaigns stay separate');

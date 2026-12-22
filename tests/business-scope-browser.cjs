@@ -57,6 +57,18 @@ module.exports=async function businessScope(browser){
  await dialog.getByLabel('Logo choice').selectOption('none');await dialog.getByLabel('Opening splash screen').selectOption('logo');
  await dialog.getByRole('button',{name:'Save & continue'}).click();await dialog.getByRole('heading',{name:'How do you want to promote?'}).waitFor();
  assert.equal(saved.brand,'Riverside Café');assert.equal(saved.campaigns[0].identity.name,'Legacy recording studio');assert.equal(saved.campaigns[0].identity.theme,'Jungle green');assert.deepEqual(saved.campaigns[0].drafts,legacy.drafts);
+ // Two recording businesses are separate even though both promote music.
+ const indigo=make('indigo','Indigo recording session','Recording studio','Indigo Recording');indigo.businessBrand='Indigo Recording';
+ const dtr=make('mike','Mike’s next release','Dark Trooper Recordings','DJ alias');dtr.businessBrand='Dark Trooper Recordings';
+ const indieOther=make('indie-other','Other recording session','Recording studio','Other Studio');indieOther.businessBrand='Other Studio';
+ saved={revision:0,welcome:true,launchSetup:{done:true},brand:'Indigo Recording',businessProfile:{id:'music'},campaigns:[indigo,dtr,indieOther]};
+ await open();await nav.getByRole('button',{name:'Campaigns',exact:true}).click();
+ assert.equal(await cards.locator('article').count(),1);await cards.getByText('Indigo recording session',{exact:true}).waitFor();
+ await picker.selectOption('all-businesses');assert.equal(await cards.locator('[data-other=true]').count(),2);
+ saved.businessProfile={id:'dtr'};saved.brand='Dark Trooper Recordings';await open();
+ await nav.getByRole('button',{name:'Campaigns',exact:true}).click();
+ assert.equal(await cards.locator('article').count(),1);await cards.getByText('Mike’s next release',{exact:true}).waitFor();
+ await picker.selectOption('all-businesses');assert.equal(await cards.locator('[data-other=true]').count(),2);
  assert.deepEqual(errors,[]);
  console.log('Business scope: active campaigns first, older campaigns available, explicit brand warning, legacy branding preserved without changes to drafts.');
  await page.close();
