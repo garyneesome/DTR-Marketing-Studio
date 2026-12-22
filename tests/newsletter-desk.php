@@ -300,3 +300,19 @@ $GLOBALS['test_meta']['workspace']=['brand'=>'Riverside Café','businessProfile'
 must(!invoke('shop_available'),'Email composer offered an unrelated local catalogue');
 $GLOBALS['test_meta']['workspace']['sourceWebsite']='https://desk.test/';
 must(invoke('shop_available'),'Configured local business catalogue unavailable in email');
+
+$GLOBALS['opts']=[];$GLOBALS['test_meta']=[];
+must(DTRMS_Newsletter::delivery_status(7)==='no-draft','Unwritten newsletter marked tested');
+$draft=['subject'=>'June release','body'=>'Private preview','url'=>'','topic'=>'music'];
+$GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=$draft;
+must(DTRMS_Newsletter::delivery_status(7)==='not-tested','Saved draft marked tested without history');
+$key=invoke('preview_key');
+$GLOBALS['test_meta'][$key]=['signature'=>invoke('preview_signature',$draft,wp_get_current_user()->user_email),'time'=>1700000000,'attempt'=>'fixture','outcome'=>'accepted'];
+must(DTRMS_Newsletter::delivery_status(7)==='accepted','Accepted status misreported');
+$GLOBALS['test_meta'][$key]['seen']=1700000010;
+must(DTRMS_Newsletter::delivery_status(7)==='receipt-confirmed','Confirmed private receipt missing');
+$GLOBALS['test_meta'][$key]['outcome']='rejected';
+must(DTRMS_Newsletter::delivery_status(7)==='rejected','Rejected test marked confirmed');
+$GLOBALS['test_meta']['_dtrms_newsletter_draft_9']['body']='Edited';
+must(DTRMS_Newsletter::delivery_status(7)==='not-tested','Old test reused after draft changed');
+echo "Read-only private delivery status checks passed.\n";

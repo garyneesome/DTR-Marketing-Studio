@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),crypto=require('node:crypto'),path=re
 const M=require('../assets/model.js');
 module.exports=async function businessSetup(browser){
  const origin='https://business-setup.test',page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(12000);
- let websiteBrand=null,websiteLogoData='',nativeAvailable=false,nativeRows=[],saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'},requests=[],media=new Map(),errors=[];
+ let healthBuffer=false,healthMail={signups:false,sending:false},websiteBrand=null,websiteLogoData='',nativeAvailable=false,nativeRows=[],saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'},requests=[],media=new Map(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.route(origin+'/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
  await page.route(origin+'/ajax',route=>{
@@ -14,7 +14,10 @@ module.exports=async function businessSetup(browser){
   if(action==='dtrms_media_store'){const image=p.get('image');assert.match(image,/^data:image\/(png|jpeg);base64,/);const id=crypto.createHash('sha256').update(image).digest('hex');media.set(id,image);data={id};}
   if(action==='dtrms_media_read'){data={data:media.get(p.get('id'))||media.get(p.get('image'))||[...media.values()][0]};}
   if(action==='dtrms_launch_website_logo')data={data:websiteLogoData};
-  if(action==='dtrms_launch_status')data={signups:false,sending:false};
+  if(action==='dtrms_launch_status')data=healthMail;
+  if(action==='dtrms_pub_settings')data={connected:healthBuffer};
+  if(action==='dtrms_pub_orgs')data={organizations:[{id:'fixture-org'}]};
+  if(action==='dtrms_pub_channels')data={channels:[{id:'fixture-fb',service:'facebook',type:'page'},{id:'fixture-ig',service:'instagram',type:'business'}]};
   if(action==='dtrms_pub_calendar')data={items:[],limited:false};
   if(action==='dtrms_shop_products')data={products:nativeRows,categories:[],more:false};
   return route.fulfill({json:{success:true,data}});
@@ -292,6 +295,30 @@ module.exports=async function businessSetup(browser){
  await dialog.getByRole('heading',{name:'Prepare my campaign'}).waitFor();
  assert.equal(await dialog.locator('[name=type]').inputValue(),'Menu highlight');
 
+
+ // The setup health screen reads saved settings first, and checks Buffer only on request.
+ saved.launchSetup={done:true,social:true,email:true,socialMode:'buffer'};
+ healthBuffer=true;healthMail={signups:true,sending:true,identityMatches:false,emailBrand:'Dark Trooper Recordings',deliveryCheck:'receipt-confirmed'};
+ await open();await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More',exact:true}).click();
+ const beforeHealth=requests.length;
+ await page.getByRole('button',{name:'Check my setup',exact:true}).click();
+ await dialog.getByText('Saved settings checked.',{exact:true}).waitFor();
+ await dialog.getByText('Different business',{exact:true}).waitFor();
+ await dialog.getByText('Key saved',{exact:true}).waitFor();
+ assert.ok(!requests.slice(beforeHealth).some(a=>['dtrms_pub_orgs','dtrms_pub_channels','dtrms_save'].includes(a)));
+ await dialog.locator('.ms-setup-health-row[data-action="setup-health-action:social"]').click();
+ await dialog.getByText('Accounts checked',{exact:true}).waitFor();
+ assert.equal(requests.slice(beforeHealth).filter(a=>a==='dtrms_pub_orgs').length,1);
+ assert.equal(requests.slice(beforeHealth).filter(a=>a==='dtrms_pub_channels').length,1);
+ assert.ok(!requests.slice(beforeHealth).includes('dtrms_save'));
+ healthMail={signups:true,sending:true,identityMatches:true,emailBrand:'Riverside Café',deliveryCheck:'receipt-confirmed'};
+ await dialog.getByRole('button',{name:'Recheck saved settings'}).click();
+ await dialog.getByText('Test confirmed',{exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ if(process.env.DTR_BUSINESS_SCREENSHOT)await page.screenshot({path:'/tmp/dtr-business-health.png'});
+ await dialog.locator('.ms-setup-health-row[data-action="setup-health-action:website"]').click();
+ await dialog.getByRole('heading',{name:'Your brand and website'}).waitFor();
+ assert.equal(await dialog.getByLabel('Main website or shop link').inputValue(),origin+'/');
  assert.deepEqual(errors,[]);
  assert.ok(!requests.some(a=>a.includes('send')||a==='dtrms_pub_schedule'||a==='dtrms_ai'||a==='dtrms_artwork'));
  for(const p of M.businessPresets){const profile=M.businessProfile({id:p.id,label:'My sector'}),d=M.businessCreationDefaults(profile);assert.ok(M.creativeThemes.includes(d.theme));assert.ok(d.platforms.length);if(!M.isMusicBusiness(p.id))assert.ok(M.businessChoiceValues(profile,'type').length);}

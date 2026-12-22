@@ -359,6 +359,16 @@ final class DTRMS_Newsletter {
         return is_array($entry)&&is_string($entry['signature']??null)&&!empty($entry['time'])&&
             hash_equals($entry['signature'],self::preview_signature($draft,$to))?$entry:[];
     }
+    public static function delivery_status($uid){
+        $to=wp_get_current_user()->user_email;
+        if(!is_email($to))return 'account-email-needed';
+        $draft=get_user_meta($uid,'_dtrms_newsletter_draft_'.get_current_blog_id(),true);
+        if(!is_array($draft)||empty($draft['subject'])||empty($draft['body'])||empty($draft['topic'])||array_diff(self::topics_for($draft),array_keys(self::topics())))return 'no-draft';
+        $entry=self::preview_entry($uid,$draft,$to);
+        if(!$entry)return 'not-tested';
+        if(!empty($entry['seen'])&&self::can_record_receipt($entry))return 'receipt-confirmed';
+        return in_array($entry['outcome']??'',['accepted','rejected','uncertain'],true)?$entry['outcome']:'not-tested';
+    }
     private static function preview_history($uid,$draft){
         $to=wp_get_current_user()->user_email;
         if(!is_email($to))return '';

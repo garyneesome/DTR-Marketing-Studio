@@ -2346,3 +2346,10 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-business-platforms legend{font-size:13px;font-weight:700;padding:0 0 5px}
 #dtrms-app .ms-business-platforms .ms-task{min-height:40px;align-items:center}
 #dtrms-app .ms-business-platforms small{display:block;font-size:12px;line-height:1.35;margin-top:6px}
+
+/* Business setup health */
+#dtrms-app .ms-setup-health-list{display:grid;gap:8px;margin:12px 0}
+#dtrms-app button.ms-setup-health-row{width:100%;text-align:left;cursor:pointer;min-height:64px;white-space:normal}
+#dtrms-app button.ms-setup-health-row:hover,#dtrms-app button.ms-setup-health-row:focus-visible{border-color:var(--studio-accent,#137855);box-shadow:0 2px 7px #172a3120}
+#dtrms-app .ms-setup-health-row strong{font-size:14px}
+#dtrms-app [data-health-status]:empty{display:none}

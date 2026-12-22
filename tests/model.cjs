@@ -995,3 +995,17 @@ const newCafe=M.normalize(M.newCampaign({name:businessProduct.title,businessType
 const cafeDrafts=M.autopilotDrafts(newCafe,'Riverside Café',{kinds:['Facebook post','Instagram post'],date:M.today(),phase:'Launch day / available now'},businessProduct);
 assert.ok(cafeDrafts.every(d=>d.text.includes('Cinnamon cake')&&!/#IndependentMusic|MusicMentoring|MusicEducation/.test(d.text)));
 console.log('Business import site scope, sector classification, cross-workspace Dex filtering and verified local product caption checks passed');
+
+{
+ const state={brand:'Riverside Café',businessProfile:{id:'coffee'},defaultPromotionUrl:'https://cafe.example.test/',launchSetup:{social:true,email:true,socialMode:'buffer'}};
+ const checks={buffer:true,mailAvailable:true,mail:{signups:true,sending:true,identityMatches:false,emailBrand:'Dark Trooper Recordings',deliveryCheck:'receipt-confirmed'}};
+ const row=(id,c=checks)=>M.setupHealthRows(state,c).find(r=>r.id===id);
+ assert.equal(M.setupHealthRows()[0].badge,'Choose business');
+ assert.equal(row('social').badge,'Key saved');assert.equal(row('email').badge,'Different business');
+ checks.live={status:'success',usable:2};checks.mail.identityMatches=true;
+ assert.equal(row('social').badge,'Accounts checked');assert.equal(row('email').badge,'Test confirmed');
+ checks.mail.deliveryCheck='accepted';assert.equal(row('email').badge,'Confirm inbox receipt');assert.equal(row('email').kind,'review');
+ checks.mail.deliveryCheck='uncertain';assert.equal(row('email').badge,'Check test outcome');
+ checks.live={status:'choose',workspaces:2};assert.equal(row('social').badge,'Choose workspace');
+}
+console.log('Read-only setup readiness distinguishes saved settings from verification');

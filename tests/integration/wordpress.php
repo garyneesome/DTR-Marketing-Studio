@@ -743,7 +743,7 @@ if($mode==='seed'){
          wp_delete_attachment($logoId,true);
      }
      $mailStatus=dtrms_ci_ajax('launch_status');
-     dtrms_ci_check(array_keys($mailStatus)===['signups','sending','emailBrand','identityMatches']&&is_bool($mailStatus['signups'])&&is_bool($mailStatus['sending'])&&is_string($mailStatus['emailBrand'])&&is_bool($mailStatus['identityMatches']),'Setup status returned private or invalid mail data');
+     dtrms_ci_check(array_keys($mailStatus)===['signups','sending','deliveryCheck','emailBrand','identityMatches']&&is_bool($mailStatus['signups'])&&is_bool($mailStatus['sending'])&&is_string($mailStatus['deliveryCheck'])&&is_string($mailStatus['emailBrand'])&&is_bool($mailStatus['identityMatches']),'Setup status returned private or invalid mail data');
      $oldKey=get_user_meta($other,DTRMS_Publishing::KEY,true);
      $candidateCalls=0;
      $checkCandidate=function($pre,$args,$url)use(&$candidateCalls){
