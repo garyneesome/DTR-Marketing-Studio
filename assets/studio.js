@@ -4703,7 +4703,7 @@ function activeBusiness(){return M.businessPreset(workspaceBusiness().id);}
 function businessTypes(extra=[]){const p=activeBusiness();return [...new Set([...p.types.filter(t=>t!=='Other'),...extra.filter(Boolean),'Other'])];}
 function businessValueFor(profile,key){const p=M.businessPreset(profile.id);return p.id==='music'?'':(key==='genre'?(p.id==='custom'?profile.label:p.topics[0]):key==='audience'?p.audiences[0]:key==='goal'?p.goals[0]:'');}
 function businessValue(key){return businessValueFor(workspaceBusiness(),key);}
-let launchBusinessDraft=null,launchBrandDraft=null;
+let launchBusinessDraft=null,launchBrandDraft=null,launchLookDraft=null;
 function businessReview(){return launchBusinessDraft||workspaceBusiness();}
 function businessTileMarkup(p){
  const selected=workspaceBusiness().id===p.id&&!!state.businessProfile;
@@ -4712,6 +4712,52 @@ function businessTileMarkup(p){
 function businessPresetReviewMarkup(p){
  return '<div class="ms-business-summary" style="--biz-accent:'+p.accent+';--biz-tint:'+p.background+';--biz-ink:'+p.ink+'"><div class="ms-business-summary-icon">'+businessSvg(p)+'</div><div><strong>'+e(p.title)+'</strong><p>'+e(p.types.slice(0,3).join(' · '))+'</p><small>'+e(p.tone)+' writing · '+e(p.theme)+' artwork</small></div><span class="ms-business-swatch" aria-hidden="true"></span></div>';
 }
+function businessThemeRecommended(p){return {accent:p.accent,background:p.background,text:p.ink,sections:p.id==='dtr'?'sections':'brand',splash:p.splash};}
+function businessScheme(p,key){
+ if(key==='recommended'||!studioPalettes[key])return businessThemeRecommended(p);
+ const [,accent,background,text,sections]=studioPalettes[key];
+ return {accent,background,text,sections,splash:themeHex(themeRGB(accent).map(v=>v*.55))};
+}
+function businessLookControls(p,profile){
+ const recommended=businessThemeRecommended(p),creative=M.businessCreationDefaults(profile);
+ const schemes='<label class="ms-field"><span>Colour scheme</span><select name="businessPalette" aria-label="Colour scheme"><option value="recommended">Recommended for '+e(p.title)+'</option>'+Object.entries(studioPalettes).map(([id,row])=>'<option value="'+e(id)+'">'+e(row[0])+'</option>').join('')+'<option value="custom">Custom colours</option></select></label>';
+ const custom='<div data-business-custom-colours hidden><div class="ms-theme-fields">'+field('Brand colour','businessAccent',recommended.accent,'color')+field('Background tint','businessBackground',recommended.background,'color')+field('Text colour','businessInk',recommended.text,'color')+'</div><label class="ms-field"><span>Section colours</span><select name="businessSections"><option value="brand" '+(recommended.sections==='brand'?'selected':'')+'>Brand colour throughout</option><option value="sections" '+(recommended.sections==='sections'?'selected':'')+'>Colourful sections</option></select></label></div>';
+ return '<details class="ms-business-customise"><summary>Personalise colours and creative defaults</summary><p class="ms-muted">The suggested settings are ready to use. Change any option here to make them your own.</p>'+schemes+custom+field('Opening screen background colour','businessSplash',recommended.splash,'color')+
+  select('Writing tone','businessTone',M.instagramTones,creative.tone)+select('Artwork theme','businessArtwork',M.creativeThemes,creative.theme)+select('Video style','businessVideo',window.DTRMSMusic?.styles||[creative.videoStyle],creative.videoStyle)+
+  '<fieldset class="ms-business-platforms"><legend>Preferred social formats</legend>'+M.batchPlatforms.map(kind=>'<label class="ms-task"><input type="checkbox" name="businessPlatform" value="'+e(kind)+'" '+(creative.platforms.includes(kind)?'checked':'')+'><span>'+e(kind)+'</span></label>').join('')+'<small class="ms-muted">Defaults only. You can use email alone or change platforms for every promotion.</small></fieldset></details>';
+}
+function businessLookValues(form,p){
+ const f=form.elements,base=businessThemeRecommended(p),apply=f.applyPreset.checked;
+ const chosen=apply?{accent:studioColour(f.businessAccent.value,base.accent),background:studioColour(f.businessBackground.value,base.background),text:studioColour(f.businessInk.value,base.text),sections:f.businessSections.value==='brand'?'brand':'sections',splash:studioColour(f.businessSplash.value,base.splash)}:{...base,...(state.studioTheme?{accent:studioColour(state.studioTheme.accent,base.accent),background:studioColour(state.studioTheme.background,base.background),text:studioColour(state.studioTheme.text,base.text),sections:state.studioTheme.sections==='brand'?'brand':'sections'}:{}),splash:studioColour(state.splashBackground,base.splash)};
+ const preferred=M.batchPlatforms.filter(kind=>[...form.querySelectorAll('[name=businessPlatform]:checked')].some(v=>v.value===kind));
+ const creative=apply?M.creationDefaults({platforms:preferred.length?preferred:M.businessCreationDefaults(businessReview()).platforms,tone:f.businessTone.value,theme:f.businessArtwork.value,videoStyle:(window.DTRMSMusic?.styles||[]).includes(f.businessVideo.value)?f.businessVideo.value:p.video}):state.creationDefaults?M.creationDefaults(state.creationDefaults):M.businessCreationDefaults(businessReview());
+ // A light logo tint and contrasting lettering keep arbitrary custom colours readable.
+ const logoTint=themeHex(themeRGB(chosen.background).map(v=>v*.46+255*.54)),logoInk=themeHex(readableRGB(themeRGB(chosen.text),themeRGB(logoTint))),artAccent=themeHex(readableRGB(themeRGB(chosen.accent),themeRGB(logoTint)));
+ const splashRGB=themeRGB(chosen.splash),dark=themeLuminance(splashRGB)<.179;
+ const splashEnd=themeHex(splashRGB.map(v=>dark?v*.84:v*.9+25.5)),splashText=dark?'#ffffff':'#000000';
+ return {theme:{accent:chosen.accent,background:chosen.background,text:chosen.text,sections:chosen.sections},creative,splash:chosen.splash,art:{...p,accent:chosen.accent,background:logoTint,ink:logoInk,artAccent,splash:chosen.splash,splashEnd,splashText}};
+}
+function updateBusinessLook(form,changed=''){
+ if(!form?.isConnected)return;
+ const p=M.businessPreset(businessReview().id),f=form.elements;
+ if(changed==='businessPalette'){
+  if(f.businessPalette.value!=='custom'){
+   const v=businessScheme(p,f.businessPalette.value);
+   [f.businessAccent.value,f.businessBackground.value,f.businessInk.value,f.businessSections.value,f.businessSplash.value]=[v.accent,v.background,v.text,v.sections,v.splash];
+  }
+ }
+ if(['businessAccent','businessBackground','businessInk','businessSections'].includes(changed))f.businessPalette.value='custom';
+ if(changed.startsWith('business'))f.applyPreset.checked=true;
+ const custom=form.querySelector('[data-business-custom-colours]');if(custom)custom.hidden=f.businessPalette.value!=='custom';
+ if(changed){launchLookDraft={id:businessReview().id,apply:f.applyPreset.checked,values:Object.fromEntries(['businessPalette','businessAccent','businessBackground','businessInk','businessSections','businessSplash','businessTone','businessArtwork','businessVideo','logoMode','defaultLogoId','splashMode'].map(key=>[key,f[key]?.value||''])),platforms:[...form.querySelectorAll('[name=businessPlatform]:checked')].map(v=>v.value)};}
+ const look=businessLookValues(form,p),preview=form.querySelector('.ms-business-preview-pair');
+ for(const [key,value] of Object.entries({'--biz-accent':look.art.artAccent,'--biz-tint':look.art.background,'--biz-splash':look.art.splash,'--biz-splash-end':look.art.splashEnd,'--biz-splash-text':look.art.splashText}))preview?.style.setProperty(key,value);
+ for(const art of preview?.querySelectorAll('svg')||[])art.setAttribute('stroke',look.art.artAccent);
+ const values={writing:look.creative.tone,artwork:look.creative.theme,platforms:look.creative.platforms.map(v=>v.replace(' post','').replace(' video','')).join(' · ')||'Choose later'};
+ for(const [key,value] of Object.entries(values)){const el=form.querySelector('[data-business-default="'+key+'"]');if(el)el.textContent=value;}
+ const indicator=form.querySelector('[data-business-look-status]');if(indicator)indicator.textContent=f.applyPreset.checked?'New choices will be applied on save.':'Your current colours and creation defaults will be kept.';
+ for(const key of ['accent','background','splash']){const el=form.querySelector('[data-business-swatch="'+key+'"]');if(el)el.style.backgroundColor=key==='splash'?look.splash:look.theme[key];}
+}
 function businessStarterArtwork(p,name,splash=false){
  return new Promise((resolve,reject)=>{
   const img=new Image();
@@ -4719,9 +4765,9 @@ function businessStarterArtwork(p,name,splash=false){
    try{
     const canvas=document.createElement('canvas'),w=splash?640:360,h=splash?420:360;canvas.width=w;canvas.height=h;
     const ctx=canvas.getContext('2d');if(!ctx)throw Error('Artwork preview unavailable.');
-    const gradient=ctx.createLinearGradient(0,0,w,h);gradient.addColorStop(0,splash?p.splash:p.background);gradient.addColorStop(1,splash?p.accent:'#ffffff');
+    const gradient=ctx.createLinearGradient(0,0,w,h);gradient.addColorStop(0,splash?p.splash:p.background);gradient.addColorStop(1,splash?(p.splashEnd||p.accent):'#ffffff');
     ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h);
-    const ink=splash?'#ffffff':p.ink;
+    const ink=splash?(p.splashText||'#ffffff'):p.ink;
     ctx.globalAlpha=.13;ctx.fillStyle=splash?'#ffffff':p.accent;
     for(const [x,y,r] of [[w*.92,h*.08,h*.32],[w*.07,h*.9,h*.22]]){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
     ctx.globalAlpha=1;
@@ -4741,7 +4787,7 @@ function businessStarterArtwork(p,name,splash=false){
     canvas.width=canvas.height=1;resolve(data);
    }catch(ex){reject(ex);}
   };img.onerror=()=>reject(Error('Could not create the starter artwork. Choose an uploaded image or keep existing branding.'));
-  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(businessSvg(p));
+  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(businessSvg(p,p.artAccent||p.accent));
  });
 }
 
@@ -4828,8 +4874,8 @@ function launchShow(step=launchProgress().step,autoRead=true){
   const opts=M.mediaCatalogue(state).some(row=>row.kind==='Logo')?logoSelect('defaultLogoId',hasLogo):'<input type="hidden" name="defaultLogoId" value="">';
   body='<p>Here is your suggested look. Keep existing artwork, use the starter design, or upload your own.</p><form id="ms-launch-appearance">'+
    '<div class="ms-business-preview-pair" style="--biz-accent:'+preset.accent+';--biz-tint:'+preset.background+';--biz-splash:'+preset.splash+'"><div class="ms-business-preview-card"><small>Brand mark</small><div class="ms-business-preview-logo" data-business-logo>'+businessSvg(preset)+'<img alt="Selected logo" hidden></div><strong>'+e(draft.name)+'</strong><span data-business-logo-label>Starter design</span></div><div class="ms-business-preview-card"><small>Opening screen</small><div class="ms-business-preview-splash" data-business-splash>'+businessSvg(preset)+'<img alt="Selected splash image" hidden><b>'+e(draft.name)+'</b><small>Opening your workspace…</small></div><span data-business-splash-label>Matching starter splash</span></div></div>'+
-   '<div class="ms-launch-card ms-business-look"><h3>Suggested defaults</h3><div class="ms-business-settings-preview"><span><b>Writing</b>'+e(preset.tone)+'</span><span><b>Artwork</b>'+e(preset.theme)+'</span><span><b>Platforms</b>'+e(M.businessCreationDefaults(profile).platforms.map(v=>v.replace(' post','').replace(' video','')).join(' · '))+'</span></div>'+
-   '<label class="ms-task"><input type="checkbox" name="applyPreset" '+(fresh||!state.studioTheme?'checked':'')+'><span>Apply these colours and creation defaults</span></label>'+
+   '<div class="ms-launch-card ms-business-look"><h3>Suggested defaults</h3><div class="ms-business-settings-preview"><span><b>Writing</b><span data-business-default="writing">'+e(preset.tone)+'</span></span><span><b>Artwork</b><span data-business-default="artwork">'+e(preset.theme)+'</span></span><span><b>Platforms</b><span data-business-default="platforms">'+e(M.businessCreationDefaults(profile).platforms.map(v=>v.replace(' post','').replace(' video','')).join(' · '))+'</span></span></div>'+
+   '<label class="ms-task"><input type="checkbox" name="applyPreset" '+(fresh||!state.studioTheme?'checked':'')+'><span>Apply these colours and creation defaults</span></label><p class="ms-muted ms-business-look-status" data-business-look-status></p><div class="ms-business-palette-preview" aria-label="Selected colours"><span><i data-business-swatch="accent"></i>Brand</span><span><i data-business-swatch="background"></i>Background</span><span><i data-business-swatch="splash"></i>Opening screen</span></div>'+businessLookControls(preset,profile)+
    '<label class="ms-field"><span>Logo choice</span><select name="logoMode"><option value="keep" '+(hasLogo?'selected':'')+'>Keep or choose a saved logo</option>'+(websiteLogo?'<option value="website" '+(preferWebsite?'selected':'')+'>Use website logo</option>':'')+'<option value="starter" '+(!hasLogo&&!preferWebsite?'selected':'')+'>Create my starter logo</option><option value="none">No logo</option></select></label>'+
    '<details><summary>Choose an existing logo or upload my own</summary>'+opts+'<label class="ms-field"><span>Upload a new logo (optional)</span><input name="logo" type="file" accept="image/png,image/jpeg,image/webp"></label><small class="ms-muted">Starter marks are original illustrations, not official brand logos. Your upload takes priority.</small></details>'+
    '<label class="ms-field"><span>Opening splash screen</span><select name="splashMode"><option value="keep" '+(hasSplash?'selected':'')+'>Keep existing appearance</option><option value="starter" '+(!hasSplash&&!preferWebsite?'selected':'')+'>Create matching starter artwork</option><option value="logo" '+(!hasSplash&&preferWebsite?'selected':'')+'>Use the selected logo only</option></select></label>'+
@@ -4866,8 +4912,20 @@ function launchShow(step=launchProgress().step,autoRead=true){
  }
  show(launchTitle(step),header+body,footer,{lesson:false,simpleGuide:true,launchStep:step});
  if(step==='email'&&autoRead&&!launchMail)queueMicrotask(launchCheckMail);
- if(step==='appearance')updateBusinessPreview(root.querySelector('#ms-launch-appearance'));
+ if(step==='appearance'){const form=root.querySelector('#ms-launch-appearance'),draft=launchLookDraft;if(draft?.id===businessReview().id){form.elements.applyPreset.checked=draft.apply;for(const [key,value] of Object.entries(draft.values)){const field=form.elements[key];if(field&&(!field.options||[...field.options].some(o=>o.value===value)))field.value=value;}for(const field of form.querySelectorAll('[name=businessPlatform]'))field.checked=draft.platforms.includes(field.value);}updateBusinessLook(form);updateBusinessPreview(form);}
 
+}
+async function launchNavigate(step){
+ if(!modal?.launchStep||!['business','brand','appearance','channels','social','email','finish'].includes(step)||publishingBusy||mediaSaving||busy||dirty||err)return;
+ const retain=modal.launchStep==='appearance'&&step==='brand';
+ if(retain){
+  const form=root.querySelector('#ms-launch-appearance');
+  if((form.elements.logo?.files.length||form.elements.splashFile?.files.length)&&!await studioConfirm('Go back to the brand details? Your colour and creative choices will be kept, but please select your uploaded image again after returning.'))return;
+  updateBusinessLook(form,'navigate');
+ }
+ if(!await close(retain))return;
+ if(['business','brand','appearance','channels','social'].includes(step))launchShow(step);
+ else{launchShow(step);await launchSaveStep(step);}
 }
 async function launchSaveStep(step,changes={}){
  if(busy||dirty||err||!modal?.launchStep||publishingBusy)return;
@@ -4912,17 +4970,17 @@ async function launchBrandNext(f,d){
 }
 async function launchBrandSave(f,d){
  if(modal?.launchStep!=='appearance'||busy||dirty||err||mediaSaving||!launchBrandDraft)return;
- const profile=businessReview(),preset=M.businessPreset(profile.id),{name,site,source,custom}=launchBrandDraft;
+ const profile=businessReview(),preset=M.businessPreset(profile.id),look=businessLookValues(f,preset),{name,site,source,custom}=launchBrandDraft;
  const logos=M.mediaCatalogue(state).filter(r=>r.kind==='Logo'),ref=modal,file=f.elements.logo?.files[0],splashFile=f.elements.splashFile?.files[0];
  let logo=d.logoMode==='none'?'':logos.some(r=>r.id===d.defaultLogoId)?d.defaultLogoId:M.validLogoId(state.defaultLogoId),splash=M.validLogoId(state.splashArtworkId);
  mediaSaving=true;lockMediaForm(f,true);
  try{
   if(file){launchStatus('Saving your own logo privately…');logo=await storeMedia(await window.DTRMSArt.readFile(file));}
   else if(d.logoMode==='website'&&cfg.websiteBrand?.logo&&websiteBrandMatches(site)){launchStatus('Saving the website logo privately…');logo=await storeMedia((await websiteBrandLogo()).data);}
-  else if(d.logoMode==='starter'){launchStatus('Creating your starter logo…');logo=await storeMedia(await businessStarterArtwork(preset,name,false));}
+  else if(d.logoMode==='starter'){launchStatus('Creating your starter logo…');logo=await storeMedia(await businessStarterArtwork(look.art,name,false));}
   if(modal!==ref)return;
   if(splashFile){launchStatus('Saving your splash artwork privately…');splash=await storeMedia(await businessSplashUpload(splashFile));}
-  else if(d.splashMode==='starter'){launchStatus('Creating your matching splash artwork…');splash=await storeMedia(await businessStarterArtwork(preset,name,true));}
+  else if(d.splashMode==='starter'){launchStatus('Creating your matching splash artwork…');splash=await storeMedia(await businessStarterArtwork(look.art,name,true));}
   else if(d.splashMode==='logo')splash='';
   if(modal!==ref)return;
  }catch(ex){if(modal===ref)launchStatus(ex.message+' Your previous workspace remains unchanged. Choose Keep existing branding and try again.');return;}
@@ -4930,9 +4988,9 @@ async function launchBrandSave(f,d){
  if(modal!==ref)return;
  const first=!state.businessProfile&&!state.welcome,previous=launchProgress();
  state.businessProfile=M.businessProfile({id:profile.id,label:custom});state.brand=name;state.defaultLogoId=logo;state.splashArtworkId=splash;state.defaultPromotionUrl=site;state.sourceWebsite=source;
- if(d.applyPreset){state.studioTheme={accent:preset.accent,background:preset.background,text:preset.ink,sections:preset.id==='dtr'?'sections':'brand'};state.creationDefaults=M.businessCreationDefaults(state.businessProfile);state.splashBackground=preset.splash;}
- else if(d.splashMode==='starter'&&!splashFile)state.splashBackground=preset.splash;
- launchBusinessDraft=null;launchBrandDraft=null;
+ if(d.applyPreset){state.studioTheme=look.theme;state.creationDefaults=look.creative;state.splashBackground=look.splash;}
+ else if(d.splashMode==='starter'&&!splashFile)state.splashBackground=look.splash;
+ launchBusinessDraft=null;launchBrandDraft=null;launchLookDraft=null;
  await launchSaveStep('channels',first?{social:true,email:true,done:false}:{social:previous.social,email:previous.email,done:false});
 }
 async function launchBufferCheck(f=null,d={},organization=''){
@@ -4967,7 +5025,7 @@ async function launchLeave(finish){
  const step=modal?.launchStep;
  if(!step||busy||dirty||err||mediaSaving||publishingBusy||!await close())return;
  const p=launchProgress();
- state.launchSetup={...p,step:!finish&&['brand','appearance'].includes(step)&&launchBusinessDraft?'business':step,done:finish||p.done,paused:!finish};launchBusinessDraft=null;launchBrandDraft=null;state.welcome=true;
+ state.launchSetup={...p,step:!finish&&['brand','appearance'].includes(step)&&launchBusinessDraft?'business':step,done:finish||p.done,paused:!finish};launchBusinessDraft=null;launchBrandDraft=null;launchLookDraft=null;state.welcome=true;
  await confirmedChange(()=>{
   if(!finish)return;
   const options=(p.social||!p.email?btn('Get first ideas from Dex','dex-starter','primary')+btn('Create a campaign','new','quiet'):'')+
@@ -5112,7 +5170,7 @@ async function saveInstallIcon(form,d){
 }
 function splashArtworkSettings(){
  const id=M.validLogoId(state.splashArtworkId),colour=studioColour(state.splashBackground,'');
- return panel('Studio splash artwork',`<p>Choose the artwork and background Studio shows after Android’s launch screen.</p><div class="ms-launch ms-splash-preview" data-splash-preview aria-label="Studio splash preview"><img class="ms-launch-art" alt="" hidden><h4>DTR Marketing Studio</h4><p>Opening your workspace…</p></div><form id="ms-splash-form">${field('Studio splash background','splashBackground',colour||'#0b4833','color')}<label class="ms-check ms-splash-default"><input name="themeColour" type="checkbox" ${colour?'':'checked'}> Use Studio theme colour</label><label class="ms-field"><span>${id?'Replace splash artwork':'Import splash artwork'}</span><input name="artwork" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"></label><p data-splash-status role="status"></p>${submit('Save Studio splash')}${id?'<button class="ms-btn quiet" type="submit" value="remove">Use brand logo instead</button>':''}</form>`);
+ return panel('Studio splash artwork',`<p>Choose the artwork and background Studio shows after Android’s launch screen.</p><div class="ms-launch ms-splash-preview" data-splash-preview aria-label="Studio splash preview"><img class="ms-launch-art" alt="" hidden><h4>${e(state.businessProfile&&workspaceBusiness().id!=='dtr'?defaultBrand()+' · Marketing Studio':'DTR Marketing Studio')}</h4><p>Opening your workspace…</p></div><form id="ms-splash-form">${field('Studio splash background','splashBackground',colour||'#0b4833','color')}<label class="ms-check ms-splash-default"><input name="themeColour" type="checkbox" ${colour?'':'checked'}> Use Studio theme colour</label><label class="ms-field"><span>${id?'Replace splash artwork':'Import splash artwork'}</span><input name="artwork" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"></label><p data-splash-status role="status"></p>${submit('Save Studio splash')}${id?'<button class="ms-btn quiet" type="submit" value="remove">Use brand logo instead</button>':''}</form>`);
 }
 function renderSplashColour(form){
  const preview=root.querySelector('[data-splash-preview]');if(!preview)return;
@@ -5264,8 +5322,8 @@ case 'daily-open':dailyOpen(arg);break;
 case 'daily-done':dailyDone(arg);break;
 case 'resume-campaign':{if(!x)break;const n=M.next(x);if(n){go(n.id);guide(n);}else go('overview');break;}
 case 'recommend':{const p=state.campaigns.filter(z=>M.next(z)).pop();if(p){current=p.id;go('overview');guide(M.next(p));}else formCampaign();break;}
-case 'guided-skip-outreach':{if(x&&['o1','o2'].includes(arg)&&!M.shortlist(x.contacts).length&&M.guidedNext(x,'outreach').taskId===arg&&await studioConfirm('Record this action as not required? No message or collaboration will be recorded.')){close(true);x.skippedActions=x.skippedActions||{};x.skippedActions[arg]='No creator outreach required';x.checked[arg]=true;change();go('outreach');guide(M.steps.find(s=>s.id==='outreach'));}break;}case 'guided-focus':if(await close())focusGuided(arg==='#ms-saved-drafts'?arg:'[data-task="'+arg+'"]');break;case 'guided-do':guidedDo(arg);break;case 'guided-confirm':guidedConfirm(arg);break;case 'guided-free-search':guidedFreeSearch();break;case 'guide':guide(M.steps.find(s=>s.id===arg));break;case 'step':if(await close())go(arg);break;case 'help':if(view==='help'){root.querySelector('#ms-help-search')?.focus();}else contextualHelp();break;case 'help-download':downloadHelp();break;case 'help-quick':quickHelp(arg);break;case 'help-best':if(helpQuery.trim())openHelpAnswer();else root.querySelector('#ms-help-search')?.focus();break;case 'help-clear':helpQuery='';helpGroup='';{const group=root.querySelector('#ms-help-group');if(group)group.value='';const field=root.querySelector('#ms-help-search');if(field){field.value='';field.focus();}updateHelpSearch();}break;case 'help-full':if(await close()){helpReturn={view,current};helpQuery='';helpGroup='';go('help');}break;case 'help-return':if(helpReturn&&await close()){const back=helpReturn;helpReturn=null;current=back.current;go(back.view);if(['publishing','daily','weekly','studio','batch'].includes(back.view))calendarLoad();}break;case 'diagnostics':diagnostics();break;case 'launch-open':if(await close()){launchBusinessDraft=null;launchBrandDraft=null;launchShow(launchProgress().done?'business':launchProgress().step);}break;case 'launch-business':if(modal?.launchStep==='business'&&M.businessPresets.some(p=>p.id===arg)){launchBusinessDraft=M.businessProfile({id:arg,label:state.businessProfile?.id===arg?state.businessProfile.label:''});launchBrandDraft=null;launchShow('brand');}break;case 'launch-site-details':{const f=root.querySelector('#ms-launch-brand'),w=cfg.websiteBrand;if(f&&websiteBrandMatches(w?.home)){f.elements.brand.value=String(w.name||f.elements.brand.value).slice(0,120);f.elements.site.value=w.home;f.elements.source.value=w.home;launchStatus('Website name, homepage and import site selected. Review them before continuing.');}break;}case 'launch-site-link':{const f=root.querySelector('#ms-launch-brand'),row=websiteBrandLinks()[Number(arg)];if(f&&row){f.elements.site.value=row.url;f.elements.source.value=cfg.websiteBrand.home;launchStatus(row.label+' selected. Your website is used for content imports.');}break;}case 'launch-use-site':{const f=root.querySelector('#ms-launch-brand');if(f&&launchUrl(cfg.siteHome))f.elements.site.value=launchUrl(cfg.siteHome);break;}case 'launch-change-business':if(await close()){launchBusinessDraft=null;launchBrandDraft=null;launchShow('business');}break;
-case 'launch-step':if(modal?.launchStep&&['business','brand','appearance','channels','social','email','finish'].includes(arg)&&!publishingBusy&&!mediaSaving&&await close()){if(arg==='business'||arg==='brand'||arg==='appearance'||arg==='channels'||arg==='social')launchShow(arg);else{launchShow(arg);await launchSaveStep(arg);}}break;
+case 'guided-skip-outreach':{if(x&&['o1','o2'].includes(arg)&&!M.shortlist(x.contacts).length&&M.guidedNext(x,'outreach').taskId===arg&&await studioConfirm('Record this action as not required? No message or collaboration will be recorded.')){close(true);x.skippedActions=x.skippedActions||{};x.skippedActions[arg]='No creator outreach required';x.checked[arg]=true;change();go('outreach');guide(M.steps.find(s=>s.id==='outreach'));}break;}case 'guided-focus':if(await close())focusGuided(arg==='#ms-saved-drafts'?arg:'[data-task="'+arg+'"]');break;case 'guided-do':guidedDo(arg);break;case 'guided-confirm':guidedConfirm(arg);break;case 'guided-free-search':guidedFreeSearch();break;case 'guide':guide(M.steps.find(s=>s.id===arg));break;case 'step':if(await close())go(arg);break;case 'help':if(view==='help'){root.querySelector('#ms-help-search')?.focus();}else contextualHelp();break;case 'help-download':downloadHelp();break;case 'help-quick':quickHelp(arg);break;case 'help-best':if(helpQuery.trim())openHelpAnswer();else root.querySelector('#ms-help-search')?.focus();break;case 'help-clear':helpQuery='';helpGroup='';{const group=root.querySelector('#ms-help-group');if(group)group.value='';const field=root.querySelector('#ms-help-search');if(field){field.value='';field.focus();}updateHelpSearch();}break;case 'help-full':if(await close()){helpReturn={view,current};helpQuery='';helpGroup='';go('help');}break;case 'help-return':if(helpReturn&&await close()){const back=helpReturn;helpReturn=null;current=back.current;go(back.view);if(['publishing','daily','weekly','studio','batch'].includes(back.view))calendarLoad();}break;case 'diagnostics':diagnostics();break;case 'launch-open':if(await close()){launchBusinessDraft=null;launchBrandDraft=null;launchLookDraft=null;launchShow(launchProgress().done?'business':launchProgress().step);}break;case 'launch-business':if(modal?.launchStep==='business'&&M.businessPresets.some(p=>p.id===arg)){launchBusinessDraft=M.businessProfile({id:arg,label:state.businessProfile?.id===arg?state.businessProfile.label:''});launchBrandDraft=null;launchLookDraft=null;launchShow('brand');}break;case 'launch-site-details':{const f=root.querySelector('#ms-launch-brand'),w=cfg.websiteBrand;if(f&&websiteBrandMatches(w?.home)){f.elements.brand.value=String(w.name||f.elements.brand.value).slice(0,120);f.elements.site.value=w.home;f.elements.source.value=w.home;launchStatus('Website name, homepage and import site selected. Review them before continuing.');}break;}case 'launch-site-link':{const f=root.querySelector('#ms-launch-brand'),row=websiteBrandLinks()[Number(arg)];if(f&&row){f.elements.site.value=row.url;f.elements.source.value=cfg.websiteBrand.home;launchStatus(row.label+' selected. Your website is used for content imports.');}break;}case 'launch-use-site':{const f=root.querySelector('#ms-launch-brand');if(f&&launchUrl(cfg.siteHome))f.elements.site.value=launchUrl(cfg.siteHome);break;}case 'launch-change-business':if(await close()){launchBusinessDraft=null;launchBrandDraft=null;launchLookDraft=null;launchShow('business');}break;
+case 'launch-step':await launchNavigate(arg);break;
 case 'launch-buffer-check':await launchBufferCheck();break;
 case 'launch-mail-check':await launchCheckMail();break;
 case 'launch-social':if(modal?.launchStep==='social'&&['','phone','buffer'].includes(arg)&&!publishingBusy&&(!arg||arg==='phone'||launchAccounts?.rows?.some(ch=>pubDelivery(ch)==='automatic'||ch.hasActiveMemberDevice))){const p=launchProgress();
@@ -5343,7 +5401,7 @@ root.addEventListener('invalid',ev=>{
  if(!field.closest('#ms-flow-new,#ms-flow-platforms'))return;
  for(let panel=field.closest('details');panel;panel=panel.parentElement.closest('details'))panel.open=true;
 },true);
-root.addEventListener('change',async ev=>{const t=ev.target;if(t.form?.id==='ms-launch-appearance'){if(['logo','logoMode','defaultLogoId','splashFile','splashMode'].includes(t.name))updateBusinessPreview(t.form);return;}if(t.form?.id==='ms-splash-form'&&t.name==='themeColour'){renderSplashColour(t.form);return;}if(t.form?.id==='ms-install-icon'){t.form.querySelector('[data-icon-status]').textContent='';previewInstallIcon(t.form);return;}if(t.form?.id==='ms-settings-form'&&t.name==='defaultLogoId')brandSettingsLogo();if(t.id==='ms-campaign-picker'){
+root.addEventListener('change',async ev=>{const t=ev.target;if(t.form?.id==='ms-launch-appearance'){if(t.name==='applyPreset'||t.name.startsWith('business'))updateBusinessLook(t.form,t.name);if(t.name==='defaultLogoId'&&t.value)t.form.elements.logoMode.value='keep';if(['logo','logoMode','defaultLogoId','splashFile','splashMode'].includes(t.name))updateBusinessPreview(t.form);return;}if(t.form?.id==='ms-splash-form'&&t.name==='themeColour'){renderSplashColour(t.form);return;}if(t.form?.id==='ms-install-icon'){t.form.querySelector('[data-icon-status]').textContent='';previewInstallIcon(t.form);return;}if(t.form?.id==='ms-settings-form'&&t.name==='defaultLogoId')brandSettingsLogo();if(t.id==='ms-campaign-picker'){
  campaignPicker=t.value;
  const custom=campaignPicker==='custom',field=root.querySelector('#ms-campaign-custom');
  field.hidden=!custom;

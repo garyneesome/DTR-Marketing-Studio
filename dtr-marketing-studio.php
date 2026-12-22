@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.275.129
+ * Version: 0.275.130
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -30,7 +30,7 @@ require_once __DIR__.'/includes/publishing.php';
 require_once __DIR__.'/includes/dex.php';
 require_once __DIR__.'/includes/dex-weekly.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.275.129';
+    const VERSION = '0.275.130';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('init',['DTRMS_Newsletter','init']);
@@ -169,10 +169,11 @@ final class DTR_Marketing_Studio {
         $logo_url=$logo===''&&DTRMS_Media::has_image(get_current_user_id(),$logo_id)?add_query_arg(['dtrms_brand_mark'=>'1','mark'=>$logo_id],self::studio_url()):'';
         if ($logo!=='') $settings['workspaceLogo']=['id'=>$logo_id,'data'=>$logo];
         elseif ($logo_url!=='') $settings['workspaceLogo']=['id'=>$logo_id,'data'=>esc_url_raw($logo_url)];
+        $launch_title=DTRMS_PWA::workspace_title($settings['state']??[]);
         $launch_image=$splash!==''?'<img class="ms-launch-art" src="'.esc_attr($splash).'" alt="">':($logo!==''||$logo_url!==''?'<img class="ms-launch-brand" src="'.($logo!==''?esc_attr($logo):esc_url($logo_url)).'" alt="">':'<img src="'.esc_url($settings['publicAppMark']?:DTRMS_PWA::endpoint('icon-192',$colour)).'" alt="">');
         $config=wp_json_encode($settings,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT);
         if(!is_string($config))wp_die('The private workspace could not be opened.','Workspace unavailable',['response'=>500]);
-        echo '<!doctype html><html '.get_language_attributes().'><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="'.esc_attr($theme['deep']).'"><title>DTR Marketing Studio</title><link rel="manifest" href="'.esc_url(DTRMS_PWA::endpoint('manifest',$colour)).'"><link rel="apple-touch-icon" sizes="180x180" href="'.esc_url(DTRMS_PWA::icon_url(180,$colour,DTRMS_PWA::branding())).'"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="DTR Studio"><link rel="stylesheet" href="'.esc_url(add_query_arg('ver',self::VERSION,plugins_url('assets/studio.css',__FILE__))).'"></head><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"><div class="ms-launch" style="--launch-accent:'.esc_attr($theme['accent']).';--launch-deep:'.esc_attr($theme['deep']).';'.esc_attr($splash_style).'">'.$launch_image.'<h1>DTR Marketing Studio</h1><p role="status">Opening your workspace…</p><div class="ms-launch-line" aria-hidden="true"></div></div></div><noscript>Please enable JavaScript to use Marketing Studio.</noscript></main><script>window.DTRMS='.$config.';</script>';
+        echo '<!doctype html><html '.get_language_attributes().'><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="'.esc_attr($theme['deep']).'"><title>'.esc_html($launch_title).'</title><link rel="manifest" href="'.esc_url(DTRMS_PWA::endpoint('manifest',$colour)).'"><link rel="apple-touch-icon" sizes="180x180" href="'.esc_url(DTRMS_PWA::icon_url(180,$colour,DTRMS_PWA::branding())).'"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="DTR Studio"><link rel="stylesheet" href="'.esc_url(add_query_arg('ver',self::VERSION,plugins_url('assets/studio.css',__FILE__))).'"></head><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"><div class="ms-launch" style="--launch-accent:'.esc_attr($theme['accent']).';--launch-deep:'.esc_attr($theme['deep']).';'.esc_attr($splash_style).'">'.$launch_image.'<h1>'.esc_html($launch_title).'</h1><p role="status">Opening your workspace…</p><div class="ms-launch-line" aria-hidden="true"></div></div></div><noscript>Please enable JavaScript to use Marketing Studio.</noscript></main><script>window.DTRMS='.$config.';</script>';
         foreach(['model','artwork','av','music','training','studio'] as $file) echo '<script defer src="'.esc_url(add_query_arg('ver',self::VERSION,plugins_url('assets/'.$file.'.js',__FILE__))).'"></script>';
         echo '</body></html>';exit;
     }

@@ -201,6 +201,49 @@ module.exports=async function businessSetup(browser){
  assert.equal(await dialog.locator('[name=type]').inputValue(),'Music release');
 
 
+ // Fine tune without changing the workspace until confirmation, and retain choices on Back.
+ websiteBrand=null;saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'};await open();
+ await dialog.locator('[data-action="launch-business:property"]').click();
+ await dialog.getByLabel('Brand name').fill('Town & Country Homes');
+ await dialog.getByLabel('Main website or shop link').fill('https://property.example.test/');
+ await dialog.getByRole('button',{name:'Continue to appearance'}).click();
+ await dialog.getByText('Personalise colours and creative defaults',{exact:true}).click();
+ await dialog.locator('[name=businessPalette]').selectOption('ocean');
+ assert.equal(await dialog.locator('[data-business-swatch=accent]').evaluate(el=>el.style.backgroundColor),'rgb(23, 93, 195)');
+ await dialog.locator('[name=businessPalette]').selectOption('custom');
+ await dialog.locator('[name=businessAccent]').fill('#8a3a66');
+ await dialog.locator('[name=businessBackground]').fill('#ffe0f0');
+ await dialog.locator('[name=businessInk]').fill('#281321');
+ assert.equal(await dialog.locator('[data-business-swatch=accent]').evaluate(el=>el.style.backgroundColor),'rgb(138, 58, 102)');
+ await dialog.locator('[name=businessPalette]').selectOption('ocean');
+ assert.equal(await dialog.locator('[name=businessBackground]').inputValue(),'#dbeafe');
+
+ await dialog.getByLabel('Opening screen background colour').fill('#221144');
+ await dialog.locator('[name=businessTone]').selectOption('Friendly');
+ await dialog.locator('[name=businessArtwork]').selectOption('Purple pulse');
+ await dialog.locator('[name=businessVideo]').selectOption('Artwork pulse');
+ await dialog.getByRole('checkbox',{name:'TikTok video'}).check();
+ assert.equal(saved.studioTheme,undefined);
+ assert.equal(await dialog.locator('[data-business-default=writing]').textContent(),'Friendly');
+ await dialog.getByRole('button',{name:'Back',exact:true}).click();
+ await dialog.getByLabel('Brand name').fill('Town & Country Property');
+ await dialog.getByRole('button',{name:'Continue to appearance'}).click();
+ assert.equal(await dialog.locator('[name=businessPalette]').inputValue(),'ocean');
+ assert.equal(await dialog.locator('[name=businessSplash]').inputValue(),'#221144');
+ assert.equal(await dialog.locator('[name=businessTone]').inputValue(),'Friendly');
+ if(process.env.DTR_BUSINESS_SCREENSHOT)await page.screenshot({path:'/tmp/dtr-custom-appearance.png'});
+ await dialog.getByRole('button',{name:'Save & continue'}).click();
+ await dialog.getByRole('heading',{name:'How do you want to promote?'}).waitFor();
+ assert.equal(saved.brand,'Town & Country Property');
+ assert.deepEqual(saved.studioTheme,{accent:'#175dc3',background:'#dbeafe',text:'#122744',sections:'brand'});
+ assert.equal(saved.splashBackground,'#221144');
+ assert.equal(saved.creationDefaults.tone,'Friendly');
+ assert.equal(saved.creationDefaults.theme,'Purple pulse');
+ assert.equal(saved.creationDefaults.videoStyle,'Artwork pulse');
+ assert.deepEqual(saved.creationDefaults.platforms,['Instagram post','Facebook post','TikTok video']);
+ assert.ok(saved.defaultLogoId&&saved.splashArtworkId);
+ assert.equal(saved.campaigns.length,0);
+
  assert.deepEqual(errors,[]);
  assert.ok(!requests.some(a=>a.includes('send')||a==='dtrms_pub_schedule'||a==='dtrms_ai'||a==='dtrms_artwork'));
  for(const p of M.businessPresets){const profile=M.businessProfile({id:p.id,label:'My sector'}),d=M.businessCreationDefaults(profile);assert.ok(M.creativeThemes.includes(d.theme));assert.ok(d.platforms.length);if(!M.isMusicBusiness(p.id))assert.ok(M.businessChoiceValues(profile,'type').length);}

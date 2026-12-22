@@ -1,7 +1,15 @@
 <?php
 if (!defined('ABSPATH')) exit;
-/** Public installation metadata only; no workspace data or credentials. */
+/** Public installation metadata and a private workspace display helper. Public endpoints expose no workspace data or credentials. */
 final class DTRMS_PWA {
+    /** Private workspace heading only. Device installation metadata stays site-wide. */
+    public static function workspace_title($state){
+        $profile=$state['businessProfile']??null;
+        $name=$state['brand']??'';
+        if(!is_array($profile)||!is_string($profile['id']??null)||$profile['id']==='dtr'||!is_string($name)||trim($name)===''||strlen($name)>480)return 'DTR Marketing Studio';
+        return trim($name).' · Marketing Studio';
+    }
+
     public static function colour($value) {
         return is_string($value)&&preg_match('/^#?[0-9a-fA-F]{6}$/D',$value)?'#'.strtolower(ltrim($value,'#')):'#137855';
     }

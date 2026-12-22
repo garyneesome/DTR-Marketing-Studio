@@ -52,3 +52,6 @@ check(DTRMS_PWA::splash_ink('#ffffb0')==='#000000'&&DTRMS_PWA::splash_ink('#062e
 $worker=DTRMS_PWA::worker('/sub/studio/');check(strpos($worker,'STUDIO_PATH="\/sub\/studio\/"')!==false&&strpos($worker,'cache:\'no-store\'')!==false,'Worker scope or network-only policy missing');
 check(strpos($worker,'caches.open')===false&&strpos($worker,'indexedDB')===false,'Private cache introduced');
 echo "PWA metadata, icons and network-only worker checks passed\n";
+
+check(DTRMS_PWA::workspace_title(['businessProfile'=>['id'=>'hair'],'brand'=>'The Glow Room'])==='The Glow Room · Marketing Studio','Business splash heading not personalised');
+check(DTRMS_PWA::workspace_title(['businessProfile'=>['id'=>'dtr'],'brand'=>'Dark Trooper Recordings'])==='DTR Marketing Studio'&&DTRMS_PWA::workspace_title([])==='DTR Marketing Studio','Legacy DTR splash heading changed');
