@@ -28,7 +28,8 @@ module.exports=async function businessChoices(browser){
  await goal.locator('[data-choice-picker]').selectOption('__custom__');
  await goal.locator('[name=goal]').fill('30 breakfast bookings');
  await goal.getByRole('button',{name:'Remember this answer for next time'}).click();
- await page.locator('.ms-confirm-dialog [data-confirm-yes]').click();
+ const goalSave=page.waitForResponse(r=>r.url()===origin+'/ajax'&&new URLSearchParams(r.request().postData()).get('action')==='dtrms_save');
+ await page.locator('.ms-confirm-dialog [data-confirm-yes]').click();await goalSave;
  await page.waitForFunction(()=>document.querySelector('[data-choice-key=goal] [data-choice-picker]')?.value==='30 breakfast bookings');
  assert.deepEqual(M.savedChoiceLibrary(saved).goal,['30 breakfast bookings']);
  assert.deepEqual(saved.choiceLibrary.goal,['100 release clicks']);
@@ -57,7 +58,8 @@ module.exports=async function businessChoices(browser){
  await page.locator('details[data-tool-group=earlier-dropdowns] > summary').click();
  const old=page.locator('#ms-earlier-choices');
  await old.locator('label').filter({hasText:'100 release clicks'}).locator('input').check();
- await old.getByRole('button',{name:'Copy selected answers'}).click();
+ const copySave=page.waitForResponse(r=>r.url()===origin+'/ajax'&&new URLSearchParams(r.request().postData()).get('action')==='dtrms_save');
+ await old.getByRole('button',{name:'Copy selected answers'}).click();await copySave;
  await page.getByText('1 earlier answer copied into this business.',{exact:false}).waitFor();
  assert.deepEqual(M.savedChoiceLibrary(saved).goal,['30 breakfast bookings','100 release clicks']);
  assert.deepEqual(M.savedChoiceLibrary(saved).audience,['Local breakfast regulars']);
