@@ -930,3 +930,19 @@ console.log('Dex recovers prior publishing attempts only with complete records, 
  assert.equal(stages([{...booked('mismatch'),receipt:{...booked('mismatch').receipt,contentVerified:false}}])['Facebook post'],'check');
  console.log('No-send promotion checks distinguish reviews, saved bookings and unresolved attempts without mixing campaigns.');
 }
+
+// Starter ideas stay within the selected sector, use local rules, and never create a real campaign.
+for(const preset of M.businessPresets){
+ const profile=M.businessProfile({id:preset.id,label:'Garden centre'});
+ const ideas=M.businessStarterPlan(profile);
+ assert.equal(ideas.length,3);
+ for(const idea of ideas){assert.ok(preset.types.includes(idea.type));assert.ok(preset.topics.includes(idea.genre));assert.ok(preset.audiences.includes(idea.audience));assert.ok(preset.goals.includes(idea.goal));assert.ok(idea.help);assert.ok(idea.platforms.includes('Facebook post'));}
+}
+assert.ok(M.businessStarterPlan({id:'dtr'}).some(row=>row.type==='Radio show'));
+const cafe={name:'Cinnamon cake',type:'Menu highlight',genre:'Coffee and cake',businessType:'Coffee shop',link:'https://example.test/menu',date:M.today()};
+for(const platform of ['Instagram post','Facebook post','TikTok video','Instagram / Facebook Story']){
+ const draft=M.promotionText(cafe,'Riverside Café',platform,M.promotionOptions(cafe,{post:{postDetail:'Freshly baked cinnamon cake.'}},platform));
+ assert.ok(draft.includes('Cinnamon cake'));
+ assert.ok(!/independentmusic|for fans of|what are you listening to/i.test(draft));
+}
+console.log('Business starter idea and sector-appropriate public copy checks passed');

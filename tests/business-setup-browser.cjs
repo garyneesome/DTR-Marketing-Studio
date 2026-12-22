@@ -141,6 +141,37 @@ module.exports=async function businessSetup(browser){
  assert.equal(media.get(saved.defaultLogoId),websiteLogoData);
  assert.equal(saved.splashArtworkId,'');
  assert.ok(media.size<=previousCount+1);
+ // A café can go directly from setup to a relevant local starter idea.
+ await dialog.getByRole('checkbox',{name:/Social media/}).uncheck();
+ await dialog.getByRole('checkbox',{name:/Email marketing/}).uncheck();
+ await dialog.getByRole('button',{name:'Continue',exact:true}).click();
+ await dialog.getByRole('button',{name:'Finish setup'}).click();
+ await dialog.getByRole('button',{name:'Get first ideas from Dex'}).click();
+ await dialog.getByRole('heading',{name:'Dex · Your first marketing ideas'}).waitFor();
+ assert.equal(await dialog.locator('.ms-starter-card').count(),3);
+ assert.equal(saved.campaigns.length,0);
+ assert.ok(await dialog.getByRole('button',{name:/Showcase a menu favourite/}).count());
+ if(process.env.DTR_BUSINESS_SCREENSHOT)await page.screenshot({path:'/tmp/dtr-business-ideas.png'});
+ await dialog.getByRole('button',{name:/Showcase a menu favourite/}).click();
+ await dialog.getByRole('heading',{name:'Prepare my campaign'}).waitFor();
+ assert.equal(await dialog.locator('[name=type]').inputValue(),'Menu highlight');
+ assert.equal(await dialog.locator('[name=genre]').inputValue(),'Coffee and cake');
+ assert.equal(await dialog.locator('[name=goal]').inputValue(),'Increase café visits');
+ assert.equal(await dialog.locator('[name=audience]').inputValue(),'Local residents');
+ assert.equal(await dialog.locator('[name=name]').inputValue(),'');
+ assert.equal(await dialog.locator('[name=date]').inputValue(),'');
+ assert.equal(await dialog.getByRole('button',{name:'Create campaign & draft posts'}).isDisabled(),true);
+ await dialog.locator('[name=name]').fill('Cinnamon coffee cake');
+ await dialog.locator('[name=date]').fill(M.offsetDate(M.today(),3));
+ await dialog.getByLabel('Real promotion details (optional)').fill('Freshly baked cinnamon cake.');
+ await dialog.getByRole('button',{name:'Create campaign & draft posts'}).click();
+ await dialog.getByRole('heading',{name:'Your campaign is ready'}).waitFor();
+ assert.equal(saved.campaigns.length,1);
+ assert.equal(saved.campaigns[0].businessType,'Coffee shop');
+ assert.ok(saved.campaigns[0].drafts.length>=2);
+ assert.ok(saved.campaigns[0].drafts.every(d=>!d.approved&&!/listening to|independentmusic|for fans of/i.test(d.text)));
+ assert.ok(saved.campaigns[0].drafts.every(d=>d.text.includes('Freshly baked cinnamon cake.')));
+
  assert.deepEqual(errors,[]);
  assert.ok(!requests.some(a=>a.includes('send')||a==='dtrms_pub_schedule'||a==='dtrms_ai'||a==='dtrms_artwork'));
  for(const p of M.businessPresets){const profile=M.businessProfile({id:p.id,label:'My sector'}),d=M.businessCreationDefaults(profile);assert.ok(M.creativeThemes.includes(d.theme));assert.ok(d.platforms.length);if(!M.isMusicBusiness(p.id))assert.ok(M.businessChoiceValues(profile,'type').length);}
