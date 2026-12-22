@@ -12,7 +12,7 @@ final class DTRMS_Business_Scope {
         $labels=['hair'=>'Hair & beauty','coffee'=>'Coffee shop','property'=>'Property & real estate','retail'=>'Local shops','online'=>'Online shop','restaurant'=>'Restaurant','pub'=>'Pub & bar','services'=>'Local services','custom'=>$profile['label']??'Custom business'];
         $type=$campaign['businessType']??'';
         if(!is_string($type)||!isset($labels[$profile['id']])||!in_array($type,[$profile['id'],$labels[$profile['id']]],true))return false;
-        $brand=$state['brand']??'';$identity=$campaign['identity']['name']??'';
+        $brand=$state['brand']??'';$identity=$campaign['businessBrand']??$campaign['identity']['name']??'';
         return !$brand||!$identity||(is_string($brand)&&is_string($identity)&&strcasecmp($brand,$identity)===0);
     }
     public static function current_campaigns($uid){

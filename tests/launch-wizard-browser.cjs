@@ -97,11 +97,15 @@ module.exports=async function launchWizard(browser){
    await dialog.getByLabel('Buffer workspace').waitFor();
    await dialog.getByLabel('Buffer workspace').selectOption('workspace');
    await dialog.getByRole('button',{name:'Check this workspace'}).click();
-   await dialog.getByText('Fixture Facebook Page',{exact:false}).waitFor();
+   await dialog.getByLabel('Facebook account').waitFor();
+   assert.match(await dialog.getByLabel('Facebook account').locator('option:checked').textContent(),/Fixture Facebook Page/);
    assert.equal(await dialog.getByText('Unsupported channel').count(),0);
    const finish=await dialog.getByRole('button',{name:'Finish later'}).boundingBox();
    assert.ok(finish&&finish.width>95&&finish.height<64,'Footer controls must not wrap letter-by-letter at mobile width');
    await dialog.getByRole('button',{name:'Use these Buffer accounts'}).click();
+   await dialog.getByRole('heading',{name:'Set up email marketing'}).waitFor();
+   assert.equal(saved.bufferBusinessAccounts[0].channels[0].id,fbp.id);
+   assert.equal(saved.bufferBusinessAccounts[0].org,'workspace');
   }
   await dialog.getByRole('heading',{name:'Set up email marketing'}).waitFor();
   assert.match(await dialog.getByRole('link',{name: mode==='email-manager'?/Open email composer/:/Open newsletter setup/}).getAttribute('href'),mode==='email-manager'?/mail_step=compose$/:/mail_step=setup$/);

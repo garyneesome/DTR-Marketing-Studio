@@ -9,6 +9,7 @@ await require("./launch-wizard-browser.cjs")(browser);
 await require("./business-setup-browser.cjs")(browser);
 await require("./business-video-browser.cjs")(browser);
 await require("./business-scope-browser.cjs")(browser);
+await require("./business-buffer-browser.cjs")(browser);
 await require("./branding-mobile-browser.cjs")(browser);
 await require("./flow-mobile-browser.cjs")(browser);
 await require("./content-mobile-browser.cjs")(browser);

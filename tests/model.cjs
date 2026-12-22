@@ -1055,3 +1055,23 @@ console.log('Local business idea requests, saved platform preferences and busine
  assert.equal(M.currentBusinessCampaign({},state.campaigns[2]),true);
 }
 console.log('Current business campaign separation and legacy identity snapshot checks passed');
+
+{
+ const cafe={businessProfile:{id:'coffee',label:'Coffee shop'},brand:'Riverside Café'};
+ const rows=[{id:'cafe-fb',name:'Riverside Facebook',service:'facebook'},{id:'cafe-ig',name:'Riverside Instagram',service:'instagram'},{id:'other-fb',name:'Other Facebook',service:'facebook'}];
+ cafe.bufferBusinessAccounts=M.rememberBufferBusiness(cafe,'fixture-org','Shared workspace',rows.slice(0,2));
+ const x={id:'coffee',businessType:'Coffee shop',businessBrand:'Riverside Café',identity:{name:'Seasonal campaign'}};
+ const older={id:'old',businessType:'Coffee shop',identity:{name:'Other Café'}};
+ assert.equal(M.matchingBusinessChannel(cafe,x,'fixture-org','facebook',rows),'cafe-fb');
+ assert.equal(M.matchingBusinessChannel(cafe,older,'fixture-org','facebook',rows),'');
+ assert.equal(M.matchingBusinessChannel(cafe,x,'other-org','facebook',rows),'');
+ assert.equal(M.matchingBusinessChannel(cafe,x,'fixture-org','facebook',rows.slice(1)),'');
+ assert.notEqual(M.bufferPreferenceScope(cafe,x),M.bufferPreferenceScope(cafe,older));
+ const salon={...cafe,businessProfile:{id:'hair',label:'Hair & beauty'},brand:'Salon'};
+ salon.bufferBusinessAccounts=M.rememberBufferBusiness(salon,'fixture-org','Shared workspace',[rows[2]]);
+ assert.equal(M.savedBufferBusiness(salon).channels[0].id,'other-fb');
+ assert.equal(M.savedBufferBusiness(salon,x).channels[0].id,'cafe-fb');
+ assert.equal(M.savedBufferBusiness({...salon,bufferBusinessAccounts:M.rememberBufferBusiness(salon,'','',[])}),null);
+ assert.equal(M.currentBusinessCampaign(cafe,x),true);
+}
+console.log('Business-scoped Buffer account suggestions, live matching and old-business preservation passed');
