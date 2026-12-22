@@ -171,6 +171,35 @@ module.exports=async function businessSetup(browser){
  assert.ok(saved.campaigns[0].drafts.length>=2);
  assert.ok(saved.campaigns[0].drafts.every(d=>!d.approved&&!/listening to|independentmusic|for fans of/i.test(d.text)));
  assert.ok(saved.campaigns[0].drafts.every(d=>d.text.includes('Freshly baked cinnamon cake.')));
+ await dialog.getByRole('button',{name:'View campaign'}).click();
+ await page.getByText('Planning, research and outreach',{exact:true}).click();
+ await page.locator('.ms-campaign-tools[open] [data-action="step:research"]').click();
+ await page.getByRole('button',{name:'Find suitable contacts',exact:true}).click();
+ await dialog.getByRole('heading',{name:'Find real opportunities'}).waitFor();
+ assert.equal(await dialog.getByText('Local communities & customers',{exact:true}).count(),2);
+ assert.ok(!/music|playlist|radio show|\bDJ\b/i.test(await dialog.locator('[name=query]').inputValue()));
+ await dialog.getByRole('button',{name:'Close',exact:true}).click();
+ await page.getByText('Research checklist',{exact:true}).click();
+ await page.getByRole('button',{name:'Guide me through this stage'}).click();
+ await dialog.getByRole('heading',{name:'Choose the best customer channels'}).waitFor();
+ if(process.env.DTR_BUSINESS_SCREENSHOT)await page.screenshot({path:'/tmp/dtr-customer-guide.png'});
+ await dialog.getByRole('button',{name:'Use my own website and social channels'}).click();
+ await page.locator('.ms-confirm-dialog [data-confirm-yes]').click();
+ await dialog.getByRole('heading',{name:'Prepare your first customer-facing posts'}).waitFor();
+ assert.equal(await dialog.getByText(/0 OF 1 COMPLETE/i).count(),1);
+ await dialog.getByRole('button',{name:'Close guide'}).click();
+ // A saved DTR campaign keeps its own choices after switching to a cafe workspace.
+ const legacy=M.newCampaign({name:'Earlier DTR release',type:'Music release',businessType:'Dark Trooper Recordings',genre:'Drum & bass / jungle',audience:'Music fans',goal:'Increase music streams',date:M.today(),budget:'0',identity:{name:'Dark Trooper Recordings',theme:'Jungle green'}});
+ legacy.id='prior-dtr';saved.campaigns.push(legacy);
+ await open();
+ await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.locator('[data-action="open:prior-dtr"]').click();
+ await page.getByRole('button',{name:'Edit details'}).click();
+ await dialog.getByRole('heading',{name:'Edit campaign'}).waitFor();
+ const oldChoices=await dialog.getByLabel('What are you promoting?').locator('option').allTextContents();
+ assert.ok(oldChoices.includes('Music release')&&!oldChoices.includes('Menu highlight'));
+ assert.equal(await dialog.locator('[name=type]').inputValue(),'Music release');
+
 
  assert.deepEqual(errors,[]);
  assert.ok(!requests.some(a=>a.includes('send')||a==='dtrms_pub_schedule'||a==='dtrms_ai'||a==='dtrms_artwork'));

@@ -639,7 +639,7 @@ final class DTRMS_Newsletter {
         $row=$wpdb->get_row($wpdb->prepare("SELECT id,proof FROM $table WHERE email=%s AND status='active'",$email));
         if(!$row)return false;
         $link=add_query_arg(['member'=>$row->id,'key'=>self::signature($row)],self::url('manage'));
-        return self::subscriber_mail($email,'Your '.self::brand_name().' newsletter preferences','Use your private link to manage your newsletter subscription.','',$link,'Change interests or unsubscribe','If you didn’t request this link, ignore this email.');
+        return self::subscriber_mail($email,self::business_mail()?'Your '.self::brand_name().' newsletter preferences':'Your Dark Trooper newsletter preferences','Use your private link to manage your newsletter subscription.','',$link,'Change interests or unsubscribe','If you didn’t request this link, ignore this email.');
     }
     static function form($atts=[]){
         if(!get_option('dtrms_mail_enabled')||!is_ssl())return '';
@@ -647,7 +647,7 @@ final class DTRMS_Newsletter {
         $compact=($atts['layout']??'')==='compact';
         $origin=in_array($atts['origin']??'',['popup','account'],true)?$atts['origin']:($compact?'footer':'signup');
         $form='<form method="post" action="'.esc_url(self::url('join')).'" style="background:#101913;color:white;padding:24px;border-radius:16px;max-width:580px;margin:auto">
-        <strong style="color:#9ced72;font-size:1.35em">Join the '.esc_html(self::brand_name()).' community</strong>
+        <strong style="color:#9ced72;font-size:1.35em">Join the '.esc_html(self::business_mail()?self::brand_name():'Dark Trooper').' community</strong>
         '.($compact?'':'<p><label>First name (optional)<input style="display:block;width:100%" name="first" maxlength="100" autocomplete="given-name"></label></p>').'
         <input type="hidden" name="origin" value="'.$origin.'">
         <p><label>Email address<input style="display:block;width:100%" name="email" type="email" required maxlength="191" autocomplete="email"></label></p>
@@ -789,7 +789,7 @@ final class DTRMS_Newsletter {
         }else $ok=$wpdb->insert($table,$record);
         if(!$ok)return false;
         $url=add_query_arg('key',$token,self::url('confirm'));
-        return self::subscriber_mail($email,'Confirm your '.self::brand_name().' subscription','Open the link and confirm your choice within 24 hours.',$topics,$url,'Review and confirm','If you didn’t request these emails, ignore this message.');
+        return self::subscriber_mail($email,self::business_mail()?'Confirm your '.self::brand_name().' subscription':'Confirm your Dark Trooper subscription','Open the link and confirm your choice within 24 hours.',$topics,$url,'Review and confirm','If you didn’t request these emails, ignore this message.');
     }
     static function confirm($token){
         global $wpdb;

@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.128
+Stable tag: 0.275.129
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.129: Sector-specific campaign guides, optional outreach, smaller feed-first package, campaign-specific choice preservation and original DTR double-opt-in email wording.
 0.275.128: Business-specific newsletter identity for new lists, separate consent categories, editable email starter ideas, cross-business sending protection.
 0.275.127: Dex suggests three starter ideas for each business type, asks for real details and prepares editable promotions; non-music captions use business wording.
 0.275.126: Clear setup readiness checklist, correct logo fixture state isolation and guard missing upload directories.

@@ -946,3 +946,27 @@ for(const platform of ['Instagram post','Facebook post','TikTok video','Instagra
  assert.ok(!/independentmusic|for fans of|what are you listening to/i.test(draft));
 }
 console.log('Business starter idea and sector-appropriate public copy checks passed');
+
+// A non-music campaign is not forced through DJ/creator outreach or video production.
+const localBusiness=M.normalize(M.newCampaign({name:'Salon bookings',type:'Appointments',businessType:'Hair & beauty',genre:'Salon appointments',audience:'Local clients',goal:'Increase appointment bookings',date:M.offsetDate(M.today(),4)}));
+assert.equal(M.campaignBusinessProfile(localBusiness).id,'hair');
+assert.deepEqual(M.campaignBusinessProfile({businessType:'Garden centre'}),{id:'custom',label:'Garden centre'});
+assert.equal(M.campaignBusinessProfile({name:'Old DTR promotion'}).id,'music');
+assert.equal(M.taskList(localBusiness,'content').length,1);
+assert.ok(M.taskList(localBusiness).every(t=>t.date>=localBusiness.created));
+assert.deepEqual(M.taskList(localBusiness,'outreach').map(t=>t.id),['o3','o4']);
+assert.equal(M.guidedNext(localBusiness,'outreach').kind,'launch');
+assert.match(M.guidedNext(localBusiness,'research').title,/customer channels/);
+assert.equal(M.promotionalPackage(localBusiness).length,3);
+assert.ok(M.promotionalPackage(localBusiness).every(r=>['Facebook post','Instagram post'].includes(r.kind)));
+localBusiness.drafts=[{kind:'Facebook post',post:{postPhase:'Launch day / available now'}}];
+assert.ok(M.promotionalPackage(localBusiness).every(r=>r.kind==='Facebook post'));
+assert.ok(M.taskList({...localBusiness,contacts:[{id:'existing'}]},'outreach').some(t=>t.id==='o1'));
+for(const text of [M.targetedSearch(localBusiness),M.recoveryPlan(localBusiness).query,M.opportunityQuery(localBusiness,'communities'),M.freeAdvice(localBusiness,'Salon','research'),M.freeAdvice(localBusiness,'Salon','plan')])
+ assert.ok(!/playlist|radio show|DJ|music promotion/i.test(text),text);
+assert.ok(M.audienceProfiles(localBusiness).some(r=>r.name==='Local clients'));
+assert.ok(M.opportunityKindsFor(localBusiness).some(r=>r.title==='Customer communities'));
+assert.match(M.instagramOptions(localBusiness).postImageBrief,/natural lighting/);
+assert.match(M.marketingLesson('discovery',localBusiness).example,/café/);
+assert.ok(M.taskList(M.normalize(M.newCampaign({businessType:'Dark Trooper Recordings',date:M.today()})),'outreach').some(t=>t.id==='o1'));
+console.log('Business campaign own-channel path, sector research, small package and saved sector checks passed');
