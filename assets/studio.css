@@ -2230,3 +2230,41 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 [data-dex-past-event] [data-dex-past-event-review]{min-height:44px;max-width:100%}
 
 [data-dex-event-follow-up]{margin-top:8px}[data-dex-event-follow-up] summary{display:list-item;align-content:center;min-height:44px;cursor:pointer}[data-event-follow-up-sample]{white-space:pre-line;overflow-wrap:anywhere}[data-dex-event-follow-up] .ms-btn{min-height:44px}
+
+/* Business setup: a visual tile picker and a compact, editable brand preview. */
+#dtrms-app .ms-business-intro{font-size:1rem;line-height:1.5;text-wrap:pretty;margin:0 0 14px}
+#dtrms-app .ms-business-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#dtrms-app .ms-business-tile{position:relative;display:flex;flex-direction:column;align-items:stretch;text-align:left;min-height:166px;padding:0;overflow:hidden;border:1px solid color-mix(in srgb,var(--biz-accent) 27%,white);border-radius:18px;background:#fff;color:var(--biz-ink);box-shadow:0 3px 12px #1423360e;cursor:pointer;transition:border-color .16s,box-shadow .16s,transform .16s}
+#dtrms-app .ms-business-tile:focus-visible{outline:3px solid var(--biz-accent);outline-offset:3px}
+#dtrms-app .ms-business-tile:hover{border-color:var(--biz-accent);box-shadow:0 6px 15px #14233620}
+#dtrms-app .ms-business-tile:active{transform:scale(.975)}
+#dtrms-app .ms-business-art{position:relative;isolation:isolate;display:grid;place-items:center;min-height:91px;background:linear-gradient(130deg,var(--biz-tint),color-mix(in srgb,var(--biz-accent) 28%,white));overflow:hidden}
+#dtrms-app .ms-business-art::before,#dtrms-app .ms-business-art::after{content:"";position:absolute;border-radius:50%;background:var(--biz-accent);opacity:.09;width:100px;height:100px;top:-56px;right:-28px;z-index:-1}
+#dtrms-app .ms-business-art::after{width:100px;height:100px;left:-52px;top:auto;bottom:-60px}
+#dtrms-app .ms-business-art svg{width:68px;height:68px;filter:drop-shadow(0 3px 2px #ffffff8a)}
+#dtrms-app .ms-business-info{padding:10px 12px 12px;display:flex;flex-direction:column;gap:5px;min-width:0}
+#dtrms-app .ms-business-info strong{font-size:15px;line-height:1.18;font-weight:780;text-wrap:balance;color:var(--biz-ink)}
+#dtrms-app .ms-business-info small{font-size:12px;line-height:1.28;text-wrap:pretty;color:#53616c}
+#dtrms-app .ms-business-current{align-self:flex-start;font-size:10px;font-weight:750;color:var(--biz-ink);background:var(--biz-tint);padding:3px 6px;border-radius:7px}
+#dtrms-app .ms-business-arrow{position:absolute;top:12px;right:12px;color:var(--biz-accent);font-size:24px;line-height:1;font-weight:650}
+#dtrms-app .ms-business-summary{display:grid;grid-template-columns:56px minmax(0,1fr) 24px;align-items:center;gap:12px;background:var(--biz-tint);color:var(--biz-ink);border:1px solid #00000012;border-radius:16px;padding:12px;margin-bottom:10px}
+#dtrms-app .ms-business-summary-icon{width:56px;height:56px;display:grid;place-items:center;background:#ffffffcc;border-radius:12px}
+#dtrms-app .ms-business-summary-icon svg{width:42px;height:42px}
+#dtrms-app .ms-business-summary strong{display:block;font-size:17px}
+#dtrms-app .ms-business-summary p{margin:3px 0;font-size:13px;line-height:1.25;text-wrap:pretty}
+#dtrms-app .ms-business-summary small{font-size:11px;display:block}
+#dtrms-app .ms-business-swatch{width:22px;height:22px;border-radius:50%;background:var(--biz-accent);box-shadow:0 0 0 3px #ffffffcc}
+#dtrms-app .ms-business-look h3{margin:0 0 8px}
+#dtrms-app .ms-business-mark-preview{display:flex;align-items:center;gap:12px;padding:10px;border-radius:12px;background:var(--biz-tint);margin:12px 0}
+#dtrms-app .ms-business-mark-preview svg{width:56px;height:56px;flex:0 0 56px}
+#dtrms-app .ms-business-mark-preview strong,#dtrms-app .ms-business-mark-preview small{display:block;text-wrap:pretty}
+#dtrms-app .ms-business-mark-preview small{font-size:12px;color:#54616c;margin-top:4px}
+@media(max-width:620px){#dtrms-app .ms-business-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}#dtrms-app .ms-business-tile{min-height:151px;border-radius:14px}#dtrms-app .ms-business-art{min-height:76px}#dtrms-app .ms-business-art svg{width:57px;height:57px}#dtrms-app .ms-business-info{padding:9px 9px 11px}#dtrms-app .ms-business-info strong{font-size:14px}#dtrms-app .ms-business-info small{font-size:11px}#dtrms-app .ms-business-arrow{top:8px;right:9px;font-size:20px}#dtrms-app .ms-business-summary{grid-template-columns:42px minmax(0,1fr) 18px;gap:8px;padding:10px}#dtrms-app .ms-business-summary-icon{width:42px;height:42px}#dtrms-app .ms-business-summary-icon svg{width:34px;height:34px}#dtrms-app .ms-business-summary strong{font-size:15px}#dtrms-app .ms-business-swatch{width:18px;height:18px}}
+@media(prefers-reduced-motion:reduce){#dtrms-app .ms-business-tile{transition:none}}
+@media(min-width:741px){
+ #dtrms-app .ms-dialog.ms-launch-dialog{display:flex;flex-direction:column;max-height:calc(100dvh - 36px);overflow:hidden;box-sizing:border-box}
+ #dtrms-app .ms-dialog.ms-launch-dialog:has(.ms-business-grid){width:min(760px,calc(100vw - 36px))}
+ #dtrms-app .ms-launch-dialog>.ms-dialog-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:2px 4px 8px}
+ #dtrms-app .ms-launch-dialog>.ms-dialog-head,#dtrms-app .ms-launch-dialog>.ms-dialog-foot{flex-shrink:0}
+ #dtrms-app .ms-launch-dialog>.ms-dialog-foot{border-top:1px solid var(--studio-line,#dbe3eb);padding-top:10px;margin-top:5px}
+}

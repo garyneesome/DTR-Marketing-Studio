@@ -1,0 +1,85 @@
+const assert=require('node:assert/strict'),crypto=require('node:crypto'),path=require('node:path');
+const M=require('../assets/model.js');
+module.exports=async function businessSetup(browser){
+ const origin='https://business-setup.test',page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(12000);
+ let saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'},requests=[],media=new Map(),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route(origin+'/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
+ await page.route(origin+'/ajax',route=>{
+  const raw=route.request().postData(),p=new URLSearchParams(raw);
+  if((route.request().headers()['content-type']||'').includes('multipart/form-data'))for(const m of raw.matchAll(/name="([^"]+)"\r\n\r\n([^\r\n]*)/g))p.set(m[1],m[2]);
+  const action=p.get('action');requests.push(action);let data={};
+  if(action==='dtrms_pub_schedule'||action?.includes('send')||action==='dtrms_ai'||action==='dtrms_artwork')throw Error('The wizard must not send, schedule or use AI.');
+  if(action==='dtrms_save'){saved=JSON.parse(p.get('state'));saved.revision++;data={revision:saved.revision};}
+  if(action==='dtrms_media_store'){const image=p.get('image');assert.match(image,/^data:image\/(png|jpeg);base64,/);const id=crypto.createHash('sha256').update(image).digest('hex');media.set(id,image);data={id};}
+  if(action==='dtrms_media_read'){data={data:media.get(p.get('id'))||media.get(p.get('image'))||[...media.values()][0]};}
+  if(action==='dtrms_launch_status')data={signups:false,sending:false};
+  if(action==='dtrms_pub_calendar')data={items:[],limited:false};
+  return route.fulfill({json:{success:true,data}});
+ });
+ const open=async()=>{await page.goto(origin+'/');await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved})=>{window.DTRMS={front:true,launchWizard:true,canConfigure:true,sessionUser:42,ajax:origin+'/ajax',mailDesk:origin+'/mail?dtrms_mail=desk',nonce:'fixture',state:saved};},{origin,saved});for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});};
+ await open();
+ let dialog=page.getByRole('dialog');
+ await dialog.getByRole('heading',{name:'Choose your business'}).waitFor();
+ assert.equal(await dialog.locator('.ms-business-tile').count(),10);
+ assert.equal(await dialog.locator('.ms-business-tile svg').count(),10);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ if(process.env.DTR_BUSINESS_SCREENSHOT)await page.screenshot({path:'/tmp/dtr-business-tiles.png'});
+ await dialog.locator('[data-action="launch-business:hair"]').click();
+ await dialog.getByRole('heading',{name:'Your brand and website'}).waitFor();
+ assert.equal(await dialog.getByLabel('Brand name').inputValue(),'');
+ await dialog.getByLabel('Brand name').fill('The Glow Room');
+ await dialog.getByLabel('Main website or shop link').fill('https://hair.example.test/book');
+ assert.equal(await dialog.getByLabel('Logo choice').inputValue(),'starter');
+ assert.equal(await dialog.getByLabel('Opening splash screen').inputValue(),'starter');
+ if(process.env.DTR_BUSINESS_SCREENSHOT)await page.screenshot({path:'/tmp/dtr-business-brand.png'});
+ await dialog.getByRole('button',{name:'Save & continue'}).click();
+ await dialog.getByRole('heading',{name:'How do you want to promote?'}).waitFor();
+ assert.deepEqual(saved.businessProfile,{id:'hair',label:'Hair & beauty'});
+ assert.equal(saved.studioTheme.accent,'#a34f72');
+ assert.equal(saved.creationDefaults.theme,'Rose salon');
+ assert.equal(saved.creationDefaults.tone,'Friendly');
+ assert.equal(saved.splashBackground,'#532b43');
+ assert.notEqual(saved.defaultLogoId,saved.splashArtworkId);
+ assert.match(media.get(saved.defaultLogoId),/^data:image\/png;base64,/);
+ assert.match(media.get(saved.splashArtworkId),/^data:image\/jpeg;base64,/);
+ assert.ok(media.get(saved.splashArtworkId).length<=80000);
+ await dialog.getByRole('checkbox',{name:/Social media/}).uncheck();
+ await dialog.getByRole('checkbox',{name:/Email marketing/}).uncheck();
+ await dialog.getByRole('button',{name:'Continue',exact:true}).click();
+ await dialog.getByRole('heading',{name:'Your setup summary'}).waitFor();
+ await dialog.getByRole('button',{name:'Finish setup'}).click();
+ await dialog.getByRole('heading',{name:'You’re ready to create a draft'}).waitFor();
+ await dialog.getByRole('button',{name:'Create a campaign'}).click();
+ await dialog.getByRole('heading').first().waitFor();
+ const type=dialog.locator('[name=type]');
+ assert.equal(await type.inputValue(),'Salon service');
+ assert.ok(!(await type.locator('option').allTextContents()).includes('Music release'));
+ const goal=dialog.locator('[name=goal]');
+ assert.equal(await goal.inputValue(),'Increase appointment bookings');
+ assert.equal(await dialog.locator('[name=audience]').inputValue(),'Local clients');
+ assert.equal(await dialog.locator('[name=genre]').inputValue(),'Hair colour');
+ assert.equal(await dialog.locator('[name=link]').inputValue(),'https://hair.example.test/book');
+ // Preserve real campaign content and visual assets when reconfiguring an existing workspace.
+ const oldCampaign={id:'prior',name:'Old campaign',type:'Salon service',genre:'Hair colour',audience:'Local clients',date:'2027-02-01',link:'https://hair.example.test/book',drafts:[],identity:{name:'The Glow Room',theme:'Rose salon',logoId:saved.defaultLogoId}};
+ saved.campaigns=[oldCampaign];saved.welcome=true;const oldLogo=saved.defaultLogoId,oldSplash=saved.splashArtworkId,oldTheme={...saved.studioTheme};
+ await open();
+ await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More',exact:true}).click();
+ await page.getByRole('button',{name:'Guided setup',exact:true}).click();
+ await dialog.getByRole('heading',{name:'Choose your business'}).waitFor();
+ await dialog.locator('[data-action="launch-business:custom"]').click();
+ await dialog.getByLabel('Business type (your own description)').fill('Garden centre');
+ assert.equal(await dialog.getByLabel('Logo choice').inputValue(),'keep');
+ assert.equal(await dialog.getByLabel('Opening splash screen').inputValue(),'keep');
+ assert.equal(await dialog.locator('[name=applyPreset]').isChecked(),false);
+ await dialog.getByRole('button',{name:'Save & continue'}).click();
+ await dialog.getByRole('heading',{name:'How do you want to promote?'}).waitFor();
+ assert.deepEqual(saved.businessProfile,{id:'custom',label:'Garden centre'});
+ assert.equal(saved.defaultLogoId,oldLogo);assert.equal(saved.splashArtworkId,oldSplash);assert.deepEqual(saved.studioTheme,oldTheme);
+ assert.equal(saved.campaigns[0].identity.logoId,oldLogo);assert.equal(saved.campaigns[0].type,oldCampaign.type);
+ assert.deepEqual(errors,[]);
+ assert.ok(!requests.some(a=>a.includes('send')||a==='dtrms_pub_schedule'||a==='dtrms_ai'||a==='dtrms_artwork'));
+ for(const p of M.businessPresets){const profile=M.businessProfile({id:p.id,label:'My sector'}),d=M.businessCreationDefaults(profile);assert.ok(M.creativeThemes.includes(d.theme));assert.ok(d.platforms.length);if(p.id!=='music')assert.ok(M.businessChoiceValues(profile,'type').length);}
+ console.log('Business presets: ten illustrated tiles, starter logo/splash, tailored campaign fields, custom profile, protected existing branding and no sends.');
+ await page.close();
+};

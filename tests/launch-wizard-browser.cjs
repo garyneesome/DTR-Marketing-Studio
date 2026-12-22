@@ -29,7 +29,7 @@ module.exports=async function launchWizard(browser){
    if(action==='dtrms_pub_channels')data={channels:p.get('org')==='workspace'?[fbp,{id:'ignore',name:'Unsupported channel',service:'linkedin'}]:[]};
    if(action==='dtrms_launch_status')data={signups:mailReady,sending:mailReady};
    if(action==='dtrms_pub_calendar')data={items:[],limited:false};
-   if(action==='dtrms_media_store'){png=p.get('image');assert.match(png,/^data:image\/png;base64,/);data={id:'a'.repeat(64)};}
+   if(action==='dtrms_media_store'){png=p.get('image');assert.match(png,/^data:image\/(png|jpeg);base64,/);data={id:'a'.repeat(64)};}
    if(action==='dtrms_media_read')data={data:png};
    return route.fulfill({json:{success:true,data}});
   });
@@ -46,13 +46,15 @@ module.exports=async function launchWizard(browser){
    assert.equal(saved.campaigns[0].link,'https://old.example/event');
    await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More',exact:true}).click();
    await page.getByRole('button',{name:'Guided setup',exact:true}).click();
+   await dialog.getByRole('heading',{name:'Choose your business'}).waitFor();await dialog.locator('[data-action="launch-business:music"]').click();
    await dialog.getByRole('heading',{name:'Your brand and website'}).waitFor();
    assert.equal(await dialog.getByLabel('Brand name').inputValue(),'Saved brand');
    assert.equal(await dialog.locator('[name=source]').inputValue(),'https://existing.test/');
    assert.deepEqual(errors,[]);await page.close();continue;
   }
-  await dialog.getByRole('heading',{name:'Your brand and website'}).waitFor();
-  const initialCTA=await dialog.getByRole('button',{name:'Save & continue'}).boundingBox();
+  await dialog.getByRole('heading',{name:'Choose your business'}).waitFor();await dialog.locator('[data-action="launch-business:music"]').click();
+   await dialog.getByRole('heading',{name:'Your brand and website'}).waitFor();
+  await page.waitForTimeout(250);const initialCTA=await dialog.getByRole('button',{name:'Save & continue'}).boundingBox();
   assert.ok(initialCTA&&initialCTA.y+initialCTA.height<=840,'Brand primary action is within the initial viewport');
   await dialog.getByLabel('Brand name').fill('The Green Label');
   await dialog.getByLabel('Main website or shop link').fill('https://public-example.test/shop');
@@ -60,8 +62,10 @@ module.exports=async function launchWizard(browser){
    await dialog.getByText('Import content from a different WordPress site?',{exact:true}).click();
    await dialog.getByLabel('WordPress site for imports').fill('https://content-example.test');
    const base64=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=24;c.height=24;const ctx=c.getContext('2d');ctx.fillStyle='green';ctx.fillRect(0,0,24,24);return c.toDataURL().split(',')[1];});
+   await dialog.getByText('Choose an existing logo or upload my own',{exact:true}).click();
    await dialog.getByLabel('Upload a new logo (optional)').setInputFiles({name:'logo.png',mimeType:'image/png',buffer:Buffer.from(base64,'base64')});
   }
+  await dialog.getByLabel('Opening splash screen').selectOption('logo');
   await dialog.getByRole('button',{name:'Save & continue'}).click();
   await dialog.getByRole('heading',{name:'How do you want to promote?'}).waitFor();
   assert.equal(saved.brand,'The Green Label');assert.equal(saved.defaultPromotionUrl,'https://public-example.test/shop');
@@ -70,6 +74,7 @@ module.exports=async function launchWizard(browser){
    assert.equal(saved.defaultLogoId,'a'.repeat(64));assert.equal(saved.sourceWebsite,'https://content-example.test/');
    await dialog.getByRole('checkbox',{name:/Social media/}).check();
   }
+  if(mode==='email-manager')await dialog.getByRole('checkbox',{name:/Social media/}).uncheck();
   await dialog.getByRole('checkbox',{name:/Email marketing/}).check();
   await dialog.getByRole('button',{name:'Continue',exact:true}).click();
   if(mode==='social-and-email'){

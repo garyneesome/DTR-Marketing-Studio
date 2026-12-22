@@ -6,6 +6,7 @@ await require("./newsletter-desk-browser.cjs")(browser);
 await require("./website-image-browser.cjs")(browser);
 await require("./buffer-chain-browser.cjs")(browser);
 await require("./launch-wizard-browser.cjs")(browser);
+await require("./business-setup-browser.cjs")(browser);
 await require("./branding-mobile-browser.cjs")(browser);
 await require("./flow-mobile-browser.cjs")(browser);
 await require("./content-mobile-browser.cjs")(browser);
