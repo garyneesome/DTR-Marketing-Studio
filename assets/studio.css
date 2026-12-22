@@ -2300,3 +2300,14 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
  #dtrms-app .ms-launch-progress li{padding:4px 7px;white-space:nowrap;min-width:24px;justify-content:center}
  #dtrms-app .ms-launch-progress li:not([aria-current]) span{display:none}
 }
+
+/* The website discovery card is deliberately distinct from editable fields. */
+#dtrms-app .ms-website-found{display:grid;gap:8px;padding:12px;background:var(--studio-surface,#f1f5f9);border:1px solid var(--studio-line,#dbe3eb);border-radius:14px;margin:12px 0}
+#dtrms-app .ms-website-found>div:first-child{display:flex;flex-direction:column;gap:3px;min-width:0}
+#dtrms-app .ms-website-found strong{font-size:16px;text-wrap:balance;overflow-wrap:anywhere}
+#dtrms-app .ms-website-found small{font-size:12px;overflow-wrap:anywhere}
+#dtrms-app .ms-website-found p{margin:0;font-size:13px;line-height:1.4;text-wrap:pretty}
+#dtrms-app .ms-website-found .ms-btn{min-height:44px;width:100%;white-space:normal}
+#dtrms-app .ms-website-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
+#dtrms-app .ms-business-preview-splash.ms-business-splash-logo svg{display:none}
+#dtrms-app .ms-business-preview-splash.ms-business-splash-logo img{order:-1;max-width:65%;max-height:48%;object-fit:contain}

@@ -92,7 +92,7 @@ function dtrms_ci_roles($with_launch=false){
  wp_set_current_user(dtrms_ci_existing('studio-customer'));
  dtrms_ci_check(!DTRMS_Access::allowed(),'Customer allowed');
  dtrms_ci_ajax('pub_calendar',[],false);
- if($with_launch)dtrms_ci_ajax('launch_status',[],false);
+ if($with_launch){dtrms_ci_ajax('launch_status',[],false);dtrms_ci_ajax('launch_website_logo',[],false);}
 }
 
 // Exercise the registered release endpoint and the WordPress upgrader download
@@ -699,6 +699,23 @@ if($mode==='seed'){
  add_filter('pre_http_request',$mock,PHP_INT_MAX,3);
  $fields=['campaign'=>'buffer-ci','draft'=>'multiline','org'=>'fixture-org','channel'=>'fixture-channel','delivery'=>'automatic','revision'=>'1','approved'=>'yes','sendNow'=>'yes','text'=>str_replace("\n","\r\n",$caption),'image'=>$expected['png']];
  try{
+     // The setup wizard reads the configured theme logo, not arbitrary attachment IDs or URLs.
+     $previousLogo=get_theme_mod('custom_logo',0);
+     $brandingImage='iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAD0lEQVR4nGNg+M8AQhAKABvyA/1tVLjHAAAAAElFTkSuQmCC';
+     $upload=wp_upload_bits('setup-logo-fixture.png',null,base64_decode($brandingImage));
+     dtrms_ci_check(empty($upload['error']),'Could not create website logo fixture');
+     $logoId=wp_insert_attachment(['post_mime_type'=>'image/png','post_title'=>'Website logo fixture','post_status'=>'inherit'],$upload['file'],0,true);
+     dtrms_ci_check(!is_wp_error($logoId)&&$logoId>0,'Could not create logo attachment');
+     try{
+         set_theme_mod('custom_logo',$logoId);
+         $website=DTRMS_Website_Brand::details();
+         dtrms_ci_check($website['home']===home_url('/')&&$website['logo']===true,'Website identity not discovered in WordPress');
+         dtrms_ci_ajax('launch_website_logo',[],false,false);
+         dtrms_ci_check(dtrms_ci_ajax('launch_website_logo',['id'=>999999])['data']==='data:image/png;base64,'.$brandingImage,'Configured logo was not returned');
+     }finally{
+         set_theme_mod('custom_logo',$previousLogo);
+         wp_delete_attachment($logoId,true);
+     }
      $mailStatus=dtrms_ci_ajax('launch_status');
      dtrms_ci_check(array_keys($mailStatus)===['signups','sending']&&is_bool($mailStatus['signups'])&&is_bool($mailStatus['sending']),'Setup status returned private or invalid mail data');
      $oldKey=get_user_meta($other,DTRMS_Publishing::KEY,true);

@@ -1,6 +1,6 @@
 # DTR Marketing Studio — administrator guide
 
-Release candidate 0.275.124. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
+Release candidate 0.275.125. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
 
 Business presets are stored per workspace user; they do not change shared provider keys, Buffer credentials, newsletter sending limits or the site-wide Android icon. Starter logo and splash are private media. The DTR preset suggests the existing label website and music choices; verify the actual logo, splash and account links before going live. The feature branch is for staging only.
 

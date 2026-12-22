@@ -30,7 +30,7 @@ function gate_status($hook){
     check(count($callbacks)===1,'Missing or duplicate entry gate: '.$hook);
     try{$callbacks[0]();return 200;}catch(StudioAjaxDenied $e){return $e->getCode();}
 }
-$expected=['background','dex_weekly_status','dex_weekly_update','save','shop_products','public_shop_products','shop_product_review','session','launch_status','release_status','diagnostics','install_icon_save','config_read','config_save','config_test','config_models','ai','research','stock_search','artwork','provider_status','media_store','media_read','media_cleanup','av_begin','av_put','av_finish','av_info','av_read','av_cleanup','pub_settings','pub_orgs','pub_channels','pub_slots','pub_receipt','pub_schedule','pub_calendar','pub_refresh','pub_metrics_settings','pub_preview','pub_resolve'];
+$expected=['background','dex_weekly_status','dex_weekly_update','save','shop_products','public_shop_products','shop_product_review','session','launch_status','launch_website_logo','release_status','diagnostics','install_icon_save','config_read','config_save','config_test','config_models','ai','research','stock_search','artwork','provider_status','media_store','media_read','media_cleanup','av_begin','av_put','av_finish','av_info','av_read','av_cleanup','pub_settings','pub_orgs','pub_channels','pub_slots','pub_receipt','pub_schedule','pub_calendar','pub_refresh','pub_metrics_settings','pub_preview','pub_resolve'];
 $registered=array_values(array_filter(array_keys($GLOBALS['hooks']),function($name){return strpos($name,'wp_ajax_dtrms_')===0;}));
 check(count($registered)===count($expected),'Unexpected missing or additional AJAX action');
 $_SERVER['REQUEST_METHOD']='POST';

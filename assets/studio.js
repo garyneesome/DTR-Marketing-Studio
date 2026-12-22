@@ -4737,6 +4737,27 @@ function launchUrl(value){
  const href=safeUrl(String(value||'').trim());if(!href)return '';
  const u=new URL(href);return !u.username&&!u.password&&href.length<=300?href:'';
 }
+function websiteBrandMatches(value){
+ const home=launchUrl(cfg.websiteBrand?.home),site=launchUrl(value);if(!home||!site)return false;
+ const a=new URL(home),b=new URL(site),base=a.pathname.replace(/\/$/,'');
+ return a.origin===b.origin&&(b.pathname===base||b.pathname.startsWith(base+'/'));
+}
+function websiteBrandLinks(){
+ return (Array.isArray(cfg.websiteBrand?.links)?cfg.websiteBrand.links:[]).filter(row=>row&&websiteBrandMatches(row.url)&&launchUrl(row.url)).slice(0,8);
+}
+function websiteBrandMarkup(){
+ const w=cfg.websiteBrand,links=websiteBrandLinks();if(!w||!links.length)return '';
+ return '<section class="ms-launch-card ms-website-found"><div><span class="ms-eyebrow">FOUND ON THIS WORDPRESS SITE</span><strong>'+e(w.name||'Website')+'</strong><small>'+e(new URL(w.home).hostname)+(w.logo?' · Website logo found':'')+'</small></div><p>Use these details only if this is the business you’re promoting.</p>'+btn('Use website name and homepage','launch-site-details','quiet')+
+  (links.length>1?'<details><summary>Choose a different promotion link</summary><div class="ms-website-links">'+links.map((row,i)=>btn(row.label,'launch-site-link:'+i,'quiet')).join('')+'</div><small>These are published pages found on this site.</small></details>':'')+'</section>';
+}
+let websiteLogoPromise=null;
+function websiteBrandLogo(){
+ if(!websiteLogoPromise)websiteLogoPromise=request('dtrms_launch_website_logo',{}).then(result=>{
+  if(!/^data:image\/(?:png|jpeg|webp);base64,/.test(result.data||''))throw Error('Website logo could not be read.');
+  return result;
+ }).catch(ex=>{websiteLogoPromise=null;throw ex;});
+ return websiteLogoPromise;
+}
 function launchTitle(step){return {business:'Choose your business',brand:'Your brand and website',appearance:'Choose your Studio appearance',channels:'How do you want to promote?',social:'Set up social publishing',email:'Set up email marketing',finish:'Your setup summary'}[step];}
 function launchStatus(text){const target=root.querySelector('[data-launch-status]');if(target)target.textContent=text;}
 function launchNav(next,back){
@@ -4762,7 +4783,7 @@ function launchShow(step=launchProgress().step,autoRead=true){
    field('Brand name','brand',suggestedName,'text','required maxlength="120"')+
    field('Main website or shop link','site',site,'url','maxlength="300" placeholder="https://your-website.co.uk"')+
    (known?'<div class="ms-note"><strong>DTR website suggested</strong><p>Music releases, radio shows, merchandise, mentoring and education are the starting choices. Confirm the actual link for each promotion.</p></div>':'')+
-   (launchUrl(cfg.siteHome)?btn('Use this WordPress website','launch-use-site','quiet'):'')+
+   (websiteBrandMarkup()||(launchUrl(cfg.siteHome)?btn('Use this WordPress website','launch-use-site','quiet'):''))+
    '<p class="ms-muted">Used as the starting link for new posts and emails. Replace it with the product, booking or release page when needed.</p>'+
    '<details><summary>Import content from a different WordPress site?</summary>'+field('WordPress site for imports','source',draft?.source??(known?preset.website:state.sourceWebsite||''),'url','maxlength="300" placeholder="https://your-wordpress-site.co.uk"')+'<small class="ms-muted">If left blank, Studio uses the main website as a suggestion.</small></details>'+status+'</form>';
   footer='<button class="ms-btn primary" type="submit" form="ms-launch-brand">Continue to appearance</button>'+launchNav(null,'business');
@@ -4770,14 +4791,15 @@ function launchShow(step=launchProgress().step,autoRead=true){
   const profile=businessReview(),preset=M.businessPreset(profile.id),hasLogo=M.validLogoId(state.defaultLogoId),hasSplash=M.validLogoId(state.splashArtworkId),fresh=!state.welcome&&!state.businessProfile;
   const draft=launchBrandDraft?.id===profile.id?launchBrandDraft:{id:profile.id,name:defaultBrand(),custom:profile.label,site:state.defaultPromotionUrl||'',source:state.sourceWebsite||''};
   launchBrandDraft=draft;
+  const websiteLogo=!!cfg.websiteBrand?.logo&&websiteBrandMatches(draft.site),preferWebsite=websiteLogo&&!hasLogo;
   const opts=M.mediaCatalogue(state).some(row=>row.kind==='Logo')?logoSelect('defaultLogoId',hasLogo):'<input type="hidden" name="defaultLogoId" value="">';
   body='<p>Here is your suggested look. Keep existing artwork, use the starter design, or upload your own.</p><form id="ms-launch-appearance">'+
    '<div class="ms-business-preview-pair" style="--biz-accent:'+preset.accent+';--biz-tint:'+preset.background+';--biz-splash:'+preset.splash+'"><div class="ms-business-preview-card"><small>Brand mark</small><div class="ms-business-preview-logo" data-business-logo>'+businessSvg(preset)+'<img alt="Selected logo" hidden></div><strong>'+e(draft.name)+'</strong><span data-business-logo-label>Starter design</span></div><div class="ms-business-preview-card"><small>Opening screen</small><div class="ms-business-preview-splash" data-business-splash>'+businessSvg(preset)+'<img alt="Selected splash image" hidden><b>'+e(draft.name)+'</b><small>Opening your workspace…</small></div><span data-business-splash-label>Matching starter splash</span></div></div>'+
    '<div class="ms-launch-card ms-business-look"><h3>Suggested defaults</h3><div class="ms-business-settings-preview"><span><b>Writing</b>'+e(preset.tone)+'</span><span><b>Artwork</b>'+e(preset.theme)+'</span><span><b>Platforms</b>'+e(M.businessCreationDefaults(profile).platforms.map(v=>v.replace(' post','').replace(' video','')).join(' · '))+'</span></div>'+
    '<label class="ms-task"><input type="checkbox" name="applyPreset" '+(fresh||!state.studioTheme?'checked':'')+'><span>Apply these colours and creation defaults</span></label>'+
-   '<label class="ms-field"><span>Logo choice</span><select name="logoMode"><option value="keep" '+(hasLogo?'selected':'')+'>Keep or choose a saved logo</option><option value="starter" '+(!hasLogo?'selected':'')+'>Create my starter logo</option><option value="none">No logo</option></select></label>'+
+   '<label class="ms-field"><span>Logo choice</span><select name="logoMode"><option value="keep" '+(hasLogo?'selected':'')+'>Keep or choose a saved logo</option>'+(websiteLogo?'<option value="website" '+(preferWebsite?'selected':'')+'>Use website logo</option>':'')+'<option value="starter" '+(!hasLogo&&!preferWebsite?'selected':'')+'>Create my starter logo</option><option value="none">No logo</option></select></label>'+
    '<details><summary>Choose an existing logo or upload my own</summary>'+opts+'<label class="ms-field"><span>Upload a new logo (optional)</span><input name="logo" type="file" accept="image/png,image/jpeg,image/webp"></label><small class="ms-muted">Starter marks are original illustrations, not official brand logos. Your upload takes priority.</small></details>'+
-   '<label class="ms-field"><span>Opening splash screen</span><select name="splashMode"><option value="keep" '+(hasSplash?'selected':'')+'>Keep existing appearance</option><option value="starter" '+(!hasSplash?'selected':'')+'>Create matching starter artwork</option><option value="logo">Use the selected logo only</option></select></label>'+
+   '<label class="ms-field"><span>Opening splash screen</span><select name="splashMode"><option value="keep" '+(hasSplash?'selected':'')+'>Keep existing appearance</option><option value="starter" '+(!hasSplash&&!preferWebsite?'selected':'')+'>Create matching starter artwork</option><option value="logo" '+(!hasSplash&&preferWebsite?'selected':'')+'>Use the selected logo only</option></select></label>'+
    '<details><summary>Upload my own splash artwork</summary><label class="ms-field"><span>Custom splash image (optional)</span><input name="splashFile" type="file" accept="image/png,image/jpeg,image/webp"></label><small class="ms-muted">An upload overrides the starter splash. Studio stores a small private JPEG for fast opening.</small></details></div>'+
    status+'</form>';
   footer='<button class="ms-btn primary" type="submit" form="ms-launch-appearance">Save &amp; continue</button>'+launchNav(null,'brand');
@@ -4822,18 +4844,19 @@ async function updateBusinessPreview(form){
  if(!form?.isConnected)return;
  const logoLabel=form.querySelector('[data-business-logo-label]'),splashLabel=form.querySelector('[data-business-splash-label]'),host=form.querySelector('[data-business-logo]'),img=host?.querySelector('img'),art=host?.querySelector('svg');
  const file=form.elements.logo?.files[0],mode=form.elements.logoMode.value,splashFile=form.elements.splashFile?.files[0],splashMode=form.elements.splashMode.value,id=form.elements.defaultLogoId?.value||M.validLogoId(state.defaultLogoId);
- logoLabel.textContent=file?'Selected upload':mode==='keep'?'Saved logo':mode==='none'?'No logo':'Starter design';
+ logoLabel.textContent=file?'Selected upload':mode==='keep'?'Saved logo':mode==='website'?'Website logo':mode==='none'?'No logo':'Starter design';
  splashLabel.textContent=splashFile?'Selected upload':splashMode==='keep'?'Current splash retained':splashMode==='logo'?'Selected logo only':'Matching starter splash';
  if(!img||!art)return;
  img.hidden=true;art.hidden=mode==='none'&&!file;art.style.display=art.hidden?'none':'';
  const token=Symbol();form._businessPreview=token;
  try{
-  const data=file?{data:await window.DTRMSArt.readFile(file)}:mode==='keep'&&M.validLogoId(id)?await loadMedia(id):null;
+  const data=file?{data:await window.DTRMSArt.readFile(file)}:mode==='keep'&&M.validLogoId(id)?await loadMedia(id):mode==='website'&&websiteBrandMatches(launchBrandDraft?.site)?await websiteBrandLogo():null;
   if(form.isConnected&&form._businessPreview===token&&data?.data){img.src=data.data;img.hidden=false;art.style.display='none';}
   const splash=form.querySelector('[data-business-splash]'),splashImg=splash.querySelector('img'),current=M.validLogoId(state.splashArtworkId);
-  splash.classList.remove('ms-business-splash-real');splashImg.hidden=true;
+  if(!form.isConnected||form._businessPreview!==token)return;
+  splash.classList.remove('ms-business-splash-real','ms-business-splash-logo');splashImg.hidden=true;
   const result=splashFile?{data:await window.DTRMSArt.readFile(splashFile)}:splashMode==='keep'&&current?await loadMedia(current):splashMode==='logo'?data:null;
-  if(form.isConnected&&form._businessPreview===token&&result?.data){splashImg.src=result.data;splashImg.hidden=false;splash.classList.add('ms-business-splash-real');}
+  if(form.isConnected&&form._businessPreview===token&&result?.data){splashImg.src=result.data;splashImg.hidden=false;splash.classList.add(splashMode==='logo'&&!splashFile?'ms-business-splash-logo':'ms-business-splash-real');}
  }catch{if(form.isConnected&&form._businessPreview===token)logoLabel.textContent='Preview unavailable; you may select a different logo.';}
 }
 async function businessSplashUpload(file){
@@ -4861,6 +4884,7 @@ async function launchBrandSave(f,d){
  mediaSaving=true;lockMediaForm(f,true);
  try{
   if(file){launchStatus('Saving your own logo privately…');logo=await storeMedia(await window.DTRMSArt.readFile(file));}
+  else if(d.logoMode==='website'&&cfg.websiteBrand?.logo&&websiteBrandMatches(site)){launchStatus('Saving the website logo privately…');logo=await storeMedia((await websiteBrandLogo()).data);}
   else if(d.logoMode==='starter'){launchStatus('Creating your starter logo…');logo=await storeMedia(await businessStarterArtwork(preset,name,false));}
   if(modal!==ref)return;
   if(splashFile){launchStatus('Saving your splash artwork privately…');splash=await storeMedia(await businessSplashUpload(splashFile));}
@@ -5206,7 +5230,7 @@ case 'daily-open':dailyOpen(arg);break;
 case 'daily-done':dailyDone(arg);break;
 case 'resume-campaign':{if(!x)break;const n=M.next(x);if(n){go(n.id);guide(n);}else go('overview');break;}
 case 'recommend':{const p=state.campaigns.filter(z=>M.next(z)).pop();if(p){current=p.id;go('overview');guide(M.next(p));}else formCampaign();break;}
-case 'guided-skip-outreach':{if(x&&['o1','o2'].includes(arg)&&!M.shortlist(x.contacts).length&&M.guidedNext(x,'outreach').taskId===arg&&await studioConfirm('Record this action as not required? No message or collaboration will be recorded.')){close(true);x.skippedActions=x.skippedActions||{};x.skippedActions[arg]='No creator outreach required';x.checked[arg]=true;change();go('outreach');guide(M.steps.find(s=>s.id==='outreach'));}break;}case 'guided-focus':if(await close())focusGuided(arg==='#ms-saved-drafts'?arg:'[data-task="'+arg+'"]');break;case 'guided-do':guidedDo(arg);break;case 'guided-confirm':guidedConfirm(arg);break;case 'guided-free-search':guidedFreeSearch();break;case 'guide':guide(M.steps.find(s=>s.id===arg));break;case 'step':if(await close())go(arg);break;case 'help':if(view==='help'){root.querySelector('#ms-help-search')?.focus();}else contextualHelp();break;case 'help-download':downloadHelp();break;case 'help-quick':quickHelp(arg);break;case 'help-best':if(helpQuery.trim())openHelpAnswer();else root.querySelector('#ms-help-search')?.focus();break;case 'help-clear':helpQuery='';helpGroup='';{const group=root.querySelector('#ms-help-group');if(group)group.value='';const field=root.querySelector('#ms-help-search');if(field){field.value='';field.focus();}updateHelpSearch();}break;case 'help-full':if(await close()){helpReturn={view,current};helpQuery='';helpGroup='';go('help');}break;case 'help-return':if(helpReturn&&await close()){const back=helpReturn;helpReturn=null;current=back.current;go(back.view);if(['publishing','daily','weekly','studio','batch'].includes(back.view))calendarLoad();}break;case 'diagnostics':diagnostics();break;case 'launch-open':if(await close()){launchBusinessDraft=null;launchBrandDraft=null;launchShow(launchProgress().done?'business':launchProgress().step);}break;case 'launch-business':if(modal?.launchStep==='business'&&M.businessPresets.some(p=>p.id===arg)){launchBusinessDraft=M.businessProfile({id:arg,label:state.businessProfile?.id===arg?state.businessProfile.label:''});launchBrandDraft=null;launchShow('brand');}break;case 'launch-use-site':{const f=root.querySelector('#ms-launch-brand');if(f&&launchUrl(cfg.siteHome))f.elements.site.value=launchUrl(cfg.siteHome);break;}case 'launch-change-business':if(await close()){launchBusinessDraft=null;launchBrandDraft=null;launchShow('business');}break;
+case 'guided-skip-outreach':{if(x&&['o1','o2'].includes(arg)&&!M.shortlist(x.contacts).length&&M.guidedNext(x,'outreach').taskId===arg&&await studioConfirm('Record this action as not required? No message or collaboration will be recorded.')){close(true);x.skippedActions=x.skippedActions||{};x.skippedActions[arg]='No creator outreach required';x.checked[arg]=true;change();go('outreach');guide(M.steps.find(s=>s.id==='outreach'));}break;}case 'guided-focus':if(await close())focusGuided(arg==='#ms-saved-drafts'?arg:'[data-task="'+arg+'"]');break;case 'guided-do':guidedDo(arg);break;case 'guided-confirm':guidedConfirm(arg);break;case 'guided-free-search':guidedFreeSearch();break;case 'guide':guide(M.steps.find(s=>s.id===arg));break;case 'step':if(await close())go(arg);break;case 'help':if(view==='help'){root.querySelector('#ms-help-search')?.focus();}else contextualHelp();break;case 'help-download':downloadHelp();break;case 'help-quick':quickHelp(arg);break;case 'help-best':if(helpQuery.trim())openHelpAnswer();else root.querySelector('#ms-help-search')?.focus();break;case 'help-clear':helpQuery='';helpGroup='';{const group=root.querySelector('#ms-help-group');if(group)group.value='';const field=root.querySelector('#ms-help-search');if(field){field.value='';field.focus();}updateHelpSearch();}break;case 'help-full':if(await close()){helpReturn={view,current};helpQuery='';helpGroup='';go('help');}break;case 'help-return':if(helpReturn&&await close()){const back=helpReturn;helpReturn=null;current=back.current;go(back.view);if(['publishing','daily','weekly','studio','batch'].includes(back.view))calendarLoad();}break;case 'diagnostics':diagnostics();break;case 'launch-open':if(await close()){launchBusinessDraft=null;launchBrandDraft=null;launchShow(launchProgress().done?'business':launchProgress().step);}break;case 'launch-business':if(modal?.launchStep==='business'&&M.businessPresets.some(p=>p.id===arg)){launchBusinessDraft=M.businessProfile({id:arg,label:state.businessProfile?.id===arg?state.businessProfile.label:''});launchBrandDraft=null;launchShow('brand');}break;case 'launch-site-details':{const f=root.querySelector('#ms-launch-brand'),w=cfg.websiteBrand;if(f&&websiteBrandMatches(w?.home)){f.elements.brand.value=String(w.name||f.elements.brand.value).slice(0,120);f.elements.site.value=w.home;f.elements.source.value=w.home;launchStatus('Website name, homepage and import site selected. Review them before continuing.');}break;}case 'launch-site-link':{const f=root.querySelector('#ms-launch-brand'),row=websiteBrandLinks()[Number(arg)];if(f&&row){f.elements.site.value=row.url;f.elements.source.value=cfg.websiteBrand.home;launchStatus(row.label+' selected. Your website is used for content imports.');}break;}case 'launch-use-site':{const f=root.querySelector('#ms-launch-brand');if(f&&launchUrl(cfg.siteHome))f.elements.site.value=launchUrl(cfg.siteHome);break;}case 'launch-change-business':if(await close()){launchBusinessDraft=null;launchBrandDraft=null;launchShow('business');}break;
 case 'launch-step':if(modal?.launchStep&&['business','brand','appearance','channels','social','email','finish'].includes(arg)&&!publishingBusy&&!mediaSaving&&await close()){if(arg==='business'||arg==='brand'||arg==='appearance'||arg==='channels'||arg==='social')launchShow(arg);else{launchShow(arg);await launchSaveStep(arg);}}break;
 case 'launch-buffer-check':await launchBufferCheck();break;
 case 'launch-mail-check':await launchCheckMail();break;

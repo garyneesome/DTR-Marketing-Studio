@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),crypto=require('node:crypto'),path=re
 const M=require('../assets/model.js');
 module.exports=async function businessSetup(browser){
  const origin='https://business-setup.test',page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(12000);
- let saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'},requests=[],media=new Map(),errors=[];
+ let websiteBrand=null,websiteLogoData='',saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'},requests=[],media=new Map(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.route(origin+'/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
  await page.route(origin+'/ajax',route=>{
@@ -13,11 +13,12 @@ module.exports=async function businessSetup(browser){
   if(action==='dtrms_save'){saved=JSON.parse(p.get('state'));saved.revision++;data={revision:saved.revision};}
   if(action==='dtrms_media_store'){const image=p.get('image');assert.match(image,/^data:image\/(png|jpeg);base64,/);const id=crypto.createHash('sha256').update(image).digest('hex');media.set(id,image);data={id};}
   if(action==='dtrms_media_read'){data={data:media.get(p.get('id'))||media.get(p.get('image'))||[...media.values()][0]};}
+  if(action==='dtrms_launch_website_logo')data={data:websiteLogoData};
   if(action==='dtrms_launch_status')data={signups:false,sending:false};
   if(action==='dtrms_pub_calendar')data={items:[],limited:false};
   return route.fulfill({json:{success:true,data}});
  });
- const open=async()=>{await page.goto(origin+'/');await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved})=>{window.DTRMS={front:true,launchWizard:true,canConfigure:true,sessionUser:42,ajax:origin+'/ajax',mailDesk:origin+'/mail?dtrms_mail=desk',nonce:'fixture',state:saved};},{origin,saved});for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});};
+ const open=async()=>{await page.goto(origin+'/');await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved,websiteBrand})=>{window.DTRMS={websiteBrand,front:true,launchWizard:true,canConfigure:true,sessionUser:42,ajax:origin+'/ajax',mailDesk:origin+'/mail?dtrms_mail=desk',nonce:'fixture',state:saved};},{origin,saved,websiteBrand});for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});};
  await open();
  let dialog=page.getByRole('dialog');
  await dialog.getByRole('heading',{name:'Choose your business'}).waitFor();
@@ -101,6 +102,42 @@ module.exports=async function businessSetup(browser){
  await dialog.getByRole('button',{name:'Finish setup'}).click();await dialog.getByRole('button',{name:'Create a campaign'}).click();
  assert.equal(await dialog.locator('[name=type]').inputValue(),'Music release');
  assert.ok((await dialog.getByLabel('What are you promoting?').locator('option').allTextContents()).includes('Education course'));assert.equal(await dialog.locator('[name=genre]').inputValue(),'Drum & bass / jungle');assert.equal(await dialog.locator('[name=goal]').inputValue(),'Increase music streams');
+ // A real site's configured logo and published links are offered only for that site.
+ websiteLogoData='data:image/png;base64,'+base64;
+ websiteBrand={name:'The Riverside Café',home:origin+'/',logo:true,links:[{label:'Homepage',url:origin+'/'},{label:'Menu',url:origin+'/menu/'},{label:'Shop',url:origin+'/shop/'},{label:'Untrusted link',url:'https://other.example.test/shop/'}]};
+ saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'};await open();
+ await dialog.locator('[data-action="launch-business:dtr"]').click();
+ assert.equal(await dialog.getByLabel('Main website or shop link').inputValue(),'https://darktrooperrecordings.co.uk/');
+ const countBefore=requests.filter(a=>a==='dtrms_launch_website_logo').length;
+ await dialog.getByRole('button',{name:'Continue to appearance'}).click();
+ assert.equal(await dialog.getByLabel('Logo choice').inputValue(),'starter');
+ assert.ok(!(await dialog.getByLabel('Logo choice').locator('option').allTextContents()).includes('Use website logo'));
+ assert.equal(requests.filter(a=>a==='dtrms_launch_website_logo').length,countBefore);
+ await dialog.getByRole('button',{name:'Back',exact:true}).click();
+ await dialog.getByRole('button',{name:'Back',exact:true}).click();
+ await dialog.locator('[data-action="launch-business:coffee"]').click();
+ await dialog.getByRole('button',{name:'Use website name and homepage'}).click();
+ assert.equal(await dialog.getByLabel('Brand name').inputValue(),'The Riverside Café');
+ assert.equal(await dialog.getByLabel('Main website or shop link').inputValue(),origin+'/');
+ await dialog.getByText('Choose a different promotion link',{exact:true}).click();
+ assert.equal(await dialog.getByRole('button',{name:'Untrusted link'}).count(),0);
+ await dialog.getByRole('button',{name:'Menu',exact:true}).click();
+ assert.equal(await dialog.getByLabel('Main website or shop link').inputValue(),origin+'/menu/');
+ await dialog.getByRole('button',{name:'Continue to appearance'}).click();
+ assert.equal(await dialog.getByLabel('Logo choice').inputValue(),'website');
+ assert.equal(await dialog.getByLabel('Opening splash screen').inputValue(),'logo');
+ await dialog.locator('[data-business-logo] img').waitFor({state:'visible'});
+ assert.equal(await dialog.locator('[data-business-logo] img').getAttribute('src'),websiteLogoData);
+ if(process.env.DTR_BUSINESS_SCREENSHOT)await page.screenshot({path:'/tmp/dtr-website-brand.png'});
+ const previousCount=media.size;
+ await dialog.getByRole('button',{name:'Save & continue'}).click();
+ await dialog.getByRole('heading',{name:'How do you want to promote?'}).waitFor();
+ assert.equal(saved.brand,'The Riverside Café');
+ assert.equal(saved.defaultPromotionUrl,origin+'/menu/');
+ assert.equal(saved.sourceWebsite,origin+'/');
+ assert.equal(media.get(saved.defaultLogoId),websiteLogoData);
+ assert.equal(saved.splashArtworkId,'');
+ assert.ok(media.size<=previousCount+1);
  assert.deepEqual(errors,[]);
  assert.ok(!requests.some(a=>a.includes('send')||a==='dtrms_pub_schedule'||a==='dtrms_ai'||a==='dtrms_artwork'));
  for(const p of M.businessPresets){const profile=M.businessProfile({id:p.id,label:'My sector'}),d=M.businessCreationDefaults(profile);assert.ok(M.creativeThemes.includes(d.theme));assert.ok(d.platforms.length);if(!M.isMusicBusiness(p.id))assert.ok(M.businessChoiceValues(profile,'type').length);}
