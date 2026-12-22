@@ -2356,3 +2356,9 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 
 #dtrms-app .ms-dex-ideas-link{display:flex;justify-content:center;margin:3px 0 8px}
 #dtrms-app .ms-dex-ideas-link .ms-btn{min-height:44px;padding:8px 14px}
+
+#dtrms-app .ms-campaign-business-badge{display:block;width:fit-content;max-width:100%;padding:4px 8px;border-radius:8px;background:#e8f4ee;color:#245b40;font-size:11px;font-weight:650;overflow-wrap:anywhere}
+#dtrms-app .ms-campaign-business-badge[data-other=true]{background:#fff1d7;color:#79500d}
+#dtrms-app .ms-other-campaigns{margin-top:8px;padding:10px;border:1px solid var(--studio-line,#dbe3eb);border-radius:12px}
+#dtrms-app .ms-other-campaigns summary{cursor:pointer;font-weight:650;min-height:36px}
+#dtrms-app .ms-old-campaign-link{text-align:center}

@@ -1036,3 +1036,22 @@ console.log('Business artwork CTA, footage and silent video guidance checks pass
  assert.ok(M.helpSearch('business setup').some(a=>a.id==='business-setup'));
 }
 console.log('Local business idea requests, saved platform preferences and business help checks passed');
+
+{
+ const state={brand:'Riverside Café',businessProfile:{id:'coffee'},campaigns:[
+  {id:'active',businessType:'Coffee shop',identity:{name:'Riverside Café'}},
+  {id:'another-cafe',businessType:'Coffee shop',identity:{name:'Another Café'}},
+  {id:'legacy',type:'Music release',drafts:[{id:'d',text:'Do not change',approved:true}]}
+ ]};
+ const groups=M.businessCampaignGroups(state);
+ assert.deepEqual(groups.active.map(c=>c.id),['active']);assert.deepEqual(groups.older.map(c=>c.id),['another-cafe','legacy']);
+ const before={...state,brand:'Dark Trooper Recordings',creationDefaults:{tone:'Friendly',theme:'Jungle green'},defaultLogoId:'a'.repeat(64)};
+ const migrated=M.snapshotLegacyCampaigns(before);
+ assert.equal(migrated[2].identity.name,'Dark Trooper Recordings');assert.equal(migrated[2].identity.theme,'Jungle green');assert.equal(migrated[2].identity.logoId,'a'.repeat(64));
+ assert.deepEqual(migrated[2].drafts,state.campaigns[2].drafts);assert.equal(migrated[0],state.campaigns[0]);assert.equal(state.campaigns[2].identity,undefined);
+ const custom={brand:'Local Business',businessProfile:{id:'custom',label:'Garden centre'}};
+ assert.equal(M.currentBusinessCampaign(custom,{businessType:'Garden centre',identity:{name:'Local Business'}}),true);
+ assert.equal(M.currentBusinessCampaign(custom,{businessType:'Dog grooming',identity:{name:'Local Business'}}),false);
+ assert.equal(M.currentBusinessCampaign({},state.campaigns[2]),true);
+}
+console.log('Current business campaign separation and legacy identity snapshot checks passed');

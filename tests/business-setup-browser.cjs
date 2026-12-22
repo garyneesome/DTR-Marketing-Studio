@@ -197,6 +197,8 @@ module.exports=async function businessSetup(browser){
  legacy.id='prior-dtr';saved.campaigns.push(legacy);
  await open();
  await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Campaigns',exact:true}).click();
+ assert.equal(await page.locator('[data-action="open:prior-dtr"]').count(),0);
+ await page.locator('#ms-campaign-picker').selectOption('id:prior-dtr');
  await page.locator('[data-action="open:prior-dtr"]').click();
  await page.getByRole('button',{name:'Edit details'}).click();
  await dialog.getByRole('heading',{name:'Edit campaign'}).waitFor();
