@@ -382,6 +382,38 @@ module.exports=async function businessSetup(browser){
   assert.equal(placeholder,'Create a Facebook and Instagram post for '+(M.isMusicBusiness(profile)?'my release':'my '+preset.types[0].toLowerCase()),preset.id+' Dex example');
   console.log('Full setup and draft creation verified: '+profile.label+' ('+(await page.viewportSize()).width+'px)');
  }
+
+ // Practice is sector-aware, but remains a safe isolated rehearsal.
+ const originalCampaigns=[M.normalize(structuredClone(legacy))];
+ saved={revision:0,welcome:true,launchSetup:{done:true},businessProfile:{id:'coffee',label:'Coffee shop'},brand:'Riverside Café',campaigns:structuredClone(originalCampaigns)};
+ await page.setViewportSize({width:390,height:844});await open();
+ const practiceOpen=async()=>{await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More',exact:true}).click();await page.getByRole('button',{name:'Practice campaign',exact:true}).click();};
+ await practiceOpen();
+ await page.getByRole('heading',{name:'Coffee shop — Marketing Academy'}).waitFor();
+ assert.ok(await page.locator('#ms-training-form [data-multi-value][value="Local residents"]').count());
+ assert.equal(await page.locator('#ms-training-form [data-multi-value][value="UK underground drum & bass and jungle fans"]').count(),0);
+ const practiceStart=requests.length;
+ await page.getByRole('button',{name:'Use example answers'}).click();
+ assert.equal(await page.locator('#ms-training-form [name=name]').inputValue(),'Practice café menu');
+ await page.getByRole('button',{name:'Check & continue'}).click();
+ await dialog.getByRole('heading',{name:'Your practice tutor — Choose where to promote'}).waitFor();
+ assert.equal(saved.training.profile.id,'coffee');
+ // The active workspace can change without overwriting the original rehearsal.
+ saved.businessProfile={id:'hair',label:'Hair & beauty'};await open();await practiceOpen();
+ await page.getByText('This practice course keeps its original business.',{exact:false}).waitFor();
+ for(let i=1;i<8;i++){
+  if(i>1)await dialog.getByRole('button',{name:'Show me',exact:true}).click();
+  await page.getByRole('button',{name:'Use example answers'}).click();
+  if(i===4)assert.match(await page.locator('#ms-training-form [name=message]').inputValue(),/fictional menu highlight/i);
+  await page.getByRole('button',{name:i===7?'Finish training':'Check & continue',exact:true}).click();
+ }
+ await dialog.getByRole('button',{name:'See my training summary'}).click();
+ await page.getByRole('heading',{name:'Training complete',exact:true}).waitFor();
+ assert.equal(saved.training.finished,true);
+ assert.equal(saved.training.profile.id,'coffee');
+ assert.deepEqual(saved.campaigns,originalCampaigns);
+ assert.ok(!requests.slice(practiceStart).some(a=>a==='dtrms_pub_schedule'||a?.includes('send')||a==='dtrms_ai'||a==='dtrms_artwork'||a==='dtrms_pub_orgs'||a==='dtrms_pub_channels'));
+ console.log('Business practice: café training, own channels, fictional caption, saved progress and preserved real campaigns.');
  assert.deepEqual(errors,[]);
  assert.ok(!requests.some(a=>a.includes('send')||a==='dtrms_pub_schedule'||a==='dtrms_ai'||a==='dtrms_artwork'));
  for(const p of M.businessPresets){const profile=M.businessProfile({id:p.id,label:'My sector'}),d=M.businessCreationDefaults(profile);assert.ok(M.creativeThemes.includes(d.theme));assert.ok(d.platforms.length);if(!M.isMusicBusiness(p.id))assert.ok(M.businessChoiceValues(profile,'type').length);}

@@ -1,6 +1,6 @@
 # DTR Marketing Studio — release acceptance checklist
 
-Candidate: 0.275.133. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. On a physical phone, open Dex from a scrolled Today screen, close it, and confirm you return to the same position. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
+Candidate: 0.275.134. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. On a physical phone, open Dex from a scrolled Today screen, close it, and confirm you return to the same position. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 - Automated regression exercises all eleven business presets, starter branding, saved defaults and Dex draft creation at 320px, 390px and desktop widths; no real publish or send calls. This does not replace actual staging validation.
 - [ ] On staging, choose each relevant business tile, check tailored new campaign fields and confirm starter branding. Review the same flow as a manager and verify existing campaign records and publishing connections remain intact. No live sends are needed.
@@ -31,6 +31,7 @@ Start on a separate, known-clean staging site as **Marketing Studio Manager**, u
 - [ ] Confirm the optional Buffer account and each intended channel. Record unsupported or notification-only delivery routes.
 
 ## Operator gate (repeat on intended physical iPhone and Android)
+- [ ] Start a fictional practice course for the selected business, save progress, leave and resume. Verify real campaigns and publishing history remain unchanged.
 - [ ] Sign in and install Studio if desired; open Today, create a harmless campaign, choose multiple platforms and resume after saving.
 - [ ] Review caption, links and artwork; test free design, approved AI fallback if enabled, library reuse and full-size export.
 - [ ] Open Today on a phone with a cold tab. Scroll to a saved campaign and check its artwork appears without pushing the card text down.
