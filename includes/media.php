@@ -147,6 +147,7 @@ final class DTRMS_Media {
         $ids=[];
         if(is_string($state['defaultLogoId']??null))$ids[]=$state['defaultLogoId'];
         if(is_string($state['splashArtworkId']??null))$ids[]=$state['splashArtworkId'];
+        foreach(array_slice(is_array($state['businessSetups']??null)?$state['businessSetups']:[],0,24) as $setup)if(is_array($setup))foreach(['defaultLogoId','splashArtworkId'] as $key)if(is_string($setup[$key]??null))$ids[]=$setup[$key];
         foreach (($state['campaigns']??[]) as $c) {
             if(is_string($c['identity']['logoId']??null))$ids[]=$c['identity']['logoId'];
             foreach (($c['drafts']??[]) as $d) foreach(['imageId','sceneId'] as $k) if (is_string($d[$k]??null)) $ids[]=$d[$k];

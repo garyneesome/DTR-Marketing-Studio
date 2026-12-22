@@ -69,6 +69,24 @@ module.exports=async function businessScope(browser){
  await nav.getByRole('button',{name:'Campaigns',exact:true}).click();
  assert.equal(await cards.locator('article').count(),1);await cards.getByText('Mike’s next release',{exact:true}).waitFor();
  await picker.selectOption('all-businesses');assert.equal(await cards.locator('[data-other=true]').count(),2);
+ // Restore a saved business's artwork and custom palette on a phone.
+ const oldSetup={brand:'Dark Trooper Recordings',businessProfile:{id:'dtr'},defaultPromotionUrl:'https://dtr.example.test/releases',sourceWebsite:'https://dtr.example.test/',studioTheme:{accent:'#123456',background:'#eeeeee',text:'#212121',sections:'brand'},creationDefaults:{platforms:['TikTok video'],tone:'Friendly',theme:'Jungle green',videoStyle:'Liquid Chrome'},defaultLogoId:'a'.repeat(64),splashArtworkId:'b'.repeat(64),splashBackground:'#223344',launchSetup:{social:true,email:false}};
+ const cafeLook={...saved,brand:'Riverside Café',businessProfile:{id:'coffee'},launchSetup:{done:true,social:false,email:true},defaultPromotionUrl:'https://cafe.example.test/',sourceWebsite:'https://cafe.example.test/',studioTheme:{accent:'#995533',background:'#fedcba',text:'#334455',sections:'sections'},creationDefaults:M.businessCreationDefaults({id:'coffee'}),defaultLogoId:'c'.repeat(64),splashArtworkId:'d'.repeat(64),splashBackground:'#ffeeaa',businessSetups:M.rememberBusinessSetup(oldSetup)};
+ saved=cafeLook;await open();
+ await nav.getByRole('button',{name:'More',exact:true}).click();await page.getByRole('button',{name:'Guided setup',exact:true}).click();
+ await dialog.getByText('Return to a saved business',{exact:true}).click();
+ const switchDtr=dialog.getByRole('button',{name:'Switch to Dark Trooper Recordings',exact:true});
+ await switchDtr.click();await page.locator('.ms-confirm-dialog [data-confirm-no]').click();
+ await page.locator('.ms-confirm-dialog').waitFor({state:'detached'});assert.equal(saved.brand,'Riverside Café');
+ await switchDtr.click();await page.locator('.ms-confirm-dialog [data-confirm-yes]').click();
+ await dialog.getByRole('heading',{name:'How do you want to promote?'}).waitFor();
+ assert.equal(saved.brand,oldSetup.brand);assert.deepEqual(saved.studioTheme,oldSetup.studioTheme);
+ assert.deepEqual(saved.creationDefaults,oldSetup.creationDefaults);assert.equal(saved.defaultLogoId,oldSetup.defaultLogoId);
+ assert.equal(saved.splashArtworkId,oldSetup.splashArtworkId);assert.equal(saved.splashBackground,oldSetup.splashBackground);
+ assert.equal(saved.defaultPromotionUrl,oldSetup.defaultPromotionUrl);assert.equal(saved.sourceWebsite,oldSetup.sourceWebsite);
+ assert.equal(saved.launchSetup.done,false);assert.equal(saved.launchSetup.social,true);assert.equal(saved.launchSetup.email,false);
+ assert.equal(saved.businessSetups[0].brand,'Riverside Café');assert.equal(saved.businessSetups[0].splashArtworkId,cafeLook.splashArtworkId);
+ assert.deepEqual(saved.campaigns,cafeLook.campaigns);
  assert.deepEqual(errors,[]);
  console.log('Business scope: active campaigns first, older campaigns available, explicit brand warning, legacy branding preserved without changes to drafts.');
  await page.close();

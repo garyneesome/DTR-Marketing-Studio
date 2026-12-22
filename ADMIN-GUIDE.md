@@ -1,6 +1,6 @@
 # DTR Marketing Studio — administrator guide
 
-Release candidate 0.275.141. Business-specific Buffer choices are private workspace preferences, not separate Buffer credentials or permission grants. Each actual schedule still needs a confirmed destination. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
+Release candidate 0.275.142. Business-specific Buffer choices are private workspace preferences, not separate Buffer credentials or permission grants. Each actual schedule still needs a confirmed destination. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
 
 For non-DTR businesses, finish the business profile in Studio, then open Email marketing → Start guided setup. Explicitly select the new business identity before enabling signups. This is only available on a disabled, empty list without subscriber records, queued campaigns or customised welcome wording. It never migrates an existing Dark Trooper Recordings list. The business list has distinct interest categories; use the matching workspace for subscriber sends.
 
@@ -9,6 +9,8 @@ Business presets are stored per workspace user; they do not change shared provid
 **More → Settings → Android app icon & launch screen** lets a WordPress administrator upload a Studio-only PNG, JPEG or WebP, choose the Android launch background, or use the built-in icon. Optionally reuse an existing public WordPress Site Icon. Use artwork you are comfortable making public: the Android icon is shared by everyone on this installation. Private Studio logos and splash artwork are never used as installation metadata. If Android retains the old look, uninstall only the Studio web app and reinstall it from Chrome.
 
 In **Email marketing → Start guided setup → Edit the welcome email**, preview and save custom wording for the existing post-confirmation message. The preview sends nothing. Subscriber interests and the private unsubscribe link are included as before.
+
+Saved business setups retain private media references and public website choices for the signed-in workspace. They do not duplicate credentials, subscribers, email send permissions or publishing records.
 
 ## Install, update and grant Studio access
 

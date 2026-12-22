@@ -109,3 +109,4 @@ check_media(DTRMS_Media::splash_data(17,$tiny['id'])==='','larger image is never
 
 check_media(DTRMS_Media::brand_data(17,$id)==='data:image/png;base64,'.$png,'PNG logo retained with owner-only read');
 check_media(DTRMS_Media::brand_data(21,$id)===''&&DTRMS_Media::brand_data(17,'missing')==='','no private logo for another account or invalid reference');
+check_media(DTRMS_Media::referenced(['businessSetups'=>[['defaultLogoId'=>str_repeat('a',64),'splashArtworkId'=>str_repeat('b',64)],['defaultLogoId'=>'invalid']]])===[str_repeat('a',64),str_repeat('b',64)],'saved business logo and splash protected from cleanup');

@@ -1140,3 +1140,21 @@ console.log('Business dropdown memories, preserved earlier answers and scoped id
  assert.ok(M.currentBusinessCampaign(studio,migrated));assert.ok(!M.currentBusinessCampaign(dtr,migrated));
 }
 console.log('Different music businesses and their legacy artist campaigns stay separate');
+
+{
+ const dtr={brand:'Dark Trooper Recordings',businessProfile:{id:'dtr'},defaultPromotionUrl:'https://dtr.test/releases',sourceWebsite:'https://dtr.test/',studioTheme:{accent:'#123456',background:'#eeeeee',text:'#243456',sections:'brand'},creationDefaults:{platforms:['TikTok video'],tone:'Friendly',theme:'Jungle green',videoStyle:'Liquid Chrome'},defaultLogoId:'a'.repeat(64),splashArtworkId:'b'.repeat(64),splashBackground:'#112233',launchSetup:{social:true,email:false},providerKey:'private-fixture',campaigns:[{id:'dtr',drafts:[{text:'Saved'}]}]};
+ const saved=M.rememberBusinessSetup(dtr);assert.equal(saved.length,1);
+ assert.ok(!JSON.stringify(saved).includes('private-fixture'));assert.ok(!JSON.stringify(saved).includes('drafts'));
+ const cafe={...dtr,brand:'Riverside Café',businessProfile:{id:'coffee'},defaultPromotionUrl:'https://cafe.test/',sourceWebsite:'https://cafe.test/shop',studioTheme:{accent:'#995533',background:'#fedcba',text:'#334455',sections:'sections'},creationDefaults:M.businessCreationDefaults({id:'coffee'}),defaultLogoId:'c'.repeat(64),splashArtworkId:'d'.repeat(64),splashBackground:'#ffeeaa',businessSetups:saved,launchSetup:{social:false,email:true}};
+ const restored=M.restoreBusinessSetup(cafe,saved[0].key);assert.equal(restored.brand,dtr.brand);
+ for(const field of ['defaultPromotionUrl','sourceWebsite','studioTheme','creationDefaults','defaultLogoId','splashArtworkId','splashBackground'])assert.deepEqual(restored[field],dtr[field]);
+ assert.deepEqual(restored.channels,{social:true,email:false});
+ assert.equal(restored.businessSetups[0].brand,cafe.brand);assert.equal(cafe.brand,'Riverside Café');
+ assert.ok(M.mediaCatalogue(cafe).some(r=>r.id===dtr.defaultLogoId&&r.kind==='Logo'));
+ const second=M.restoreBusinessSetup({...cafe,...restored,launchSetup:restored.channels},restored.businessSetups[0].key);
+ assert.equal(second.brand,'Riverside Café');assert.equal(second.splashArtworkId,'d'.repeat(64));assert.equal(second.defaultLogoId,'c'.repeat(64));
+ assert.equal(M.restoreBusinessSetup(cafe,'does-not-exist'),null);
+ const full={...cafe,businessSetups:Array.from({length:24},(_,i)=>({...saved[0],brand:'Studio '+i}))};assert.equal(M.rememberBusinessSetup(full),null);
+ assert.equal(M.captureBusinessSetup({...cafe,defaultPromotionUrl:'https://user:secret@cafe.test/'}).defaultPromotionUrl,'');
+}
+console.log('Saved business setup snapshots preserve appearance, links and artwork without copying credentials');
