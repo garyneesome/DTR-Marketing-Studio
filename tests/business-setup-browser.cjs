@@ -414,6 +414,39 @@ module.exports=async function businessSetup(browser){
  assert.deepEqual(saved.campaigns,originalCampaigns);
  assert.ok(!requests.slice(practiceStart).some(a=>a==='dtrms_pub_schedule'||a?.includes('send')||a==='dtrms_ai'||a==='dtrms_artwork'||a==='dtrms_pub_orgs'||a==='dtrms_pub_channels'));
  console.log('Business practice: café training, own channels, fictional caption, saved progress and preserved real campaigns.');
+
+ // Configured users can reach ideas any time, including from a fresh Today screen.
+ saved={revision:0,welcome:true,launchSetup:{done:true},businessProfile:{id:'coffee',label:'Coffee shop'},brand:'Riverside Café',defaultPromotionUrl:'https://cafe.example.test/',creationDefaults:{...M.businessCreationDefaults({id:'coffee'}),platforms:['Facebook post','TikTok video']},campaigns:[]};
+ await open();
+ const hero=page.locator('.ms-phone-home');
+ await hero.getByRole('heading',{name:'What should we promote first?'}).waitFor();
+ await page.getByRole('button',{name:'Create & publish',exact:true}).waitFor();
+ const freshRequests=requests.length;
+ await hero.getByRole('button',{name:'Get campaign ideas'}).click();
+ await dialog.getByRole('heading',{name:'Dex · Your first marketing ideas'}).waitFor();
+ assert.equal(saved.campaigns.length,0);
+ await dialog.locator('[data-action="dex-starter-pick:0"]').click();
+ await dialog.getByRole('heading',{name:'Prepare my campaign'}).waitFor();
+ assert.deepEqual(await dialog.locator('[name=platform]:checked').evaluateAll(nodes=>nodes.map(n=>n.value)),['Facebook post','TikTok video']);
+ await dialog.getByLabel('Promotion name').fill('Verified seasonal menu');
+ await dialog.locator('[name=date]').fill(M.offsetDate(M.today(),3));
+ await dialog.getByLabel('Real promotion details (optional)').fill('A fictional cinnamon cake detail for testing.');
+ await dialog.getByRole('button',{name:'Create campaign & draft posts'}).click();
+ await dialog.getByRole('heading',{name:'Your campaign is ready'}).waitFor();
+ assert.ok(saved.campaigns[0].drafts.every(d=>d.text.includes('A fictional cinnamon cake detail for testing.')&&!d.approved));
+ assert.ok(saved.campaigns[0].drafts.filter(d=>d.kind==='TikTok video').every(d=>d.videoCaption.includes('A fictional cinnamon cake detail for testing.')&&!d.videoApproved&&!d.videoId));
+ await dialog.getByRole('button',{name:'View campaign'}).click();
+ await page.getByRole('button',{name:'Ask Dex',exact:true}).click();
+ assert.equal(await dialog.locator('.ms-dex-shortcuts .ms-dex-shortcut').count(),4);
+ await dialog.getByRole('button',{name:'Get campaign ideas',exact:true}).click();
+ await dialog.getByRole('heading',{name:'Dex · Your marketing ideas'}).waitFor();
+ await dialog.getByRole('button',{name:'Back to Dex'}).click();
+ await dialog.locator('[name=query]').fill('What should I promote today?');
+ await dialog.getByRole('button',{name:'Guide me'}).click();
+ await dialog.getByRole('heading',{name:'Dex · Your marketing ideas'}).waitFor();
+ assert.equal(saved.campaigns.length,1);
+ assert.ok(!requests.slice(freshRequests).some(a=>a==='dtrms_ai'||a==='dtrms_pub_schedule'||a?.includes('send')));
+ console.log('Business ideas: Today, Dex shortcut, free-text route, explicit platform defaults and verified video captions.');
  assert.deepEqual(errors,[]);
  assert.ok(!requests.some(a=>a.includes('send')||a==='dtrms_pub_schedule'||a==='dtrms_ai'||a==='dtrms_artwork'));
  for(const p of M.businessPresets){const profile=M.businessProfile({id:p.id,label:'My sector'}),d=M.businessCreationDefaults(profile);assert.ok(M.creativeThemes.includes(d.theme));assert.ok(d.platforms.length);if(!M.isMusicBusiness(p.id))assert.ok(M.businessChoiceValues(profile,'type').length);}

@@ -2353,3 +2353,6 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app button.ms-setup-health-row:hover,#dtrms-app button.ms-setup-health-row:focus-visible{border-color:var(--studio-accent,#137855);box-shadow:0 2px 7px #172a3120}
 #dtrms-app .ms-setup-health-row strong{font-size:14px}
 #dtrms-app [data-health-status]:empty{display:none}
+
+#dtrms-app .ms-dex-ideas-link{display:flex;justify-content:center;margin:3px 0 8px}
+#dtrms-app .ms-dex-ideas-link .ms-btn{min-height:44px;padding:8px 14px}

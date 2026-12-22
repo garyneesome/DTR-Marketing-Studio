@@ -2,7 +2,7 @@
 
 Open **More → Check my setup** to review business settings, website, branding, social publishing, email and Dex. Tap the next suggested action when ready. A saved Buffer key is not a verified account; checking accounts does not schedule anything. A private email receipt is not proof of subscriber delivery.
 
-Release candidate 0.275.135. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
+Release candidate 0.275.136. For Mike and other Studio managers. Start in Today, choose Create & publish, follow each step and save. Use Content for saved posts, Calendar for publishing records, Campaigns for campaign management and More for additional tools. Tap Dex in the bottom bar for guided planning, website and shop imports, and Email marketing when available. Use the built-in Help centre or download its guide at any time. No external AI is required for the local workflow. Publishing colours help you scan: amber flags review or checks, teal shows ready work and blue marks the queue. Every status is also labelled.
 
 Email marketing → Write your email → Start with Dex can suggest three relevant email ideas for your selected business. Add the actual promotion title, accurate details and destination link. Prepare the copy for review; your existing draft is unchanged until you explicitly save. An administrator must configure a matching business mailing-list identity before subscriber sending.
 
@@ -115,6 +115,19 @@ If a render stops, return to the editor. Choose **Retry in Lightweight mode** wh
 
 Open Content and tap **View my posts**. Use **List** to scan captions and dates or **Gallery** to compare artwork. Switching views keeps your search and filters. Tap a post to preview it. Grouped promotions have their own **Open group** button above My posts.
 
+## Set up your business and find campaign ideas
+
+Choose your business type to prepare a starting look, promotion choices and customer goals.
+
+1. Open More → Guided setup, select your business tile and check the brand and website.
+2. Choose a matching logo, colours and opening screen; review the publishing channels before finishing.
+3. On Today, open Get campaign ideas, or ask Dex ‘What should I promote?’ Choose an idea and add real facts, a date and the platforms you want.
+4. Return to More → Check my setup to see what remains. You can create drafts before connecting any publishing service.
+
+**Example:** A café can choose a menu highlight and prepare customer-facing posts with its real name, date and link.
+
+**Note:** Ideas are suggestions, not verified offers or stock. No posts or emails are sent automatically.
+
 ## Start your first campaign
 
 Start with one real release, event or service. Use the simple publishing flow for posts, or the full campaign guide for research and results.
@@ -176,19 +189,19 @@ Use the free artwork designer, your own image or an optional generated backgroun
 
 **Important:** The editable project is not a social media image. Export a finished PNG for sharing. Workspace backups do not include private media bytes.
 
-## Create a free music video automatically
+## Create a free promotional video
 
 Create a vertical promotional video with music-reactive cinematic scenes, your cover and optional real footage, using local rendering.
 
 1. Open a TikTok video or Short video idea. Check the public caption and cover before continuing to video.
-2. Upload cleared MP3/WAV music or choose a saved track. Listen to the suggested excerpt; use advanced settings only if you want to change it.
+2. For a non-music business, choose Create without music, or upload an optional cleared track. For music campaigns, choose a track and listen to the suggested excerpt. Use advanced settings only if you need them.
 3. Confirm usage rights, then choose Create my video automatically. AI creative direction is optional; free local recommendations work without it.
 4. Keep Studio visible during rendering. Watch and listen to the actual video, check its public caption and approve before saving.
 5. If you change artwork, creative settings or footage, create or import a replacement before approving again.
 
 **Example:** A 15-second drum & bass excerpt with psychedelic motion, release-art reveal and readable promotional ending.
 
-**Important:** The local engine creates motion graphics and can use selected real clips; it does not generate new filmed footage. Auto selects a device profile; both output modes retain 720 × 1280.
+**Note:** The local engine creates motion graphics and can use selected real clips; it does not generate new filmed footage. Auto selects a device profile; both output modes retain 720 × 1280.
 
 ## Contact creators and record collaborations
 
