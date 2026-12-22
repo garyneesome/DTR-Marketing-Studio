@@ -61,7 +61,7 @@ function wp_slash($v){return $v;}
 function sanitize_text_field($s){return trim(strip_tags($s));}
 function sanitize_textarea_field($s){return trim(strip_tags($s));}
 function wp_html_excerpt($s,$length){return substr($s,0,$length);}
-function wp_parse_url($url){return parse_url($url);}
+function wp_parse_url($url,$component=-1){return parse_url($url,$component);}
 function esc_url_raw($s,$protocols){return $s===''||parse_url($s,PHP_URL_SCHEME)==='https'?$s:'';}
 function wp_http_validate_url($s){return filter_var($s,FILTER_VALIDATE_URL);}
 
@@ -159,6 +159,16 @@ if(isset($argv[1])){
     if(in_array($argv[1],['promotion','replace','stale','reuse','save-failed'],true)){
         $GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=['subject'=>$argv[1]==='stale'?'Saved in another tab':'Earlier plain draft','body'=>'Keep this copy.','url'=>'','topic'=>'music'];
     }
+    if(in_array($argv[1],['business-compose','business-idea','business-setup'],true)){
+        $GLOBALS['test_meta']['workspace']=['brand'=>'Riverside Café','businessProfile'=>['id'=>'coffee','label'=>'Coffee shop'],'defaultPromotionUrl'=>'https://desk.test/menu/'];
+        if($argv[1]!=='business-setup')$GLOBALS['opts'][DTRMS_Newsletter::BRAND]=['name'=>'Riverside Café','type'=>'coffee'];
+        $_GET=['mail_step'=>$argv[1]==='business-setup'?'setup':'compose'];
+        if($argv[1]==='business-idea'){
+            $GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=['subject'=>'Earlier cafe email','body'=>'Keep until explicitly replaced.','url'=>'','topic'=>'business_updates'];
+            $_POST=json_decode($argv[2],true);
+        }
+        invoke('desk',$argv[1]==='business-idea');
+    }
     if(in_array($argv[1],['promotion','compose','reuse','shop-search'],true)){
         $GLOBALS['test_meta']['workspace']=['campaigns'=>[['id'=>'week-radio','name'=>'Friday radio','type'=>'Radio show','link'=>'https://example.test/listen','drafts'=>[
             ['batchId'=>'weekly-batch','batchLabel'=>'Dex weekly drafts','kind'=>'Facebook post','approved'=>true,'imageId'=>hash('sha256',base64_decode(FIXTURE_PNG)),'post'=>['postAlt'=>'Green Friday radio artwork','postLink'=>'https://example.test/listen?mix=vinyl%20edit&utm_source=facebook&utm_medium=social&utm_campaign=friday-live#play'],'text'=>"Tune in on Friday.\n\nSave the date and tag someone who should know. #IndependentMusic\n\nMore (https://example.test/listen?mix=vinyl%20edit&utm_source=facebook&utm_medium=social&utm_campaign=friday-live#play)."]
@@ -249,3 +259,38 @@ must($palette['accent']==='#4d3ab0'&&$palette['surface']==='#ffefe8'&&$palette['
 $palette=invoke('desk_palette',['accent'=>'</style>','background'=>['invalid'],'text'=>'#ffffff']);
 must($palette['accent']==='#137855'&&$palette['ink']!=='#ffffff','Invalid CSS is discarded and very light text is adjusted');
 echo "Newsletter desk setup, checkout selection, footer and rate fixtures passed.\n";
+
+// Mailing-list identity must not inherit DTR's existing consent or subscriber interests.
+$GLOBALS['opts']=[];$workspace=['brand'=>'Riverside Café','businessProfile'=>['id'=>'coffee','label'=>'Coffee shop'],'defaultPromotionUrl'=>'https://desk.test/menu/'];
+must(invoke('topics')===DTRMS_Newsletter::TOPICS&&invoke('consent')===DTRMS_Newsletter::CONSENT,'Existing Mike mailing list must retain its terms');
+must(!invoke('workspace_can_send',$workspace),'A cafe workspace must not queue to a DTR list');
+$brand=invoke('workspace_brand',$workspace);
+must($brand===['name'=>'Riverside Café','type'=>'coffee'],'Wrong suggested newsletter identity');
+must(strpos(invoke('setup_screen','setup',$nonce,false,false,[],$workspace),'Use this business for email')!==false,'New list branding option missing');
+$GLOBALS['wpdb']=new class {public $prefix='wp_';public $last_error='';public $count=0;
+    function esc_like($v){return $v;}
+    function prepare($q,...$v){return $q;}
+    function get_var($q){return strpos($q,'SHOW TABLES')===0?'wp_dtrms_newsletter':(string)$this->count;}
+};
+must(invoke('can_brand')===true,'Empty disabled list should be eligible');
+$GLOBALS['wpdb']->count=1;
+must(invoke('can_brand')===false,'Existing record silently rebranded');
+$GLOBALS['wpdb']->count=0;$GLOBALS['opts']['dtrms_mail_enabled']=true;
+must(invoke('can_brand')===false,'Enabled mailing list rebranded');
+$GLOBALS['opts']=[DTRMS_Newsletter::BRAND=>$brand];
+must(!invoke('can_brand')&&invoke('workspace_can_send',$workspace),'Established brand must stay immutable');
+must(!invoke('workspace_can_send',['brand'=>'Other shop','businessProfile'=>['id'=>'retail']]),'Another business cannot queue to this mailing list');
+must(array_keys(invoke('topics'))===['business_updates','business_offers','business_events','business_tips'],'New topic IDs must be separate from legacy consent');
+must(strpos(invoke('consent'),'Riverside Café')!==false&&strpos(invoke('consent'),'Dark Trooper')===false,'Wrong business consent');
+must(invoke('join_nonce','signup')!=='dtr-join-signup'&&invoke('block_field')!==DTRMS_Newsletter::BLOCK_OPT_IN,'Old signup forms must not opt into new business');
+$draft=invoke('business_idea_copy',0,'Cinnamon cake','Freshly baked cinnamon cake.','https://desk.test/menu/');
+must($draft['topic']==='business_offers'&&$draft['subject']==='Cinnamon cake'&&strpos($draft['body'],'Riverside Café')!==false,'Business starter draft incorrect');
+must(invoke('business_idea_copy',3,'Title','Details','')===null&&invoke('business_idea_copy',0,'','Details','')===null,'Invalid starter accepted');
+must(strpos(invoke('preview',$draft),'RIVERSIDE CAF')!==false&&strpos(invoke('preview',$draft),'DARK TROOPER RECORDINGS')===false,'Wrong preview identity');
+$GLOBALS['opts']['dtrms_mail_enabled']=true;
+must(strpos(DTRMS_Newsletter::form(),'value="business_offers"')!==false&&strpos(DTRMS_Newsletter::form(),'value="music"')===false,'Generic signup offers legacy interests');
+must(!DTRMS_Newsletter::request('fixture@example.test','','music','signup'),'Legacy topics accepted on a new business list');
+$workspace['campaigns']=[['id'=>'cafe','name'=>'Cafe menu','type'=>'Menu highlight','businessType'=>'Coffee shop','identity'=>['name'=>'Riverside Café'],'link'=>'https://desk.test/menu/','drafts'=>[['id'=>'cafe-post','approved'=>true,'batchId'=>'batch','batchLabel'=>'Dex weekly drafts','kind'=>'Facebook post','text'=>'See our menu']]],['id'=>'wrong','name'=>'Wrong business','type'=>'Music release','businessType'=>'Dark Trooper Recordings','identity'=>['name'=>'Dark Trooper Recordings'],'drafts'=>[['id'=>'wrong-post','approved'=>true,'kind'=>'Facebook post','text'=>'New release']]]];
+must(count(DTRMS_Newsletter::sources($workspace))===1&&DTRMS_Newsletter::plan_copy($workspace,'cafe','batch')['topic']==='business_offers','Wrong promotion source or consent topic');
+must(!DTRMS_Newsletter::plan_copy($workspace,'wrong','batch'),'Wrong business reused');
+echo "Business email identity, topic isolation, starter copy and preview checks passed.\n";

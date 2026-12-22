@@ -72,7 +72,7 @@ trait DTRMS_Newsletter_Setup {
         foreach(['is_checkout','is_cart','is_account_page'] as $condition)if(function_exists($condition)&&$condition())return;
         if(!is_callable([$location,'did_location'])||!$location->did_location('footer')||self::$signup_rendered)return;
         $form=self::form(['layout'=>'compact']);
-        if($form!=='')echo '<aside aria-label="Dark Trooper newsletter" class="dtrms-footer-signup" style="background:#101913;padding:4px 16px">'.$form.'</aside>';
+        if($form!=='')echo '<aside aria-label="'.esc_attr(self::brand_name()).' newsletter" class="dtrms-footer-signup" style="background:#101913;padding:4px 16px">'.$form.'</aside>';
     }
     private static function pause_for_settings(){
         $current=get_option(self::JOB,[]);
@@ -90,13 +90,19 @@ trait DTRMS_Newsletter_Setup {
     private static function setup_check($name,$label,$enabled){
         return '<label class="dm-check"><input type="checkbox" name="'.esc_attr($name).'" value="yes" '.checked($enabled,true,false).'> <span>'.esc_html($label).'</span></label>';
     }
-    private static function setup_screen($step,$nonce,$on,$limits,$draft=[]){
+    private static function setup_screen($step,$nonce,$on,$limits,$draft=[],$workspace=[]){
         $out='<nav class="dm-steps" aria-label="Setup steps">';
         foreach(['setup'=>'1 · Signups','placement'=>'2 · Where to show it','delivery'=>'3 · Sending'] as $id=>$label)
             $out.='<a '.($step===$id?'aria-current="step" ':'').'href="'.esc_url(self::mail_screen($id)).'">'.esc_html($label).'</a>';
         $out.='</nav>';
         if($step==='setup'){
-            return $out.'<section><span class="dm-kicker">STEP 1 OF 3</span><h2>Start your local mailing list</h2><p>Subscribers are stored here in WordPress. People choose their interests and confirm by email before they can receive a newsletter.</p><form method="post">'.$nonce.self::setup_check('enable','Accept new signups',$on).'<button name="task" value="signup_settings">Save and choose where to show it</button></form><p><a href="'.esc_url(self::mail_screen('welcome')).'">Edit the welcome email</a></p></section>';
+            $brand=self::workspace_brand($workspace);
+            $brandChoice='<p class="dm-notice">Mailing-list identity: <strong>'.esc_html(self::brand_name()).'</strong>. Subscriber consent is tied to this business.</p>';
+            if($brand&&!self::business_mail()&&!$on){
+                $brandChoice.='<section class="dm-option"><h3>Set up the mailing list for '.esc_html($brand['name']).'</h3><p>Only a new, empty list can change identity. Existing subscribers, including unsubscribed addresses, are never moved to a different business.</p><form method="post">'.$nonce.self::setup_check('confirm_business_mail','This is a new mailing list for '. $brand['name'],false).'<button name="task" value="business_mail_brand">Use this business for email</button></form></section>';
+            }
+            $existingChoice=$brand&&!self::business_mail()&&!$on?self::setup_check('keep_dtr_mail','Keep Dark Trooper Recordings as the mailing-list identity instead',false):'';
+            return $out.'<section><span class="dm-kicker">STEP 1 OF 3</span><h2>Start your local mailing list</h2><p>Subscribers are stored here in WordPress. People choose their interests and confirm by email before they can receive a newsletter.</p>'.$brandChoice.'<form method="post">'.$nonce.$existingChoice.self::setup_check('enable','Accept new signups',$on).'<button name="task" value="signup_settings">Save and choose where to show it</button></form><p><a href="'.esc_url(self::mail_screen('welcome')).'">Edit the welcome email</a></p></section>';
         }
         if($step==='placement'){
             $type=self::checkout_type();

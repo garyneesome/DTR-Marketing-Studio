@@ -386,6 +386,32 @@ if($mode==='seed'){
 
  dtrms_ci_check(shortcode_exists('dtr_newsletter_signup'),'Missing signup shortcode');
  dtrms_ci_check(DTRMS_Newsletter::install(),'Newsletter table creation');
+ // Isolated business-mail fixture before the original DTR list is enabled.
+ $brandCheck=new ReflectionMethod(DTRMS_Newsletter::class,'can_brand');
+ if(PHP_VERSION_ID<80100)$brandCheck->setAccessible(true);
+ dtrms_ci_check($brandCheck->invoke(null),'Fresh disabled mailing list should accept its first business identity');
+ $business=['name'=>'Riverside Café','type'=>'coffee'];
+ dtrms_ci_check(add_option(DTRMS_Newsletter::BRAND,$business,'',false),'Could not configure fixture email identity');
+ $businessAddress='business-fixture@example.org';
+ $joinLimit='dtrms_join_'.hash_hmac('sha256',$_SERVER['REMOTE_ADDR']??'local',wp_salt());
+ $oldLimit=get_transient($joinLimit);
+ try{
+  update_option('dtrms_mail_enabled',true);
+  $businessState=['brand'=>'Riverside Café','businessProfile'=>['id'=>'coffee','label'=>'Coffee shop']];
+  dtrms_ci_check(DTRMS_Newsletter::identity_status($businessState)===['emailBrand'=>'Riverside Café','identityMatches'=>true],'Business mailing-list identity did not match');
+  dtrms_ci_check(DTRMS_Newsletter::identity_status(['brand'=>'Different shop','businessProfile'=>['id'=>'retail']])['identityMatches']===false,'Wrong workspace authorised to send');
+  dtrms_ci_check(!DTRMS_Newsletter::request($businessAddress,'Fixture','music','signup')&&count($mailbox)===0,'Old music consent entered new list');
+  dtrms_ci_check(DTRMS_Newsletter::request($businessAddress,'Fixture','business_offers','signup'),'New business opt-in failed');
+  $record=$wpdb->get_row($wpdb->prepare('SELECT topics,wording,status FROM '.DTRMS_Newsletter::table().' WHERE email=%s',$businessAddress));
+  dtrms_ci_check($record&&$record->status==='pending'&&$record->topics==='business_offers'&&strpos($record->wording,'Riverside Café')!==false&&count($mailbox)===1&&strpos($mailbox[0]['subject'],'Riverside Café')!==false,'Business signup consent or confirmation identity wrong');
+  dtrms_ci_check(!$brandCheck->invoke(null),'Configured list should not be rebrandable');
+ }finally{
+  $wpdb->delete(DTRMS_Newsletter::table(),['email'=>$businessAddress]); // CI fixture only.
+  delete_option(DTRMS_Newsletter::BRAND);
+  delete_option('dtrms_mail_enabled');
+  delete_transient($joinLimit);if($oldLimit!==false)set_transient($joinLimit,$oldLimit,HOUR_IN_SECONDS);
+  $mailbox=[];
+ }
  update_option('dtrms_mail_enabled',true);
  $httpsBefore=$_SERVER['HTTPS']??null;
  $_SERVER['HTTPS']='on';
@@ -717,7 +743,7 @@ if($mode==='seed'){
          wp_delete_attachment($logoId,true);
      }
      $mailStatus=dtrms_ci_ajax('launch_status');
-     dtrms_ci_check(array_keys($mailStatus)===['signups','sending']&&is_bool($mailStatus['signups'])&&is_bool($mailStatus['sending']),'Setup status returned private or invalid mail data');
+     dtrms_ci_check(array_keys($mailStatus)===['signups','sending','emailBrand','identityMatches']&&is_bool($mailStatus['signups'])&&is_bool($mailStatus['sending'])&&is_string($mailStatus['emailBrand'])&&is_bool($mailStatus['identityMatches']),'Setup status returned private or invalid mail data');
      $oldKey=get_user_meta($other,DTRMS_Publishing::KEY,true);
      $candidateCalls=0;
      $checkCandidate=function($pre,$args,$url)use(&$candidateCalls){

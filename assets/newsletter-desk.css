@@ -159,3 +159,11 @@ html.dm-page{background:var(--desk-surface,#f9fbfc)}
 .dm-link-actions>button{min-height:44px}
 .dm-link-tags>[role=status]{display:block;margin-block-start:6px;text-wrap:pretty}
 .dm-link-tags>[role=status]:empty{display:none}
+
+/* Beginner-friendly starting points; checked choice is visible without extra buttons. */
+.dm-business-ideas{display:grid;gap:9px;margin:10px 0 14px}
+.dm-business-idea{display:flex!important;align-items:flex-start;gap:10px;border:1px solid var(--dm-line,#cbd8cf);border-radius:12px;padding:12px;cursor:pointer;min-height:52px}
+.dm-business-idea input[type=radio]{width:20px;height:20px;margin:3px 0 0;flex:0 0 20px;accent-color:var(--dm-accent,#137855)}
+.dm-business-idea strong,.dm-business-idea small{display:block;text-wrap:pretty}
+.dm-business-idea small{font-weight:400;font-size:12px;line-height:1.35;margin-top:4px}
+.dm-business-idea:has(input:checked){border:2px solid var(--dm-accent,#137855);padding:11px}

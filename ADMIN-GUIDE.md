@@ -1,6 +1,8 @@
 # DTR Marketing Studio — administrator guide
 
-Release candidate 0.275.127. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
+Release candidate 0.275.128. For the site owner and WordPress administrator. Use the [user guide](USER-GUIDE.md) for everyday operation. Complete the [release acceptance checklist](RELEASE-CHECKLIST.md) before live deployment.
+
+For non-DTR businesses, finish the business profile in Studio, then open Email marketing → Start guided setup. Explicitly select the new business identity before enabling signups. This is only available on a disabled, empty list without subscriber records, queued campaigns or customised welcome wording. It never migrates an existing Dark Trooper Recordings list. The business list has distinct interest categories; use the matching workspace for subscriber sends.
 
 Business presets are stored per workspace user; they do not change shared provider keys, Buffer credentials, newsletter sending limits or the site-wide Android icon. Starter logo and splash are private media. The DTR preset suggests the existing label website and music choices; verify the actual logo, splash and account links before going live. The feature branch is for staging only.
 

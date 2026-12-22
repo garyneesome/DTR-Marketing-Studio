@@ -32,7 +32,7 @@ module.exports = async function newsletterDesk(browser) {
     assert.deepEqual(welcomeResult.scheduled,[]);
     assert.match(runWelcome('welcome-stale',welcomeSave),/saved wording or this preview changed/);
     assert.match(runWelcome('welcome-save',{...welcomeSave,welcome_body:'Edited after preview'}),/saved wording or this preview changed/);
-    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'delivery-with-draft', 'compose', 'theme', 'compose-weekly', 'weekly', 'weekly-empty', 'promotion', 'shop-search', 'preview-waiting', 'preview-received', 'preview-rejected', 'preview-hostname', 'preview-missing-image', 'preview-uncertain'].map(key =>
+    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'delivery-with-draft', 'compose', 'theme', 'compose-weekly', 'business-compose', 'business-setup', 'weekly', 'weekly-empty', 'promotion', 'shop-search', 'preview-waiting', 'preview-received', 'preview-rejected', 'preview-hostname', 'preview-missing-image', 'preview-uncertain'].map(key =>
         [key, execFileSync(process.env.DTRMS_PHP || 'php', ['tests/newsletter-desk.php', key], { encoding: 'utf8' })]));
     for (const width of [320, 1024]) {
         const page = await browser.newPage({ viewport: { width, height: 800 } });
@@ -53,6 +53,7 @@ module.exports = async function newsletterDesk(browser) {
                     const body=execFileSync(process.env.DTRMS_PHP || 'php',['tests/newsletter-desk.php','reuse',JSON.stringify(values)],{encoding:'utf8'});
                     return route.fulfill({contentType:'text/html',body});
                 }
+                if(values.task==='business_idea')return route.fulfill({contentType:'text/html',body:php('business-idea',JSON.stringify(values))});
                 if(values.task==='search')return route.fulfill({contentType:'text/html',body:screens['shop-search']});
                 assert.equal(values.task,'save','No subscriber queue submission is permitted in this fixture');
                 const fixture=staleDraft?'stale':values.replacement==='yes'?'replace':'save';
@@ -134,6 +135,19 @@ module.exports = async function newsletterDesk(browser) {
         await page.goto('https://desk.test/?dtrms_mail=desk&mail_step=compose&weekly_digest=1&preview_fixture=weekly-empty');
         await page.getByText('No eligible approved promotions for the next seven days. Your saved draft is unchanged.').waitFor();
         assert.equal(await page.getByRole('textbox',{name:'Subject line'}).inputValue(),'Earlier plain draft');
+        await page.goto('https://desk.test/?dtrms_mail=desk&mail_step=setup&preview_fixture=business-setup');
+        assert.equal(await page.getByRole('button',{name:'Use this business for email'}).count(),1);
+        await page.goto('https://desk.test/?dtrms_mail=desk&mail_step=compose&preview_fixture=business-compose');
+        await page.getByText('Ideas for Riverside Café',{exact:true}).click();
+        await page.getByRole('textbox',{name:'Real promotion title'}).fill('Cinnamon cake');
+        await page.getByRole('textbox',{name:'Accurate details'}).fill('Freshly baked cinnamon cake.');
+        await page.getByRole('button',{name:'Prepare email draft'}).click();
+        assert.equal(await page.getByRole('textbox',{name:'Subject line'}).inputValue(),'Cinnamon cake');
+        assert.match(await page.getByRole('textbox',{name:'Message'}).inputValue(),/Freshly baked cinnamon cake.*Riverside Café/s);
+        assert.equal(await page.getByRole('checkbox',{name:/replace the saved draft/i}).count(),1);
+        assert.equal(await page.getByRole('button',{name:/test|queue/i}).count(),0);
+        assert.equal(savePosts+mockMail+queuePosts,0);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         await page.goto('https://desk.test/?dtrms_mail=desk&mail_step=compose');
         const starter=page.locator('details[data-dm-starter]');
         const subject=page.getByRole('textbox',{name:'Subject line'});
