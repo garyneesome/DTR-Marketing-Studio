@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.138
+Stable tag: 0.275.139
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.139: Separate Buffer/phone publishing method preferences for each business, precise health checks of saved social accounts, no automatic scheduling for unmatched preferences.
 0.275.138: Business-specific verified Buffer account choices, matching live account suggestions, explicit selection for missing or unmatched destinations, and scoped batch account/time reuse.
 0.275.137: Active-business campaign browsing, clear older-business labels and explicit access, legacy branding snapshots before changing defaults, retained urgent publishing checks.
 0.275.136: Easy access to business campaign ideas on Today and Dex, free-text local idea routing, custom platform preferences, verified details carried into all selected formats, and updated integrated help.

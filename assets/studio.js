@@ -753,22 +753,22 @@ function calendarPage(){
  const days=Array.from({length:7},(_,i)=>{const d=new Date(start);d.setDate(d.getDate()+i);return d;});
  return panel('Your next publishing action',`${calendarCampaignPicker()}${!known?'<p>Load complete publishing records before scheduling another post. This checks saved receipts without sending content.</p>'+btn('Load publishing records','calendar-load','primary',calendarBusy?'disabled':''):next?`<h3>${e(M.publishingReceiptNeedsCheck(next)&&['scheduled','sending'].includes(next.status)?'Check scheduled post status':pubLabels[next.status])}: ${e(next.kind)}</h3><p>${e(next.campaignName)} · ${e(pubAdvice[next.status])}</p>${calendarNextAction(next)}`:'<p>No outstanding publishing decisions in the loaded records. Review scheduled dates or campaign results.</p>'}<p role="status">${e(calendarError||(calendarBusy?'Checking your publishing records…':calendarLoaded?'Saved records loaded. Live status is checked only when you request it.':''))}</p>${calendarBulkButton()}${calendarLoaded?btn('Reload saved records','calendar-load','quiet',calendarBusy?'disabled':''):''}${calendarLimited?'<p>Showing the latest 250 recorded attempts. Older posts can still be checked in Buffer.</p>':''}`,'ms-guide')+smartSchedulePanel()+`<div class="ms-grid">${[['Check publication',attention.length,'check','orange'],['Ready to publish',ready.length,'ready','green'],['Review drafts',drafts.length,'review','teal'],['Scheduled / sending',scheduled.length,'scheduled','blue'],['Published / marked',sent.length,'published','teal']].map(([name,n,k,color])=>tile(name,known?String(n):'—','▦','calendar-filter:'+k,color)).join('')}</div>`+panel('Publishing calendar',`<details><summary>About publishing dates</summary><p>Dates use your device time zone. Suggested days are plans, not scheduled posts. Confirmed Buffer times and manual publication records are labelled separately. Items without a date are listed below.</p></details><div class="ms-links">${btn('Previous week','calendar-week:-1')}${btn('This week','calendar-week:0')}${btn('Next week','calendar-week:1')}</div><div class="ms-calendar-days">${days.map(d=>{const day=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');const entries=rows.filter(r=>(M.localDay(r.due)||r.manualPublishedOn||r.suggested)===day);return '<section><h3>'+e(d.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}))+'</h3>'+(entries.length?entries.map(r=>'<div class="ms-cal-entry">'+calendarPreview(r)+'<p><strong>'+e(r.kind)+'</strong><br>'+e(r.due?new Date(r.due).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):r.manualPublishedOn?'Recorded manually':'Suggested day — not scheduled')+' · '+e(pubLabels[r.status])+'</p></div>').join(''):'<small>No planned or confirmed posts</small>')+'</section>';}).join('')}</div>`)+panel('Publishing work list',`<div class="ms-links">${btn('Needs action','calendar-filter:priority',calendarFilter==='priority'?'primary':'quiet')}${btn('Check publication','calendar-filter:check',calendarFilter==='check'?'primary':'quiet')}${btn('Ready','calendar-filter:ready',calendarFilter==='ready'?'primary':'quiet')}${btn('Review drafts','calendar-filter:review',calendarFilter==='review'?'primary':'quiet')}${btn('All posts','calendar-filter:all',calendarFilter==='all'?'primary':'quiet')}${btn('Scheduled','calendar-filter:scheduled',calendarFilter==='scheduled'?'primary':'quiet')}${btn('Reminders','calendar-filter:manual',calendarFilter==='manual'?'primary':'quiet')}${btn('Published','calendar-filter:published',calendarFilter==='published'?'primary':'quiet')}</div><p role="status">${known?visible.length+' post'+(visible.length===1?'':'s')+' in this view':'Publishing records not fully checked'}</p>${visible.length?visible.map(calendarRow).join(''):'<p>No posts in this view.</p>'}<p class="ms-muted">Older publishing attempts created before the calendar are added when you reopen their scheduling receipt for the same account. Never reschedule to check whether a post was published.</p><p><a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer">Open Buffer to view all posts, change dates or cancel ↗</a></p>`)+`<details class="ms-panel ms-support-tools" data-tool-group="calendar-tools"><summary>Publishing tools & results</summary><p>Connect Buffer if you want server-side scheduling. No post is sent during setup.</p>${btn('Connect or check Buffer','pub-setup','quiet')}<p>Use actual platform reports to measure results.</p>${btn('Open campaign performance','nav:performance','quiet')}</details>`;
 }
-function preferredPublishRoute(d){
- const preference=M.publishingPreference(d?.kind,state.publishingPrefs);
+function preferredPublishRoute(d,x){
+ const preference=M.publishingPreference(d?.kind,M.businessPublishingMethods(state,x));
  if(preference==='Remind me later')return 'choose';
  if(preference==='Use my phone')return 'phone';
  if(preference==='Schedule through Buffer')return 'server';
  return 'choose';
 }
 function preferredPublishButton(x,d,label='Publish this post'){
- const arg=x.id+'|'+d.id,route=preferredPublishRoute(d);
+ const arg=x.id+'|'+d.id,route=preferredPublishRoute(d,x);
  if(route==='phone')return btn('Share on my phone','preferred-publish:'+arg,'primary')+btn('Other publishing methods','publish-choice:'+arg,'quiet');
  if(route==='server')return btn('Publish with Buffer','preferred-publish:'+arg,'primary')+btn('Other publishing methods','publish-choice:'+arg,'quiet');
  return btn(label,'publish-choice:'+arg,'primary');
 }
 async function openPreferredPublishing(arg){
  const [cid,did]=arg.split('|'),x=state.campaigns.find(z=>z.id===cid),d=x?.drafts.find(z=>z.id===did);if(!d||!await close())return;
- const route=preferredPublishRoute(d);
+ const route=preferredPublishRoute(d,x);
  if(route==='phone'){await phonePrepareShare(did,cid);return;}
  if(route==='server'&&!M.manualReminder(d)){current=cid;show('Checking your post','<p role="status">Checking existing publishing records…</p>',btn('Cancel','close'),{lesson:false,simpleGuide:true});if(await freshPublishingChoice(cid,did,'server'))await phoneStartScheduling(arg,true);return;}
  await publishingChoice(arg);
@@ -3262,7 +3262,7 @@ function dexPublishChoice(x,d){return btn('Choose how to publish '+d.kind,'publi
 function flowPublishAction(x,d,label){
  const arg=x.id+'|'+d.id;
  if(isWeeklyDexGroup(d.batchLabel))return dexPublishChoice(x,d);
- if(front&&preferredPublishRoute(d)!=='choose')return preferredPublishButton(x,d,label);
+ if(front&&preferredPublishRoute(d,x)!=='choose')return preferredPublishButton(x,d,label);
  if(d.crossBatch)return btn(label,'flow-quick-publish:'+arg,'primary')+(front?btn('Other publishing methods','publish-choice:'+arg,'quiet'):'');
  return btn(label,'publish-choice:'+arg,'primary');
 }
@@ -3465,7 +3465,7 @@ async function publishingChoice(arg,expectedHandoff='',source=''){
  if(details)details.addEventListener('toggle',async()=>{if(!details.open||details.dataset.loading)return;details.dataset.loading='yes';try{const v=await calendarPreviewData({dataset:{campaign:cid,draft:did}});if(modal!==ref)return;const img=root.querySelector('#ms-handoff-image'),status=root.querySelector('#ms-handoff-preview-status');if(v.image){img.src=v.image;img.hidden=false;}status.textContent=v.image?'Saved artwork preview':'No saved artwork preview available.';}catch{if(modal===ref){root.querySelector('#ms-handoff-preview-status').textContent='Artwork unavailable. Close and reopen this section to retry.';delete details.dataset.loading;}}});
  return;
  }
- const methods=M.publishingMethods(d,calendarRecords,cid,true,calendarLimited),preference=M.publishingPreference(d.kind,state.publishingPrefs),reminder=M.manualReminder(d);
+ const methods=M.publishingMethods(d,calendarRecords,cid,true,calendarLimited),preference=M.publishingPreference(d.kind,M.businessPublishingMethods(state,x)),reminder=M.manualReminder(d);
  const bufferReady=methods.server&&(!front||bufferConfigured===true),bufferSetup=front&&bufferConfigured===false;
  const recommended=reminder||preference==='Remind me later'?'Remind me later':bufferReady&&preference!=='Use my phone'?'Schedule through Buffer':'Use my phone';
  const inDexGroup=view==='batch'&&activeBatch===d.batchId&&isWeeklyDexGroup(d.batchLabel);
@@ -3504,7 +3504,7 @@ async function cancelManualPlan(arg){
 }
 function publishingPreferencesForm(){
  const names=[['instagram','Instagram'],['facebook','Facebook'],['tiktok','TikTok / short video'],['story','Stories']];
- return `<form id="ms-publishing-preferences"><p>Choose the method to recommend for each platform. You always confirm the actual publishing action.</p>${names.map(([key,label])=>select(label,key,M.publishingPreferenceOptions,M.publishingPreference(Object.keys(M.publishingPlatformKeys).find(k=>M.publishingPlatformKeys[k]===key),state.publishingPrefs))).join('')}${submit('Save publishing preferences')}</form>`;
+ return `<form id="ms-publishing-preferences"><p>Choose the method to recommend for each platform for this business. You always confirm the actual publishing action.</p>${names.map(([key,label])=>select(label,key,M.publishingPreferenceOptions,M.publishingPreference(Object.keys(M.publishingPlatformKeys).find(k=>M.publishingPlatformKeys[k]===key),M.businessPublishingMethods(state)))).join('')}${submit('Save publishing preferences')}</form>`;
 }
 // A receipt can finish one post while another in the same group still needs attention.
 function completionCheck(x,d){
@@ -3837,17 +3837,17 @@ async function saveCrossMultiple(f){
 // Reuse has already been approved and saved. Respect an explicit phone preference
 // without another method picker; Buffer still requires an explicit final submit.
 async function continueReusedPost(x,d,prepared=null){
- const arg=x.id+'|'+d.id,method=M.publishingPreference(d.kind,state.publishingPrefs);
- if(front&&preferredPublishRoute(d)==='phone'){await phonePrepareShare(d.id,x.id);return;}
- if(M.publishingMethods(d,calendarRecords,x.id,calendarLoaded,calendarLimited).server&&method!=='Use my phone'&&method!=='Remind me later'){await phoneStartScheduling(arg,true,prepared);return;}
+ const arg=x.id+'|'+d.id,method=M.publishingPreference(d.kind,M.businessPublishingMethods(state,x));
+ if(front&&preferredPublishRoute(d,x)==='phone'){await phonePrepareShare(d.id,x.id);return;}
+ if(M.publishingMethods(d,calendarRecords,x.id,calendarLoaded,calendarLimited).server&&method!=='Use my phone'&&method!=='Remind me later'&&(!state.businessProfile||method==='Schedule through Buffer')){await phoneStartScheduling(arg,true,prepared);return;}
  await publishingChoice(arg);
 }
 async function flowQuickPublish(arg){
  const [cid,did]=arg.split('|'),x=state.campaigns.find(z=>z.id===cid),d=x?.drafts.find(z=>z.id===did);
  if(!d||!await close())return;
- const method=M.publishingPreference(d.kind,state.publishingPrefs);
- if(preferredPublishRoute(d)==='phone'){await phonePrepareShare(did,cid);return;}
- if(d.crossBatch&&M.publishingMethods(d,calendarRecords,cid,calendarLoaded,calendarLimited).server&&method!=='Use my phone'&&method!=='Remind me later')await phoneStartScheduling(arg,true);
+ const method=M.publishingPreference(d.kind,M.businessPublishingMethods(state,x));
+ if(preferredPublishRoute(d,x)==='phone'){await phonePrepareShare(did,cid);return;}
+ if(d.crossBatch&&M.publishingMethods(d,calendarRecords,cid,calendarLoaded,calendarLimited).server&&method!=='Use my phone'&&method!=='Remind me later'&&(!state.businessProfile||method==='Schedule through Buffer'))await phoneStartScheduling(arg,true);
  else await publishingChoice(arg);
 }
 async function crossPlatformTarget(kind){
@@ -4853,7 +4853,7 @@ function launchProgress(){
  const p=state.launchSetup||{};
  return {step:['business','brand','appearance','channels','social','email','finish'].includes(p.step)?p.step:'business',
   social:p.social===true,email:p.email===true,done:p.done===true,paused:p.paused===true,
-  socialMode:['buffer','phone'].includes(p.socialMode)?p.socialMode:''};
+  socialMode:M.savedBusinessPublishing(state)?.mode??(['buffer','phone'].includes(p.socialMode)?p.socialMode:'')};
 }
 const launchLink=(label,href,style='quiet')=>'<a class="ms-btn '+style+'" href="'+e(href)+'" target="_blank" rel="noopener noreferrer">'+e(label)+' ↗</a>';
 let launchAccounts=null,launchMail=null;
@@ -4938,13 +4938,15 @@ async function setupHealthBuffer(){
   const {organizations}=await request('dtrms_pub_orgs',{});
   if(modal!==ref)return;
   if(!Array.isArray(organizations))throw Error('Buffer workspaces unavailable');
-  if(organizations.length>1)checked.live={status:'choose',workspaces:organizations.length};
+  const saved=M.savedBufferBusiness(state);
+  if(saved&&!organizations.some(o=>o.id===saved.org))checked.live=M.checkSavedBusinessChannels(state,organizations,[]);
+  else if(!saved&&organizations.length>1)checked.live={status:'choose',workspaces:organizations.length};
   else if(!organizations.length)checked.live={status:'success',usable:0};
   else{
-   const {channels}=await request('dtrms_pub_channels',{org:organizations[0].id});
+   const {channels}=await request('dtrms_pub_channels',{org:saved?saved.org:organizations[0].id});
    if(modal!==ref)return;
    if(!Array.isArray(channels))throw Error('Buffer accounts unavailable');
-   checked.live={status:'success',usable:channels.filter(ch=>['facebook','instagram','tiktok'].includes(ch.service)&&(pubDelivery(ch)==='automatic'||ch.hasActiveMemberDevice)).length};
+   checked.live=saved?M.checkSavedBusinessChannels(state,organizations,channels):{status:'success',usable:channels.filter(ch=>['facebook','instagram','tiktok'].includes(ch.service)&&(pubDelivery(ch)==='automatic'||ch.hasActiveMemberDevice)).length};
   }
  }catch{checked.live={status:'error'};}
  finally{if(modal===ref)setupHealthDraw(checked,false,checked.live?.status==='error'?'Could not confirm the connection. Check it again when ready.':'Buffer account check complete. Nothing scheduled.');}
@@ -5114,12 +5116,12 @@ async function launchBrandSave(f,d){
  }catch(ex){if(modal===ref)launchStatus(ex.message+' Your previous workspace remains unchanged. Choose Keep existing branding and try again.');return;}
  finally{mediaSaving=false;if(f.isConnected)lockMediaForm(f,false);}
  if(modal!==ref)return;
- const first=!state.businessProfile&&!state.welcome,previous=launchProgress();
+ const first=!state.businessProfile&&!state.welcome,previous=launchProgress(),oldScope=M.bufferBusinessKey(state);
  state.campaigns=M.snapshotLegacyCampaigns(state);campaignPicker='';campaignFilter='all';launchAccounts=null;state.businessProfile=M.businessProfile({id:profile.id,label:custom});state.brand=name;state.defaultLogoId=logo;state.splashArtworkId=splash;state.defaultPromotionUrl=site;state.sourceWebsite=source;
  if(d.applyPreset){state.studioTheme=look.theme;state.creationDefaults=look.creative;state.splashBackground=look.splash;}
  else if(d.splashMode==='starter'&&!splashFile)state.splashBackground=look.splash;
  launchBusinessDraft=null;launchBrandDraft=null;launchLookDraft=null;
- await launchSaveStep('channels',first?{social:true,email:true,done:false}:{social:previous.social,email:previous.email,done:false});
+ const sameScope=M.bufferBusinessKey(state)===oldScope;await launchSaveStep('channels',first?{social:true,email:true,done:false,socialMode:''}:{social:previous.social,email:previous.email,done:false,socialMode:sameScope?previous.socialMode:M.savedBusinessPublishing(state)?.mode||''});
 }
 async function launchBufferCheck(f=null,d={},organization=''){
  if(modal?.launchStep!=='social'||publishingBusy)return;
@@ -5455,9 +5457,15 @@ case 'launch-step':await launchNavigate(arg);break;
 case 'launch-buffer-check':await launchBufferCheck();break;
 case 'launch-mail-check':await launchCheckMail();break;
 case 'launch-social':if(modal?.launchStep==='social'&&['','phone','buffer'].includes(arg)&&!publishingBusy&&(!arg||arg==='phone'||launchAccounts?.rows?.some(ch=>pubDelivery(ch)==='automatic'||ch.hasActiveMemberDevice))){const p=launchProgress();
- if(arg){const chosen=arg==='buffer'?chosenLaunchAccounts():[];if(arg==='buffer'&&!chosen.length){launchStatus('Choose at least one social account for this business first.');break;}if(arg==='buffer')state.bufferBusinessAccounts=M.rememberBufferBusiness(state,launchAccounts.org,launchAccounts.orgs.find(o=>o.id===launchAccounts.org)?.name,chosen);else if(arg==='phone')state.bufferBusinessAccounts=M.rememberBufferBusiness(state,'','',[]);const prefs={...state.publishingPrefs},keys=arg==='phone'?['facebook','instagram','tiktok']:chosen.map(ch=>ch.service);
- for(const k of keys)if(!prefs[k]||prefs[k]==='Ask me each time')prefs[k]=arg==='phone'?'Use my phone':'Schedule through Buffer';
- state.publishingPrefs=prefs;}
+ const chosen=arg==='buffer'?chosenLaunchAccounts():[];
+ if(arg==='buffer'&&!chosen.length){launchStatus('Choose at least one social account for this business first.');break;}
+ if(arg==='buffer')state.bufferBusinessAccounts=M.rememberBufferBusiness(state,launchAccounts.org,launchAccounts.orgs.find(o=>o.id===launchAccounts.org)?.name,chosen);
+ else if(arg==='phone')state.bufferBusinessAccounts=M.rememberBufferBusiness(state,'','',[]);
+ const prefs={};
+ if(arg==='phone')for(const k of ['facebook','instagram','tiktok','story'])prefs[k]='Use my phone';
+ if(arg==='buffer')for(const ch of chosen)prefs[ch.service]='Schedule through Buffer';
+ if(state.businessProfile)state.businessPublishingSettings=M.rememberBusinessPublishing(state,arg,prefs);
+ else state.publishingPrefs={...state.publishingPrefs,...prefs};
  await launchSaveStep(p.email?'email':'finish',{socialMode:arg});}break;
 case 'launch-pause':await launchLeave(false);break;case 'launch-finish':await launchLeave(true);break;
 case 'onboarding-start':startOnboarding();break;case 'onboarding-next':onboardingNext();break;case 'onboarding-finish':onboardingFinish();break;case 'setup-load':setupLoad();break;case 'setup-provider':if(setupData)setupForm(arg);else setupLoad(arg);break;case 'setup-default-model':resetSetupModel();break;case 'setup-provider-allowance':useProviderAllowance();break;case 'setup-models':setupModels();break;case 'setup-test':setupTest(arg);break;case 'setup-generation':setupTest(arg,true);break;case 'welcome':welcome();break;
@@ -5583,7 +5591,7 @@ show(ready?'Post approved and saved':'Draft saved for later',`<p>${ready?'Your a
 case 'ms-experiment-form':{if(!x||modal?.experimentCampaign!==x.id||!modal.experimentBaseline||!d.action.trim())return;x.experiment={baseline:modal.experimentBaseline,action:d.action.trim().slice(0,1000),created:M.today()};close(true);change();break;}
 case 'ms-measurement-form':{const error=validMeasurement(d);if(error||!d.label.trim()||!M.measured(d)){studioAlert(error||'Enter a label and at least one measured figure.');return;}if(!Array.isArray(x.measurements))x.measurements=[];const old=x.measurements.find(r=>r.id===modal.measurementId);if(!old&&x.measurements.length>=100){studioAlert('Result limit reached.');return;}if(old)Object.assign(old,{...d,complete:d.complete||''});else x.measurements.push({...d,complete:d.complete||'',id:M.id()});close(true);change();break;}
 case 'ms-setup-form':setupSave(f,d);break;
-case 'ms-results-form':{const error=validMeasurement(d);if(error||(d.target!==''&&(M.metric(d.target)===null||!Number.isInteger(Number(d.target))||!['views','clicks','conversions'].includes(d.targetMetric)))){studioAlert(error||'Choose a target metric and a valid whole-number target.');return;}x.results={...d,complete:d.complete||''};delete f.dataset.edited;if(guidedHere('review'))await confirmedChange(()=>guide(M.steps.find(s=>s.id==='review')));else await change();break;}case 'ms-website-preferences':{if(busy||dirty||err)return;const raw=String(d.sourceWebsite||'').trim(),base=M.websiteBase(raw);if(raw&&!base){studioAlert('Enter a public HTTPS WordPress website address.');return;}state.sourceWebsite=base;delete f.dataset.edited;await confirmedChange(()=>show('Website address saved','<p>The importer will use this address next time.</p>',btn('Done','close','primary'),{lesson:false,simpleGuide:true}));break;}case 'ms-creation-preferences':{if(busy||dirty||err)return;state.campaigns=M.snapshotLegacyCampaigns(state);state.creationDefaults=M.creationDefaults({...d,platforms:new FormData(f).getAll('platform'),videoStyle:window.DTRMSMusic?.styles.includes(d.videoStyle)?d.videoStyle:'Liquid Chrome'});delete f.dataset.edited;await change();break;}case 'ms-publishing-preferences':{state.publishingPrefs={};for(const key of ['instagram','facebook','tiktok','story'])state.publishingPrefs[key]=M.publishingPreference(Object.keys(M.publishingPlatformKeys).find(k=>M.publishingPlatformKeys[k]===key),d);delete f.dataset.edited;await confirmedChange(()=>show('Publishing preferences saved','<p>Your preferred method will be suggested next time. No post has been sent.</p>',btn('Done','close','primary'),{lesson:false,simpleGuide:true}));break;}case 'ms-install-icon':await saveInstallIcon(f,d);break;case 'ms-splash-form':await saveSplashArtwork(f,ev.submitter?.value==='remove');break;case 'ms-logo-upload':await saveLibraryLogo(f,d);break;case 'ms-settings-form':{if(d.brand!==state.brand||d.defaultLogoId!==state.defaultLogoId)state.campaigns=M.snapshotLegacyCampaigns(state);state.brand=d.brand;state.defaultLogoId=M.mediaCatalogue(state).some(r=>r.kind==='Logo'&&r.id===d.defaultLogoId)?d.defaultLogoId:'';state.studioTheme={accent:studioColour(d.accent),background:studioColour(d.background,'#f1f5f9'),text:studioColour(d.textColour,'#162333'),sections:d.sections==='brand'?'brand':'sections'};if(await change())updateInstallAppearance();break;}}});
+case 'ms-results-form':{const error=validMeasurement(d);if(error||(d.target!==''&&(M.metric(d.target)===null||!Number.isInteger(Number(d.target))||!['views','clicks','conversions'].includes(d.targetMetric)))){studioAlert(error||'Choose a target metric and a valid whole-number target.');return;}x.results={...d,complete:d.complete||''};delete f.dataset.edited;if(guidedHere('review'))await confirmedChange(()=>guide(M.steps.find(s=>s.id==='review')));else await change();break;}case 'ms-website-preferences':{if(busy||dirty||err)return;const raw=String(d.sourceWebsite||'').trim(),base=M.websiteBase(raw);if(raw&&!base){studioAlert('Enter a public HTTPS WordPress website address.');return;}state.sourceWebsite=base;delete f.dataset.edited;await confirmedChange(()=>show('Website address saved','<p>The importer will use this address next time.</p>',btn('Done','close','primary'),{lesson:false,simpleGuide:true}));break;}case 'ms-creation-preferences':{if(busy||dirty||err)return;state.campaigns=M.snapshotLegacyCampaigns(state);state.creationDefaults=M.creationDefaults({...d,platforms:new FormData(f).getAll('platform'),videoStyle:window.DTRMSMusic?.styles.includes(d.videoStyle)?d.videoStyle:'Liquid Chrome'});delete f.dataset.edited;await change();break;}case 'ms-publishing-preferences':{const prefs={};for(const key of ['instagram','facebook','tiktok','story'])prefs[key]=M.publishingPreference(Object.keys(M.publishingPlatformKeys).find(k=>M.publishingPlatformKeys[k]===key),d);if(state.businessProfile)state.businessPublishingSettings=M.rememberBusinessPublishing(state,M.publishingModeForPrefs(prefs),prefs);else state.publishingPrefs=prefs;delete f.dataset.edited;await confirmedChange(()=>show('Publishing preferences saved','<p>Your preferred method will be suggested next time. No post has been sent.</p>',btn('Done','close','primary'),{lesson:false,simpleGuide:true}));break;}case 'ms-install-icon':await saveInstallIcon(f,d);break;case 'ms-splash-form':await saveSplashArtwork(f,ev.submitter?.value==='remove');break;case 'ms-logo-upload':await saveLibraryLogo(f,d);break;case 'ms-settings-form':{if(d.brand!==state.brand||d.defaultLogoId!==state.defaultLogoId)state.campaigns=M.snapshotLegacyCampaigns(state);state.brand=d.brand;state.defaultLogoId=M.mediaCatalogue(state).some(r=>r.kind==='Logo'&&r.id===d.defaultLogoId)?d.defaultLogoId:'';state.studioTheme={accent:studioColour(d.accent),background:studioColour(d.background,'#f1f5f9'),text:studioColour(d.textColour,'#162333'),sections:d.sections==='brand'?'brand':'sections'};if(await change())updateInstallAppearance();break;}}});
 root.addEventListener('keydown',async ev=>{if(root.querySelector('.ms-confirm-dialog'))return;if(ev.target.id==='ms-campaign-search'&&ev.key==='Enter'){ev.preventDefault();ev.target.blur();return;}if(ev.target.id==='ms-help-search'&&ev.key==='Enter'&&!ev.isComposing){ev.preventDefault();if(helpQuery.trim())openHelpAnswer();return;}if(!modal)return;if(ev.key==='Escape'){ev.preventDefault();if(websiteQuickLook){closeWebsiteQuickLook();return;}void dismissStudioModal();}if(ev.key==='Tab'){const dialog=root.querySelector('#ms-modal .ms-dialog');if(!dialog)return;const nodes=[...dialog.querySelectorAll('button,input,select,textarea,a[href],summary,[tabindex],audio[controls],video[controls]')].filter(el=>!el.disabled&&el.tabIndex>=0&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden'&&!el.closest('[inert]')&&![...dialog.querySelectorAll('details:not([open])')].some(d=>d.contains(el)&&!d.querySelector(':scope > summary')?.contains(el)));if(!nodes.length){ev.preventDefault();dialog.querySelector('h2')?.focus();return;}const first=nodes[0],last=nodes[nodes.length-1],active=document.activeElement;if(ev.shiftKey&&(active===first||!nodes.includes(active))){ev.preventDefault();last.focus();}else if(!ev.shiftKey&&(active===last||!nodes.includes(active))){ev.preventDefault();first.focus();}}});
 if(front){window.addEventListener('offline',()=>{connectionNote='';status();});window.addEventListener('online',()=>{connectionNote='Connection restored. Retry any interrupted save or action; nothing is published automatically.';status();});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')status();});}
 window.addEventListener('beforeunload',ev=>{if(marketingVoice||busy||dirty||aiBusy||artBusy||mediaSaving||publishingBusy||modal?.shareBusy||modal?.music?.controller||modal?.videoImporting||modal?.footagePreparing||modal?.musicRestoring||modal?.igLoading||modal?.sceneBusy||adviceEdited()||root.querySelector('form[data-edited]')){ev.preventDefault();ev.returnValue='';}});document.addEventListener('visibilitychange',dexRepeatDue);render();if(cfg.launchWizard){const p=launchProgress();if(!p.done&&!p.paused&&(!state.campaigns.length&&!state.welcome||!!state.launchSetup&&!['business','brand','appearance'].includes(p.step)))launchShow();else if(state.campaigns.length)calendarLoad();}else if(guidedSetupActive()){go('setup');setupLoad();}else if(canConfigure?onboarding().stage!=='complete'||(!state.welcome&&!state.campaigns.length):!state.campaigns.length&&!state.welcome)welcome();else if(state.campaigns.length)calendarLoad();startAppUpdates();

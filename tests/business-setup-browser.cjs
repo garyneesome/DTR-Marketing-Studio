@@ -309,7 +309,7 @@ module.exports=async function businessSetup(browser){
  await dialog.getByText('Key saved',{exact:true}).waitFor();
  assert.ok(!requests.slice(beforeHealth).some(a=>['dtrms_pub_orgs','dtrms_pub_channels','dtrms_save'].includes(a)));
  await dialog.locator('.ms-setup-health-row[data-action="setup-health-action:social"]').click();
- await dialog.getByText('Accounts checked',{exact:true}).waitFor();
+ await dialog.getByText('Select business accounts',{exact:true}).waitFor();
  assert.equal(requests.slice(beforeHealth).filter(a=>a==='dtrms_pub_orgs').length,1);
  assert.equal(requests.slice(beforeHealth).filter(a=>a==='dtrms_pub_channels').length,1);
  assert.ok(!requests.slice(beforeHealth).includes('dtrms_save'));

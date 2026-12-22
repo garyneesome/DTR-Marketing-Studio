@@ -1003,7 +1003,7 @@ console.log('Business import site scope, sector classification, cross-workspace 
  assert.equal(M.setupHealthRows()[0].badge,'Choose business');
  assert.equal(row('social').badge,'Key saved');assert.equal(row('email').badge,'Different business');
  checks.live={status:'success',usable:2};checks.mail.identityMatches=true;
- assert.equal(row('social').badge,'Accounts checked');assert.equal(row('email').badge,'Test confirmed');
+ assert.equal(row('social').badge,'Select business accounts');assert.equal(row('email').badge,'Test confirmed');
  checks.mail.deliveryCheck='accepted';assert.equal(row('email').badge,'Confirm inbox receipt');assert.equal(row('email').kind,'review');
  checks.mail.deliveryCheck='uncertain';assert.equal(row('email').badge,'Check test outcome');
  checks.live={status:'choose',workspaces:2};assert.equal(row('social').badge,'Choose workspace');
@@ -1075,3 +1075,25 @@ console.log('Current business campaign separation and legacy identity snapshot c
  assert.equal(M.currentBusinessCampaign(cafe,x),true);
 }
 console.log('Business-scoped Buffer account suggestions, live matching and old-business preservation passed');
+
+{
+ const cafe={brand:'Riverside Café',businessProfile:{id:'coffee'},launchSetup:{social:true,socialMode:'buffer'},publishingPrefs:{facebook:'Use my phone'}},fb={id:'cafe',service:'facebook',name:'Café Page',type:'page'},ig={id:'ig',service:'instagram',name:'Café Instagram',type:'business'},org=[{id:'one'}];
+ cafe.bufferBusinessAccounts=M.rememberBufferBusiness(cafe,'one','Shared',[fb,ig]);
+ cafe.businessPublishingSettings=M.rememberBusinessPublishing(cafe,'buffer',{facebook:'Schedule through Buffer',instagram:'Schedule through Buffer'});
+ const salon={...cafe,businessProfile:{id:'hair'},brand:'Salon'};
+ salon.businessPublishingSettings=M.rememberBusinessPublishing(salon,'phone',{facebook:'Use my phone'});
+ const cafeCampaign={businessType:'Coffee shop',businessBrand:'Riverside Café'};
+ assert.equal(M.businessPublishingMethods(salon).facebook,'Use my phone');
+ assert.equal(M.businessPublishingMethods(salon,cafeCampaign).facebook,'Schedule through Buffer');
+ assert.deepEqual(M.businessPublishingMethods(salon,{businessType:'Hair & beauty',identity:{name:'Another salon'}}),{});
+ assert.equal(M.businessPublishingMethods({publishingPrefs:{facebook:'Use my phone'}}).facebook,'Use my phone');
+ assert.equal(M.checkSavedBusinessChannels(cafe,org,[fb,ig]).status,'saved-verified');
+ assert.deepEqual(M.checkSavedBusinessChannels(cafe,org,[fb]).missing,['Café Instagram']);
+ assert.equal(M.checkSavedBusinessChannels(cafe,[{id:'different'}],[fb,ig]).status,'saved-missing');
+ assert.equal(M.checkSavedBusinessChannels(cafe,org,[fb,{...ig,type:'profile'}]).status,'saved-missing');
+ assert.equal(M.matchingBusinessChannel(cafe,cafeCampaign,'one','instagram',[{...ig,type:'profile'}]),'');
+ assert.equal(M.checkSavedBusinessChannels(cafe,org,[fb,{...ig,type:'profile',hasActiveMemberDevice:true}]).status,'saved-verified');
+ assert.equal(M.setupHealthRows(cafe,{buffer:true,live:M.checkSavedBusinessChannels(cafe,org,[fb])}).find(r=>r.id==='social').badge,'Saved account missing');
+ assert.equal(M.setupHealthRows(cafe,{buffer:true,live:M.checkSavedBusinessChannels(cafe,org,[fb,ig])}).find(r=>r.id==='social').badge,'Saved accounts checked');
+}
+console.log('Business publishing methods and exact account health verification passed');

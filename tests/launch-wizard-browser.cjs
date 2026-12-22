@@ -128,7 +128,7 @@ module.exports=async function launchWizard(browser){
   await dialog.getByRole('button',{name:'Finish setup'}).click();
   await dialog.getByRole('heading',{name:'You’re ready to create a draft'}).waitFor();
   assert.equal(saved.launchSetup.done,true);
-  if(mode==='social-and-email')assert.deepEqual(saved.publishingPrefs,{facebook:'Schedule through Buffer'});
+  if(mode==='social-and-email')assert.deepEqual(saved.businessPublishingSettings[0].prefs,{facebook:'Schedule through Buffer'});
   assert.equal(JSON.stringify([...seen.values()]).includes('private-fixture-key'),false,'Do not put Buffer credentials into workspace saves');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   if(mode==='social-and-email'){

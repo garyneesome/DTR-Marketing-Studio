@@ -1,8 +1,9 @@
 # DTR Marketing Studio — release acceptance checklist
 
-Candidate: 0.275.138. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. On a physical phone, open Dex from a scrolled Today screen, close it, and confirm you return to the same position. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
+Candidate: 0.275.139. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. On a physical phone, open Dex from a scrolled Today screen, close it, and confirm you return to the same position. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 - Automated regression exercises all eleven business presets, starter branding, saved defaults and Dex draft creation at 320px, 390px and desktop widths; no real publish or send calls. This does not replace actual staging validation.
+- [ ] Switch one business to phone sharing and another to Buffer; verify each campaign receives its own suggested method. Run Check my setup with a previously saved account removed and confirm a warning instead of readiness.
 - [ ] With multiple fictional or staging Buffer channels, select the intended business destinations, switch business, and verify only that business's still-accessible saved account is suggested. Missing destinations must require manual choice; do not schedule.
 - [ ] Change business type on staging with saved campaigns. Confirm older campaigns can still be opened, original draft wording/branding remain unchanged and unresolved older publishing checks remain visible.
 - [ ] From a configured workspace, open Today or ask Dex what to promote, review three ideas, confirm platform defaults and verify the factual detail appears on every draft. Nothing should be published.
