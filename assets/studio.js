@@ -4758,6 +4758,17 @@ function websiteBrandLogo(){
  }).catch(ex=>{websiteLogoPromise=null;throw ex;});
  return websiteLogoPromise;
 }
+function launchReadyMarkup(p){
+ const logo=!!M.validLogoId(state.defaultLogoId),url=launchUrl(state.defaultPromotionUrl);
+ const rows=[
+  ['Business profile','Ready',workspaceBusiness().label,'ready'],
+  ['Brand logo',logo?'Saved':'Optional',logo?'Used in new promotions and Studio.':'You can add a logo later in Help & settings.',logo?'ready':'optional'],
+  ['Website link',url?'Saved':'Add later',url?new URL(url).hostname:'Add a link when creating your first campaign.',url?'ready':'optional'],
+  ['Social media',!p.social?'Not selected':p.socialMode==='phone'?'Phone publishing':p.socialMode==='buffer'&&launchAccounts?.rows?.length?'Accounts checked':p.socialMode==='buffer'?'Recheck accounts':'Setup remaining',!p.social?'Enable it whenever needed.':p.socialMode==='phone'?'Review and share from your phone.':p.socialMode==='buffer'&&launchAccounts?.rows?.length?'Check the destination when scheduling.':'Open social setup before scheduling.',!p.social?'optional':p.socialMode==='phone'||p.socialMode==='buffer'&&launchAccounts?.rows?.length?'ready':'review'],
+  ['Email marketing',!p.email?'Not selected':launchMail?.sending?'Private test needed':'Setup remaining',!p.email?'Add email marketing later.':launchMail?.sending?'Sending limits configured. Check delivery in your own inbox.':'Check signup and sending settings before emailing subscribers.',!p.email?'optional':'review']
+ ];
+ return '<div class="ms-launch-ready"><div class="ms-launch-ready-hero"><span class="ms-eyebrow">YOUR WORKSPACE</span><h3>'+e(defaultBrand())+'</h3><p>You can create drafts now. Check any remaining items before publishing.</p></div>'+rows.map(([title,status,description,kind])=>'<div class="ms-launch-ready-row"><div><strong>'+e(title)+'</strong><small>'+e(description)+'</small></div><span class="ms-launch-ready-badge" data-kind="'+kind+'">'+e(status)+'</span></div>').join('')+'</div><p class="ms-muted">Nothing has been posted or emailed. You can revisit Guided setup at any time.</p>';
+}
 function launchTitle(step){return {business:'Choose your business',brand:'Your brand and website',appearance:'Choose your Studio appearance',channels:'How do you want to promote?',social:'Set up social publishing',email:'Set up email marketing',finish:'Your setup summary'}[step];}
 function launchStatus(text){const target=root.querySelector('[data-launch-status]');if(target)target.textContent=text;}
 function launchNav(next,back){
@@ -4827,7 +4838,7 @@ function launchShow(step=launchProgress().step,autoRead=true){
    '<p class="ms-muted">Opens in a new tab. Return here after saving, then check your settings.</p>'+btn('Recheck email settings','launch-mail-check','quiet')+status;
   footer=launchNav(['Continue to summary','launch-step:finish'],p.social?'social':'channels');
  }else{
-  body='<p>Start with a draft when you’re ready. This setup doesn’t send emails or schedule social posts.</p><div class="ms-launch-card"><ul><li><strong>'+e(defaultBrand())+'</strong> · '+e(workspaceBusiness().label)+' · '+(M.validLogoId(state.defaultLogoId)?'Logo saved':'No default logo')+(state.defaultPromotionUrl?' · Website saved':'')+'</li>'+(p.social?'<li>Social: '+(p.socialMode==='buffer'?'Buffer accounts checked':p.socialMode==='phone'?'Publish from your phone':'Not connected')+'</li>':'')+(p.email?'<li>Email: '+(launchMail?.sending?'Sending limits configured; test your inbox before sending':'Draft and test available; check signup and sending settings')+'</li>':'')+'</ul></div>';
+  body=launchReadyMarkup(p);
   footer=launchNav(['Finish setup','launch-finish'],p.email?'email':p.social?'social':'channels');
  }
  show(launchTitle(step),header+body,footer,{lesson:false,simpleGuide:true,launchStep:step});

@@ -50,6 +50,9 @@ module.exports=async function businessSetup(browser){
  await dialog.getByRole('checkbox',{name:/Email marketing/}).uncheck();
  await dialog.getByRole('button',{name:'Continue',exact:true}).click();
  await dialog.getByRole('heading',{name:'Your setup summary'}).waitFor();
+ assert.equal(await dialog.locator('.ms-launch-ready-row').count(),5);
+ assert.equal(await dialog.locator('.ms-launch-ready-badge[data-kind=optional]').count(),2);
+ assert.equal(await dialog.locator('.ms-launch-ready-badge[data-kind=ready]').count(),3);
  await dialog.getByRole('button',{name:'Finish setup'}).click();
  await dialog.getByRole('heading',{name:'You’re ready to create a draft'}).waitFor();
  await dialog.getByRole('button',{name:'Create a campaign'}).click();

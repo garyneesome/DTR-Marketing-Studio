@@ -40,15 +40,15 @@ $_SERVER['REQUEST_METHOD']='POST';
 $base=sys_get_temp_dir().'/dtr-website-brand-'.uniqid();
 mkdir($base);$GLOBALS['base']=$base;
 $png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
-$file=$base.'/logo.png';$GLOBALS['file']=$file;file_put_contents($file,base64_decode($png));
+$fixtureLogoPath=$base.'/logo.png';$GLOBALS['file']=$fixtureLogoPath;file_put_contents($fixtureLogoPath,base64_decode($png));
 try{
     try{DTRMS_Website_Brand::logo();throw new RuntimeException('Missing response');}
     catch(WebsiteReply $e){check($e->getCode()===200&&$e->data['data']==='data:image/png;base64,'.$png,'Valid local logo not read');}
     $outside=tempnam(sys_get_temp_dir(),'dtr-outside-');file_put_contents($outside,base64_decode($png));$GLOBALS['file']=$outside;
     try{DTRMS_Website_Brand::logo();throw new RuntimeException('Missing response');}
     catch(WebsiteReply $e){check($e->getCode()===404,'File outside uploads exposed');}
-    unlink($outside);$GLOBALS['file']=$file;file_put_contents($file,'not an image');
+    unlink($outside);$GLOBALS['file']=$fixtureLogoPath;file_put_contents($fixtureLogoPath,'not an image');clearstatcache();
     try{DTRMS_Website_Brand::logo();throw new RuntimeException('Missing response');}
     catch(WebsiteReply $e){check($e->getCode()===400,'Invalid logo accepted');}
-}finally{unlink($file);rmdir($base);}
+}finally{unlink($fixtureLogoPath);rmdir($base);}
 echo "Website branding discovery: published local links, private attachment exclusion, bounded local logo preview and invalid file rejection passed\n";

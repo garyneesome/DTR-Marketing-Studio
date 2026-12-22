@@ -50,7 +50,7 @@ final class DTRMS_Website_Brand {
         nocache_headers();
         $id=self::logo_id();
         $uploads=wp_get_upload_dir();
-        $base=realpath($uploads['basedir']??'');
+        $base=!empty($uploads['basedir'])?realpath($uploads['basedir']):false;
         $path=$id?get_attached_file($id,true):'';
         $file=is_string($path)&&$path!==''?realpath($path):false;
         if (!$base||!$file||strpos($file,rtrim($base,DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR)!==0||!is_file($file)||!is_readable($file)||filesize($file)>DTRMS_Media::MAX_IMAGE) wp_send_json_error(['message'=>'The website logo is not available locally. Upload your own or use a starter design.'],404);
