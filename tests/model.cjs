@@ -1097,3 +1097,23 @@ console.log('Business-scoped Buffer account suggestions, live matching and old-b
  assert.equal(M.setupHealthRows(cafe,{buffer:true,live:M.checkSavedBusinessChannels(cafe,org,[fb,ig])}).find(r=>r.id==='social').badge,'Saved accounts checked');
 }
 console.log('Business publishing methods and exact account health verification passed');
+
+{
+ const prior={brand:'Dark Trooper Recordings',choiceLibrary:{goal:['100 release clicks'],audience:['Underground fans']},campaigns:[]};
+ const seeded=M.seedLegacyBusinessChoices(prior);
+ const cafe={...prior,businessProfile:{id:'coffee'},brand:'Riverside Café',businessChoiceLibraries:seeded};
+ const cScope=M.businessChoiceScope(cafe);
+ assert.deepEqual(M.savedChoiceLibrary(cafe,cScope),{});
+ const next=M.withBusinessChoice(cafe,cScope,'goal','30 table visits');
+ cafe.businessChoiceLibraries=M.saveBusinessChoiceLibrary(cafe,cScope,next.library);
+ assert.deepEqual(M.savedChoiceLibrary(cafe,cScope).goal,['30 table visits']);
+ const dtr={...cafe,businessProfile:{id:'dtr'},brand:'Dark Trooper Recordings'};
+ assert.deepEqual(M.savedChoiceLibrary(dtr).goal,['100 release clicks']);
+ assert.equal(M.withBusinessChoice(cafe,cScope,'goal','30 TABLE VISITS').added,false);
+ assert.deepEqual(prior.choiceLibrary.goal,['100 release clicks']);
+ cafe.campaigns=[{id:'good',businessType:'Coffee shop',businessBrand:'Riverside Café',identity:{name:'Café'}},{id:'other',businessType:'Coffee shop',businessBrand:'Different Café',identity:{name:'Other Café'}},{id:'dtr',businessType:'Dark Trooper Recordings',identity:{name:'DJ alias'}}];
+ assert.deepEqual(M.identityCampaignsForBusiness(cafe).map(c=>c.id),['good']);
+ assert.deepEqual(M.identityCampaignsForBusiness({...dtr,campaigns:cafe.campaigns}).map(c=>c.id),['dtr']);
+ assert.deepEqual(M.savedChoiceLibrary(cafe,M.businessChoiceScope(cafe,cafe.campaigns[2])).goal,['100 release clicks']);
+}
+console.log('Business dropdown memories, preserved earlier answers and scoped identity reuse checks passed');

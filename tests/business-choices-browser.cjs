@@ -1,0 +1,68 @@
+const assert=require('node:assert/strict'),path=require('node:path'),M=require('../assets/model.js');
+module.exports=async function businessChoices(browser){
+ const origin='https://business-choices.test',page=await browser.newPage({viewport:{width:390,height:844}}),errors=[],requests=[];
+ page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));
+ const prior={brand:'Dark Trooper Recordings',choiceLibrary:{audience:['Independent UK DJ tutors'],goal:['100 release clicks']},campaigns:[]};
+ const date=M.offsetDate(M.today(),3);
+ const cafe={...M.normalize(M.newCampaign({name:'Cafe menu',businessType:'Coffee shop',businessBrand:'Riverside Café',type:'Menu highlight',date,identity:{name:'Riverside Café',theme:'Warm café'}})),id:'cafe'};
+ const dtr={...M.normalize(M.newCampaign({name:'Older mix',businessType:'Dark Trooper Recordings',businessBrand:'Dark Trooper Recordings',type:'Music release',date,identity:{name:'DJ alias',theme:'Jungle green'}})),id:'dtr'};
+ let saved={...prior,revision:0,welcome:true,launchSetup:{done:true},brand:'Riverside Café',businessProfile:{id:'coffee',label:'Coffee shop'},businessChoiceLibraries:M.seedLegacyBusinessChoices(prior),campaigns:[cafe,dtr],creationDefaults:M.businessCreationDefaults({id:'coffee'})};
+ await page.route(origin+'/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
+ await page.route(origin+'/ajax',route=>{
+  const p=new URLSearchParams(route.request().postData()),a=p.get('action');requests.push(a);let data={};
+  assert.ok(!a?.includes('send')&&a!=='dtrms_pub_schedule'&&a!=='dtrms_ai');
+  if(a==='dtrms_save'){saved=JSON.parse(p.get('state'));saved.revision++;data={revision:saved.revision};}
+  if(a==='dtrms_pub_calendar')data={items:[],limited:false};
+  return route.fulfill({json:{success:true,data}});
+ });
+ const open=async()=>{await page.goto(origin+'/');await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved})=>{window.DTRMS={front:true,launchWizard:true,canConfigure:true,sessionUser:61,ajax:origin+'/ajax',nonce:'fixture',state:saved};},{origin,saved});for(const n of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+n+'.js')});};
+ const nav=page.getByRole('navigation',{name:'Mobile navigation'}),dialog=page.getByRole('dialog');
+ const freshForm=async()=>{await nav.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:/New campaign/}).click();await dialog.getByRole('heading',{name:'What are we promoting?'}).waitFor();};
+ await open();await freshForm();
+ const goal=dialog.locator('[data-choice-key=goal]');
+ assert.ok(!(await goal.locator('option').allTextContents()).includes('100 release clicks'));
+ assert.equal(await dialog.locator('[data-multi-value][value="Independent UK DJ tutors"]').count(),0);
+ await dialog.getByText('Business branding (optional)',{exact:true}).click();
+ assert.equal(await dialog.locator('[name=identitySource] option[value=dtr]').count(),0);
+ assert.equal(await dialog.locator('[name=identitySource] option[value=cafe]').count(),1);
+ await goal.locator('[data-choice-picker]').selectOption('__custom__');
+ await goal.locator('[name=goal]').fill('30 breakfast bookings');
+ await goal.getByRole('button',{name:'Remember this answer for next time'}).click();
+ await page.locator('.ms-confirm-dialog [data-confirm-yes]').click();
+ await page.waitForFunction(()=>document.querySelector('[data-choice-key=goal] [data-choice-picker]')?.value==='30 breakfast bookings');
+ assert.deepEqual(M.savedChoiceLibrary(saved).goal,['30 breakfast bookings']);
+ assert.deepEqual(saved.choiceLibrary.goal,['100 release clicks']);
+ assert.equal(saved.campaigns.length,2);
+ const audience=dialog.locator('[data-multi-key=audience]');
+ await audience.locator('[data-multi-custom]').fill('Local breakfast regulars');
+ await audience.locator('[data-multi-remember]').check();
+ await audience.getByRole('button',{name:'Add answer',exact:true}).click();
+ const audienceSave=page.waitForResponse(r=>r.url()===origin+'/ajax'&&new URLSearchParams(r.request().postData()).get('action')==='dtrms_save');
+ await page.locator('.ms-confirm-dialog [data-confirm-yes]').click();await audienceSave;
+ await audience.locator('[data-multi-value][value="Local breakfast regulars"]').waitFor();
+ assert.deepEqual(M.savedChoiceLibrary(saved).audience,['Local breakfast regulars']);
+ // Previous DTR media and answers remain available after explicitly switching.
+ saved.businessProfile={id:'dtr',label:'Dark Trooper Recordings'};saved.brand='Dark Trooper Recordings';
+ await open();await freshForm();
+ assert.ok((await dialog.locator('[data-choice-key=goal] option').allTextContents()).includes('100 release clicks'));
+ assert.ok(!(await dialog.locator('[data-choice-key=goal] option').allTextContents()).includes('30 breakfast bookings'));
+ assert.equal(await dialog.locator('[data-multi-value][value="Independent UK DJ tutors"]').count(),1);
+ assert.equal(await dialog.locator('[data-multi-value][value="Local breakfast regulars"]').count(),0);
+ await dialog.getByText('Artist or brand identity (optional)',{exact:true}).click();
+ assert.equal(await dialog.locator('[name=identitySource] option[value=dtr]').count(),1);
+ assert.equal(await dialog.locator('[name=identitySource] option[value=cafe]').count(),0);
+ // Copy only an explicitly selected older answer into the current business.
+ saved.businessProfile={id:'coffee',label:'Coffee shop'};saved.brand='Riverside Café';await open();
+ await nav.getByRole('button',{name:'More',exact:true}).click();await page.getByRole('button',{name:'Help & settings',exact:true}).click();
+ await page.locator('details[data-tool-group=earlier-dropdowns] > summary').click();
+ const old=page.locator('#ms-earlier-choices');
+ await old.locator('label').filter({hasText:'100 release clicks'}).locator('input').check();
+ await old.getByRole('button',{name:'Copy selected answers'}).click();
+ await page.getByText('1 earlier answer copied into this business.',{exact:false}).waitFor();
+ assert.deepEqual(M.savedChoiceLibrary(saved).goal,['30 breakfast bookings','100 release clicks']);
+ assert.deepEqual(M.savedChoiceLibrary(saved).audience,['Local breakfast regulars']);
+ assert.deepEqual(saved.choiceLibrary.audience,['Independent UK DJ tutors']);
+ assert.deepEqual(errors,[]);
+ console.log('Business choices: isolated reusable answers, current identity options, deliberate copying of legacy answers and preserved campaigns.');
+ await page.close();
+};
