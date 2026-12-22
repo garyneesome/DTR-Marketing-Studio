@@ -1,7 +1,8 @@
 # DTR Marketing Studio — release acceptance checklist
 
-Candidate: 0.275.132. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. On a physical phone, open Dex from a scrolled Today screen, close it, and confirm you return to the same position. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
+Candidate: 0.275.133. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. On a physical phone, open Dex from a scrolled Today screen, close it, and confirm you return to the same position. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
 
+- Automated regression exercises all eleven business presets, starter branding, saved defaults and Dex draft creation at 320px, 390px and desktop widths; no real publish or send calls. This does not replace actual staging validation.
 - [ ] On staging, choose each relevant business tile, check tailored new campaign fields and confirm starter branding. Review the same flow as a manager and verify existing campaign records and publishing connections remain intact. No live sends are needed.
 
 Record site, installed version, CI run, tester/date, WordPress/PHP versions, phone/OS/browser, backup and rollback reference. Record each outcome as pass, fail, blocked or not applicable (reason required). Keep the record private and omit credentials.

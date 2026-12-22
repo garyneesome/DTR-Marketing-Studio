@@ -319,6 +319,69 @@ module.exports=async function businessSetup(browser){
  await dialog.locator('.ms-setup-health-row[data-action="setup-health-action:website"]').click();
  await dialog.getByRole('heading',{name:'Your brand and website'}).waitFor();
  assert.equal(await dialog.getByLabel('Main website or shop link').inputValue(),origin+'/');
+
+ // Full preset matrix: fresh, public fictional sites without contacting providers.
+ websiteBrand=null;nativeAvailable=false;
+ for(const [i,preset] of M.businessPresets.entries()){
+  await page.setViewportSize({width:i%3===0?320:i%3===1?390:1120,height:i%3===0?740:844});
+  saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'};
+  const before=requests.length;
+  await open();await dialog.locator('[data-action="launch-business:'+preset.id+'"]').click();
+  await dialog.getByRole('heading',{name:'Your brand and website'}).waitFor();
+  const custom=preset.id==='custom',dtr=preset.id==='dtr';
+  const name=dtr?'Dark Trooper Recordings':'Fixture '+preset.title,site=dtr?preset.website:'https://'+preset.id+'.example.test/';
+  assert.equal(await dialog.getByLabel('Brand name').inputValue(),dtr?name:'',preset.id+' fresh business name');
+  assert.equal(await dialog.getByLabel('Main website or shop link').inputValue(),dtr?site:'',preset.id+' fresh link');
+  if(custom)await dialog.getByLabel('Business type (your own description)').fill('Garden centre');
+  if(!dtr){await dialog.getByLabel('Brand name').fill(name);await dialog.getByLabel('Main website or shop link').fill(site);}
+  await dialog.getByRole('button',{name:'Continue to appearance'}).click();
+  await dialog.getByRole('heading',{name:'Choose your Studio appearance'}).waitFor();
+  assert.equal(await dialog.getByLabel('Logo choice').inputValue(),'starter');
+  assert.equal(await dialog.getByLabel('Opening splash screen').inputValue(),'starter');
+  assert.equal(await dialog.locator('[data-business-swatch=accent]').evaluate(el=>el.style.backgroundColor),await page.evaluate(h=>{const t=document.createElement('i');t.style.backgroundColor=h;return t.style.backgroundColor;},preset.accent));
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,preset.id+' appearance width');
+  await dialog.getByRole('button',{name:'Save & continue'}).click();
+  await dialog.getByRole('heading',{name:'How do you want to promote?'}).waitFor();
+  const profile={id:preset.id,label:custom?'Garden centre':preset.title};
+  assert.deepEqual(saved.businessProfile,profile);
+  assert.equal(saved.brand,name);assert.equal(saved.defaultPromotionUrl,site);
+  assert.equal(saved.studioTheme.accent,preset.accent);
+  assert.equal(saved.splashBackground,preset.splash);
+  assert.deepEqual(saved.creationDefaults,M.businessCreationDefaults(profile));
+  assert.match(media.get(saved.defaultLogoId),/^data:image\/png;base64,/);
+  assert.match(media.get(saved.splashArtworkId),/^data:image\/jpeg;base64,/);
+  assert.notEqual(saved.defaultLogoId,saved.splashArtworkId);
+  await dialog.getByRole('checkbox',{name:/Social media/}).uncheck();
+  await dialog.getByRole('checkbox',{name:/Email marketing/}).uncheck();
+  await dialog.getByRole('button',{name:'Continue',exact:true}).click();
+  await dialog.getByRole('button',{name:'Finish setup'}).click();
+  await dialog.getByRole('button',{name:'Get first ideas from Dex'}).click();
+  await dialog.getByRole('heading',{name:'Dex · Your first marketing ideas'}).waitFor();
+  const ideas=M.businessStarterPlan(profile);
+  assert.equal(await dialog.locator('.ms-starter-card').count(),3);
+  for(const idea of ideas)assert.equal(await dialog.getByRole('button',{name:new RegExp(idea.title.replace(/[.*+?^$${}()|[\]\\]/g,'\\$&'))}).count(),1,preset.id+' idea '+idea.title);
+  await dialog.locator('[data-action="dex-starter-pick:0"]').click();
+  await dialog.getByRole('heading',{name:'Prepare my campaign'}).waitFor();
+  for(const k of ['type','genre','audience','goal'])assert.equal(await dialog.locator('[name='+k+']').inputValue(),ideas[0][k],preset.id+' '+k);
+  assert.equal(await dialog.locator('[name=name]').inputValue(),'');
+  assert.equal(await dialog.getByRole('button',{name:'Create campaign & draft posts'}).isDisabled(),true);
+  await dialog.locator('[name=name]').fill('Fixture promotion '+preset.id);
+  await dialog.locator('[name=date]').fill(M.offsetDate(M.today(),3));
+  await dialog.getByLabel('Real promotion details (optional)').fill('Accurate fictional details for testing only.');
+  await dialog.getByRole('button',{name:'Create campaign & draft posts'}).click();
+  await dialog.getByRole('heading',{name:'Your campaign is ready'}).waitFor();
+  assert.equal(saved.campaigns.length,1);
+  assert.equal(saved.campaigns[0].businessType,profile.label);
+  assert.ok(saved.campaigns[0].drafts.length>=2&&saved.campaigns[0].drafts.every(d=>!d.approved),preset.id+' drafts stay unapproved');
+  if(!M.isMusicBusiness(preset.id))assert.ok(saved.campaigns[0].drafts.every(d=>!/independentmusic|musicmentoring|musiceducation|drumandbass/i.test(d.text)));
+  assert.ok(!requests.slice(before).some(a=>a==='dtrms_pub_schedule'||a?.includes('send')||a==='dtrms_ai'||a==='dtrms_artwork'||a==='dtrms_pub_orgs'||a==='dtrms_pub_channels'));
+  await dialog.getByRole('button',{name:'View campaign'}).click();
+  await page.getByRole('button',{name:'Ask Dex',exact:true}).click();
+  await dialog.getByRole('heading',{name:'Ask Dex'}).waitFor();
+  const placeholder=await dialog.locator('[name=query]').getAttribute('placeholder');
+  assert.equal(placeholder,'Create a Facebook and Instagram post for '+(M.isMusicBusiness(profile)?'my release':'my '+preset.types[0].toLowerCase()),preset.id+' Dex example');
+  console.log('Full setup and draft creation verified: '+profile.label+' ('+(await page.viewportSize()).width+'px)');
+ }
  assert.deepEqual(errors,[]);
  assert.ok(!requests.some(a=>a.includes('send')||a==='dtrms_pub_schedule'||a==='dtrms_ai'||a==='dtrms_artwork'));
  for(const p of M.businessPresets){const profile=M.businessProfile({id:p.id,label:'My sector'}),d=M.businessCreationDefaults(profile);assert.ok(M.creativeThemes.includes(d.theme));assert.ok(d.platforms.length);if(!M.isMusicBusiness(p.id))assert.ok(M.businessChoiceValues(profile,'type').length);}

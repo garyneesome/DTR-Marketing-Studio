@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.132
+Stable tag: 0.275.133
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.133: Fresh independent recording studios no longer inherit Mike’s business name; sector-aware Dex examples and campaign labels, with an eleven-preset end-to-end browser regression.
 0.275.132: Read-only setup health check with private email receipt status and optional Buffer account verification.
 0.275.131: Business-aware public website searches, local catalogue matching, relevant import types, and sector-scoped Dex product planning, weekly/background suggestions and email catalogue gating.
 0.275.130: Editable setup palettes, splash colour, tone, artwork/video themes and platform defaults with live previews and back-step retention.
