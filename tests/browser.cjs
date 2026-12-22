@@ -219,7 +219,7 @@ const themePicker=mobile.locator('#ms-artwork-theme-picker');
 assert.equal(await themePicker.isVisible(),false);
 await mobile.getByRole('button',{name:'Choose a colour theme',exact:true}).tap();
 assert.equal(await themePicker.isVisible(),true);
-assert.equal(await themePicker.locator('button').count(),4);
+assert.equal(await themePicker.locator('button').count(),require('../assets/model.js').creativeThemes.length);for(const original of ['Midnight blue','Dark Trooper red','Jungle green','Purple pulse'])assert.ok(await themePicker.getByRole('button',{name:original,exact:false}).isVisible());
 const originalTheme=await mobile.locator('[name="postTheme"]').inputValue();
 assert.equal(await mobile.getByRole('button',{name:'View larger artwork',exact:true}).isVisible(),true,'The artwork step must expose the enlarged preview control');
 await mobile.getByRole('button',{name:'View larger artwork',exact:true}).tap();

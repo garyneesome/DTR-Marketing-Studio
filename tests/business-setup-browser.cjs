@@ -21,8 +21,8 @@ module.exports=async function businessSetup(browser){
  await open();
  let dialog=page.getByRole('dialog');
  await dialog.getByRole('heading',{name:'Choose your business'}).waitFor();
- assert.equal(await dialog.locator('.ms-business-tile').count(),10);
- assert.equal(await dialog.locator('.ms-business-tile svg').count(),10);
+ assert.equal(await dialog.locator('.ms-business-tile').count(),11);
+ assert.equal(await dialog.locator('.ms-business-tile svg').count(),11);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  if(process.env.DTR_BUSINESS_SCREENSHOT)await page.screenshot({path:'/tmp/dtr-business-tiles.png'});
  await dialog.locator('[data-action="launch-business:hair"]').click();
@@ -30,6 +30,7 @@ module.exports=async function businessSetup(browser){
  assert.equal(await dialog.getByLabel('Brand name').inputValue(),'');
  await dialog.getByLabel('Brand name').fill('The Glow Room');
  await dialog.getByLabel('Main website or shop link').fill('https://hair.example.test/book');
+ await dialog.getByRole('button',{name:'Continue to appearance'}).click();await dialog.getByRole('heading',{name:'Choose your Studio appearance'}).waitFor();
  assert.equal(await dialog.getByLabel('Logo choice').inputValue(),'starter');
  assert.equal(await dialog.getByLabel('Opening splash screen').inputValue(),'starter');
  if(process.env.DTR_BUSINESS_SCREENSHOT)await page.screenshot({path:'/tmp/dtr-business-brand.png'});
@@ -69,6 +70,7 @@ module.exports=async function businessSetup(browser){
  await dialog.getByRole('heading',{name:'Choose your business'}).waitFor();
  await dialog.locator('[data-action="launch-business:custom"]').click();
  await dialog.getByLabel('Business type (your own description)').fill('Garden centre');
+ await dialog.getByRole('button',{name:'Continue to appearance'}).click();await dialog.getByRole('heading',{name:'Choose your Studio appearance'}).waitFor();
  assert.equal(await dialog.getByLabel('Logo choice').inputValue(),'keep');
  assert.equal(await dialog.getByLabel('Opening splash screen').inputValue(),'keep');
  assert.equal(await dialog.locator('[name=applyPreset]').isChecked(),false);
@@ -77,9 +79,31 @@ module.exports=async function businessSetup(browser){
  assert.deepEqual(saved.businessProfile,{id:'custom',label:'Garden centre'});
  assert.equal(saved.defaultLogoId,oldLogo);assert.equal(saved.splashArtworkId,oldSplash);assert.deepEqual(saved.studioTheme,oldTheme);
  assert.equal(saved.campaigns[0].identity.logoId,oldLogo);assert.equal(saved.campaigns[0].type,oldCampaign.type);
+ // Mike's ready-made setup remains music-specific and pre-fills his actual website.
+ saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'};await open();
+ await dialog.locator('[data-action="launch-business:dtr"]').click();
+ assert.equal(await dialog.getByLabel('Brand name').inputValue(),'Dark Trooper Recordings');
+ assert.equal(await dialog.getByLabel('Main website or shop link').inputValue(),'https://darktrooperrecordings.co.uk/');
+ await dialog.getByRole('button',{name:'Continue to appearance'}).click();
+ await dialog.getByRole('heading',{name:'Choose your Studio appearance'}).waitFor();
+ assert.equal(await dialog.locator('.ms-business-preview-card').count(),2);
+ if(process.env.DTR_BUSINESS_SCREENSHOT)await page.screenshot({path:'/tmp/dtr-mike-appearance.png'});
+ const base64=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=64;c.height=40;const ctx=c.getContext('2d');ctx.fillStyle='green';ctx.fillRect(0,0,64,40);return c.toDataURL().split(',')[1];});
+ await dialog.getByText('Upload my own splash artwork',{exact:true}).click();
+ await dialog.getByLabel('Custom splash image (optional)').setInputFiles({name:'splash.png',mimeType:'image/png',buffer:Buffer.from(base64,'base64')});
+ await dialog.getByRole('button',{name:'Save & continue'}).click();
+ await dialog.getByRole('heading',{name:'How do you want to promote?'}).waitFor();
+ assert.deepEqual(saved.businessProfile,{id:'dtr',label:'Dark Trooper Recordings'});assert.equal(saved.studioTheme.sections,'sections');
+ assert.equal(saved.creationDefaults.tone,'Energetic / underground');assert.equal(saved.defaultPromotionUrl,'https://darktrooperrecordings.co.uk/');
+ assert.equal(saved.creationDefaults.platforms.length,3);assert.match(media.get(saved.splashArtworkId),/^data:image\/jpeg;base64,/);
+ assert.ok(M.isMusicBusiness(saved.businessProfile.id));assert.equal(M.businessChoiceValues(saved.businessProfile,'genre'),null);
+ await dialog.getByRole('checkbox',{name:/Social media/}).uncheck();await dialog.getByRole('checkbox',{name:/Email marketing/}).uncheck();await dialog.getByRole('button',{name:'Continue',exact:true}).click();
+ await dialog.getByRole('button',{name:'Finish setup'}).click();await dialog.getByRole('button',{name:'Create a campaign'}).click();
+ assert.equal(await dialog.locator('[name=type]').inputValue(),'Music release');
+ assert.ok((await dialog.getByLabel('What are you promoting?').locator('option').allTextContents()).includes('Education course'));assert.equal(await dialog.locator('[name=genre]').inputValue(),'Drum & bass / jungle');assert.equal(await dialog.locator('[name=goal]').inputValue(),'Increase music streams');
  assert.deepEqual(errors,[]);
  assert.ok(!requests.some(a=>a.includes('send')||a==='dtrms_pub_schedule'||a==='dtrms_ai'||a==='dtrms_artwork'));
- for(const p of M.businessPresets){const profile=M.businessProfile({id:p.id,label:'My sector'}),d=M.businessCreationDefaults(profile);assert.ok(M.creativeThemes.includes(d.theme));assert.ok(d.platforms.length);if(p.id!=='music')assert.ok(M.businessChoiceValues(profile,'type').length);}
- console.log('Business presets: ten illustrated tiles, starter logo/splash, tailored campaign fields, custom profile, protected existing branding and no sends.');
+ for(const p of M.businessPresets){const profile=M.businessProfile({id:p.id,label:'My sector'}),d=M.businessCreationDefaults(profile);assert.ok(M.creativeThemes.includes(d.theme));assert.ok(d.platforms.length);if(!M.isMusicBusiness(p.id))assert.ok(M.businessChoiceValues(profile,'type').length);}
+ console.log('Business presets: eleven illustrated tiles, dedicated DTR setup, starter logo/splash, tailored campaign fields, custom profile, protected existing branding and no sends.');
  await page.close();
 };

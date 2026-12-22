@@ -54,13 +54,17 @@ module.exports=async function launchWizard(browser){
   }
   await dialog.getByRole('heading',{name:'Choose your business'}).waitFor();await dialog.locator('[data-action="launch-business:music"]').click();
    await dialog.getByRole('heading',{name:'Your brand and website'}).waitFor();
-  await page.waitForTimeout(250);const initialCTA=await dialog.getByRole('button',{name:'Save & continue'}).boundingBox();
+  await page.waitForTimeout(250);const initialCTA=await dialog.getByRole('button',{name:'Continue to appearance'}).boundingBox();
   assert.ok(initialCTA&&initialCTA.y+initialCTA.height<=840,'Brand primary action is within the initial viewport');
   await dialog.getByLabel('Brand name').fill('The Green Label');
   await dialog.getByLabel('Main website or shop link').fill('https://public-example.test/shop');
   if(mode==='social-and-email'){
    await dialog.getByText('Import content from a different WordPress site?',{exact:true}).click();
    await dialog.getByLabel('WordPress site for imports').fill('https://content-example.test');
+  }
+  await dialog.getByRole('button',{name:'Continue to appearance'}).click();
+  await dialog.getByRole('heading',{name:'Choose your Studio appearance'}).waitFor();
+  if(mode==='social-and-email'){
    const base64=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=24;c.height=24;const ctx=c.getContext('2d');ctx.fillStyle='green';ctx.fillRect(0,0,24,24);return c.toDataURL().split(',')[1];});
    await dialog.getByText('Choose an existing logo or upload my own',{exact:true}).click();
    await dialog.getByLabel('Upload a new logo (optional)').setInputFiles({name:'logo.png',mimeType:'image/png',buffer:Buffer.from(base64,'base64')});

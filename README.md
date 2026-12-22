@@ -1,14 +1,14 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent and local businesses. Version 0.275.123 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
+Private, guided WordPress marketing workspace for independent and local businesses. Version 0.275.124 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
 
-## Current quick start (0.275.123)
+## Current quick start (0.275.124)
 
 Current handover documents: [User guide](USER-GUIDE.md), [Administrator guide](ADMIN-GUIDE.md) and [Release acceptance checklist](RELEASE-CHECKLIST.md). The in-app Help centre remains the role-specific source of guidance.
 
 1. Install the latest successful release on staging, using the same plugin slug. Back up the WordPress database and media first.
 2. Assign the Marketing Studio Manager role to the intended user. Open the Studio link over HTTPS; shared provider configuration stays administrator-only.
-3. Open Guided setup and select your business type. Confirm business details, starter artwork, channels and optional publishing/email connections. In Today, choose Create & publish. Select a campaign and platforms, check the suggested day and promotion timing, then prepare posts. Group name and audience are optional.
+3. Open Guided setup and select your business type. Confirm business details, review the separate appearance screen, choose starter or uploaded branding, and review publishing/email connections. Dark Trooper Recordings has a dedicated ready-made preset. In Today, choose Create & publish. Select a campaign and platforms, check the suggested day and promotion timing, then prepare posts. Group name and audience are optional.
 4. Review and approve each post's caption, artwork and finished video where applicable. Save for later or resume from Today.
 5. Publish from an approved post: use a saved phone handover, a manual reminder, or optional Buffer scheduling. Verify the actual destination account before recording publication. Never resend an uncertain attempt.
 6. On a phone, tap **Dex** in the bottom bar for marketing plans, website or shop imports and the optional Email marketing shortcut. Use **More** for help and account settings.

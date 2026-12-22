@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.123
+Stable tag: 0.275.124
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.124: Dedicated Dark Trooper Recordings profile, shorter brand/appearance steps, artwork previews and splash upload.
 0.275.123: Business type setup with ten illustrated presets, editable brand and splash artwork, industry-specific campaign defaults.
 0.275.122: Preview and optionally apply follow-up wording to expired Dex Facebook and Instagram invitations, with undo before newer edits.
 0.275.121: Open the wording and link from the past-event warning in one tap.
