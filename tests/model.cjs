@@ -1009,3 +1009,16 @@ console.log('Business import site scope, sector classification, cross-workspace 
  checks.live={status:'choose',workspaces:2};assert.equal(row('social').badge,'Choose workspace');
 }
 console.log('Read-only setup readiness distinguishes saved settings from verification');
+
+{
+ const cafe={businessType:'Coffee shop',genre:'Coffee and cake'},music={businessType:'Dark Trooper Recordings'};
+ assert.equal(M.businessVideoDirection(cafe).intensity,'Subtle');
+ assert.equal(M.businessVideoDirection(music),null);
+ assert.equal(M.businessFootageTerms(cafe)[0],'Coffee pouring');
+ assert.equal(M.businessFootageTerms(music),null);
+ assert.equal(M.promotionArtworkCTA(cafe,M.instagramPhases[1]),'Find out more');
+ assert.equal(M.promotionArtworkCTA(music,M.instagramPhases[1]),'Out now');
+ assert.equal(M.promotionGuidance({kind:'TikTok video',step:'video',business:true}).target,'silent-video');
+ assert.equal(M.promotionGuidance({kind:'TikTok video',step:'video',business:false}).target,'music');
+}
+console.log('Business artwork CTA, footage and silent video guidance checks passed');

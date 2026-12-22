@@ -1,6 +1,6 @@
 # DTR Marketing Studio — release acceptance checklist
 
-Candidate: 0.275.134. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. On a physical phone, open Dex from a scrolled Today screen, close it, and confirm you return to the same position. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
+Candidate: 0.275.135. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. On a physical phone, open Dex from a scrolled Today screen, close it, and confirm you return to the same position. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 - Automated regression exercises all eleven business presets, starter branding, saved defaults and Dex draft creation at 320px, 390px and desktop widths; no real publish or send calls. This does not replace actual staging validation.
 - [ ] On staging, choose each relevant business tile, check tailored new campaign fields and confirm starter branding. Review the same flow as a manager and verify existing campaign records and publishing connections remain intact. No live sends are needed.
@@ -35,6 +35,7 @@ Start on a separate, known-clean staging site as **Marketing Studio Manager**, u
 - [ ] Sign in and install Studio if desired; open Today, create a harmless campaign, choose multiple platforms and resume after saving.
 - [ ] Review caption, links and artwork; test free design, approved AI fallback if enabled, library reuse and full-size export.
 - [ ] Open Today on a phone with a cold tab. Scroll to a saved campaign and check its artwork appears without pushing the card text down.
+- [ ] For a non-music business, create a silent artwork-led video, confirm media rights, save and reopen, and verify no music upload or publication.
 - [ ] Generate and watch a local music video; confirm sound, movement, legibility and file compatibility. Try Lightweight on a slower device.
 - [ ] As a Studio Manager, run **Dex → Review my week** on a fictional campaign. Save both social drafts, use a private image, and confirm **Approve & save** offers the next draft. Pause weekly preparation, reopen it, and confirm the saved group is still there.
 - [ ] In a saved promotion, open **More campaign tools → Check before publishing**. Confirm it distinguishes ready, unfinished and booked posts without changing them.

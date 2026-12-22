@@ -1,0 +1,75 @@
+const assert=require('node:assert/strict'),path=require('node:path');
+const M=require('../assets/model.js');
+module.exports=async function businessVideo(browser){
+ const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true}),origin='https://business-video.test',requests=[],media=new Map(),errors=[];
+ page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));
+ const profile={id:'coffee',label:'Coffee shop'},campaign=M.normalize(M.newCampaign({name:'Seasonal coffee menu',type:'Menu highlight',businessType:'Coffee shop',genre:'Coffee and cake',audience:'Local residents',date:M.offsetDate(M.today(),2),link:'https://example.test/menu/',identity:{name:'Riverside Café',theme:'Warm café'}}));
+ let saved={revision:0,welcome:true,brand:'Riverside Café',businessProfile:profile,creationDefaults:M.businessCreationDefaults(profile),campaigns:[campaign]};
+ await page.route(origin+'/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
+ await page.route(origin+'/ajax',async route=>{
+  const p=new URLSearchParams(route.request().postData()),a=p.get('action');requests.push(a);
+  assert.ok(!['dtrms_ai','dtrms_artwork','dtrms_pub_schedule'].includes(a)&&!a?.includes('send'),'No real generation or publication expected');
+  let data={};
+  if(a==='dtrms_save'){saved=JSON.parse(p.get('state'));saved.revision++;data={revision:saved.revision};}
+  if(a==='dtrms_pub_calendar')data={items:[],limited:false};
+  if(a==='dtrms_av_begin'){assert.match(p.get('mime'),/^video\/(mp4|webm)$/);media.set(p.get('id'),{mime:p.get('mime'),bytes:Number(p.get('bytes')),parts:[]});data={ready:false};}
+  if(a==='dtrms_av_put'){media.get(p.get('id')).parts[Number(p.get('part'))]=p.get('payload');}
+  if(a==='dtrms_av_finish')data={id:p.get('id')};
+  if(a==='dtrms_av_info'){const item=media.get(p.get('id'));data={mime:item.mime,bytes:item.bytes,chunk:524288};}
+  if(a==='dtrms_av_read')data={payload:media.get(p.get('id')).parts[Number(p.get('part'))]};
+  return route.fulfill({json:{success:true,data}});
+ });
+ const open=async()=>{await page.goto(origin+'/');await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved})=>{window.DTRMS={front:true,canConfigure:false,sessionUser:7,ajax:origin+'/ajax',nonce:'fixture',providers:{},state:saved};},{origin,saved});for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});};
+ const dialog=page.getByRole('dialog');
+ await open();await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).click();
+ await page.getByRole('button',{name:'Create a post',exact:true}).click();
+ await dialog.getByRole('button',{name:'TikTok video',exact:true}).click();
+ await dialog.getByRole('button',{name:'Continue to artwork'}).click();
+ await dialog.getByRole('button',{name:'Continue to video'}).click();
+ await dialog.getByRole('heading',{name:'Make your video'}).waitFor();
+ assert.equal(await dialog.locator('#ms-music-file').isVisible(),false);
+ await dialog.getByText('Add music (optional)',{exact:true}).click();assert.equal(await dialog.locator('#ms-music-file').isVisible(),true);
+ await dialog.getByText('Add music (optional)',{exact:true}).click();
+ await dialog.getByRole('button',{name:'Create without music',exact:true}).click();
+ await dialog.getByText('Silent video ready to create.',{exact:false}).waitFor();
+ assert.equal(await dialog.locator('#ms-music-audio').isVisible(),false);
+ assert.equal(await dialog.locator('#ms-music-rights').isChecked(),false);
+ assert.match(await dialog.locator('#ms-auto-video-summary').innerText(),/Silent video/);
+ await dialog.getByRole('button',{name:'Save for later',exact:true}).click();
+ await dialog.getByRole('heading',{name:'Draft saved for later'}).waitFor();
+ assert.equal(saved.campaigns[0].drafts[0].musicSettings.silent,true);
+ assert.equal(saved.campaigns[0].drafts[0].audioId,'');
+ assert.equal(media.size,0);
+ await open();
+ await page.getByRole('button',{name:'Resume my draft',exact:true}).click();
+ await dialog.getByText('Saved silent video settings restored.',{exact:false}).waitFor();
+ assert.equal(await dialog.locator('#ms-music-audio').isVisible(),false);
+ const rights=dialog.locator('#ms-music-rights');
+ await dialog.getByRole('button',{name:'Create my video automatically',exact:true}).click();
+ await dialog.getByText('Confirm you have permission to use the artwork and footage first.',{exact:true}).waitFor();
+ await rights.check();
+ await dialog.locator('#ms-video-advanced > summary').click();
+ assert.equal(await dialog.locator('#ms-stock-query').locator('option').first().textContent(),'Coffee pouring');
+ assert.ok(await dialog.getByRole('button',{name:/Release showcase/}).count());
+ await dialog.locator('#ms-video-performance').selectOption('Lightweight');
+ await dialog.locator('#ms-video-advanced > summary').click();
+ await dialog.getByRole('button',{name:'Create my video automatically',exact:true}).click();
+ await page.locator('.ms-ai-operation[open]').getByRole('button',{name:'Review my changes'}).waitFor({timeout:45000});
+ await page.locator('.ms-ai-operation[open]').getByRole('button',{name:'Review my changes'}).click();
+ const video=dialog.locator('#ms-music-preview');
+ await video.waitFor({state:'visible'});
+ await page.waitForFunction(()=>document.querySelector('#ms-music-preview')?.videoWidth>0,{},{timeout:10000});
+ assert.deepEqual(await video.evaluate(v=>[v.videoWidth,v.videoHeight]),[720,1280]);
+ assert.equal(await dialog.locator('[name=videoApproved]').isChecked(),false);
+ await dialog.getByRole('button',{name:'Save for later',exact:true}).click();
+ await dialog.getByRole('heading',{name:'Draft saved for later'}).waitFor();
+ const draft=saved.campaigns[0].drafts[0];
+ assert.equal(draft.musicSettings.silent,true);assert.equal(draft.audioId,'');assert.match(draft.videoId,/^[a-f0-9]{64}$/);assert.equal(draft.approved,false);assert.equal(draft.videoApproved,false);
+ assert.equal(media.size,1);
+ await open();await page.getByRole('button',{name:'Resume my draft',exact:true}).click();
+ await dialog.getByText('Saved silent video settings restored.',{exact:false}).waitFor();await dialog.locator('#ms-music-preview').waitFor({state:'visible'});
+ assert.deepEqual(errors,[]);
+ assert.ok(!requests.some(a=>a==='dtrms_pub_schedule'||a?.includes('send')));
+ console.log('Business video: actual silent 720×1280 render, no music upload, media rights gate, draft save and restoration.');
+ await page.close();
+};
