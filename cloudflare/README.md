@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.38.0
+# DTR Marketing Studio — Cloudflare preview 0.39.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -328,3 +328,6 @@ Use the WordPress companion (Settings → Studio newsletter) to download complet
 
 ### Repeat legacy opt-out reconciliation
 After the original subscriber import, use companion 0.5.0 → Settings → Studio newsletter → Download latest opt-out snapshot. It includes only blocked/unsubscribed addresses and withdrawal timestamps, never names or consent details; a recorded historical withdrawal remains suppressed even after a new legacy signup. In Cloudflare Email marketing → My subscribers → Import or reconcile WordPress list → Reconcile latest opt-outs, review the source website and import within 30 minutes. This pauses existing queues and never reactivates a contact. After opting into snapshot reconciliation, only a fresh snapshot from the same website can release sending; old full CSV imports cannot refresh the window. The 24-hour review window starts at snapshot creation, not import time. No automatic live synchronization: repeat immediately before sending while old links are still used, keep old links functional and old sending paused. Never claim a snapshot catches later withdrawals.
+
+### Account and private data centre
+More → Help & settings → Your private account → Account & data shows the authenticated owner, account-wide saved campaign/media counts, saved businesses, current business newsletter counts and saved connection indicators. Data is never fetched from providers. The current-business consent-register JSON export includes subscriber consent and withdrawal evidence, suppressions and unconfirmed signup records, without API credentials, token hashes, provider IDs or queue approvals. It requires an explicit confirmation and the same active business/revision, and is a private recordkeeping export, not a restore file. For original campaign media use the existing portable backup; for individual email drafts use Email marketing. Access membership/billing and permanent account deletion remain administrator operations.

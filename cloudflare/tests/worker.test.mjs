@@ -1161,3 +1161,31 @@ test('fresh legacy opt-out snapshots never activate subscribers and old files ca
  assert.equal((await send('mail_migration_release',{confirm:'yes'})).status,409);
  assert.equal(h.mailCalls.length,0);h.sqlite.close();
 });
+
+test('private account inventory and consent export exclude other owners, business scopes and credentials',async()=>{
+ const {mailScope}=await import('../src/mail.mjs'),h=await harness(),a=await token('account-owner'),b=await token('account-other');
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const get=(jwt,path)=>h.worker.fetch(new Request(origin+path,{headers:jwt?{'cf-access-jwt-assertion':jwt}:{}}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const state={revision:0,brand:'Account Cafe',businessProfile:{id:'coffee'},campaigns:[]};
+ for(const [jwt,s] of [[a,sa],[b,sb]])assert.equal((await post(jwt,'dtrms_save',{nonce:s.nonce,state:JSON.stringify(state)})).status,200);
+ const scope=(await mailScope(sa.user,state)).key,otherScope=(await mailScope(sb.user,state)).key;
+ const add=(jwt,s,scope,email)=>post(jwt,'mail_confirm_contact',{nonce:s.nonce,scope,email,source:'Verified fixture signup',consent:'yes'});
+ assert.equal((await add(a,sa,scope,'subscriber@example.test')).status,200);
+ assert.equal((await add(b,sb,otherScope,'never-other@example.test')).status,200);
+ h.sqlite.prepare("INSERT INTO mail_suppressions(user_id,scope,email,reason,created_at) VALUES(?,?,?,?,?)").run(sa.user,scope,'blocked@example.test','legacy blocked','2026-12-01T12:00:00Z');
+ h.sqlite.prepare("INSERT INTO mail_pending(user_id,scope,email,subscriber_id,token_hash,created_at,expires_at,provider_id) VALUES(?,?,?,?,?,?,?,?)").run(sa.user,scope,'pending@example.test','fixture-subscriber','private-token-value','2026-12-01T12:00:00Z','2027-12-01T12:00:00Z','private-provider-id');
+ h.sqlite.prepare("INSERT INTO provider_credentials(user_id,provider,encrypted) VALUES(?,?,?)").run(sa.user,'buffer','fixture-ciphertext');
+ assert.equal((await get(null,'/account')).status,401);
+ const page=await get(a,'/account');assert.equal(page.status,200);const body=await page.text();assert.match(body,/account-owner@example.test/);assert.match(body,/Account Cafe/);assert.match(body,/Download consent register/);assert.doesNotMatch(body,/subscriber@example.test|never-other|fixture-ciphertext|private-token-value/);assert.match(page.headers.get('cache-control'),/no-store/);
+ assert.equal((await post(a,'cloud_account_consent_export',{nonce:sa.nonce,scope,revision:'1',confirm:'no'})).status,409);
+ assert.equal((await post(a,'cloud_account_consent_export',{nonce:sa.nonce,scope:otherScope,revision:'1',confirm:'yes'})).status,409);
+ const report=await post(a,'cloud_account_consent_export',{nonce:sa.nonce,scope,revision:'1',confirm:'yes'});assert.equal(report.status,200,await report.clone().text());assert.match(report.headers.get('content-disposition'),/attachment/);
+ const raw=await report.text(),json=JSON.parse(raw);assert.equal(json.format,'dtr-cloud-consent-register-v1');assert.equal(json.subscribers.length,1);assert.equal(json.subscribers[0].email,'subscriber@example.test');assert.equal(json.suppressions[0].email,'blocked@example.test');assert.equal(json.pending[0].email,'pending@example.test');
+ assert.doesNotMatch(raw,/never-other|private-token-value|private-provider-id|fixture-ciphertext/);
+ const changed={...state,revision:1,brand:'Another Cafe'};assert.equal((await post(a,'dtrms_save',{nonce:sa.nonce,state:JSON.stringify(changed)})).status,200);
+ assert.equal((await post(a,'cloud_account_consent_export',{nonce:sa.nonce,scope,revision:'1',confirm:'yes'})).status,409);
+ const newer=(await mailScope(sa.user,changed)).key;
+ const empty=await post(a,'cloud_account_consent_export',{nonce:sa.nonce,scope:newer,revision:'2',confirm:'yes'});assert.equal(empty.status,200);assert.equal((await empty.json()).subscribers.length,0);
+ assert.equal(h.mailCalls.length,0);assert.equal(h.bufferCalls.length,0);h.sqlite.close();
+});

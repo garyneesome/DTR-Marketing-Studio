@@ -1,4 +1,5 @@
 import M from '../../assets/model.js';
+import {accountSummary,accountPage,consentExport} from './account.mjs';
 import {prepareMigration} from './migration.mjs';
 import { authenticate } from './auth.mjs';
 import { parseImage,mediaKey,validMediaId,toData,storeImage } from './media.mjs';
@@ -19,7 +20,7 @@ import {monthlyStatus,monthlyUpdate,runDexMonthly} from './dex-monthly.mjs';
 import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs';
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
 import {pilotSafe,pilotHost} from './pilot.mjs';
-export const VERSION='cloud-0.38.0';
+export const VERSION='cloud-0.39.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -115,6 +116,7 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFe
  if(typeof action==='string'&&action.startsWith('mail_')){const r=await mailAction(env,uid,data,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('woo_')){const r=await wooAction(env,uid,data,wooFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  switch(action){
+ case 'cloud_account_consent_export':{const r=await consentExport(env,uid,await workspace(env,uid),data);return r.status?fail(r.message,r.status):new Response(r.body,{headers:{...headers,'Content-Type':'application/json; charset=utf-8','Content-Disposition':'attachment; filename="studio-consent-register.json"'}});}
  case 'cloud_discovery_preference':{const r=await discoveryPreference(env,uid,data);return r.status?fail(r.message,r.status):ok({providers:await providers(env,uid)});}
  case 'dtrms_research':case 'dtrms_stock_photo_search':case 'dtrms_stock_photo_import':{const r=await discoveryAction(env,uid,data,discoveryFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  case 'dtrms_cloud_woo_weekly':{const r=await wooWeekly(env,uid,data,wooFetch,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
@@ -197,7 +199,7 @@ export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fe
   if(/^\/(subscribe|confirm|unsubscribe)\//.test(url.pathname))return publicMail(req,env,mailFetch,boundedForm);
   if(url.pathname.startsWith('/assets/'))return env.ASSETS.fetch(req);
   if(url.pathname==='/studio-worker.js'){const asset=await env.ASSETS.fetch(req);return new Response(asset.body,{status:asset.status,headers:{...headers,'Content-Type':'application/javascript; charset=utf-8','Service-Worker-Allowed':'/'}});}
-  if(url.pathname!=='/'&&url.pathname!=='/mail'&&url.pathname!=='/shop'&&url.pathname!=='/api/studio'&&url.pathname!=='/website-image'&&url.pathname!=='/manifest.webmanifest'&&!url.pathname.startsWith('/app-icon/')&&!url.pathname.startsWith('/brand-image/'))return fail('Not found.',404);
+  if(url.pathname!=='/'&&url.pathname!=='/account'&&url.pathname!=='/mail'&&url.pathname!=='/shop'&&url.pathname!=='/api/studio'&&url.pathname!=='/website-image'&&url.pathname!=='/manifest.webmanifest'&&!url.pathname.startsWith('/app-icon/')&&!url.pathname.startsWith('/brand-image/'))return fail('Not found.',404);
   const identity=await verify(req,env);
   if(!identity)return fail('Sign in through the configured Cloudflare Access application.',401);
   try{
@@ -219,6 +221,7 @@ export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fe
     const found=await imageFor(env,uid,id);if(!found)return fail('Not found.',404);
     return new Response(found.media.body,{headers:{...headers,'Content-Type':found.mime}});
    }
+   if(url.pathname==='/account')return new Response(accountPage(state,identity,await accountSummary(env,uid,state)),{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});
    const cspNonce=crypto.randomUUID().replace(/-/g,'');
    if(url.pathname==='/shop'){return new Response(wooShell(await wooConfig(env,uid,state,identity),cspNonce),{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; script-src 'self' 'nonce-"+cspNonce+"'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});}
    if(url.pathname==='/mail'){

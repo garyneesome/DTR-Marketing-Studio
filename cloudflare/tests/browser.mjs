@@ -727,6 +727,23 @@ try{
  await target.getByText('Previous garden newsletter',{exact:true}).waitFor();
  assert.equal(app.mailCalls.length,mailBeforeMonthly);
  assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+
+ await target.goto(app.origin);
+ await target.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More'}).click();
+ await target.locator('[data-action="nav:settings"]').click();
+ await target.getByRole('link',{name:'Account & data',exact:true}).click();
+ await target.getByRole('heading',{name:'Account & data',exact:true}).waitFor();
+ await target.getByText('portable-owner@example.test',{exact:true}).waitFor();
+ assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ assert.doesNotMatch(await target.locator('body').innerText(),/garden-active@example.test/);
+ await target.getByRole('checkbox',{name:/I will keep this file private/}).check();
+ const registerWait=target.waitForEvent('download');
+ await target.getByRole('button',{name:'Download consent register',exact:true}).click();
+ const register=await registerWait;assert.equal(register.suggestedFilename(),'studio-consent-register.json');
+ const registerData=JSON.parse(await (await import('node:fs/promises')).readFile(await register.path(),'utf8'));
+ assert.equal(registerData.brand,'Fixture Garden Centre');
+ assert.ok(registerData.suppressions.some(row=>row.email==='garden-active@example.test'));
+ assert.equal(app.mailCalls.length,mailBeforeMonthly);
  assert.deepEqual(errors,[]);
  console.log('Cloudflare mobile setup, encrypted Buffer discovery, real API saves, R2 artwork, Dex drafts, simulated image and Story scheduling, receipt persistence, reload and owner isolation passed.');
 }catch(error){console.error(error);throw error;}finally{await browser.close();await app.close();}
