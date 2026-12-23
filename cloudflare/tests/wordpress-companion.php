@@ -57,6 +57,6 @@ $settings['reports']=true;$logged_in=true;check(!DTR_Cloud_Signup::report_permis
 $can_report=true;check(DTR_Cloud_Signup::report_permission(),'authorised report user');
 $r=DTR_Cloud_Signup::report($request);check($r instanceof FixtureResponse,'aggregate response');
 check($r->data['paidOrders']===2&&$r->data['previousPaidOrders']===2&&$r->data['from']==='2026-12-16'&&$r->data['to']==='2026-12-22','equal complete periods');check(!isset($r->data['orders'])&&$r->headers['Cache-Control']==='private, no-store, max-age=0','private aggregates only');
-check(count($query_args)===2&&$query_args[0]['return']==='ids'&&$query_args[0]['limit']===1&&$query_args[0]['meta_query'][2]['value']==='social'&&$query_args[0]['meta_query'][3]['value']==='instagram','exact matching metadata');
+check(count($query_args)===2&&$query_args[0]['return']==='ids'&&$query_args[0]['limit']===1&&$query_args[0]['meta_query'][0]['value']==='dtrms-'.str_repeat('c',32)&&$query_args[0]['meta_query'][1]['value']==='social'&&$query_args[0]['meta_query'][2]['value']==='instagram','exact matching metadata');
 check(DTR_Cloud_Signup::report(new FixtureRequest(array('tag'=>'anything','source'=>'all','days'=>'7'))) instanceof WP_Error,'reject arbitrary tag');
 echo "WordPress companion contract fixtures passed.\n";
