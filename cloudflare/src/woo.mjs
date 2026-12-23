@@ -87,8 +87,8 @@ export async function wooWeekly(env,uid,data,fetcher,websiteFetch,options={}){
   const active=M.businessCampaignGroups(c.state).active;
   // Only display still-current saved campaigns, never a previous business or
   // old destination. A replaced connection or opt-out clears the snapshot.
-  const currentTracking=trackingCampaigns(c);
-  snapshot.campaignOrders=automatic.trackingEnabled?(snapshot.campaignOrders||[]).filter(x=>currentTracking.some(y=>x.id===y.id&&x.destination===y.destination)).map(x=>({...x,name:currentTracking.find(y=>y.id===x.id).name})):null;
+  const currentTracking=[...trackingCampaigns(c),...await trackingEmails(env,uid,c)];
+  snapshot.campaignOrders=automatic.trackingEnabled?(snapshot.campaignOrders||[]).filter(x=>currentTracking.some(y=>x.id===y.id&&x.destination===y.destination&&x.kind===y.kind)).map(x=>({...x,name:currentTracking.find(y=>y.id===x.id&&x.kind===y.kind).name})):null;
   snapshot.campaignAdvice=automatic.trackingEnabled?campaignAdvice(snapshot.campaignOrders):'';
   snapshot.top=(snapshot.top||[]).map(r=>r.idea&&active.some(x=>key(x.link)===key(r.idea.link))?{...r,idea:null,reason:'Already has a campaign in this business.'}:r);
   return result({...snapshot,...automatic,cached:true});
@@ -122,11 +122,11 @@ export async function wooWeekly(env,uid,data,fetcher,websiteFetch,options={}){
  let campaignOrders=null;
  if(automatic.trackingEnabled){
   campaignOrders=[];
-  for(const item of trackingCampaigns(c).filter(x=>x.destination).slice(0,3)){
+  for(const item of [...trackingCampaigns(c).filter(x=>x.destination).slice(0,3),...(await trackingEmails(env,uid,c)).slice(0,2)]){
    const currentPref=await autoPref(env,uid,scope);
    if(!autoReady(env)||!opted(currentPref,row)||currentPref.tracking_enabled!==1||currentPref.generation!==pref.generation||!await stillCurrent(env,uid,c,row))return error('Campaign reporting was paused or changed.',409);
-   const tag=await trackingTag(uid,scope,item.id),r=await read(env,uid,c.home,credentials,'dtr-studio-attribution',{tag,source:'all',days:7},fetcher);
-   campaignOrders.push({...item,report:r.status?null:reportShape(r.data.body,tag,'all',7)});
+   const source=item.kind==='email'?'email':'all',tag=item.tag||await trackingTag(uid,scope,item.id),r=await read(env,uid,c.home,credentials,'dtr-studio-attribution',{tag,source,days:7},fetcher);
+   campaignOrders.push({...item,report:r.status?null:reportShape(r.data.body,tag,source,7)});
   }
  }
  if(!await stillCurrent(env,uid,c,row)||(await context(env,uid)).stored?.revision!==c.stored.revision)return error('Shop connection or workspace changed. Reopen the report.',409);
@@ -171,11 +171,33 @@ function campaignAdvice(rows){
 function trackingDestination(link,home){
  try{
   const u=new URL(link),base=new URL(home);
-  if(u.protocol!=='https:'||u.origin!==base.origin||u.username||u.password||u.search||u.hash||!u.pathname.startsWith(base.pathname)||!/^\/(?:[a-zA-Z0-9_-]+\/?)*$/.test(u.pathname)||/(?:^|\/)(?:wp-admin|wp-json|wp-login|checkout|cart|my-account)(?:\/|$)/i.test(u.pathname))return '';
+  if(u.protocol!=='https:'||u.origin!==base.origin||u.username||u.password||u.search||u.hash||!u.pathname.startsWith(base.pathname)||!/^\/(?:[a-zA-Z0-9_-]+\/?)*$/.test(u.pathname)||/(?:^|\/)(?:wp-admin|wp-json|wp-login|checkout|cart|my-account|unsubscribe|subscribe|confirm|preferences)(?:\/|$)/i.test(u.pathname))return '';
   return u.href;
  }catch{return '';}
 }
 function trackingCampaigns(c){return M.businessCampaignGroups(c.state).active.filter(x=>typeof x.id==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(x.id)).slice().reverse().slice(0,100).map(x=>({id:x.id,name:str(x.name,120),destination:trackingDestination(x.link,c.home)}));}
+// Tag only explicitly reviewed existing, untagged public shop links. Never
+// add recipient identifiers or modify unsubscribe/preferences or other sites.
+function newsletterLinks(body,home,tag=''){
+ let count=0;
+ const link=value=>{const eligible=trackingDestination(value,home);if(!eligible)return value;count++;if(!tag)return value;const u=new URL(eligible);u.searchParams.set('utm_source','dtrms');u.searchParams.set('utm_medium','email');u.searchParams.set('utm_campaign',tag);return u.href;};
+ const lines=value=>typeof value==='string'?value.split('\n').map(v=>/^https:\/\/[^\s<>]+$/.test(v.trim())?link(v.trim()):v).join('\n'):value;
+ const changed={...body,link:link(body.link),body:lines(body.body)};
+ if(Array.isArray(body.products))changed.products=body.products.map(p=>({...p,link:link(p.link)}));
+ if(Array.isArray(body.sections))changed.sections=body.sections.map(p=>({...p,text:lines(p.text)}));
+ return {body:changed,count};
+}
+export async function newsletterTracking(env,uid,scope,body,campaign=''){
+ const c=await context(env,uid),row=c.scope?.key===scope&&await conn(env,uid,scope);
+ if(!row||!status(env,c,row).connected||!row.verified_at)return null;
+ const tag=campaign?'dtrms-'+(await digest(enc.encode(JSON.stringify(['cloud-email-tracking-v1',uid,scope,campaign])))).slice(0,32):'';
+ const out=newsletterLinks(body,c.home,tag);if(!out.count)return null;
+ return {count:out.count,home:c.home,workspaceRevision:c.stored.revision,version:row.version,...(campaign?{body:{...out.body,emailAttribution:{home:c.home,tag,links:out.count}}}:{})};
+}
+async function trackingEmails(env,uid,c){
+ const {results}=await env.DB.prepare("SELECT id,json_extract(body,'$.subject') subject,json_extract(body,'$.emailAttribution.tag') tag FROM mail_campaigns WHERE user_id=? AND scope=? AND json_extract(body,'$.emailAttribution.home')=? AND EXISTS(SELECT 1 FROM mail_recipients WHERE campaign_id=mail_campaigns.id AND status='accepted') ORDER BY created_at DESC LIMIT 50").bind(uid,c.scope.key,c.home).all();
+ return results.filter(x=>/^dtrms-[a-f0-9]{32}$/.test(x.tag)).map(x=>({id:x.id,name:'Email · '+str(x.subject,120),destination:c.home,tag:x.tag,kind:'email'}));
+}
 function reportShape(v,tag,source,days){
  if(!v||v.tag!==tag||v.source!==source||v.days!==days||count(v.paidOrders)===null||v.paidOrders>1000000000||count(v.previousPaidOrders)===null||v.previousPaidOrders>1000000000)return null;
  const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&M.offsetDate(x,0)===x;
@@ -225,6 +247,16 @@ export async function wooAction(env,uid,data,fetcher){
  }
  if(!row?.encrypted||row.home!==c.home||String(row.version)!==data.get('version'))return error('Connect or reopen the current business shop first.',409);
  let key;try{key=await open(env,row);}catch{return error('Stored connection could not be unlocked. Reconnect using the correct key.',503);}
+ if(action==='woo_newsletter_report'){
+  const days=Number(data.get('days')||7),id=data.get('campaign');
+  if(![7,30].includes(days)||typeof id!=='string'||!/^[-a-f0-9]{36}$/.test(id))return error('Choose a sent newsletter and 7 or 30 complete dates.');
+  const selected=(await trackingEmails(env,uid,c)).find(x=>x.id===id);
+  if(!selected)return error('Choose a newsletter from this business with tagged links and at least one accepted send.',409);
+  const r=await read(env,uid,c.home,key,'dtr-studio-attribution',{tag:selected.tag,source:'email',days},fetcher);
+  if(!await stillCurrent(env,uid,c,row)||(await context(env,uid)).stored?.revision!==c.stored.revision)return error('Shop connection or workspace changed. Reopen the report.',409);
+  const report=r.status?null:reportShape(r.data.body,selected.tag,'email',days);
+  return result({campaign:selected,report,reason:report?'':'Counts unavailable. Update the WordPress companion to 0.6.0, enable aggregate reports and check WooCommerce Order Attribution.'});
+ }
  if(action==='woo_tracking_list')return result({campaigns:trackingCampaigns(c)});
  if(action==='woo_tracking_report'){
   const id=data.get('campaign'),source=data.get('source')||'all',days=Number(data.get('days')||7);

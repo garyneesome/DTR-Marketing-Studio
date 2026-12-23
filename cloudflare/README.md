@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.44.0
+# DTR Marketing Studio — Cloudflare preview 0.45.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -342,3 +342,6 @@ When the administrator explicitly sets `STUDIO_ENABLE_FORWARD_EMAIL=yes` and ema
 
 ### Welcome automation
 Email marketing → Welcome email: edit the business-specific introduction and address, then explicitly enable it once sending and public signup are verified. New confirmed public signups only; existing and imported contacts are excluded. Sent by the bounded five-minute queue using the configured provider, shared daily limits, and consent rechecks. Unsubscribe/interest links are included. Changing sender, pausing signup/account or editing the message skips the older unsent notes; uncertain attempts are not retried.
+
+### Newsletter shop attribution
+On newsletter approval, optionally tag eligible untagged same-shop HTTPS links (CTA, product cards and standalone URL lines) with one campaign-specific email tag. Saved drafts stay unchanged; no subscriber identifier is included. Scheduled emails → Shop orders reports 7/30 complete shop-local dates after an accepted send. Enable the optional companion 0.6.0 aggregate report and WooCommerce order attribution; the daily Dex report can include up to two recent tracked newsletters, separately from social orders. Review website consent before enabling; no new cookies or customer-level retrieval.

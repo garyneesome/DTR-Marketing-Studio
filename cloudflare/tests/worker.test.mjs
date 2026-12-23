@@ -1366,3 +1366,46 @@ test('welcome automation is reviewed, new confirmed signup only, scoped and neve
  await h.worker.scheduled({cron:'*/5 * * * *'},h.env);assert.equal(h.mailCalls.length,7);
  h.sqlite.close();
 });
+
+test('email shop attribution is opt-in, frozen, same-shop, aggregate-only and available to Dex',async()=>{
+ const {mailScope}=await import('../src/mail.mjs'),h=await harness(),a=await token('email-shop-owner'),b=await token('email-shop-other');
+ Object.assign(h.env,{STUDIO_ENABLE_EMAIL_DELIVERY:'yes',STUDIO_ENABLE_NEWSLETTERS:'yes',STUDIO_MAIL_PUBLIC_ORIGIN:origin,STUDIO_TURNSTILE_SITE_KEY:'fixture-site',STUDIO_TURNSTILE_SECRET:'fixture-secret',STUDIO_PUBLIC_WEBSITE_HOSTS:'cafe.example.test',STUDIO_ENABLE_PRIVATE_WOO:'yes',STUDIO_ENABLE_AUTO_WOO_REPORTS:'yes'});
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data,state={revision:0,brand:'Email Shop Cafe',sourceWebsite:'https://cafe.example.test/',businessProfile:{id:'coffee'},campaigns:[]};
+ for(const [jwt,session] of [[a,sa],[b,sb]])assert.equal((await post(jwt,'dtrms_save',{nonce:session.nonce,state:JSON.stringify(state)})).status,200);
+ const scope=(await mailScope(sa.user,state)).key,other=(await mailScope(sb.user,state)).key,send=(action,data={})=>post(a,action,{nonce:sa.nonce,scope,...data});
+ assert.equal((await send('mail_delivery_config',{sender:'mail@fixture.example.test',key:'re_fixture_key_123456',confirm:'yes'})).status,200);
+ const text='Visit our shop!\nhttps://cafe.example.test/menu/\nhttps://other.example.test/\nhttps://cafe.example.test/checkout/\nhttps://cafe.example.test/products/?utm_campaign=old';
+ const d=(await(await send('mail_save_draft',{subject:'Shop newsletter',body:text,link:'https://cafe.example.test/shop/',cta:'Browse'})).json()).data.draft;
+ for(const op of ['mail_test_send','mail_test_received'])assert.equal((await send(op,{id:d.id,revision:'1',confirm:'yes'})).status,200);
+ assert.equal((await send('mail_signup_toggle',{mode:'on',confirm:'yes'})).status,200);
+ assert.equal((await send('mail_confirm_contact',{email:'reader@example.test',source:'Fixture consent',consent:'yes'})).status,200);
+ const initial=(await(await send('mail_queue_review',{id:d.id})).json()).data;assert.equal(initial.tracking,null);
+ assert.equal((await send('woo_connect',{key:'ck_'+'a'.repeat(40),secret:'cs_'+'b'.repeat(40),confirm:'yes',version:'0',workspaceRevision:'1'})).status,200);
+ const review=(await(await send('mail_queue_review',{id:d.id})).json()).data;assert.equal(review.tracking.count,2);
+ const fields={id:d.id,count:String(review.count),audienceRevision:String(review.audienceRevision),draftRevision:String(review.draftRevision),configVersion:String(review.configVersion),contactAddress:'Fixture cafe address',confirm:'yes',trackShop:'yes',shopVersion:'1',shopRevision:'1'};
+ assert.equal((await send('mail_queue_approve',{...fields,shopVersion:'0'})).status,409);
+ const approved=await send('mail_queue_approve',fields);assert.equal(approved.status,200,await approved.clone().text());const id=(await approved.json()).data.id;
+ const saved=JSON.parse(h.sqlite.prepare('SELECT body FROM mail_drafts WHERE id=?').get(d.id).body);assert.equal(saved.body,text);assert.doesNotMatch(saved.link,/utm_/);
+ const frozen=JSON.parse(h.sqlite.prepare('SELECT body FROM mail_campaigns WHERE id=?').get(id).body);
+ assert.match(frozen.emailAttribution.tag,/^dtrms-[a-f0-9]{32}$/);assert.equal(frozen.emailAttribution.links,2);
+ assert.match(frozen.link,/utm_source=dtrms&utm_medium=email/);assert.match(frozen.body,/menu\/\?utm_source=dtrms/);assert.match(frozen.body,/other.example.test\/\n/);assert.match(frozen.body,/checkout\/\n/);assert.match(frozen.body,/utm_campaign=old/);
+ assert.doesNotMatch(JSON.stringify(frozen),/reader@example.test/);
+ assert.doesNotMatch(h.mailCalls[0].payload.text,/utm_medium=email/);
+ assert.equal((await send('woo_newsletter_report',{version:'1',campaign:id,days:'7'})).status,409);
+ await h.worker.scheduled({cron:'*/5 * * * *'},h.env);
+ assert.match(h.mailCalls[1].payload.text,/utm_medium=email/);assert.match(h.mailCalls[1].payload.headers['List-Unsubscribe'],/unsubscribe/);
+ assert.equal((await(await send('mail_queue_list')).json()).data.campaigns[0].tracked,1);
+ const report=(await(await send('woo_newsletter_report',{version:'1',campaign:id,days:'30'})).json()).data;assert.equal(report.report.paidOrders,1);assert.doesNotMatch(JSON.stringify(report),/customer_email|reader@example.test/);
+ assert.equal(new URL(h.wooCalls.at(-1).url).searchParams.get('source'),'email');
+ assert.equal(new URL(h.wooCalls.at(-1).url).searchParams.get('tag'),frozen.emailAttribution.tag);
+ h.behavior.wooTrackingWrongTag=true;assert.equal((await(await send('woo_newsletter_report',{version:'1',campaign:id,days:'7'})).json()).data.report,null);h.behavior.wooTrackingWrongTag=false;
+ assert.equal((await post(b,'woo_newsletter_report',{nonce:sb.nonce,scope:other,version:'1',campaign:id,days:'7'})).status,409);
+ // Existing daily shop report opt-in also explicitly gates campaign attribution.
+ assert.equal((await send('woo_auto',{mode:'on',version:'1',confirm:'yes'})).status,200);
+ assert.equal((await send('woo_auto_tracking',{mode:'on',version:'1',confirm:'yes'})).status,200);
+ const weekly=(await(await send('dtrms_cloud_woo_weekly',{revision:'1',refresh:'yes'})).json()).data;
+ assert.equal(weekly.campaignOrders.find(x=>x.kind==='email').report.paidOrders,1);
+ const cached=(await(await send('dtrms_cloud_woo_weekly',{revision:'1'})).json()).data;assert.equal(cached.campaignOrders.find(x=>x.kind==='email').id,id);
+ h.sqlite.close();
+});

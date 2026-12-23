@@ -58,6 +58,9 @@ $can_report=true;check(DTR_Cloud_Signup::report_permission(),'authorised report 
 $r=DTR_Cloud_Signup::report($request);check($r instanceof FixtureResponse,'aggregate response');
 check($r->data['paidOrders']===2&&$r->data['previousPaidOrders']===2&&$r->data['from']==='2026-12-16'&&$r->data['to']==='2026-12-22','equal complete periods');check(!isset($r->data['orders'])&&$r->headers['Cache-Control']==='private, no-store, max-age=0','private aggregates only');
 check(count($query_args)===2&&$query_args[0]['return']==='ids'&&$query_args[0]['limit']===1&&$query_args[0]['meta_query'][0]['value']==='dtrms-'.str_repeat('c',32)&&$query_args[0]['meta_query'][1]['value']==='social'&&$query_args[0]['meta_query'][2]['value']==='instagram','exact matching metadata');
+$email_report=DTR_Cloud_Signup::report(new FixtureRequest(array('tag'=>'dtrms-'.str_repeat('d',32),'source'=>'email','days'=>'30')));
+check($email_report instanceof FixtureResponse&&$email_report->data['source']==='email','email aggregate report');
+check($query_args[2]['meta_query'][1]['value']==='email'&&$query_args[2]['meta_query'][2]['value']==='dtrms','email exact medium and source');
 check(DTR_Cloud_Signup::report(new FixtureRequest(array('tag'=>'anything','source'=>'all','days'=>'7'))) instanceof WP_Error,'reject arbitrary tag');
 $archive=DTR_Cloud_Signup::legacy_archive(array('subject'=>'Fixture email','body'=>'Fixture body','topic'=>'business_offers','url'=>'https://example.test/shop','personalised'=>false,'image'=>array('id'=>'old','alt'=>'Photo','position'=>'below'),'product'=>array('price'=>'999'),'recipients'=>array('private@example.test'),'approved'=>true),'Fixture business','coffee',array('mime'=>'image/png','payload'=>'fixture'));
 check($archive['format']==='dtr-wordpress-newsletter-v1'&&$archive['brand']==='Fixture business'&&$archive['topic']==='business_offers','legacy draft export identity');

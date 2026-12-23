@@ -407,9 +407,41 @@ try{
  assert.ok(app.wooCalls.every(c=>c.authorized&&c.method==='GET'&&!/\/orders|\/customers|consumer_key|consumer_secret/.test(c.url)));
 
 
+ // Use the existing verified fictional sender and connected shop. Tag only
+ // after the preview/test, and show the aggregate report on a narrow screen.
+ await page.goto(app.origin+'/mail');
+ await page.getByRole('button',{name:/Write an email/}).click();
+ await page.getByRole('button',{name:'Write my own'}).click();
+ await page.getByLabel('Subject',{exact:true}).fill('Tracked garden newsletter');
+ await page.getByLabel('Your message',{exact:true}).fill('See our garden products.\nhttps://gardencentre.example.test/shop/');
+ await page.getByRole('button',{name:'Save & preview'}).click();
+ await page.getByRole('heading',{name:'Your saved email'}).waitFor();
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Send private test'}).click();
+ await page.getByRole('button',{name:'Mark received'}).waitFor();
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Mark received'}).click();
+ await page.getByText(/You confirmed it arrived/).waitFor();
+ await page.getByRole('button',{name:'Review audience & schedule'}).click();
+ await page.getByText('1 active subscriber',{exact:true}).waitFor();
+ await page.getByText('Measure shop orders (optional)',{exact:true}).click();
+ await page.getByRole('checkbox',{name:/Add campaign tracking/}).check();
+ await page.getByLabel('Business contact address for the email footer',{exact:true}).fill('Fixture garden address');
+ await page.getByRole('checkbox',{name:/approve this exact saved newsletter/}).check();
+ await page.getByRole('button',{name:'Approve & queue newsletter'}).click();
+ await page.getByRole('heading',{name:/Scheduled emails/}).waitFor();
+ await app.worker.scheduled({cron:'*/5 * * * *'},app.env);
+ await page.getByRole('button',{name:'Refresh',exact:true}).click();
+ await page.locator('.row').filter({hasText:'Tracked garden newsletter'}).getByRole('button',{name:'Shop orders',exact:true}).click();
+ await page.getByText('1 matching paid orders',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'30 days',exact:true}).click();
+ await page.getByText('1 matching paid orders',{exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ assert.match(app.mailCalls.at(-1).payload.text,/utm_medium=email/);
+ await page.goto(app.origin+'/shop');
+
  // Opt in explicitly, trigger the Worker cron once and use the saved report
  // without making a fresh private shop request when the review opens.
- await page.getByRole('button',{name:'Shop home',exact:true}).click();
  await page.getByRole('button',{name:'Enable automatic reports',exact:true}).waitFor();
  page.once('dialog',d=>d.accept());
  await page.getByRole('button',{name:'Enable automatic reports',exact:true}).click();

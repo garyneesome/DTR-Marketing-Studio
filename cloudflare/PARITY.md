@@ -3,8 +3,8 @@
 
 Reference: WordPress business setup branch `feature/business-setup-wizard`,
 version 0.275.174, commit `a2abc61ff00f84e61a851bdfe9a4af2b00cb95e9`.
-Cloudflare reference: `feature/cloudflare-studio`, 0.44.0
-(code commit `73171f60ec03f9a5dc553078ddb6b3e676bbfb6a`).
+Cloudflare reference: `feature/cloudflare-studio`, 0.45.0
+(current development branch).
 
 **Conclusion: substantial functional parity, not a complete one-to-one port.**
 The core marketing flows reuse the shared Studio model/interface; WordPress-only
@@ -13,7 +13,7 @@ not been deployed. Automated browser/Worker tests use test fixtures. Live
 delivery, physical phones, runtime limits, real provider accounts and WordPress
 companion installation still need real-world validation.
 
-| Area | WordPress 0.275.174 | Cloudflare 0.44.0 | Assessment |
+| Area | WordPress 0.275.174 | Cloudflare 0.45.0 | Assessment |
 |---|---|---|---|
 | Business wizard | 11 presets, separate Mike/DTR and independent studio, custom questions | Shared business model, tailored dropdowns/defaults, branding and guided screens | Core implemented |
 | Mobile/PWA | Large themed tiles, icon, splash, colours, cache, guided publishing | Shared interface, private business icons/splash, offline protection, temporary memory caching | Core implemented; physical phone tests outstanding |
@@ -31,14 +31,13 @@ companion installation still need real-world validation.
 | Email signup | Native forms, classic/block checkout opt-in, footer/popup, account preferences | Public double opt-in by interest; optional companion thank-you invitation, public footer and Elementor shortcode | Partial: direct checkout opt-in, native My Account self-service, popup/automated Elementor footer integration absent |
 | Welcome automation | Editable business-specific welcome email automatically after confirmation | Editable reviewed welcome after new confirmed signup, scoped queue, receipt, opt-out and provider limits | Core implemented; real email test outstanding |
 | Consent, unsubscribes | Local records, unsubscribe/preferences recovery, exports | Isolated lists, suppression, unsubscribe and interests, private consent export and legacy reconciliation | Partial: self-requested preference-link recovery absent; old WordPress links require manual reconciliation |
-| Email results | Mailer acceptance, failed/skipped, opt-in image loads and visits, Woo attributed sales | Resend signed delivery/open/click/bounce/complaint events; Forward Email signed bounce only; historical aggregate import | Partial: automated email-attributed Woo orders and independent website visit metrics absent |
+| Email results | Mailer acceptance, failed/skipped, opt-in image loads and visits, Woo attributed sales | Resend signed delivery/open/click/bounce/complaint events; Forward Email signed bounce only; historical aggregate import | Partial: email-tagged Woo paid orders implemented; independent website visit metrics absent |
 | Storage/backup | Local image/AV storage, workspace JSON and plugin update | Private bounded R2, cleanup, portable media, checksum review, per-draft transfer, subscriber migration, aggregate history | Cloudflare adds recovery features; not a complete full-install/consent history restore |
 | Administration | WordPress roles, plugins, FluentSMTP and one-click plugin update | Access-managed private identities, account/data screen and pause guard | Platform-specific replacement; complete administrator deletion/recovery and production load tests remain |
 | Deployment | Running WordPress plugin | Dedicated private pilot, local configuration wizard and readiness screen | Not yet live or production validated |
 
 ## Remaining development priorities
-1. Self-requested preference links and email-specific
-   WooCommerce attribution in the Cloudflare version.
+1. Self-requested preference links and independent website visit metrics.
 2. Website connection parity: direct consent-safe checkout opt-in and guided native
    footer/account integration via the optional WordPress companion; verified logo suggestion.
 3. In-app Pexels footage picker; optional FLUX.2/Pollinations with free-credit safety

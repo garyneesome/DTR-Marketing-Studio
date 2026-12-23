@@ -23,7 +23,7 @@ async function recentShop(env,uid,scope,state,now){
  if(env.STUDIO_ENABLE_PRIVATE_WOO!=='yes'||env.STUDIO_ENABLE_AUTO_WOO_REPORTS!=='yes')return [];
  const r=await env.DB.prepare("SELECT p.report_json,p.last_result,c.home FROM woo_report_preferences p JOIN woo_connections c ON c.user_id=p.user_id AND c.scope=p.scope AND c.version=p.connection_version WHERE p.user_id=? AND p.scope=? AND p.enabled=1 AND p.tracking_enabled=1 AND c.encrypted<>''").bind(uid,scope.key).first();
  if(!r?.report_json||!['complete','partial'].includes(r.last_result)||!r.home||r.home!==websiteHome(env,state))return [];
- try{const v=JSON.parse(r.report_json),t=Date.parse(v.checkedAt);if(!Number.isFinite(t)||t>now.getTime()||now.getTime()-t>48*3600000)return [];return (v.campaignOrders||[]).filter(x=>x.report&&Number.isSafeInteger(x.report.paidOrders)&&x.report.paidOrders>0&&date(x.report.from)&&date(x.report.to)&&x.report.to<day(now));}catch{return [];}
+ try{const v=JSON.parse(r.report_json),t=Date.parse(v.checkedAt);if(!Number.isFinite(t)||t>now.getTime()||now.getTime()-t>48*3600000)return [];return (v.campaignOrders||[]).filter(x=>x.kind!=='email'&&x.report&&Number.isSafeInteger(x.report.paidOrders)&&x.report.paidOrders>0&&date(x.report.from)&&date(x.report.to)&&x.report.to<day(now));}catch{return [];}
 }
 async function prepare(env,uid,stored,scope,row,now){
  if(!stored||!row?.enabled)return false;

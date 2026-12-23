@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Studio Newsletter Signup
  * Description: Connect the Cloudflare Marketing Studio newsletter form to a WordPress website and WooCommerce order confirmation, without importing customer details.
- * Version: 0.5.0
+ * Version: 0.6.0
  * Requires PHP: 7.4
  * Requires at least: 6.4
  * Text Domain: dtr-studio-signup
@@ -242,8 +242,8 @@ final class DTR_Cloud_Signup {
                 'return' => 'ids', 'limit' => 1, 'paginate' => true,
                 'meta_query' => array('relation' => 'AND',
                     array('key' => '_wc_order_attribution_utm_campaign', 'value' => $tag, 'compare' => '='),
-                    array('key' => '_wc_order_attribution_utm_medium', 'value' => 'social', 'compare' => '='),
-                    array('key' => '_wc_order_attribution_utm_source', 'value' => $source === 'all' ? $sources : $source, 'compare' => $source === 'all' ? 'IN' : '=')
+                    array('key' => '_wc_order_attribution_utm_medium', 'value' => $source === 'email' ? 'email' : 'social', 'compare' => '='),
+                    array('key' => '_wc_order_attribution_utm_source', 'value' => $source === 'all' ? $sources : ($source === 'email' ? 'dtrms' : $source), 'compare' => $source === 'all' ? 'IN' : '=')
                 )
             ));
             $total = is_object($r) ? ($r->total ?? null) : null;
@@ -254,7 +254,7 @@ final class DTR_Cloud_Signup {
     public static function report($request) {
         if (!self::report_permission()) return new WP_Error('studio_report_denied', 'Reports are disabled or unavailable to this account.', array('status' => 403));
         $tag = $request->get_param('tag'); $source = $request->get_param('source'); $days = $request->get_param('days');
-        if (!is_string($tag) || !preg_match('/^dtrms-[a-f0-9]{32}$/D', $tag) || !is_string($source) || !in_array($source, array('all','facebook','instagram','tiktok'), true) || !is_string($days) || !in_array($days, array('7','30'), true)) return new WP_Error('studio_report_input', 'Choose a valid campaign tag, period and platform.', array('status' => 400));
+        if (!is_string($tag) || !preg_match('/^dtrms-[a-f0-9]{32}$/D', $tag) || !is_string($source) || !in_array($source, array('all','facebook','instagram','tiktok','email'), true) || !is_string($days) || !in_array($days, array('7','30'), true)) return new WP_Error('studio_report_input', 'Choose a valid campaign tag, period and platform.', array('status' => 400));
         if (!self::report_ready()) return new WP_Error('studio_report_unavailable', 'Enable WooCommerce Order Attribution and HPOS after reviewing consent and your shop setup.', array('status' => 409));
         $now = current_datetime(); $end = $now->setTime(0,0,0); $from = $end->modify('-' . (int) $days . ' days'); $before = $from->modify('-' . (int) $days . ' days');
         $current = self::paid_count($from, $end, $tag, $source); $previous = self::paid_count($before, $from, $tag, $source);
