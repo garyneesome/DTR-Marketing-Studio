@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.18.0
+# DTR Marketing Studio — Cloudflare preview 0.19.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -170,6 +170,10 @@ automatically from GitHub.
 ## Optional Workers AI writing
 
 The AI binding uses a fixed low-cost Llama 3.1 8B fast model. Leave STUDIO_ENABLE_WORKERS_AI=no until the account allowance and billing are reviewed. Once enabled, each signed-in owner must opt in via Help & settings → AI services. Only selected campaign fields are sent; no private contact lists or credentials, no AI calls during setup, and no autonomous publishing. Six attempted calls per owner and twelve per installation per UTC day, with a 15-second owner cooldown; failed calls count without retries. These are usage controls, not a monetary cap or a guarantee of free inference. See https://developers.cloudflare.com/workers-ai/platform/pricing/.
+
+## Optional AI artwork
+
+Set STUDIO_ENABLE_WORKERS_AI_ARTWORK=yes only after reviewing the Cloudflare account allowance. Each owner separately enables artwork under AI configuration. The editor uses the existing explicit Generate button and passes only the visual description and composition hint to FLUX.1 Schnell (four steps, default model size). The editor crops to the selected graphic format and adds real campaign wording. Generated imagery is illustrative, not evidence of stock, premises, customer results or real products. The preview stays in the editor until explicitly saved; no publishing or automatic generation. Two attempts per owner and four per installation per UTC day, 30-second cooldown and duplicate-job check; unsuccessful requests count, with no automatic retry. The local artwork editor and uploads remain available. These limits do not guarantee zero provider charges. Model documentation: https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/.
 
 ## Dex weekly Autopilot
 

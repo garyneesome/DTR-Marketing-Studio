@@ -634,3 +634,40 @@ test('automatic shop reports are explicit, leased, cached, failure-safe and stop
  assert.equal(h.bufferCalls.length,0);assert.equal(h.mailCalls.length,0);
  h.sqlite.close();
 });
+
+test('native artwork uses separate opt-in, two owner and four installation attempts, and never saves or retries provider output',async()=>{
+ const h=await harness(),a=await token('art-owner'),b=await token('art-other'),c=await token('art-third'),calls=[];
+ let image=png.split(',')[1];
+ h.env.AI={async run(model,input){calls.push({model,input});if(image instanceof Error)throw image;return {image};}};
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data,sc=(await(await post(c,'dtrms_session')).json()).data;
+ const req=(jwt,session,action,data={})=>post(jwt,action,{nonce:session.nonce,...data});
+ const prefs=(jwt,session,enabled='yes')=>req(jwt,session,'cloud_artwork_preference',{enabled});
+ const base={brief:'Soft botanical arrangement, private@example.test https://private.example.test/',format:'vertical',job:'a'.repeat(32),secret:'never send'};
+ const generate=(jwt=a,session=sa,fields={})=>req(jwt,session,'dtrms_artwork',{...base,...fields});
+ assert.equal((await generate()).status,501);assert.equal((await prefs(a,sa)).status,503);
+ h.env.STUDIO_ENABLE_WORKERS_AI_ARTWORK='yes';
+ assert.equal((await generate()).status,429);assert.equal(calls.length,0);
+ assert.equal((await prefs(a,sa)).status,200);
+ assert.equal((await generate(b,sb)).status,429);
+ assert.equal((await generate(a,sa,{format:'invalid'})).status,400);
+ const r2before=h.r2.size;
+ const results=await Promise.all([generate(),generate()]);
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,429]);const result=(await results.find(r=>r.status===200).json()).data;
+ assert.equal(result.mime,'image/png');assert.equal(result.image,image);assert.equal(result.model,'FLUX.1 Schnell');assert.equal(result.providers.cloudflare.configured,false);assert.equal(result.providers.cloudflare_image.used,1);
+ assert.equal(h.r2.size,r2before);assert.equal(calls.length,1);assert.equal(calls[0].model,'@cf/black-forest-labs/flux-1-schnell');assert.equal(calls[0].input.steps,4);assert.match(calls[0].input.prompt,/vertical-friendly/);assert.doesNotMatch(JSON.stringify(calls),/private@example|private\.example|never send/);
+ const age=()=>h.sqlite.prepare('UPDATE ai_artwork_attempts SET at=0').run();
+ age();assert.equal((await generate()).status,429); // exact job cannot be replayed
+ image='invalid';assert.equal((await generate(a,sa,{job:'b'.repeat(32)})).status,502);
+ age();assert.equal((await generate(a,sa,{job:'c'.repeat(32)})).status,429);
+ assert.equal(calls.length,2);
+ await prefs(b,sb);image=new Error('private provider error');
+ const failed=await generate(b,sb,{job:'d'.repeat(32)});assert.equal(failed.status,503);assert.doesNotMatch(await failed.text(),/private provider error/);
+ age();image=png.split(',')[1];assert.equal((await generate(b,sb,{job:'e'.repeat(32)})).status,200);await prefs(c,sc);
+ assert.equal((await generate(c,sc,{job:'f'.repeat(32)})).status,429);
+ assert.equal(calls.length,4);assert.equal(h.r2.size,r2before);
+ await prefs(c,sc,'no');h.sqlite.prepare("UPDATE ai_artwork_attempts SET day='2026-01-01'").run();
+ assert.equal((await generate(c,sc,{job:'0'.repeat(32)})).status,429);
+ assert.equal(h.mailCalls.length,0);assert.equal(h.bufferCalls.length,0);
+ h.sqlite.close();
+});
