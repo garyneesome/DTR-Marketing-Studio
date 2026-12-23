@@ -36,6 +36,7 @@ module.exports = async function newsletterDesk(browser) {
         [key, execFileSync(process.env.DTRMS_PHP || 'php', ['tests/newsletter-desk.php', key], { encoding: 'utf8' })]));
     for(const fixture of ['business-mismatch-home','business-mismatch-manage','business-mismatch-welcome']){
         assert.match(screens[fixture],/mailing list belongs to a different workspace/);
+        assert.match(screens[fixture],/dtrms_switch_business=1/);
         assert.ok(!screens[fixture].includes('Private earlier draft')&&!screens[fixture].includes('Private draft body'));
         assert.ok(!/name="task" value="(?:csv|block|pause|resume|welcome_save|signup_settings)"/.test(screens[fixture]));
     }

@@ -2375,3 +2375,6 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 
 #dtrms-app .ms-first-steps{display:grid;gap:6px;padding-inline-start:23px;margin:10px 0 14px;font-size:.9rem;line-height:1.35;text-wrap:pretty}
 #dtrms-app .ms-first-steps li{padding-inline-start:2px}
+
+#dtrms-app .ms-business-switch-shortcut{margin-block-start:8px}
+#dtrms-app .ms-business-switch-shortcut .ms-btn{min-height:44px}

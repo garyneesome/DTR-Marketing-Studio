@@ -6,7 +6,7 @@ module.exports=async function businessScope(browser){
  const date=M.offsetDate(M.today(),3),make=(id,name,businessType,brand)=>({...M.normalize(M.newCampaign({name,businessType,type:businessType==='Coffee shop'?'Menu highlight':'Music release',genre:'Promotion',date})),id,identity:{name:brand,theme:'Warm café'}});
  const active=make('active','Seasonal café menu','Coffee shop','Riverside Café'),other=make('other','Old music release','Dark Trooper Recordings','Dark Trooper Recordings'),otherCafe=make('other-cafe','Previous café offer','Coffee shop','Corner Café');
  let saved={revision:0,welcome:true,launchSetup:{done:true},brand:'Riverside Café',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[active,other,otherCafe]};
- await page.route(origin+'/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
+ await page.route(origin+'/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
  await page.route(origin+'/ajax',route=>{
   const p=new URLSearchParams(route.request().postData()),a=p.get('action');requests.push(a);
   assert.ok(!a?.includes('send')&&a!=='dtrms_pub_schedule'&&a!=='dtrms_ai');
@@ -15,7 +15,7 @@ module.exports=async function businessScope(browser){
   if(a==='dtrms_pub_calendar')data={items:[],limited:false};
   return route.fulfill({json:{success:true,data}});
  });
- const open=async()=>{await page.goto(origin+'/');await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved})=>{window.DTRMS={front:true,launchWizard:true,canConfigure:true,sessionUser:31,ajax:origin+'/ajax',nonce:'fixture',state:saved};},{origin,saved});for(const n of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+n+'.js')});};
+ const open=async(path='/')=>{await page.goto(origin+path);await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved})=>{window.DTRMS={front:true,launchWizard:true,canConfigure:true,sessionUser:31,ajax:origin+'/ajax',nonce:'fixture',state:saved};},{origin,saved});for(const n of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+n+'.js')});};
  const nav=page.getByRole('navigation',{name:'Mobile navigation'}),dialog=page.getByRole('dialog');
  await open();
  const deck=page.getByRole('region',{name:'Recent campaigns'});
@@ -80,9 +80,15 @@ module.exports=async function businessScope(browser){
  // Restore a saved business's artwork and custom palette on a phone.
  const oldSetup={brand:'Dark Trooper Recordings',businessProfile:{id:'dtr'},defaultPromotionUrl:'https://dtr.example.test/releases',sourceWebsite:'https://dtr.example.test/',studioTheme:{accent:'#123456',background:'#eeeeee',text:'#212121',sections:'brand'},creationDefaults:{platforms:['TikTok video'],tone:'Friendly',theme:'Jungle green',videoStyle:'Liquid Chrome'},defaultLogoId:'a'.repeat(64),splashArtworkId:'b'.repeat(64),splashBackground:'#223344',launchSetup:{social:true,email:false}};
  const cafeLook={...saved,brand:'Riverside Café',businessProfile:{id:'coffee'},launchSetup:{done:true,social:false,email:true},defaultPromotionUrl:'https://cafe.example.test/',sourceWebsite:'https://cafe.example.test/',studioTheme:{accent:'#995533',background:'#fedcba',text:'#334455',sections:'sections'},creationDefaults:M.businessCreationDefaults({id:'coffee'}),defaultLogoId:'c'.repeat(64),splashArtworkId:'d'.repeat(64),splashBackground:'#ffeeaa',businessSetups:M.rememberBusinessSetup(oldSetup)};
- saved=cafeLook;await open();
- await nav.getByRole('button',{name:'More',exact:true}).click();await page.getByRole('button',{name:'Guided setup',exact:true}).click();
- await dialog.getByText('Return to a saved business',{exact:true}).click();
+ saved=cafeLook;const beforeSwitch=requests.filter(a=>a==='dtrms_save').length;await open('/?dtrms_switch_business=1');
+ await dialog.getByRole('heading',{name:'Choose your business'}).waitFor();
+ assert.equal(await dialog.locator('[data-tool-group="saved-business-setups"]').evaluate(el=>el.open),true);
+ assert.equal(saved.brand,'Riverside Café');assert.equal(requests.filter(a=>a==='dtrms_save').length,beforeSwitch);
+ assert.ok(!page.url().includes('dtrms_switch_business'));
+ await dialog.getByRole('button',{name:'Close',exact:true}).click();
+ await nav.getByRole('button',{name:'More',exact:true}).click();
+ await page.getByRole('button',{name:'Switch business',exact:true}).click();
+ assert.equal(await dialog.locator('[data-tool-group="saved-business-setups"]').evaluate(el=>el.open),true);
  const switchDtr=dialog.getByRole('button',{name:'Switch to Dark Trooper Recordings',exact:true});
  await switchDtr.click();await page.locator('.ms-confirm-dialog [data-confirm-no]').click();
  await page.locator('.ms-confirm-dialog').waitFor({state:'detached'});assert.equal(saved.brand,'Riverside Café');

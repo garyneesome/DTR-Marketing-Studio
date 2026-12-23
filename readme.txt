@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.166
+Stable tag: 0.275.167
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.167: Add a quick Switch business shortcut in Today and More, expand saved workspaces when requested, and link email identity warnings to the same chooser. A link only opens the picker; selecting a saved business still requires confirmation and account review.
 
 0.275.166: Enforce the consent-bound business identity at every newsletter desk entry, including home, subscriber reports, queue actions, settings and welcome email. Wrong-business workspaces show a safe return-to-Studio screen; only a confirmed unused mailing list can adopt the selected business identity.
 
