@@ -558,6 +558,23 @@ try{
  assert.equal(app.sqlite.prepare('SELECT COUNT(*) n FROM mail_drafts').get().n,beforeMonthly+1);
  assert.equal(app.mailCalls.length,mailBeforeMonthly);
  assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ // Reopen the monthly roundup as a separate personalised email.
+ await target.getByRole('button',{name:'Email home',exact:true}).click();
+ await target.getByRole('button',{name:/Dex newsletters/}).click();
+ await target.getByRole('button',{name:'Monthly roundup',exact:true}).click();
+ await target.getByRole('checkbox',{name:'Personalise newsletter sections by subscriber interests'}).check();
+ await target.getByRole('button',{name:'Prepare my email'}).click();
+ const section1=target.getByLabel('Interest for section 1'),section2=target.getByLabel('Interest for section 2');
+ const values=await section1.locator('option').allTextContents();
+ await section1.selectOption({label:values[1]});await section2.selectOption({label:values[2]});
+ await target.getByRole('button',{name:'Save & preview'}).click();
+ await target.getByLabel('Preview by subscriber interest').waitFor();
+ await target.getByLabel('Preview by subscriber interest').selectOption({label:values[1]});
+ assert.equal(await target.locator('#section-preview-body section').count(),1);
+ assert.match(await target.locator('#section-preview-body').innerText(),/Spring plants/);
+ assert.doesNotMatch(await target.locator('#section-preview-body').innerText(),/Garden design workshop/);
+ assert.equal(app.mailCalls.length,mailBeforeMonthly);
+ assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.deepEqual(errors,[]);
  console.log('Cloudflare mobile setup, encrypted Buffer discovery, real API saves, R2 artwork, Dex drafts, simulated image and Story scheduling, receipt persistence, reload and owner isolation passed.');
 }catch(error){console.error(error);throw error;}finally{await browser.close();await app.close();}

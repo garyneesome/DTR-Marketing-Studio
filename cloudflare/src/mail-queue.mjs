@@ -1,3 +1,4 @@
+import {matchingTopics,selectedSections,topicList} from './mail-topics.mjs';
 import {migrationOpen} from './mail-migration.mjs';
 import { mailScope } from './mail.mjs';
 import { connection,draftFor,renderMail,resend,unsubscribeLink,origin,publicReady } from './mail-delivery.mjs';
@@ -13,7 +14,7 @@ async function review(env,uid,scope,id){
  const draft=await draftFor(env,uid,scope.key,id),conn=await connection(env,uid,scope.key);
  if(!draft)return null;
  const body=JSON.parse(draft.body),interest=body.interest||'';
- const audience=await env.DB.prepare("SELECT COUNT(*) count FROM mail_subscribers s WHERE user_id=? AND scope=? AND status='active' AND (?='' OR interest=?) AND NOT EXISTS(SELECT 1 FROM mail_suppressions m WHERE m.user_id=s.user_id AND m.scope=s.scope AND m.email=s.email)").bind(uid,scope.key,interest,interest).first();
+ const audience=await env.DB.prepare("SELECT COUNT(*) count FROM mail_subscriber_topic_list s WHERE user_id=? AND scope=? AND status='active' AND (CASE WHEN COALESCE(json_array_length(json_extract(?,'$.sections')),0)>0 THEN EXISTS(SELECT 1 FROM json_each(?,'$.sections') x JOIN json_each(s.effective_topics) t ON t.value=json_extract(x.value,'$.interest')) ELSE ?='' OR EXISTS(SELECT 1 FROM json_each(s.effective_topics) t WHERE t.value=?) END) AND NOT EXISTS(SELECT 1 FROM mail_suppressions m WHERE m.user_id=s.user_id AND m.scope=s.scope AND m.email=s.email)").bind(uid,scope.key,draft.body,draft.body,interest,interest).first();
  const version=await env.DB.prepare('SELECT revision FROM mail_audience_revision WHERE user_id=? AND scope=?').bind(uid,scope.key).first();
  const test=conn?await env.DB.prepare('SELECT state FROM mail_tests WHERE user_id=? AND scope=? AND draft_id=? AND draft_revision=? AND config_version=?').bind(uid,scope.key,id,draft.revision,conn.version).first():null;
  const existing=conn?await env.DB.prepare('SELECT id,state FROM mail_campaigns WHERE user_id=? AND scope=? AND draft_id=? AND draft_revision=? AND config_version=?').bind(uid,scope.key,id,draft.revision,conn.version).first():null;
@@ -33,7 +34,7 @@ export async function queueAction(env,uid,data){
   if(action==='mail_queue_review'||action==='mail_queue_approve'){
    if(!uuid(id))return error('Select a saved newsletter.');
    const p=await review(env,uid,scope,id);if(!p)return error('Saved newsletter not found.',404);
-   if(action==='mail_queue_review')return result({available:queueEnabled(env),ready:p.ready,migrationBlocked:p.migrationBlocked,hookReady:p.hookReady,subject:p.body.subject,interest:p.interest,count:p.count,audienceRevision:p.audienceRevision,draftRevision:p.draft.revision,configVersion:p.conn?.version||0,testReceived:p.testReceived,senderVerified:p.conn?.verified===1,signupEnabled:p.conn?.signup_enabled===1,existing:p.existing||null});
+   if(action==='mail_queue_review')return result({available:queueEnabled(env),ready:p.ready,migrationBlocked:p.migrationBlocked,hookReady:p.hookReady,subject:p.body.subject,interest:p.interest,personalised:!!p.body.sections?.length,count:p.count,audienceRevision:p.audienceRevision,draftRevision:p.draft.revision,configVersion:p.conn?.version||0,testReceived:p.testReceived,senderVerified:p.conn?.verified===1,signupEnabled:p.conn?.signup_enabled===1,existing:p.existing||null});
    if(p.count>100)return error('Select an interest with 100 or fewer active subscribers for this preview.',409);
    if(p.migrationBlocked)return error('Subscriber migration is paused. Reconcile the old list before enabling newsletters.',409);
    if(!p.ready||data.get('confirm')!=='yes')return error('Complete the exact draft inbox test, enable verified signup, and confirm your audience.',409);
@@ -70,8 +71,11 @@ const pause=(env,id)=>env.DB.prepare("UPDATE mail_campaigns SET state='paused' W
 const setRecipient=(env,id,sub,status,providerId='',notBefore='')=>env.DB.prepare("UPDATE mail_recipients SET status=?,provider_id=?,not_before=? WHERE campaign_id=? AND subscriber_id=? AND status='sending'").bind(status,providerId,notBefore,id,sub).run();
 const finish=(env,id)=>env.DB.prepare("UPDATE mail_campaigns SET state='complete' WHERE id=? AND state='queued' AND NOT EXISTS(SELECT 1 FROM mail_recipients WHERE campaign_id=? AND status IN ('pending','sending'))").bind(id,id).run();
 async function liveConsent(env,c,r){
- const s=await env.DB.prepare("SELECT email,status,consent_at,interest FROM mail_subscribers WHERE user_id=? AND scope=? AND id=?").bind(c.user_id,c.scope,r.subscriber_id).first();
- return s?.status==='active'&&s.email===r.email&&s.consent_at===r.consent_at&&(!c.interest||s.interest===c.interest)&&!await env.DB.prepare('SELECT email FROM mail_suppressions WHERE user_id=? AND scope=? AND email=?').bind(c.user_id,c.scope,r.email).first();
+ const s=await env.DB.prepare("SELECT email,status,consent_at,effective_topics FROM mail_subscriber_topic_list WHERE user_id=? AND scope=? AND id=?").bind(c.user_id,c.scope,r.subscriber_id).first();
+ if(s?.status!=='active'||s.email!==r.email||s.consent_at!==r.consent_at||await env.DB.prepare('SELECT email FROM mail_suppressions WHERE user_id=? AND scope=? AND email=?').bind(c.user_id,c.scope,r.email).first())return null;
+ const body=JSON.parse(c.body),topics=matchingTopics(r.topics_json,s.effective_topics);
+ if(body.sections?.length)return selectedSections(body,topics).length?topics:null;
+ return !c.interest||topicList(s.effective_topics).includes(c.interest)?[]:null;
 }
 export async function runMailQueue(env,fetcher){
  if(!queueEnabled(env))return;
@@ -81,7 +85,7 @@ export async function runMailQueue(env,fetcher){
  await env.DB.prepare("UPDATE mail_campaigns SET state='paused' WHERE state='queued' AND due_at<?").bind(new Date(Date.now()-7*86400000).toISOString()).run();
  await env.DB.prepare("UPDATE mail_campaigns SET state='paused' WHERE state='queued' AND EXISTS(SELECT 1 FROM mail_recipients WHERE campaign_id=mail_campaigns.id AND status='sending' AND attempt_at<?)").bind(cutoff).run();
  await env.DB.prepare("UPDATE mail_recipients SET status='uncertain' WHERE status='sending' AND attempt_at<?").bind(cutoff).run();
- const {results:jobs}=await env.DB.prepare("SELECT c.*,r.subscriber_id,r.email,r.consent_at FROM mail_campaigns c JOIN mail_recipients r ON r.campaign_id=c.id WHERE c.state='queued' AND c.due_at<=? AND r.status='pending' AND (r.not_before='' OR r.not_before<=?) ORDER BY c.due_at,c.created_at,r.subscriber_id LIMIT 3").bind(now(),now()).all();
+ const {results:jobs}=await env.DB.prepare("SELECT c.*,r.subscriber_id,r.email,r.consent_at,r.topics_json FROM mail_campaigns c JOIN mail_recipients r ON r.campaign_id=c.id WHERE c.state='queued' AND c.due_at<=? AND r.status='pending' AND (r.not_before='' OR r.not_before<=?) ORDER BY c.due_at,c.created_at,r.subscriber_id LIMIT 3").bind(now(),now()).all();
  for(const c of jobs){
   const conn=await connection(env,c.user_id,c.scope);
   if(!await migrationOpen(env,c.user_id,c.scope)||!conn||conn.version!==c.config_version||conn.verified!==1||conn.signup_enabled!==1||env.STUDIO_REQUIRE_EMAIL_WEBHOOK==='yes'&&!await webhookReady(env,c.user_id,c.scope)){await pause(env,c.id);continue;}
@@ -92,12 +96,12 @@ export async function runMailQueue(env,fetcher){
   const claim=await env.DB.prepare("UPDATE mail_recipients SET status='sending',attempt_at=?,send_ref=? WHERE campaign_id=? AND subscriber_id=? AND status='pending' AND EXISTS(SELECT 1 FROM mail_campaigns WHERE id=? AND state='queued')").bind(now(),sendRef,c.id,c.subscriber_id,c.id).run();
   if(claim.meta.changes!==1)continue;
   try{
-   if(!await liveConsent(env,c,c)){await setRecipient(env,c.id,c.subscriber_id,'skipped');await finish(env,c.id);continue;}
+   const topics=await liveConsent(env,c,c);if(!topics){await setRecipient(env,c.id,c.subscriber_id,'skipped');await finish(env,c.id);continue;}
    const unsubscribe=await unsubscribeLink(env,c.user_id,c.scope,c.subscriber_id),subscribe=origin(env)+'/subscribe/'+conn.slug;
    if(!unsubscribe)throw Error('Missing unsubscribe');
-   const payload={...await renderMail(env,c.user_id,{body:c.body},conn,{unsubscribe,subscribe,contactAddress:c.contact_address}),to:[c.email],tags:[{name:'studio_scope',value:c.scope},{name:'studio_ref',value:sendRef}]};
+   const payload={...await renderMail(env,c.user_id,{body:c.body},conn,{unsubscribe,subscribe,contactAddress:c.contact_address,topics}),to:[c.email],tags:[{name:'studio_scope',value:c.scope},{name:'studio_ref',value:sendRef}]};
    const latest=await connection(env,c.user_id,c.scope),state=await env.DB.prepare('SELECT state FROM mail_campaigns WHERE id=?').bind(c.id).first();
-   if(!await liveConsent(env,c,c)||state?.state==='cancelled'){await setRecipient(env,c.id,c.subscriber_id,'skipped');await finish(env,c.id);continue;}
+   const latestTopics=await liveConsent(env,c,c);if(!latestTopics||state?.state==='cancelled'||JSON.stringify(latestTopics)!==JSON.stringify(topics)){await setRecipient(env,c.id,c.subscriber_id,'skipped');await finish(env,c.id);continue;}
    if(!await migrationOpen(env,c.user_id,c.scope)||state?.state!=='queued'||latest?.version!==c.config_version||latest?.verified!==1||latest?.signup_enabled!==1){await setRecipient(env,c.id,c.subscriber_id,'pending');await pause(env,c.id);continue;}
    const sent=await resend(env,latest,payload,'studio-campaign-'+sendRef,fetcher);
    if(sent.state==='deferred'){

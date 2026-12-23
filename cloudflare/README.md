@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.25.0
+# DTR Marketing Studio — Cloudflare preview 0.26.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -243,3 +243,25 @@ Choose at least two promotions, optionally one saved image and edit the subject
 and copy before explicit save. An oversized email must be shortened, not
 silently truncated. No AI, external services, automatic save, queue or send;
 this prepares suggestions on opening the screen, not a background monthly send.
+
+## Personalised newsletter sections
+
+In a weekly or monthly roundup with two or more promotions, choose Personalise
+newsletter sections by subscriber interests. Assign a business-specific interest
+to each editable section, keep the common introduction general, and preview
+individual interests or all sections. Shared campaign artwork and buttons are
+not included in personalised emails, avoiding leakage of unrelated offers.
+The private inbox test includes all sections. Record multiple topics only when
+you have evidence of consent to those exact topics; the subscriber can remove
+recorded topics using the private unsubscribe/preferences link. Removing all
+topics unsubscribes them. Public signup currently does not collect topics;
+generic or ambiguous legacy consent is not matched to personalised sections.
+
+Audience review matches at least one section, deduplicates recipients and snapshots
+their topics atomically with queue approval. Just before dispatch, only sections
+matching both approved and current topics are rendered. A late topic addition
+never adds a section to an existing campaign. A reduction after rendering skips
+that recipient rather than sending stale copy. Opt-outs and suppressions still
+block delivery. Existing single-interest drafts remain supported. No sending
+without a verified sender, accepted private inbox test, and explicit queue
+approval; all integration testing uses fixtures.

@@ -1,3 +1,4 @@
+import {messageBody,topicList} from './mail-topics.mjs';
 import { digest } from './auth.mjs';
 import { mailScope } from './mail.mjs';
 const enc=new TextEncoder(),dec=new TextDecoder(),now=()=>new Date().toISOString();
@@ -46,8 +47,8 @@ export async function resend(env,row,payload,idempotency,fetcher){
  }catch{return {state:'uncertain'};}
 }
 const from=row=>row.brand.replace(/[<>\r\n"]/g,' ').slice(0,120)+' <'+row.sender+'>';
-export async function renderMail(env,uid,draft,row,{test=false,unsubscribe='',subscribe='',contactAddress=''}={}){
- const v=JSON.parse(draft.body),subject=(test?'[Private test] ':'')+v.subject,attachments=[];
+export async function renderMail(env,uid,draft,row,{test=false,unsubscribe='',subscribe='',contactAddress='',topics=[]}={}){
+ const v=JSON.parse(draft.body),subject=(test?'[Private test] ':'')+v.subject,attachments=[],body=messageBody(v,{test,topics});
  let image='';
  if(v.imageId){
   const media=await env.DB.prepare('SELECT mime,bytes FROM private_media WHERE user_id=? AND id=?').bind(uid,v.imageId).first(),file=media&&await env.MEDIA.get('studio/'+uid+'/'+v.imageId);
@@ -56,8 +57,8 @@ export async function renderMail(env,uid,draft,row,{test=false,unsubscribe='',su
   image='<img src="cid:studio-artwork" alt="Newsletter artwork" style="max-width:100%;height:auto;display:block;margin:12px 0">';
  }
  const footer=test?'PRIVATE TEST · No subscriber has received this email. Subscription actions in this test are not live.':'You subscribed to '+row.brand+'. '+contactAddress;
- const links=test?'':(unsubscribe?'<p><a href="'+esc(unsubscribe)+'">Unsubscribe</a>'+(subscribe?' · <a href="'+esc(subscribe)+'">Subscribe</a>':'')+'</p>':'');
- return {from:from(row),subject,...(unsubscribe?{headers:{'List-Unsubscribe':'<'+unsubscribe+'>','List-Unsubscribe-Post':'List-Unsubscribe=One-Click'}}:{}),text:v.body+(v.link?'\n\n'+v.cta+': '+v.link:'')+'\n\n'+footer+(unsubscribe?'\nUnsubscribe: '+unsubscribe:'')+(subscribe?'\nSubscribe: '+subscribe:''),html:'<main style="font:16px/1.5 Arial;color:#172333;max-width:600px;margin:auto"><h1>'+esc(v.subject)+'</h1>'+image+'<p>'+emailBody(v.body)+'</p>'+(v.link?'<p><a href="'+esc(v.link)+'">'+esc(v.cta||'Find out more')+'</a></p>':'')+'<hr><small>'+esc(footer)+'</small>'+links+'</main>',...(attachments.length?{attachments}:{})};
+ const links=test?'':(unsubscribe?'<p><a href="'+esc(unsubscribe)+'">Unsubscribe or manage interests</a>'+(subscribe?' · <a href="'+esc(subscribe)+'">Subscribe</a>':'')+'</p>':'');
+ return {from:from(row),subject,...(unsubscribe?{headers:{'List-Unsubscribe':'<'+unsubscribe+'>','List-Unsubscribe-Post':'List-Unsubscribe=One-Click'}}:{}),text:body+(v.link?'\n\n'+v.cta+': '+v.link:'')+'\n\n'+footer+(unsubscribe?'\nUnsubscribe: '+unsubscribe:'')+(subscribe?'\nSubscribe: '+subscribe:''),html:'<main style="font:16px/1.5 Arial;color:#172333;max-width:600px;margin:auto"><h1>'+esc(v.subject)+'</h1>'+image+'<p>'+emailBody(body)+'</p>'+(v.link?'<p><a href="'+esc(v.link)+'">'+esc(v.cta||'Find out more')+'</a></p>':'')+'<hr><small>'+esc(footer)+'</small>'+links+'</main>',...(attachments.length?{attachments}:{})};
 }
 export async function deliveryAction(env,uid,identity,data,fetcher){
  try{
@@ -128,8 +129,17 @@ export async function publicMail(req,env,fetcher,readForm){
   if(type==='unsubscribe'){
    const row=await env.DB.prepare('SELECT * FROM mail_unsubscribe_tokens WHERE token_hash=?').bind(await hash(token)).first();
    if(!row)return publicPage('Link unavailable','<p>This link is unavailable.</p>',404);
-   if(!isPost)return publicPage('Unsubscribe','<p>Stop receiving marketing emails from this business.</p><form method="post"><button name="confirm" value="yes">Unsubscribe</button></form>');
-   const form=await readForm(req,32000);if(form.get('confirm')!=='yes'&&form.get('List-Unsubscribe')!=='One-Click')return publicPage('Unsubscribe','<p>Confirm your choice.</p>',400);
+   const subscriber=await env.DB.prepare('SELECT status,interest,topics_json,effective_topics,consent_at FROM mail_subscriber_topic_list WHERE user_id=? AND scope=? AND id=?').bind(row.user_id,row.scope,row.subscriber_id).first();
+   const topics=subscriber?.status==='active'?topicList(subscriber.topics_json):[];
+   if(!isPost)return publicPage('Unsubscribe','<p>Stop receiving marketing emails from this business.</p><form method="post"><button name="confirm" value="yes">Unsubscribe</button></form>'+(topics.length?'<hr><h2>Manage your interests</h2><p>Keep only the topics you want. Removing every topic unsubscribes you from all marketing.</p><form method="post">'+topics.map(t=>'<label><input type="checkbox" name="keep_topic" value="'+esc(t)+'" checked> '+esc(t)+'</label>').join('')+'<button name="preferences" value="yes">Save interests</button></form>':''));
+   const form=await readForm(req,32000);
+   if(form.get('preferences')==='yes'&&form.get('confirm')!=='yes'&&form.get('List-Unsubscribe')!=='One-Click'){
+    if(req.headers.get('origin')!==url.origin||!topics.length)return publicPage('Interests unavailable','<p>Open your subscription link again.</p>',400);
+    const keep=[...new Set(form.getAll('keep_topic'))];if(keep.some(t=>typeof t!=='string'||!topics.includes(t)))return publicPage('Interests unavailable','<p>You can only remove existing interests here.</p>',400);
+    const saved=await env.DB.prepare("UPDATE mail_subscribers SET interest='',topics_json=?,status=?,withdrawn_at=? WHERE user_id=? AND scope=? AND id=? AND status='active' AND interest=? AND topics_json=? AND consent_at=?").bind(JSON.stringify(keep),keep.length?'active':'unsubscribed',keep.length?'':now(),row.user_id,row.scope,row.subscriber_id,subscriber.interest,subscriber.topics_json,subscriber.consent_at).run();
+    return saved.meta.changes===1?publicPage(keep.length?'Interests saved':'Unsubscribed','<p>Your preference has been updated.</p>'):publicPage('Interests changed','<p>Reload your original link and try again.</p>',409);
+   }
+   if(form.get('confirm')!=='yes'&&form.get('List-Unsubscribe')!=='One-Click')return publicPage('Unsubscribe','<p>Confirm your choice.</p>',400);
    await env.DB.prepare("UPDATE mail_subscribers SET status='unsubscribed',withdrawn_at=? WHERE user_id=? AND scope=? AND id=? AND status='active'").bind(now(),row.user_id,row.scope,row.subscriber_id).run();
    return publicPage('Unsubscribed','<p>You will no longer receive marketing emails from this business.</p>');
   }

@@ -823,3 +823,45 @@ test('Dex monthly newsletter picks remaining month or next, excludes stale and p
  assert.equal(h.mailCalls.length,0);assert.equal(h.bufferCalls.length,0);
  h.sqlite.close();
 });
+
+test('personalised roundups match exact recorded topics at approval and delivery, never add late interests',async()=>{
+ const {mailScope}=await import('../src/mail.mjs'),h=await harness(),jwt=await token('personalised-owner');
+ Object.assign(h.env,{STUDIO_ENABLE_EMAIL_DELIVERY:'yes',STUDIO_ENABLE_NEWSLETTERS:'yes',STUDIO_MAIL_PUBLIC_ORIGIN:origin,STUDIO_TURNSTILE_SITE_KEY:'fixture-site',STUDIO_TURNSTILE_SECRET:'fixture-secret'});
+ const post=(action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const session=(await(await post('dtrms_session')).json()).data,state={revision:0,brand:'Personal Cafe',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[]},scope=(await mailScope(session.user,state)).key;
+ const send=(action,data={})=>post(action,{nonce:session.nonce,scope,...data});
+ const get=async(action,data={})=>{const r=await send(action,data),j=await r.json();assert.equal(r.status,200,action+' '+JSON.stringify(j));return j.data;};
+ await get('dtrms_save',{state:JSON.stringify(state)});
+ const topicA='Coffee and cake',topicB='Breakfast and brunch',sections=[{title:'Cake story',text:'CAKE ONLY\nhttps://cafe.example.test/cake',interest:topicA},{title:'Breakfast story',text:'BREAKFAST ONLY',interest:topicB}];
+ const make={subject:'Cafe updates',body:'Shared introduction',sections:JSON.stringify(sections)};
+ assert.equal((await send('mail_save_draft',{...make,sections:JSON.stringify([{...sections[0],interest:'Unknown'},sections[1]])})).status,400);
+ assert.equal((await send('mail_save_draft',{...make,link:'https://cafe.example.test/'})).status,400);
+ const draft=(await get('mail_save_draft',make)).draft;assert.deepEqual(draft.sections,sections);
+ await get('mail_delivery_config',{sender:'mail@fixture.example.test',key:'re_fixture_key_123456',confirm:'yes'});
+ await get('mail_test_send',{id:draft.id,revision:'1',confirm:'yes'});assert.match(h.mailCalls[0].payload.text,/CAKE ONLY/);assert.match(h.mailCalls[0].payload.text,/BREAKFAST ONLY/);
+ await get('mail_test_received',{id:draft.id,revision:'1',confirm:'yes'});await get('mail_signup_toggle',{mode:'on',confirm:'yes'});
+ for(const [name,topics] of [['cake',[topicA]],['breakfast',[topicB]],['both',[topicA,topicB]],['reduce',[topicA,topicB]],['none',[]],['unrelated',['Seasonal drinks']]])await get('mail_confirm_contact',{email:name+'@example.test',consent:'yes',source:'Explicit topic consent fixture',topics:JSON.stringify(topics)});
+ assert.equal((await send('mail_confirm_contact',{email:'bad@example.test',source:'fixture',consent:'yes',topics:'["Unknown"]'})).status,400);
+ const p=await get('mail_queue_review',{id:draft.id});assert.equal(p.personalised,true);assert.equal(p.count,4);
+ const approved=await get('mail_queue_approve',{id:draft.id,count:String(p.count),audienceRevision:String(p.audienceRevision),draftRevision:String(p.draftRevision),configVersion:String(p.configVersion),contactAddress:'Fixture Cafe Test Street',confirm:'yes'});
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM mail_recipients WHERE campaign_id=?').get(approved.id).n,4);
+ // A customer keeps only one topic through their private preference link.
+ const sub=h.sqlite.prepare("SELECT id FROM mail_subscribers WHERE email='reduce@example.test'").get();
+ const url=(await get('mail_unsubscribe_link',{id:sub.id})).link;
+ const pref=(topics)=>h.worker.fetch(new Request(url,{method:'POST',headers:{origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams([['preferences','yes'],...topics.map(t=>['keep_topic',t])])}),h.env);
+ assert.match(await(await h.worker.fetch(new Request(url),h.env)).text(),/Manage your interests/);
+ assert.equal((await pref(['Unknown'])).status,400);assert.equal((await pref([topicB])).status,200);
+ // Simulate a later addition to an existing contact; their approved snapshot
+ // still contains only topic A. Late subscribers are not included either.
+ h.sqlite.prepare("UPDATE mail_subscribers SET topics_json=? WHERE email='cake@example.test'").run(JSON.stringify([topicA,topicB]));
+ await get('mail_confirm_contact',{email:'late@example.test',source:'Fixture',consent:'yes',topics:JSON.stringify([topicA])});
+ await h.worker.scheduled({cron:'*/5 * * * *'},h.env);await h.worker.scheduled({cron:'*/5 * * * *'},h.env);
+ const sent=Object.fromEntries(h.mailCalls.slice(1).map(x=>[x.payload.to[0],x.payload]));
+ assert.deepEqual(Object.keys(sent).sort(),['both@example.test','breakfast@example.test','cake@example.test','reduce@example.test']);
+ assert.match(sent['cake@example.test'].text,/CAKE ONLY/);assert.doesNotMatch(sent['cake@example.test'].text,/BREAKFAST ONLY/);
+ assert.match(sent['breakfast@example.test'].text,/BREAKFAST ONLY/);assert.doesNotMatch(sent['breakfast@example.test'].text,/CAKE ONLY/);
+ assert.match(sent['both@example.test'].html,/CAKE ONLY/);assert.match(sent['both@example.test'].html,/BREAKFAST ONLY/);
+ assert.match(sent['reduce@example.test'].text,/BREAKFAST ONLY/);assert.doesNotMatch(sent['reduce@example.test'].text,/CAKE ONLY/);
+ assert.equal((await pref([])).status,200);assert.equal(h.sqlite.prepare("SELECT status FROM mail_subscribers WHERE email='reduce@example.test'").get().status,'unsubscribed');
+ h.sqlite.close();
+});
