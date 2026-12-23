@@ -1417,3 +1417,12 @@ console.log('Reused and batch-seeded posts remove only exact Studio tracking tag
  assert.equal(M.weeklyShopSummary({rows:rows.map((r,i)=>i===1?{...r,report:{...report,checkedAt:'2026-12-23T10:00:00Z'}}:r)},selected),null);
 }
 console.log('Weekly shop report bounds, active business, exact response IDs and consistent reporting windows passed');
+
+{
+ const r={from:'2026-12-16',to:'2026-12-22',timezone:'Europe/London',checkedAt:'2026-12-23T11:00:00Z',active:12,joined:3,withdrawn:1,campaigns:[{start:'2026-12-19',state:'paused',subject:'',total:10,accepted:8,failed:1,skipped:0,uncertain:0,visits:4}]};
+ const result=M.weeklyMailSummary(r);assert.equal(result.active,12);assert.equal(result.campaigns[0].accepted,8);
+ assert.match(result.advice,/Do not resend/);
+ for(const invalid of [{active:null},{joined:-1},{to:'2026-12-23'},{checkedAt:'not-a-date'},{campaigns:[{...r.campaigns[0],accepted:11}]},{campaigns:[{...r.campaigns[0],visits:-1}]},{campaigns:[{...r.campaigns[0],state:'invalid'}]}])assert.equal(M.weeklyMailSummary({...r,...invalid}),null);
+ assert.equal(M.weeklyMailSummary({...r,campaigns:[{...r.campaigns[0],visits:null}]}).campaigns[0].visits,null);
+}
+console.log('Email weekly report validates date ranges, queue counts and unavailable visit tracking');

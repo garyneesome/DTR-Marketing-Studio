@@ -1399,6 +1399,47 @@ final class DTRMS_Newsletter {
     private static function summary($job){
         return ['id'=>$job['id'],'opens'=>!empty($job['opens']),'sales'=>!empty($job['sales']),'tracked'=>!empty($job['tracked']),'topics'=>self::topics_for($job['draft']),'start'=>$job['start'],'state'=>$job['state'],'total'=>$job['total'],'accepted'=>$job['accepted'],'failed'=>$job['failed'],'skipped'=>$job['skipped'],'uncertain'=>$job['uncertain'],'subject'=>$job['draft']['subject']];
     }
+    // Read-only, aggregate list activity for the current consent-bound brand.
+    // Job counters are cumulative per campaign; they are not dated deliveries.
+    public static function weekly_report($workspace,$now){
+        global $wpdb;
+        if(!DTRMS_Access::allowed()||!is_array($workspace)||!self::workspace_can_send($workspace)||!get_option('dtrms_mail_enabled')||!self::exists()||!($now instanceof DateTimeImmutable))return null;
+        $end=$now->setTime(0,0,0);$from=$end->modify('-7 days');$table=self::table();
+        $stats=$wpdb->get_row($wpdb->prepare("SELECT COUNT(CASE WHEN status='active' THEN 1 END) active_total, COUNT(CASE WHEN confirmed >= %d AND confirmed < %d THEN 1 END) joined, COUNT(CASE WHEN withdrawn >= %d AND withdrawn < %d THEN 1 END) left_count FROM $table",$from->getTimestamp(),$end->getTimestamp(),$from->getTimestamp(),$end->getTimestamp()));
+        if(!$stats||$wpdb->last_error)return null;
+        $job=get_option(self::JOB,[]);$items=[];$seen=[];
+        if(is_array($job)&&isset($job['id']))$items=array_merge([$job],is_array($job['archive']??null)?array_slice($job['archive'],0,29):[]);
+        $rows=[];$visitTable=self::visits_table();
+        $visitsReady=get_option('dtrms_mail_visits')&&$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($visitTable)))===$visitTable;
+        foreach($items as $i=>$item){
+            if(!is_array($item)||!is_string($item['id']??null)||!wp_is_uuid($item['id'])||isset($seen[$item['id']])||!is_int($item['start']??null)||$item['start']<1||!in_array($item['state']??'',['queued','paused','complete','cancelled'],true))continue;
+            // Include the active job even if its start was older or is upcoming.
+            if($item['start']<$now->modify('-30 days')->getTimestamp()&&!($i===0&&in_array($item['state'],['queued','paused'],true)))continue;
+            $counts=[];foreach(['total','accepted','failed','skipped','uncertain'] as $key){
+                if(!is_int($item[$key]??null)||$item[$key]<0||$item[$key]>500)continue 2;
+                $counts[$key]=$item[$key];
+            }
+            if($counts['accepted']+$counts['failed']+$counts['skipped']+$counts['uncertain']>$counts['total'])continue;
+            $seen[$item['id']]=true;$visits=null;
+            if($visitsReady&&!empty($item['tracked'])){
+                $topics=array_keys(self::topics());$marks=implode(',',array_fill(0,count($topics),'%s'));
+                $n=$wpdb->get_var($wpdb->prepare("SELECT COALESCE(SUM(visits),0) FROM $visitTable WHERE campaign=%s AND topic IN ($marks)",array_merge([$item['id']],$topics)));
+                if(!$wpdb->last_error&&is_numeric($n)&&$n>=0&&$n<=1000000000)$visits=(int)$n;
+            }
+            $subject=current_user_can('manage_options')?wp_html_excerpt(sanitize_text_field($item['draft']['subject']??$item['subject']??''),150):'';
+            $rows[]=array_merge(['start'=>wp_date('Y-m-d',$item['start'],$now->getTimezone()),'state'=>$item['state'],'subject'=>$subject,'visits'=>$visits],$counts);
+            if(count($rows)>=6)break;
+        }
+        return ['from'=>$from->format('Y-m-d'),'to'=>$end->modify('-1 day')->format('Y-m-d'),'timezone'=>$now->getTimezone()->getName(),'checkedAt'=>$now->format(DATE_ATOM),
+            'active'=>(int)$stats->active_total,'joined'=>(int)$stats->joined,'withdrawn'=>(int)$stats->left_count,'campaigns'=>$rows];
+    }
+    public static function weekly_report_ajax(){
+        DTRMS_Access::guard_ajax(false);check_ajax_referer('dtrms_save','nonce');nocache_headers();
+        $state=get_user_meta(get_current_user_id(),DTR_Marketing_Studio::META,true);
+        $result=self::weekly_report($state,current_datetime());
+        if(!$result)wp_send_json_error(['message'=>'Email reporting is unavailable for this workspace. Check that its business matches the configured mailing list and email marketing is enabled.'],403);
+        wp_send_json_success($result);
+    }
     private static function report($admin){
         global $wpdb;
         $table=self::table();

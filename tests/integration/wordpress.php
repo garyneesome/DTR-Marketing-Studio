@@ -587,6 +587,18 @@ if($mode==='seed'){
  $invoke('transition','queue',$draftMail,$invoke('fingerprint',$draftMail,$audience),time());
  $archived=get_option($jobKey)['archive'][0];
  dtrms_ci_check($archived['accepted']===1&&!isset($archived['pending'])&&!isset($archived['draft']),'Campaign summary archive');
+ $snapshot=get_option($jobKey);$dtrState=['brand'=>'Dark Trooper Recordings','businessProfile'=>['id'=>'dtr']];
+ $mailWeekly=DTRMS_Newsletter::weekly_report($dtrState,current_datetime());
+ dtrms_ci_check($mailWeekly&&count($mailWeekly['campaigns'])===2&&$mailWeekly['campaigns'][1]['accepted']===1&&$mailWeekly['campaigns'][0]['state']==='queued','Weekly report lost the actual queued and archived mailer counters');
+ dtrms_ci_check(strpos(wp_json_encode($mailWeekly),$addr)===false&&get_option($jobKey)===$snapshot,'Weekly report exposed subscriber data or changed the queue');
+ dtrms_ci_check(DTRMS_Newsletter::weekly_report(['brand'=>'Riverside Café','businessProfile'=>['id'=>'coffee']],current_datetime())===null,'Wrong business read newsletter activity');
+ $reportOwner=get_current_user_id();wp_set_current_user(dtrms_ci_existing('studio-manager'));
+ $managerReport=DTRMS_Newsletter::weekly_report($dtrState,current_datetime());
+ dtrms_ci_check($managerReport&&$managerReport['campaigns'][0]['subject']===''&&$managerReport['campaigns'][1]['subject']==='','Manager saw administrator-only newsletter subject');
+ wp_set_current_user(dtrms_ci_existing('studio-customer'));
+ dtrms_ci_check(DTRMS_Newsletter::weekly_report($dtrState,current_datetime())===null,'Customer accessed private email activity');
+ wp_set_current_user($reportOwner);
+
  $linkDraft=$draftMail;$linkDraft['url']=home_url('/release/','https');
  $tagged=$invoke('tag_links',$linkDraft,$archived['id']);
  parse_str(wp_parse_url($tagged['url'],PHP_URL_QUERY),$params);

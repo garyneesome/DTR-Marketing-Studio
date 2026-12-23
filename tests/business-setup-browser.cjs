@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),crypto=require('node:crypto'),path=re
 const M=require('../assets/model.js');
 module.exports=async function businessSetup(browser){
  const origin='https://business-setup.test',page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(12000);
- let shopReports=false,shopTracking=false,shopReportFail=false,healthBuffer=false,healthMail={signups:false,sending:false},websiteBrand=null,websiteLogoData='',nativeAvailable=false,nativeRows=[],saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'},requests=[],trackingModes=[],media=new Map(),errors=[];
+ let mailReports=false,shopReports=false,shopTracking=false,shopReportFail=false,healthBuffer=false,healthMail={signups:false,sending:false},websiteBrand=null,websiteLogoData='',nativeAvailable=false,nativeRows=[],saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'},requests=[],trackingModes=[],media=new Map(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.route(origin+'/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
  await page.route(origin+'/ajax',route=>{
@@ -26,6 +26,9 @@ module.exports=async function businessSetup(browser){
    assert.ok(c);assert.ok(['all','facebook','instagram','tiktok'].includes(source));assert.ok([7,30].includes(days));trackingModes.push(p.get('mode')||'report');
    data={campaign:id,source,links:Object.fromEntries(['facebook','instagram','tiktok'].map(k=>[k,c.link+'?utm_source='+k+'&utm_medium=social&utm_campaign='+tag])),reason:shopReports?'':'Your role does not have WooCommerce report permission.',report:shopReports&&p.get('mode')!=='links'?{days,from:M.offsetDate(today,-days),to:M.offsetDate(today,-1),previousFrom:M.offsetDate(today,-2*days),previousTo:M.offsetDate(today,-days-1),paidOrders:source==='all'?5:2,previousPaidOrders:1,timezone:'Europe/London',checkedAt:new Date().toISOString()}:null};
   }
+  if(action==='dtrms_mail_weekly_report'){
+   assert.ok(mailReports);const today=M.today();data={from:M.offsetDate(today,-7),to:M.offsetDate(today,-1),timezone:'Europe/London',checkedAt:new Date().toISOString(),active:12,joined:3,withdrawn:1,campaigns:[{start:M.offsetDate(today,-3),state:'paused',subject:'',total:10,accepted:8,failed:1,skipped:0,uncertain:0,visits:4}]};
+  }
   if(action==='dtrms_shop_weekly_campaign_tracking'){
    const ids=JSON.parse(p.get('campaigns')),today=M.today(),checkedAt=new Date().toISOString();
    assert.equal(ids.length,2);assert.ok(ids.every(id=>saved.campaigns.some(c=>c.id===id)));
@@ -37,7 +40,7 @@ module.exports=async function businessSetup(browser){
   }
   return route.fulfill({json:{success:true,data}});
  });
- const open=async()=>{await page.goto(origin+'/');await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved,websiteBrand,nativeAvailable,shopReports,shopTracking})=>{window.DTRMS={websiteBrand,nativeShop:nativeAvailable,shopReports,shopTracking,siteHome:origin+'/',siteUrl:origin+'/',front:true,launchWizard:true,canConfigure:true,sessionUser:42,ajax:origin+'/ajax',mailDesk:origin+'/mail?dtrms_mail=desk',nonce:'fixture',state:saved};},{origin,saved,websiteBrand,nativeAvailable,shopReports,shopTracking});for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});};
+ const open=async()=>{await page.goto(origin+'/');await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved,websiteBrand,nativeAvailable,shopReports,shopTracking,mailReports})=>{window.DTRMS={websiteBrand,nativeShop:nativeAvailable,shopReports,shopTracking,mailReports,siteHome:origin+'/',siteUrl:origin+'/',front:true,launchWizard:true,canConfigure:true,sessionUser:42,ajax:origin+'/ajax',mailDesk:origin+'/mail?dtrms_mail=desk',nonce:'fixture',state:saved};},{origin,saved,websiteBrand,nativeAvailable,shopReports,shopTracking,mailReports});for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});};
  await open();
  let dialog=page.getByRole('dialog');
  await dialog.getByRole('heading',{name:'Choose your business'}).waitFor();
@@ -715,6 +718,20 @@ module.exports=async function businessSetup(browser){
  assert.ok(await dialog.getByText('Dex recommends',{exact:true}).isVisible());
  assert.ok(!requests.slice(trackingStart).includes('dtrms_save'));
  console.log('Weekly campaign report: actual aggregate counts, unavailable separate, no archived scope or result writes.');
+ mailReports=true;await open();
+ await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More',exact:true}).click();
+ await page.getByRole('button',{name:'Weekly marketing review',exact:true}).click();
+ await page.getByText(/3\. Learn from your results/).click();
+ await page.getByRole('button',{name:'Check email results',exact:true}).click();
+ await dialog.getByRole('heading',{name:'Dex · Email results'}).waitFor();
+ await dialog.getByText('Handed to mailer',{exact:true}).waitFor();
+ assert.equal(await dialog.getByText('12',{exact:true}).count(),1);
+ assert.equal(await dialog.getByText('8',{exact:true}).count(),1);
+ assert.equal(await dialog.getByText(/Do not resend the entire campaign/).count(),1);
+ assert.equal(await dialog.getByText(/4 recorded website visits/).count(),1);
+ assert.ok(!requests.slice(trackingStart).includes('dtrms_save'));
+ console.log('Email weekly report: aggregate list activity, cumulative mailer handoffs, visits caveat and no sends.');
+
 
 
 

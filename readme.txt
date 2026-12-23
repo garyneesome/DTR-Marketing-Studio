@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.157
+Stable tag: 0.275.158
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.158: Add consent-bound newsletter activity to Dex weekly review: current active list, latest confirmations and withdrawals during seven complete days, cumulative recent queue counters and optional recorded website visits. No send, inbox receipt assumptions, tracking changes, or subscriber details.
 
 0.275.157: Dex weekly review can read verified tagged WooCommerce paid order counts for up to six recent local campaigns, compare equal seven-day periods, and suggest next checks without changing saved results or including archived business data.
 
