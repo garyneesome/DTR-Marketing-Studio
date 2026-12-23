@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.5.0
+# DTR Marketing Studio — Cloudflare preview 0.6.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -20,6 +20,11 @@ rewritten. The WordPress plugin and live website are not modified by this projec
 - Dex local starter ideas and draft generation; manual copy/share workflows,
   campaign planning, manual results and practice tools from the shared client.
 - Phone-first UI, themed navigation and basic standalone manifest.
+- Business-scoped Email marketing desk: tailored topics, saved social content
+  reuse including optional artwork, private drafts, preview, and explicit
+  consent-recorded contacts with unsubscribe suppression. No live sending or
+  public signup yet; preview links are labelled placeholders. A business switch
+  cannot transfer a list or save a stale draft into another business.
 - Secure Buffer account connection, encrypted with an installation-specific
   AES-256-GCM secret and authenticated owner binding. Verify orgs/channels and
   remember explicit selections per business.
@@ -36,7 +41,7 @@ rewritten. The WordPress plugin and live website are not modified by this projec
   Zero/missing metrics are not assumed to be measured; timestamps are retained.
 
 This is a **development preview**, not a production-ready substitute for the
-WordPress edition. No real email, AI generation, background
+WordPress edition. No live email delivery, AI generation, background
 automation, WooCommerce or website import integrations have been enabled. The
 API returns an explicit unavailable response for unsupported actions; no
 provider keys except the explicitly verified Buffer connection are
@@ -108,7 +113,7 @@ See [Access JWT verification](https://developers.cloudflare.com/cloudflare-one/a
    persistence, data export and quota administration.
 2. Extend video publishing to reminder-only accounts and deeper statistics,
    provider AI quotas and manual approval.
-3. Email composition, opt-in/out, per-business mailing lists, provider delivery,
+3. Public verified signup, real unsubscribe/subscribe links, provider delivery,
    queues/limits, bounce suppression and verified test delivery.
 4. Dex scheduled automation, performance tracking, optional WordPress/WooCommerce
    companion connector, verified non-WordPress business destinations.

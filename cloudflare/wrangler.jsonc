@@ -5,7 +5,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "build": { "command": "node build.mjs" },
-  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/", "/api/*", "/brand-image/*"] },
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/", "/mail", "/api/*", "/brand-image/*"] },
   "vars": {
     "ACCESS_TEAM_DOMAIN": "",
     "ACCESS_AUD": "",

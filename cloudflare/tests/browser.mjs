@@ -23,7 +23,7 @@ try{
  await dialog.getByRole('button',{name:'Continue to appearance'}).click();
  await dialog.getByRole('button',{name:'Save & continue'}).click();
  await dialog.getByRole('heading',{name:'How do you want to promote?'}).waitFor();
- assert.equal(await dialog.getByRole('checkbox',{name:/Email marketing/}).isDisabled(),true);
+ assert.equal(await dialog.getByRole('checkbox',{name:/Email marketing/}).isDisabled(),false);
  await dialog.getByRole('button',{name:'Continue',exact:true}).click();
  await dialog.getByText('New to Buffer? Connect in three steps',{exact:true}).click();
  await dialog.getByLabel('Buffer API key',{exact:true}).fill('fixture-buffer-alice');
@@ -76,7 +76,7 @@ try{
   const s=window.DTRMS.state,M=window.DTRMSModel,c=s.campaigns[0];
   c.drafts=[
    {id:'instagram-fixture',kind:'Instagram post',text:'Explore our spring plants.',approved:true,packageDate:M.offsetDate(M.today(),3),batchId:'test-batch',batchLabel:'Spring planting'},
-   {id:'facebook-fixture',kind:'Facebook post',text:'Visit our garden centre.',approved:true,packageDate:M.offsetDate(M.today(),3),batchId:'test-batch',batchLabel:'Spring planting'},
+   {id:'facebook-fixture',kind:'Facebook post',text:'Visit our garden centre.',imageId:s.defaultLogoId,approved:true,packageDate:M.offsetDate(M.today(),3),batchId:'test-batch',batchLabel:'Spring planting'},
    {id:'story-fixture',kind:'Instagram / Facebook Story',text:'Discover our spring plants.',approved:true,packageDate:M.offsetDate(M.today(),3),batchId:'story-batch',batchLabel:'Spring Story'},
    {id:'video-fixture',kind:'TikTok video',text:'See our garden centre.',videoCaption:'See our garden centre.',videoId,videoApproved:true,approved:true,packageDate:M.offsetDate(M.today(),3),batchId:'video-batch',batchLabel:'Spring video'}
   ];
@@ -126,6 +126,31 @@ try{
  await dialog.getByRole('heading',{name:'Sent to Buffer',exact:true}).waitFor();
  assert.equal(app.bufferPosts.size,3);
  assert.equal([...app.bufferPosts.values()].at(-1).channelId,'fixture-tt');
+ await page.goto(app.origin+'/mail');
+ await page.locator('[data-action="reuse"]').click();
+ await page.locator('.row').filter({hasText:'Facebook post'}).getByRole('button',{name:'Reuse this post'}).click();
+ assert.ok(await page.locator('textarea[name="body"]').inputValue());
+ assert.equal(await page.getByRole('checkbox',{name:/Include the saved social post image/}).isChecked(),true);
+ await page.locator('input[name="subject"]').fill('Spring newsletter fixture');
+ await page.getByRole('button',{name:'Save & preview'}).click();
+ await page.getByRole('heading',{name:'Your saved email'}).waitFor();
+ await page.locator('#preview-image img').waitFor();
+ await page.getByText('Unsubscribe',{exact:true}).waitFor();
+ assert.equal(app.sqlite.prepare('SELECT COUNT(*) count FROM mail_drafts').get().count,1);
+ await page.locator('[data-action="home"]').click();
+ await page.locator('[data-action="subscribers"]').click();
+ await page.getByRole('button',{name:'Record an existing consent'}).click();
+ await page.getByLabel('Email address',{exact:true}).fill('fixture-subscriber@example.test');
+ await page.getByLabel('Where and when did they give consent?',{exact:true}).fill('Synthetic consent record for tests only');
+ await page.getByRole('checkbox',{name:/evidence of consent/}).check();
+ await page.getByRole('button',{name:'Record consent'}).click();
+ await page.getByText('fixture-subscriber@example.test',{exact:true}).first().waitFor();
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Unsubscribe',exact:true}).click();
+ await page.getByText('unsubscribed',{exact:true}).waitFor();
+ assert.equal(app.sqlite.prepare('SELECT status FROM mail_subscribers').get().status,'unsubscribed');
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+
 
 
 

@@ -174,3 +174,34 @@ test('private resumable AV storage, verified short-video submission and cleanup'
  const bad={...state,revision:1,campaigns:[{...state.campaigns[0],drafts:[{...draft,videoId:orphanId}]}]};assert.equal((await send('dtrms_save',{state:JSON.stringify(bad)})).status,409);
  h.sqlite.close();
 });
+
+test('email draft reuse, consent records, suppression and strict business isolation',async()=>{
+ const {mailScope}=await import('../src/mail.mjs'),h=await harness(),a=await token('mail-owner'),b=await token('other-mail-owner');
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const send=(action,data={})=>post(a,action,{nonce:sa.nonce,...data});
+ const image=(await(await send('dtrms_media_store',{image:png})).json()).data.id;
+ const state={revision:0,brand:'Cafe',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[{id:'campaign',name:'Spring menu',businessType:'Coffee shop',businessBrand:'Cafe',drafts:[{id:'social',kind:'Facebook post',text:'See our spring menu.',imageId:image}]}]};
+ assert.equal((await send('dtrms_save',{state:JSON.stringify(state)})).status,200);
+ const scope=(await mailScope(sa.user,state)).key;
+ const home=await send('mail_home',{scope});assert.equal(home.status,200);assert.equal((await home.json()).data.counts.active,0);
+ const draft={scope,subject:'Spring newsletter',body:'See our spring menu.',topic:'Menu',imageId:image,interest:'Menu',link:'https://cafe.example.test/menu',cta:'View menu'};
+ const saved=await send('mail_save_draft',draft);assert.equal(saved.status,200);const row=(await saved.json()).data.draft;assert.equal(row.imageId,image);
+ assert.equal((await send('mail_save_draft',{...draft,id:row.id,revision:0})).status,409);
+ assert.equal((await send('mail_confirm_contact',{scope,email:'person@example.test',source:'Consent form'})).status,400);
+ assert.equal((await send('mail_confirm_contact',{scope,email:'person@example.test',source:'Verified opt-in form',consent:'yes'})).status,200);
+ const list=(await(await send('mail_home',{scope})).json()).data;assert.equal(list.counts.active,1);
+ assert.equal((await send('mail_unsubscribe',{scope,id:list.subscribers[0].id,confirm:'yes'})).status,200);
+ assert.equal((await send('mail_confirm_contact',{scope,email:'person@example.test',source:'Old form',consent:'yes'})).status,409);
+ assert.equal((await send('mail_send',{scope,id:row.id})).status,501);
+ const next={...state,revision:1,brand:'Different cafe'};
+ assert.equal((await send('dtrms_save',{state:JSON.stringify(next)})).status,200);
+ const scope2=(await mailScope(sa.user,next)).key;assert.notEqual(scope,scope2);
+ assert.equal((await send('mail_home',{scope})).status,409);
+ const second=(await(await send('mail_home',{scope:scope2})).json()).data;assert.equal(second.drafts.length,0);assert.equal(second.counts.total,0);
+ assert.equal((await send('mail_save_draft',{...draft,scope:scope2})).status,409);
+ assert.equal((await post(b,'mail_home',{scope,nonce:sb.nonce})).status,409);
+ const status=(await(await send('dtrms_launch_status')).json()).data;assert.equal(status.sending,false);assert.equal(status.emailBrand,'Different cafe');
+ const page=await h.worker.fetch(new Request(origin+'/mail',{headers:{'cf-access-jwt-assertion':a}}),h.env);assert.equal(page.status,200);assert.match(await page.text(),/Different cafe/);
+ h.sqlite.close();
+});
