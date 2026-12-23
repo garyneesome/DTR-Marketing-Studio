@@ -44,6 +44,40 @@ final class DTRMS_Website_Brand {
         }
         return ['name'=>sanitize_text_field(get_bloginfo('name','raw')),'home'=>$home,'links'=>$links,'logo'=>self::logo_id()>0];
     }
+    // A bounded survey of public content titles and permalinks only, not a
+    // crawl of raw content, private booking records or unrelated external sites.
+    public static function public_pages() {
+        $collections=['page'=>40,'post'=>12];
+        foreach(get_post_types(['public'=>true,'publicly_queryable'=>true],'names') as $type){
+            if(count($collections)>=8)break;
+            if(!is_string($type)||isset($collections[$type])||!preg_match('/^[a-z0-9_-]{1,32}$/D',$type)||preg_match('/(?:attachment|product|order|customer|subscriber|member|account|cart|payment|invoice|booking|appointment|reservation|ticket|private|user|form|template|revision|comment|media|log)/i',$type))continue;
+            $collections[$type]=8;
+        }
+        $rows=[];$seen=[];
+        foreach($collections as $type=>$limit){
+            $ids=get_posts(['post_type'=>$type,'post_status'=>'publish','has_password'=>false,'fields'=>'ids','numberposts'=>$limit,'orderby'=>'modified','order'=>'DESC','suppress_filters'=>true]);
+            foreach(array_slice((array)$ids,0,$limit) as $id){
+                $post=get_post($id);
+                if(!$post||$post->post_type!==$type||$post->post_status!=='publish'||$post->post_password)continue;
+                // A password-protected/private ancestor is not an eligible marketing destination.
+                $parent=(int)$post->post_parent;$depth=0;$eligible=true;
+                while($parent){
+                    if(++$depth>12){$eligible=false;break;}
+                    $ancestor=get_post($parent);
+                    if(!$ancestor||$ancestor->post_status!=='publish'||$ancestor->post_password){$eligible=false;break;}
+                    $parent=(int)$ancestor->post_parent;
+                }
+                if(!$eligible)continue;
+                $title=sanitize_text_field($post->post_title??'');$url=self::local_url(get_permalink($id));
+                if(!$title||!$url||isset($seen[$url]))continue;
+                $text=$title.' '.($post->post_name??'');
+                if(preg_match('/(?:^|[\s_\/-])(?:privacy|cookies?|terms|policy|cart|checkout|my[- ]account|account|login|register|password|thank[- ]you|unsubscribe|admin|dashboard|members?[- ]only|private)(?:$|[\s_\/-])/i',$text))continue;
+                $seen[$url]=true;
+                $rows[]=['title'=>wp_html_excerpt($title,120),'url'=>$url,'contentType'=>$type];
+            }
+        }
+        return $rows;
+    }
     // Explicit read-only scan of the saved business's own WordPress site. Never
     // forwards URLs, accesses private pages or reads WooCommerce order records.
     public static function promotion_ideas() {
@@ -52,7 +86,7 @@ final class DTRMS_Website_Brand {
         $uid=get_current_user_id();
         $state=get_user_meta($uid,DTR_Marketing_Studio::META,true);
         if(!is_array($state['businessProfile']??null)||!DTRMS_Business_Scope::native_shop($uid))wp_send_json_error(['message'=>'This website is not the saved business’s local WordPress site. Use the public website importer instead.'],403);
-        $site=self::details();
+        $site=self::details();$site['pages']=self::public_pages();
         $products=[];
         if(function_exists('wc_get_product')&&current_user_can('edit_products')){
             $ids=get_posts(['post_type'=>'product','post_status'=>'publish','has_password'=>false,'fields'=>'ids','numberposts'=>24,'orderby'=>'date','order'=>'DESC']);

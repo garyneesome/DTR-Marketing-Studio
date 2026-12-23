@@ -786,14 +786,20 @@ if($mode==='seed'){
          dtrms_ci_check(dtrms_ci_ajax('launch_website_logo',['id'=>999999])['data']==='data:image/png;base64,'.$brandingImage,'Configured logo was not returned');
          // Fresh website discovery is scoped to the saved workspace and cannot
          // turn a foreign URL into a local catalogue read.
-         $siteOwner=get_current_user_id();$priorWorkspace=get_user_meta($siteOwner,DTR_Marketing_Studio::META,true);
+         $siteOwner=get_current_user_id();$priorWorkspace=get_user_meta($siteOwner,DTR_Marketing_Studio::META,true);$publicScanIds=[];
          try{
+             foreach([['CI Afternoon cream teas','publish',''],['CI Private menu','private',''],['CI Locked menu','publish','fixture-secret']] as $page){
+                 $createdPage=wp_insert_post(['post_type'=>'page','post_status'=>$page[1],'post_title'=>$page[0],'post_password'=>$page[2]],true);
+                 dtrms_ci_check(!is_wp_error($createdPage)&&$createdPage>0,'Could not create public scan fixture');$publicScanIds[]=$createdPage;
+             }
              update_user_meta($siteOwner,DTR_Marketing_Studio::META,['businessProfile'=>['id'=>'coffee'],'brand'=>'Fixture café','sourceWebsite'=>home_url('/')]);
              $scopeScan=dtrms_ci_ajax('business_website_ideas');
              dtrms_ci_check($scopeScan['site']['home']===home_url('/')&&is_array($scopeScan['products']),'Selected local site was not discovered');
+             $pageTitles=array_column($scopeScan['site']['pages'],'title');
+             dtrms_ci_check(in_array('CI Afternoon cream teas',$pageTitles,true)&&!in_array('CI Private menu',$pageTitles,true)&&!in_array('CI Locked menu',$pageTitles,true),'Public scan missed an eligible page or leaked restricted content');
              update_user_meta($siteOwner,DTR_Marketing_Studio::META,['businessProfile'=>['id'=>'coffee'],'brand'=>'Foreign café','sourceWebsite'=>'https://external-coffee.test/']);
              dtrms_ci_ajax('business_website_ideas',[],false);
-         }finally{update_user_meta($siteOwner,DTR_Marketing_Studio::META,wp_slash($priorWorkspace));}
+         }finally{foreach($publicScanIds as $pageId)wp_delete_post($pageId,true);update_user_meta($siteOwner,DTR_Marketing_Studio::META,wp_slash($priorWorkspace));}
 
      }finally{
          set_theme_mod('custom_logo',$previousLogo);

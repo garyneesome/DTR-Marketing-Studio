@@ -1275,3 +1275,31 @@ console.log('Sector outcome metrics, reporting comparability, brand isolation an
  }
 }
 console.log('Verified website destinations, stock/backorder gating, existing campaigns and external website isolation passed');
+
+// Less conventional page names, custom property listings and event posts can
+// be proposed without reading private records or guessing actual availability.
+{
+ for(const [id,title,slug,contentType,expect] of [
+  ['hair','The art of balayage','colour-work','page','Salon service'],
+  ['coffee','Afternoon cream teas','afternoon','page','Menu highlight'],
+  ['property','18 Orchard Road','18-orchard-road','fixture_property','Property listing'],
+  ['restaurant','Sunday roast','our-kitchen','page','Seasonal menu'],
+  ['pub',"What's on this weekend",'weekend','post','Pub event'],
+  ['services','Boiler installation','heating','page','Service promotion'],
+  ['music','Vocal recording sessions','vocal-sessions','page','Other']
+ ]){
+  assert.equal(M.relevantWebsiteType({title,url:'https://example.test/'+slug+'/',contentType},{id}),expect,id);
+ }
+ assert.equal(M.relevantWebsiteType({title:'Privacy policy for the salon',url:'https://example.test/privacy/'},{id:'hair'}),'');
+ assert.equal(M.relevantWebsiteType({title:'Meet our team',url:'https://example.test/salon/team/'},{id:'hair'}),'');
+ assert.equal(M.relevantWebsiteType({title:'Invalid link',url:'not-a-url'},{id:'hair'}),'');
+ const home='https://cafe-fixture.test/',state={brand:'Café',businessProfile:{id:'coffee'},sourceWebsite:home,campaigns:[]};
+ const site={home,links:[{label:'Menu',url:home+'menu/'}],pages:[{title:'Afternoon cream teas',url:home+'afternoon/',contentType:'page'},{title:'Privacy policy',url:home+'privacy/',contentType:'page'},{title:'Coffee favourites',url:'https://other.test/menu/',contentType:'page'},...Array.from({length:9},(_,i)=>({title:'Café menu '+i,url:home+'menu-'+i+'/',contentType:'page'}))]};
+ const products=[{id:11,title:'Fresh fixture cake',link:home+'product/cake/',status:'publish',visibility:'visible',passwordProtected:false,inStock:true,stockStatus:'instock',promotionReady:true}];
+ const rows=M.businessWebsiteIdeas(state,site,products);
+ assert.ok(rows.some(r=>r.title==='Afternoon cream teas'));
+ assert.ok(rows.some(r=>r.nativeProductId===11));
+ assert.ok(!rows.some(r=>/Privacy|Coffee favourites/.test(r.title)));
+ assert.ok(rows.length<=6);
+}
+console.log('Nonstandard page titles, public custom content, privacy exclusion and diverse suggestion cards passed');

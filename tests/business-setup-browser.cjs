@@ -512,7 +512,7 @@ module.exports=async function businessSetup(browser){
  assert.ok(!requests.slice(freshRequests).some(a=>a==='dtrms_ai'||a==='dtrms_pub_schedule'||a?.includes('send')));
  console.log('Business ideas: Today, Dex shortcut, free-text route, explicit platform defaults and verified video captions.');
  // Explicit scan uses actual local published pages and available products.
- websiteBrand={name:'Riverside Café',home:origin+'/',links:[{label:'Homepage',url:origin+'/'},{label:'Menu',title:'Riverside menu',url:origin+'/menu/'},{label:'Bookings',title:'Booking page',url:origin+'/bookings/'}]};
+ websiteBrand={name:'Riverside Café',home:origin+'/',links:[{label:'Homepage',url:origin+'/'},{label:'Menu',title:'Riverside menu',url:origin+'/menu/'},{label:'Bookings',title:'Booking page',url:origin+'/bookings/'}],pages:[{title:'Afternoon cream teas',url:origin+'/afternoon/',contentType:'page'},{title:'Privacy policy',url:origin+'/privacy/',contentType:'page'}]};
  nativeRows=[{id:99,title:'Real fixture cake',status:'publish',visibility:'visible',passwordProtected:false,inStock:true,stockStatus:'instock',promotionReady:true,link:origin+'/product/cake/'},{id:100,title:'Backorder fixture',status:'publish',visibility:'visible',passwordProtected:false,inStock:true,stockStatus:'onbackorder',promotionReady:false,link:origin+'/product/backorder/'}];
  saved={revision:0,welcome:true,launchSetup:{done:true},businessProfile:{id:'coffee',label:'Coffee shop'},brand:'Riverside Café',sourceWebsite:origin+'/',defaultPromotionUrl:origin+'/',campaigns:[]};
  await open();await page.locator('.ms-phone-home').getByRole('button',{name:'Get campaign ideas'}).click();
@@ -520,6 +520,8 @@ module.exports=async function businessSetup(browser){
  await dialog.getByRole('button',{name:'Find real website promotions'}).click();
  await dialog.getByRole('button',{name:/Riverside menu/}).waitFor();
  assert.equal(await dialog.getByRole('button',{name:/Real fixture cake/}).count(),1);
+ assert.equal(await dialog.getByRole('button',{name:/Afternoon cream teas/}).count(),1);
+ assert.equal(await dialog.getByRole('button',{name:/Privacy policy/}).count(),0);
  assert.equal(await dialog.getByText('Backorder fixture',{exact:false}).count(),0);
  assert.equal(requests.slice(scanStart).filter(a=>a==='dtrms_business_website_ideas').length,1);
  await dialog.getByRole('button',{name:/Riverside menu/}).click();
