@@ -2367,3 +2367,8 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-business-plan-steps{display:grid;gap:8px;list-style:none;counter-reset:ms-business-step;padding:0;margin:12px 0}
 #dtrms-app .ms-business-plan-steps li{counter-increment:ms-business-step;display:grid;grid-template-columns:28px minmax(0,1fr);column-gap:10px;align-items:start;padding:10px 12px;border:1px solid var(--studio-line,#dbe3eb);border-radius:12px;background:var(--studio-card,#fff);line-height:1.42;overflow-wrap:anywhere}
 #dtrms-app .ms-business-plan-steps li::before{content:counter(ms-business-step);display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--studio-accent,#137855);color:white;font-weight:700;font-size:13px}
+
+/* A single guided results action, with compact source cards that wrap on phones. */
+#dtrms-app .ms-weekly-results-tile{margin-block:12px;display:grid;grid-template-columns:minmax(0,1fr)}
+#dtrms-app .ms-weekly-source{min-width:0;overflow-wrap:anywhere}
+#dtrms-app .ms-weekly-source .ms-campaign-row{gap:8px;flex-wrap:wrap}

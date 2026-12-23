@@ -1426,3 +1426,11 @@ console.log('Weekly shop report bounds, active business, exact response IDs and 
  assert.equal(M.weeklyMailSummary({...r,campaigns:[{...r.campaigns[0],visits:null}]}).campaigns[0].visits,null);
 }
 console.log('Email weekly report validates date ranges, queue counts and unavailable visit tracking');
+
+{
+ const a={id:'a',name:'Café',businessType:'Coffee shop',businessBrand:'Café'},b={id:'b',name:'Other',businessType:'Coffee shop',businessBrand:'Other'};
+ const state={brand:'Café',businessProfile:{id:'coffee'},campaigns:[a,b]},records=[{campaign:'a',key:'a1'},{campaign:'b',key:'b1'},{campaign:'unknown',key:'unknown'}];
+ assert.deepEqual(M.weeklyBusinessScope(state,records),{campaigns:[a],records:[records[0]]});
+ assert.deepEqual(M.weeklyBusinessScope({...state,businessProfile:null},records).records,records);
+}
+console.log('Weekly reporting scope filters both campaigns and Buffer receipts for the active business');
