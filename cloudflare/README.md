@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.7.0
+# DTR Marketing Studio — Cloudflare preview 0.8.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -23,8 +23,9 @@ rewritten. The WordPress plugin and live website are not modified by this projec
 - Business-scoped Email marketing desk: tailored topics, saved social content
   reuse including optional artwork, private drafts, preview, and explicit
   consent-recorded contacts with unsubscribe suppression. Private provider tests and double-opt-in public signup are opt-in;
-  subscriber campaign delivery is not yet available. Preview links are
-  labelled placeholders until individual recipient sends are implemented. A business switch
+  approved subscriber campaigns have their own consent snapshot, queue and
+  personalised unsubscribe links. Preview links are labelled placeholders;
+  actual deliveries receive unique links. A business switch
   cannot transfer a list or save a stale draft into another business.
 - Secure Buffer account connection, encrypted with an installation-specific
   AES-256-GCM secret and authenticated owner binding. Verify orgs/channels and
@@ -42,7 +43,7 @@ rewritten. The WordPress plugin and live website are not modified by this projec
   Zero/missing metrics are not assumed to be measured; timestamps are retained.
 
 This is a **development preview**, not a production-ready substitute for the
-WordPress edition. No subscriber campaign delivery, AI generation, background
+WordPress edition. No AI generation, background
 automation, WooCommerce or website import integrations have been enabled. The
 API returns an explicit unavailable response for unsupported actions; no
 provider keys except the explicitly verified Buffer connection are
@@ -115,8 +116,19 @@ actual D1 and R2 bindings and signed Access tokens.
    unsubscribe on your own test email address before circulating a link.
    Email sending is capped at 20 attempts per business and 80 attempts across
    the installation per UTC day. An API acceptance is not an inbox receipt.
-   No bulk campaign queue exists yet.
-11. Monitor Workers, D1 and R2 usage. Configure spending controls before enabling
+   Newsletter campaigns are separately opt-in and off by default.
+11. After testing the sender, public signup and unsubscribe, enable
+   `STUDIO_ENABLE_NEWSLETTERS=yes` only on the authorised test installation.
+   Each exact saved newsletter version must have a confirmed private test and
+   an explicit audience/time approval. A snapshot of at most 100 consented contacts
+   is taken atomically; late signups are not added. The worker checks up to
+   three pending recipients every five minutes, rechecks consent immediately
+   before sending, pauses on an ambiguous/rejected request, and never retries
+   an uncertain or rejected recipient automatically. Campaigns older than seven
+   days pause. Daily caps remain 20 attempts/business and 80/installation.
+   Use designated test contacts only and verify the actual provider logs;
+   accepted is not delivered. Pause/cancel affects remaining recipients only.
+12. Monitor Workers, D1 and R2 usage. Configure spending controls before enabling
    metered integrations. Do not enable public registration or customer data
    imports until production readiness and export/deletion have been reviewed.
 
@@ -131,8 +143,8 @@ See [Access JWT verification](https://developers.cloudflare.com/cloudflare-one/a
    persistence, data export and quota administration.
 2. Extend video publishing to reminder-only accounts and deeper statistics,
    provider AI quotas and manual approval.
-3. Approved subscriber campaign queue with personalised links,
-   queues/limits, bounce suppression and verified test delivery.
+3. Provider webhooks for bounce/complaint suppression and optional verified
+   click tracking; richer email automation with explicit approvals.
 4. Dex scheduled automation, performance tracking, optional WordPress/WooCommerce
    companion connector, verified non-WordPress business destinations.
 5. Migration tools, PWA install/splash polish, storage lifecycle, account

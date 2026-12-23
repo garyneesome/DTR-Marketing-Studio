@@ -244,3 +244,43 @@ test('private Resend test, double opt-in and one-click unsubscribe are scoped an
  assert.equal((await send('mail_signup_toggle',{mode:'off'})).status,200);assert.equal((await pub(link)).status,404);
  h.sqlite.close();
 });
+
+test('newsletter audience snapshot, queued delivery, suppression and ambiguous send safety',async()=>{
+ const {mailScope}=await import('../src/mail.mjs'),h=await harness(),a=await token('queue-owner');
+ Object.assign(h.env,{STUDIO_ENABLE_EMAIL_DELIVERY:'yes',STUDIO_ENABLE_NEWSLETTERS:'yes',STUDIO_MAIL_PUBLIC_ORIGIN:origin,STUDIO_TURNSTILE_SITE_KEY:'fixture-public-site-key',STUDIO_TURNSTILE_SECRET:'fixture-turnstile-secret'});
+ const post=(action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':a,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post('dtrms_session')).json()).data,state={revision:0,brand:'Queue Cafe',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[]},scope=(await mailScope(sa.user,state)).key,send=(action,data={})=>post(action,{nonce:sa.nonce,scope,...data});
+ const get=async(action,data={})=>{const r=await send(action,data),j=await r.json();assert.equal(r.status,200,action+': '+JSON.stringify(j));return j.data;};
+ await get('dtrms_save',{state:JSON.stringify(state)});
+ await get('mail_delivery_config',{sender:'mail@fixture.example.test',key:'re_fixture_key_123456',confirm:'yes'});
+ const d=(await get('mail_save_draft',{subject:'Menu newsletter',body:'See our spring menu.',interest:'Menu'})).draft;
+ await get('mail_test_send',{id:d.id,revision:'1',confirm:'yes'});await get('mail_test_received',{id:d.id,revision:'1',confirm:'yes'});await get('mail_signup_toggle',{mode:'on',confirm:'yes'});
+ for(const address of ['a@example.test','b@example.test','c@example.test'])await get('mail_confirm_contact',{email:address,consent:'yes',source:'consent fixture',interest:'Menu'});
+ await get('mail_confirm_contact',{email:'unrelated@example.test',consent:'yes',source:'consent fixture',interest:'Events'});
+ const p=await get('mail_queue_review',{id:d.id});assert.equal(p.ready,true);assert.equal(p.count,3);
+ await get('mail_confirm_contact',{email:'new@example.test',consent:'yes',source:'consent fixture',interest:'Menu'});
+ const approve=r=>({id:d.id,count:String(r.count),audienceRevision:String(r.audienceRevision),draftRevision:String(r.draftRevision),configVersion:String(r.configVersion),contactAddress:'Fixture Cafe, Example Street',confirm:'yes'});
+ assert.equal((await send('mail_queue_approve',approve(p))).status,409);
+ const next=await get('mail_queue_review',{id:d.id}),queued=await get('mail_queue_approve',approve(next));assert.equal(queued.count,4);
+ assert.equal((await send('mail_queue_approve',approve(next))).status,409);assert.equal(h.mailCalls.length,1);
+ // New contacts after approval are not silently added. An opt-out before dispatch is skipped.
+ await get('mail_confirm_contact',{email:'late@example.test',consent:'yes',source:'consent fixture',interest:'Menu'});
+ const un=h.sqlite.prepare("SELECT id FROM mail_subscribers WHERE email='b@example.test'").get();await get('mail_unsubscribe',{id:un.id,confirm:'yes'});
+ const queuedRows=h.sqlite.prepare('SELECT * FROM mail_recipients').all();assert.equal(queuedRows.length,4);
+ await get('mail_queue_pause',{id:queued.id,confirm:'yes'});await h.worker.scheduled({cron:'*/5 * * * *'},h.env);assert.equal(h.mailCalls.length,1);
+ await get('mail_queue_resume',{id:queued.id,confirm:'yes'});
+ await h.worker.scheduled({cron:'*/5 * * * *'},h.env);await h.worker.scheduled({cron:'*/5 * * * *'},h.env);
+ const summary=(await get('mail_queue_list')).campaigns[0];assert.equal(summary.state,'complete');assert.equal(summary.accepted,3);assert.equal(summary.skipped,1);
+ const calls=h.mailCalls.slice(1);assert.equal(calls.length,3);assert.ok(calls.every(x=>x.payload.headers['List-Unsubscribe-Post']==='List-Unsubscribe=One-Click'&&x.payload.html.includes('Unsubscribe')));
+ assert.ok(calls.every(x=>!['b@example.test','late@example.test','unrelated@example.test'].includes(x.payload.to[0])));
+ assert.equal(new Set(calls.map(x=>x.key)).size,3);
+ // Another explicitly reviewed campaign encounters an ambiguous response.
+ const d2=(await get('mail_save_draft',{subject:'Next newsletter',body:'A different promotion.',interest:'Events'})).draft;
+ await get('mail_test_send',{id:d2.id,revision:'1',confirm:'yes'});await get('mail_test_received',{id:d2.id,revision:'1',confirm:'yes'});
+ const p2=await get('mail_queue_review',{id:d2.id});const q2=await get('mail_queue_approve',{...approve(p2),id:d2.id});
+ h.behavior.mailUnknown=true;await h.worker.scheduled({cron:'*/5 * * * *'},h.env);const count=h.mailCalls.length;
+ const paused=(await get('mail_queue_list')).campaigns.find(c=>c.id===q2.id);assert.equal(paused.state,'paused');assert.equal(paused.uncertain,1);
+ await h.worker.scheduled({cron:'*/5 * * * *'},h.env);assert.equal(h.mailCalls.length,count);
+ assert.equal((await send('mail_queue_resume',{id:q2.id,confirm:'yes'})).status,409);await h.worker.scheduled({cron:'*/5 * * * *'},h.env);assert.equal(h.mailCalls.length,count);
+ h.sqlite.close();
+});

@@ -11,14 +11,14 @@ const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const result=data=>({data}),error=(message,status=400)=>({message,status});
 const keyReady=e=>/^[a-f0-9]{64}$/i.test(e.STUDIO_CREDENTIAL_KEY||'');
 export const mailEnabled=e=>e.STUDIO_ENABLE_EMAIL_DELIVERY==='yes'&&keyReady(e);
-function origin(env){try{const u=new URL(env.STUDIO_MAIL_PUBLIC_ORIGIN);return u.protocol==='https:'&&u.origin===env.STUDIO_MAIL_PUBLIC_ORIGIN?u.origin:'';}catch{return '';}}
-const publicReady=env=>mailEnabled(env)&&!!origin(env)&&!!env.STUDIO_TURNSTILE_SITE_KEY&&!!env.STUDIO_TURNSTILE_SECRET;
+export function origin(env){try{const u=new URL(env.STUDIO_MAIL_PUBLIC_ORIGIN);return u.protocol==='https:'&&u.origin===env.STUDIO_MAIL_PUBLIC_ORIGIN?u.origin:'';}catch{return '';}}
+export const publicReady=env=>mailEnabled(env)&&!!origin(env)&&!!env.STUDIO_TURNSTILE_SITE_KEY&&!!env.STUDIO_TURNSTILE_SECRET;
 const shaKey=(uid,scope)=>enc.encode('studio-mail-resend-v1:'+uid+':'+scope);
 async function cipher(env){return crypto.subtle.importKey('raw',Uint8Array.from(env.STUDIO_CREDENTIAL_KEY.match(/../g),x=>parseInt(x,16)),'AES-GCM',false,['encrypt','decrypt']);}
 async function seal(env,uid,scope,key){const iv=crypto.getRandomValues(new Uint8Array(12)),ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:shaKey(uid,scope)},await cipher(env),enc.encode(key));return 'v1.'+b64(iv)+'.'+b64(new Uint8Array(ct));}
 async function openKey(env,row){const p=row.encrypted_key.split('.');if(p.length!==3||p[0]!=='v1')throw Error();return dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(p[1]),additionalData:shaKey(row.user_id,row.scope)},await cipher(env),unb64(p[2])));}
-const connection=(env,uid,scope)=>env.DB.prepare('SELECT * FROM mail_connections WHERE user_id=? AND scope=?').bind(uid,scope).first();
-const draftFor=(env,uid,scope,id)=>env.DB.prepare('SELECT * FROM mail_drafts WHERE user_id=? AND scope=? AND id=?').bind(uid,scope,id).first();
+export const connection=(env,uid,scope)=>env.DB.prepare('SELECT * FROM mail_connections WHERE user_id=? AND scope=?').bind(uid,scope).first();
+export const draftFor=(env,uid,scope,id)=>env.DB.prepare('SELECT * FROM mail_drafts WHERE user_id=? AND scope=? AND id=?').bind(uid,scope,id).first();
 async function quota(env,uid,scope){
  const day=now().slice(0,10);
  for(const [bucket,limit] of [['scope:'+uid+':'+scope,20],['installation',80]]){
@@ -26,9 +26,9 @@ async function quota(env,uid,scope){
   if(r.meta.changes!==1)return false;
  }return true;
 }
-async function resend(env,row,payload,idempotency,fetcher){
+export async function resend(env,row,payload,idempotency,fetcher){
  const key=await openKey(env,row);
- if(!await quota(env,row.user_id,row.scope))return {state:'rejected',message:'Studio daily email limit reached.'};
+ if(!await quota(env,row.user_id,row.scope))return {state:'deferred',message:'Studio daily email limit reached.'};
  try{
   const res=await fetcher('https://api.resend.com/emails',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':idempotency},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
   if(!res.ok)return {state:res.status===429||[400,401,403,422].includes(res.status)?'rejected':'uncertain',message:'Email provider did not accept or confirm this request.'};
@@ -36,7 +36,7 @@ async function resend(env,row,payload,idempotency,fetcher){
  }catch{return {state:'uncertain'};}
 }
 const from=row=>row.brand.replace(/[<>\r\n"]/g,' ').slice(0,120)+' <'+row.sender+'>';
-export async function renderMail(env,uid,draft,row,{test=false,unsubscribe='',subscribe=''}={}){
+export async function renderMail(env,uid,draft,row,{test=false,unsubscribe='',subscribe='',contactAddress=''}={}){
  const v=JSON.parse(draft.body),subject=(test?'[Private test] ':'')+v.subject,attachments=[];
  let image='';
  if(v.imageId){
@@ -45,9 +45,9 @@ export async function renderMail(env,uid,draft,row,{test=false,unsubscribe='',su
   attachments.push({filename:'newsletter.'+({'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[media.mime]),content_id:'studio-artwork',content:b64(new Uint8Array(await file.arrayBuffer()))});
   image='<img src="cid:studio-artwork" alt="Newsletter artwork" style="max-width:100%;height:auto;display:block;margin:12px 0">';
  }
- const footer=test?'PRIVATE TEST · No subscriber has received this email. Subscription actions in this test are not live.':'You subscribed to '+row.brand+'.';
+ const footer=test?'PRIVATE TEST · No subscriber has received this email. Subscription actions in this test are not live.':'You subscribed to '+row.brand+'. '+contactAddress;
  const links=test?'':(unsubscribe?'<p><a href="'+esc(unsubscribe)+'">Unsubscribe</a>'+(subscribe?' · <a href="'+esc(subscribe)+'">Subscribe</a>':'')+'</p>':'');
- return {from:from(row),subject,text:v.body+(v.link?'\n\n'+v.cta+': '+v.link:'')+'\n\n'+footer+(unsubscribe?'\nUnsubscribe: '+unsubscribe:'')+(subscribe?'\nSubscribe: '+subscribe:''),html:'<main style="font:16px/1.5 Arial;color:#172333;max-width:600px;margin:auto"><h1>'+esc(v.subject)+'</h1>'+image+'<p>'+esc(v.body).replace(/\n/g,'<br>')+'</p>'+(v.link?'<p><a href="'+esc(v.link)+'">'+esc(v.cta||'Find out more')+'</a></p>':'')+'<hr><small>'+esc(footer)+'</small>'+links+'</main>',...(attachments.length?{attachments}:{})};
+ return {from:from(row),subject,...(unsubscribe?{headers:{'List-Unsubscribe':'<'+unsubscribe+'>','List-Unsubscribe-Post':'List-Unsubscribe=One-Click'}}:{}),text:v.body+(v.link?'\n\n'+v.cta+': '+v.link:'')+'\n\n'+footer+(unsubscribe?'\nUnsubscribe: '+unsubscribe:'')+(subscribe?'\nSubscribe: '+subscribe:''),html:'<main style="font:16px/1.5 Arial;color:#172333;max-width:600px;margin:auto"><h1>'+esc(v.subject)+'</h1>'+image+'<p>'+esc(v.body).replace(/\n/g,'<br>')+'</p>'+(v.link?'<p><a href="'+esc(v.link)+'">'+esc(v.cta||'Find out more')+'</a></p>':'')+'<hr><small>'+esc(footer)+'</small>'+links+'</main>',...(attachments.length?{attachments}:{})};
 }
 export async function deliveryAction(env,uid,identity,data,fetcher){
  try{

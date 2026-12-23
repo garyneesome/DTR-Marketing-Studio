@@ -168,6 +168,26 @@ try{
  await page.getByText(/You confirmed it arrived/).waitFor();
  assert.equal(app.mailCalls.length,1);
  assert.equal(app.mailCalls[0].payload.to[0],'studio-owner@example.test');
+ Object.assign(app.env,{STUDIO_ENABLE_NEWSLETTERS:'yes',STUDIO_MAIL_PUBLIC_ORIGIN:'https://studio.example.test',STUDIO_TURNSTILE_SITE_KEY:'fixture-public-key',STUDIO_TURNSTILE_SECRET:'fixture-secret'});
+ await page.evaluate(async()=>{
+  const cfg=window.CLOUD_MAIL,post=async(action,fields={})=>{const r=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action,scope:cfg.scope,nonce:cfg.nonce,...fields})});if(!r.ok)throw Error(await r.text());};
+  await post('mail_signup_toggle',{mode:'on',confirm:'yes'});
+  await post('mail_confirm_contact',{email:'queue-fixture@example.test',source:'Synthetic opt-in for browser test',consent:'yes'});
+ });
+ await page.getByRole('button',{name:'Review audience & schedule'}).click();
+ await page.getByText('1 active subscriber',{exact:true}).waitFor();
+ await page.getByLabel('Business contact address for the email footer',{exact:true}).fill('Fixture business, Test Street');
+ await page.getByRole('checkbox',{name:/approve this exact saved newsletter/}).check();
+ await page.getByRole('button',{name:'Approve & queue newsletter'}).click();
+ await page.getByRole('heading',{name:/Scheduled emails/}).waitFor();
+ assert.equal(app.mailCalls.length,1);
+ await app.worker.scheduled({cron:'*/5 * * * *'},app.env);
+ await page.getByRole('button',{name:'Refresh',exact:true}).click();
+ await page.getByText(/1 accepted · 0 pending/).waitFor();
+ assert.equal(app.mailCalls.length,2);
+ assert.equal(app.mailCalls[1].payload.to[0],'queue-fixture@example.test');
+ assert.equal(app.mailCalls[1].payload.headers['List-Unsubscribe-Post'],'List-Unsubscribe=One-Click');
+
 
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 

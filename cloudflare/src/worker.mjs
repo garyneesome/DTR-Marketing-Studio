@@ -4,9 +4,10 @@ import { bufferAction,credentialReady } from './buffer.mjs';
 import { mailAction,mailScope,mailConfig,mailStatus,mailWeekly } from './mail.mjs';
 import { mailShell } from './mail-ui.mjs';
 import { deliveryAction,publicMail } from './mail-delivery.mjs';
+import { queueAction,runMailQueue,queueSummary } from './mail-queue.mjs';
 import { avAction } from './av.mjs';
 import { publishingAction,publishingReady,collectScheduledMetrics } from './publishing.mjs';
-export const VERSION='cloud-0.7.0';
+export const VERSION='cloud-0.8.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -84,6 +85,7 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch){
  const action=data.get('action');
  if(action==='dtrms_session')return ok({user:uid,nonce:identity.nonce,version:VERSION,revision:(await workspace(env,uid)).revision});
  if(data.get('nonce')!==identity.nonce)return fail('Your Cloudflare Access session changed. Sign in again and check your session.',401);
+ if(typeof action==='string'&&action.startsWith('mail_queue_')){const r=await queueAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&['mail_delivery_status','mail_delivery_config','mail_delivery_disconnect','mail_test_send','mail_test_received','mail_signup_toggle','mail_unsubscribe_link'].includes(action)){const r=await deliveryAction(env,uid,identity,data,mailFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('mail_')){const r=await mailAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  switch(action){
@@ -109,7 +111,7 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch){
  }
  case 'dtrms_provider_status':return ok({providers:providers()});
  case 'dtrms_launch_status':return ok(await mailStatus(env,uid,await workspace(env,uid)));
- case 'dtrms_mail_weekly_report':{const r=await mailWeekly(env,uid,await workspace(env,uid));return r.status?fail(r.message,r.status):ok(r.data);}
+ case 'dtrms_mail_weekly_report':{const w=await workspace(env,uid),r=await mailWeekly(env,uid,w);if(r.status)return fail(r.message,r.status);const scope=await mailScope(uid,w);return ok({...r.data,campaigns:(await queueSummary(env,uid,scope.key,r.data.from,new Date().toISOString().slice(0,10))).slice(0,6).map(c=>({...c,subject:String(c.subject||'').slice(0,150)}))});}
  case 'dtrms_diagnostics':return ok({version:VERSION,platform:'Cloudflare Workers',revision:(await workspace(env,uid)).revision,https:true,providers:providers()});
  case 'dtrms_dex_weekly_status':return ok({enabled:false});
  default:return fail('This integration is not yet available in the Cloudflare preview. Your drafts remain saved; no external action was taken.',501);
@@ -127,7 +129,7 @@ function shell(state,identity,uid,origin,cspNonce,env){
 // Injection is available to tests via module import only; deployed fetch always
 // uses real Access verification, never an environment flag or test header.
 export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fetch}={}){
- return {async scheduled(_event,env){await collectScheduledMetrics(env,bufferFetch);},async fetch(req,env){
+ return {async scheduled(event,env){if(!event?.cron||event.cron==='37 * * * *')await collectScheduledMetrics(env,bufferFetch);if(!event?.cron||event.cron==='*/5 * * * *')await runMailQueue(env,mailFetch);},async fetch(req,env){
   const url=new URL(req.url);
   if(/^\/(subscribe|confirm|unsubscribe)\//.test(url.pathname))return publicMail(req,env,mailFetch,boundedForm);
   if(url.pathname.startsWith('/assets/')||url.pathname==='/manifest.webmanifest')return env.ASSETS.fetch(req);
