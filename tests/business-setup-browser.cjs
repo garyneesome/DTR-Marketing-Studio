@@ -429,6 +429,20 @@ module.exports=async function businessSetup(browser){
   const sources=await page.locator('#ms-results-form [data-choice-key=source] option').allTextContents();
   if(!dtr)assert.ok(sources.includes(M.businessChoiceValues(profile,'source')[0]),preset.id+' source');
   else assert.ok(sources.includes('Spotify for Artists'),'original DTR measurement choices');
+  const resultForm=page.locator('#ms-results-form'),outcomes=M.businessOutcomeChoices(saved.campaigns[0]);
+  if(!dtr){
+   assert.deepEqual(await resultForm.locator('select[name=conversionKind] option').allTextContents(),['Not specified',...outcomes],preset.id+' outcome choices');
+   assert.equal(await resultForm.locator('[name=conversionKind]').inputValue(),'Not specified');
+   if(preset.id==='hair'){
+    await resultForm.locator('[name=conversionKind]').selectOption('Appointment bookings');
+    await resultForm.locator('[name=conversions]').fill('4');
+    const response=page.waitForResponse(r=>r.url()===origin+'/ajax'&&new URLSearchParams(r.request().postData()||'').get('action')==='dtrms_save');
+    await resultForm.getByRole('button',{name:'Save results'}).click();await response;
+    assert.equal(saved.campaigns[0].results.conversionKind,'Appointment bookings');
+    assert.equal(saved.campaigns[0].results.conversions,'4');
+   }
+  }else assert.equal(await resultForm.locator('[name=conversionKind]').count(),0);
+
   console.log('Full setup and draft creation verified: '+profile.label+' ('+(await page.viewportSize()).width+'px)');
  }
 

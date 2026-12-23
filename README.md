@@ -1,8 +1,8 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent and local businesses. Version 0.275.146 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
+Private, guided WordPress marketing workspace for independent and local businesses. Version 0.275.147 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
 
-## Current quick start (0.275.146)
+## Current quick start (0.275.147)
 
 Current handover documents: [User guide](USER-GUIDE.md), [Administrator guide](ADMIN-GUIDE.md) and [Release acceptance checklist](RELEASE-CHECKLIST.md). The in-app Help centre remains the role-specific source of guidance.
 
@@ -14,7 +14,8 @@ Current handover documents: [User guide](USER-GUIDE.md), [Administrator guide](A
 4. Review and approve each post's caption, artwork and finished video where applicable. Save for later or resume from Today.
 5. Publish from an approved post: use a saved phone handover, a manual reminder, or optional Buffer scheduling. Verify the actual destination account before recording publication. Never resend an uncertain attempt.
 6. On a phone, tap **Dex** in the bottom bar for marketing plans, website or shop imports and the optional Email marketing shortcut. Use **More** for help and account settings.
-7. Use the built-in Help centre for current instructions. Its downloadable guide is role-specific and does not need AI. For an interrupted save, keep the original tab open and retry the same save.
+7. Record actual business outcomes such as appointments, enquiries, orders or visits in Campaign results. Choose precisely what was counted; Dex compares matching definitions and sources only. Unknown figures remain blank and these outcomes do not imply a live booking integration.
+8. Use the built-in Help centre for current instructions. Its downloadable guide is role-specific and does not need AI. For an interrupted save, keep the original tab open and retry the same save.
 
 ### Before a live deployment
 

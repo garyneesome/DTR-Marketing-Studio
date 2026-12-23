@@ -42,6 +42,14 @@ module.exports=async function businessScope(browser){
  assert.equal(await oldChoices.evaluate(el=>el.open),false);
  await oldChoices.locator('summary').click();await oldChoices.getByText('Old music release',{exact:true}).waitFor();
  assert.ok(!requests.includes('dtrms_save'),'Viewing campaigns never changes saved work');
+ // Result cards and recommendations must remain in the selected business.
+ for(const x of saved.campaigns)x.results={spend:'5',conversions:'2',conversionKind:'Shop visits'};
+ await open();await nav.getByRole('button',{name:'More',exact:true}).click();
+ await page.getByRole('button',{name:'Campaign performance',exact:true}).click();
+ await page.locator('.ms-performance-card').first().waitFor();
+ assert.equal(await page.locator('.ms-performance-card').count(),1);
+ assert.match(await page.locator('.ms-performance-card').innerText(),/Seasonal café menu/);
+ assert.match(await page.locator('.ms-performance-card').innerText(),/Shop visits/);
  // Older publishing handoffs remain prominent even while creative suggestions are scoped.
  saved.campaigns.find(x=>x.id==='other').drafts=[{id:'old-handoff',kind:'Facebook post',text:'Already handed over',approved:true,manualHandoffAt:new Date().toISOString()}];
  await open();await page.locator('.ms-phone-home').getByRole('button',{name:'Check phone publication'}).waitFor();

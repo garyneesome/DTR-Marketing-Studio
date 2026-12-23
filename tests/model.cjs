@@ -1224,3 +1224,30 @@ console.log('Every alternative business has distinct secondary dropdowns, creati
  assert.equal(M.businessCampaignGuidance({businessType:'Dark Trooper Recordings',type:'Mentoring'}),null);
 }
 console.log('Sector campaign planning, honest public CTAs, safe destinations and new video captions passed');
+
+// Business outcome metrics are explicit, compared only within an equivalent
+// definition and source, and never blend similar businesses or unknown counts.
+{
+ const report={spend:'40',conversions:'5',conversionKind:'Appointment bookings',from:'2026-12-01',to:'2026-12-07',source:'Salon booking records',complete:'yes'};
+ const salon={id:'salon1',name:'December salon offer',businessType:'Hair & beauty',businessBrand:'Fixture Salon',type:'Appointments',date:'2026-12-01',results:report};
+ const other={...salon,id:'salon2',date:'2026-12-08',results:{...report,from:'2026-12-08',to:'2026-12-14',conversions:'10'}};
+ const fixtures=[salon,other,{...salon,id:'foreign',businessBrand:'Another Salon'},{...salon,id:'different',results:{...report,conversionKind:'Enquiries'}},{...salon,id:'unknown',results:{...report,conversionKind:''}},{...salon,id:'different-source',results:{...report,source:'Social analytics'}},{...salon,id:'zero',results:{...report,conversions:'0'}}];
+ assert.equal(M.outcomeLabel(salon,fixtures[4].results),'Outcomes (definition not recorded)');
+ const g=M.outcomeComparisons(fixtures,'2026-12-23');
+ assert.equal(g.length,1);assert.equal(g[0].kind,'Appointment bookings');assert.deepEqual(g[0].rows.map(r=>r.id),['salon2','salon1']);assert.equal(g[0].rows[0].metrics.cpa,4);
+ const c={...other,id:'next',date:'2026-12-15',results:{...report,from:'2026-12-15',to:'2026-12-21',conversions:'8'}};
+ const learn=M.learningSuggestions(c,[salon,fixtures[2]],'2026-12-23');
+ assert.equal(learn.length,1);assert.equal(learn[0].baseline.conversionKind,'Appointment bookings');
+ c.experiment={baseline:learn[0].baseline,action:learn[0].action};
+ assert.equal(M.experimentResult(c,'2026-12-23').label,'Appointment bookings');
+ assert.equal(M.experimentResult(c,'2026-12-23').difference,3);
+ assert.equal(M.experimentResult({...c,results:{...c.results,conversionKind:'Enquiries'}},'2026-12-23').state,'different');
+ assert.match(M.performanceAdvice(salon).join(' '),/appointment bookings: 5/);
+ for(const p of M.businessPresets){
+  const choices=M.businessOutcomeChoices({businessType:p.title,type:p.types[0]});
+  if(p.id==='dtr')assert.deepEqual(choices,[]);else assert.ok(choices.length>=4&&new Set(choices).size===choices.length,p.id);
+ }
+ assert.equal(M.businessOutcomeChoices({businessType:'Property & real estate',type:'Valuation service'})[0],'Valuation enquiries');
+ assert.equal(M.businessOutcomeChoices({businessType:'Restaurant',type:'Takeaway promotion'})[0],'Takeaway orders');
+}
+console.log('Sector outcome metrics, reporting comparability, brand isolation and explicit outcome experiments passed');

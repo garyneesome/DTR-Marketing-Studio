@@ -722,6 +722,49 @@ function dailyQueue(campaigns,day=today(),publishing=[]){
 }
 
 
+// Conversions are business outcomes, not an interchangeable count. A saved
+// definition travels with the report; older ambiguous figures remain ambiguous.
+function businessOutcomeChoices(c){
+ const id=campaignBusinessProfile(c).id;if(!c?.businessType||id==='dtr')return [];
+ const choices={
+  music:['Studio bookings','Studio enquiries','Course enrolments','Music streams','Product orders'],
+  hair:['Appointment bookings','Enquiries','Repeat appointments','Product orders'],
+  coffee:['Shop visits','Table bookings','Product orders','Enquiries'],
+  property:['Viewing enquiries','Booked viewings','Valuation enquiries','Booked valuations','Letting enquiries'],
+  retail:['Product orders','Shop visits','Repeat purchases','Enquiries'],
+  online:['Product orders','Repeat purchases','Product enquiries'],
+  restaurant:['Table bookings','Takeaway orders','Restaurant visits','Enquiries'],
+  pub:['Event bookings','Table bookings','Venue visits','Enquiries'],
+  services:['Appointment bookings','Quote requests','Service enquiries','Repeat appointments'],
+  custom:['Enquiries','Bookings','Product orders','Repeat purchases']
+ };
+ const values=(choices[id]||choices.custom).slice(),type=String(c.type||''),goal=String(c.goal||'');
+ const desired=id==='property'&&/valuation/i.test(type+' '+goal)?'Valuation enquiries':id==='restaurant'&&/takeaway/i.test(type+' '+goal)?'Takeaway orders':id==='pub'&&/event|quiz|live music/i.test(type+' '+goal)?'Event bookings':id==='online'&&/repeat/i.test(goal)?'Repeat purchases':id==='music'&&/release/i.test(type)?'Music streams':'';
+ return [...new Set([...(desired?[desired]:[]),...values,'Website visits','Newsletter signups','Other recorded action'])];
+}
+function outcomeKind(c,r={}){
+ const values=businessOutcomeChoices(c);return values.includes(r.conversionKind)?r.conversionKind:'';
+}
+function outcomeLabel(c,r={}){
+ return outcomeKind(c,r)||(businessOutcomeChoices(c).length?'Outcomes (definition not recorded)':'Sales / conversions');
+}
+function resultBusinessScope(c){
+ if(!c.businessType&&!c.businessBrand)return 'legacy';
+ const profile=campaignBusinessProfile(c),brand=String(c.businessBrand||(profile.id==='dtr'?'Dark Trooper Recordings':c.identity?.name||'')).trim().toLowerCase();
+ return brand?JSON.stringify([profile.id,profile.id==='custom'?profile.label.toLowerCase():'',brand]):'';
+}
+function outcomeComparisons(campaigns,day=today()){
+ const groups=new Map();
+ for(const c of campaigns||[]){
+  const r=c.results||{},kind=outcomeKind(c,r),scope=resultBusinessScope(c),m=metrics(r);
+  if(!kind||kind==='Other recorded action'||!scope||!comparable(c)||r.to>day||m.conversions===null||m.cpa===null)continue;
+  const days=Math.round((Date.parse(r.to+'T12:00:00Z')-Date.parse(r.from+'T12:00:00Z'))/86400000)+1;
+  const k=JSON.stringify([scope,c.type,kind,days,r.source.trim().toLowerCase()]);
+  if(!groups.has(k))groups.set(k,{kind,days,source:r.source,rows:[]});
+  groups.get(k).rows.push({id:c.id,name:c.name,metrics:m});
+ }
+ return [...groups.values()].filter(g=>g.rows.length>=2).map(g=>({...g,rows:g.rows.sort((a,b)=>a.metrics.cpa-b.metrics.cpa)}));
+}
 const measurementKinds=['Impressions','Video views','Other / mixed'];
 const metricKeys=['spend','views','clicks','conversions'];
 function metric(v){if(v===null||v===undefined||typeof v==='boolean'||String(v).trim()==='')return null;const n=Number(v);return Number.isFinite(n)&&n>=0&&n<=1000000000?n:null;}
@@ -731,11 +774,11 @@ function periodValid(r){return !!(r.from&&r.to&&offsetDate(r.from,0)&&offsetDate
 function measured(r){return metricKeys.some(k=>metric(r[k])!==null);}
 function comparable(c){const r=c.results||{};return measured(r)&&periodValid(r)&&typeof r.source==='string'&&!!r.source.trim()&&r.complete==='yes';}
 function performance(campaigns){
-const records=(campaigns||[]).filter(c=>measured(c.results||{})).map(c=>({id:c.id,name:c.name,type:c.type,date:c.date,results:c.results,budget:metric(c.budget),metrics:metrics(c.results),comparable:comparable(c)}));
+const records=(campaigns||[]).filter(c=>measured(c.results||{})).map(c=>({id:c.id,name:c.name,type:c.type,date:c.date,results:c.results,scope:resultBusinessScope(c),businessType:c.businessType,budget:metric(c.budget),metrics:metrics(c.results),comparable:comparable(c)}));
 const verified=records.filter(r=>r.comparable);
 return {records,verified,recorded:records.length,unmeasured:(campaigns||[]).length-records.length};
 }
-function compareGroups(records){const groups={};for(const r of records){if(!r.comparable||r.metrics.cpc===null)continue;const days=Math.round((Date.parse(r.results.to+'T12:00:00Z')-Date.parse(r.results.from+'T12:00:00Z'))/86400000)+1;const k=JSON.stringify([r.type||'Other',days,r.results.clickKind||'Unspecified']);if(r.results.clickKind!=='Outbound link clicks')continue;(groups[k]||(groups[k]=[])).push(r);}
+function compareGroups(records){const groups={};for(const r of records){if(!r.comparable||r.metrics.cpc===null)continue;const days=Math.round((Date.parse(r.results.to+'T12:00:00Z')-Date.parse(r.results.from+'T12:00:00Z'))/86400000)+1;if(r.scope==='')continue;const k=JSON.stringify([r.type||'Other',days,r.results.clickKind||'Unspecified',r.scope||'legacy']);if(r.results.clickKind!=='Outbound link clicks')continue;(groups[k]||(groups[k]=[])).push(r);}
 return Object.entries(groups).filter(([,v])=>v.length>=2).map(([key,rows])=>({key,rows:rows.slice().sort((a,b)=>a.metrics.cpc-b.metrics.cpc),label:JSON.parse(key).slice(0,2).join(' · ')+' day measurement'}));}
 // Compare separate, explicitly scoped reports only within the same campaign and exact period.
 function promotionalComparisons(campaigns,day=today()){
@@ -772,39 +815,46 @@ function proactiveLearning(campaigns,day=today()){
  return (campaigns||[]).filter(c=>!c.experiment&&offsetDate(c.date,0)&&c.date>=day&&c.date<=horizon).sort((a,b)=>a.date.localeCompare(b.date)).map(c=>{const lesson=learningSuggestions(c,campaigns,day)[0];return lesson?{campaignId:c.id,campaignName:c.name,baseline:lesson.baseline.campaignName,action:lesson.action}:null;}).find(Boolean)||null;
 }
 function performanceAdvice(c){const r=c.results||{},m=metrics(r),out=[];
-if(!measured(r))return ['Record actual campaign results before deciding what worked.'];
+const kind=outcomeKind(c,r),choices=businessOutcomeChoices(c);
+if(!measured(r))return [choices.length?'Record actual '+choices[0].toLowerCase()+' or another relevant outcome from your business records before deciding what worked.':'Record actual campaign results before deciding what worked.'];
+if(choices.length){
+ if(m.conversions===null)out.push('Record actual '+choices[0].toLowerCase()+' or another clearly defined outcome if available. Leave unknown counts blank.');
+ else if(!kind)out.push('Choose what your recorded outcome count measures before comparing it with other campaigns.');
+ else {out.push('Recorded '+kind.toLowerCase()+': '+m.conversions+'. '+(m.cpa!==null&&kind!=='Other recorded action'?'Cost per recorded outcome: £'+m.cpa.toFixed(2)+'.':'')+' Compare like-for-like business outcomes, not different types of customer action.');}
+}
 if(!comparable(c))out.push('Record the reporting dates and source, then confirm the figures cover the same period and scope.');
 if(m.spend===null)out.push('Record actual spend to assess efficiency; blank is not zero.');
 if(m.clicks===null)out.push('Record outbound link clicks if available. Use a consistent definition next time.');
 else if(m.clicks===0)out.push('No clicks were recorded. Check tracking and test a clearer call to action; cost per click cannot be calculated.');
 else if(m.cpc!==null)out.push('Recorded cost per click is £'+m.cpc.toFixed(2)+'. Compare only with similar campaigns and measurement definitions.');
 if(metric(c.budget)!==null&&m.spend!==null&&m.spend>metric(c.budget))out.push('Recorded spend exceeds the campaign budget. Review costs before agreeing more spending.');
-const goal=metric(r.target),actual=metric(r[r.targetMetric]);if(goal!==null&&actual!==null&&goal>0&&['views','clicks','conversions'].includes(r.targetMetric))out.push('Recorded result is '+Math.round(100*actual/goal)+'% of the stated numerical target. Check the same measurement definition and period before drawing conclusions.');
+const goal=metric(r.target),actual=metric(r[r.targetMetric]);if(goal!==null&&actual!==null&&goal>0&&['views','clicks','conversions'].includes(r.targetMetric)&&!(choices.length&&r.targetMetric==='conversions'&&!kind))out.push('Recorded result is '+Math.round(100*actual/goal)+'% of the stated numerical target. Check the same measurement definition and period before drawing conclusions.');
 if(r.improve?.trim())out.push('Your recorded next experiment: '+r.improve.trim());
 else out.push('Choose one small, measurable experiment for the next campaign, changing one factor at a time.');
 return out;}
 function learningBaseline(c,day=today()){
  const r=c.results||{};if(!comparable(c)||!offsetDate(c.date,0)||r.to>day)return null;
- const k=r.clickKind==='Outbound link clicks'&&metric(r.clicks)!==null?'clicks':r.viewKind==='Impressions'&&metric(r.views)!==null?'views':'';
+ const kind=outcomeKind(c,r),k=kind&&kind!=='Other recorded action'&&metric(r.conversions)!==null?'conversions':r.clickKind==='Outbound link clicks'&&metric(r.clicks)!==null?'clicks':r.viewKind==='Impressions'&&metric(r.views)!==null?'views':'';
  if(!k)return null;
  const delta=(a,b)=>Math.round((Date.parse(a+'T12:00:00Z')-Date.parse(b+'T12:00:00Z'))/86400000);
- return {campaignId:c.id,campaignName:c.name,metric:k,value:metric(r[k]),from:r.from,to:r.to,source:r.source.trim(),startOffset:delta(r.from,c.date),endOffset:delta(r.to,c.date),spend:metric(r.spend)};
+ return {campaignId:c.id,campaignName:c.name,metric:k,...(c.businessType?{businessScope:resultBusinessScope(c)}:{}),...(k==='conversions'?{conversionKind:kind}:{}),value:metric(r[k]),from:r.from,to:r.to,source:r.source.trim(),startOffset:delta(r.from,c.date),endOffset:delta(r.to,c.date),spend:metric(r.spend)};
 }
 function learningSuggestions(c,campaigns,day=today()){
  const topics=String(c.genre||'').toLowerCase().split(';').map(s=>s.trim()).filter(Boolean);
- return (campaigns||[]).filter(p=>p.id!==c.id&&p.type===c.type&&p.date<c.date).map(p=>{
+ return (campaigns||[]).filter(p=>p.id!==c.id&&p.type===c.type&&p.date<c.date&&!!resultBusinessScope(c)&&resultBusinessScope(p)===resultBusinessScope(c)).map(p=>{
   const baseline=learningBaseline(p,day);if(!baseline)return null;
   const similar=String(p.genre||'').toLowerCase().split(';').some(t=>topics.includes(t.trim()));
   const note=String(p.results.improve||'').trim().slice(0,1000);
-  const action=note||(baseline.metric==='clicks'?'Test one clearer call to action while keeping the other promotional elements similar.':'Test one different opening visual or headline while keeping the other promotional elements similar.');
+  const action=note||(baseline.metric==='conversions'?'Test one clearer customer action for '+baseline.conversionKind.toLowerCase()+' while keeping the audience and offer consistent.':baseline.metric==='clicks'?'Test one clearer call to action while keeping the other promotional elements similar.':'Test one different opening visual or headline while keeping the other promotional elements similar.');
   return {baseline,similar,action,origin:note?'Your recorded next experiment':'Suggested local experiment'};
  }).filter(Boolean).sort((a,b)=>Number(b.similar)-Number(a.similar)||b.baseline.to.localeCompare(a.baseline.to)).slice(0,5);
 }
 function experimentResult(c,day=today()){
  const x=c.experiment,b=x?.baseline;if(!b)return null;
- const r=c.results||{},label=b.metric==='clicks'?'Outbound link clicks':'Impressions';
+ const r=c.results||{},label=b.metric==='conversions'?(b.conversionKind||'Recorded outcome'):b.metric==='clicks'?'Outbound link clicks':'Impressions';
+ if((b.businessScope&&b.businessScope!==resultBusinessScope(c))||(businessOutcomeChoices(c).length&&!b.businessScope))return {state:'different',label,reason:'Choose a baseline from the same business with a confirmed reporting definition.'};
  if(!comparable(c)||!offsetDate(c.date,0)||r.to>day)return {state:'waiting',label,reason:'Record actual results, reporting dates and confirmed scope first.'};
- if((b.metric==='clicks'&&r.clickKind!=='Outbound link clicks')||(b.metric==='views'&&r.viewKind!=='Impressions')||metric(r[b.metric])===null)return {state:'different',label,reason:'Record the same metric and definition as the baseline.'};
+ if((b.metric==='conversions'&&(!b.conversionKind||outcomeKind(c,r)!==b.conversionKind))||(b.metric==='clicks'&&r.clickKind!=='Outbound link clicks')||(b.metric==='views'&&r.viewKind!=='Impressions')||metric(r[b.metric])===null)return {state:'different',label,reason:'Record the same metric and definition as the baseline.'};
  if(r.from!==offsetDate(c.date,b.startOffset)||r.to!==offsetDate(c.date,b.endOffset))return {state:'different',label,reason:'Use the same reporting window relative to the launch date.'};
  if(r.source.trim().toLowerCase()!==b.source.trim().toLowerCase())return {state:'different',label,reason:'Source descriptions differ. Confirm and record a consistent reporting source before comparing.'};
  const actual=metric(r[b.metric]),spend=metric(r.spend);
@@ -2608,5 +2658,5 @@ function previewImageCache({limit=4,maxBytes=12*1024*1024,ttl=45000,now=Date.now
  }
  return {get,clear};
 }
-return {businessCampaignGuidance,businessCampaignCTA,businessVideoOptions,businessArtworkLayouts,artworkLayoutForCampaign,businessToneOptions,savedBusinessSetups,captureBusinessSetup,rememberBusinessSetup,restoreBusinessSetup,businessChoiceScope,savedChoiceLibrary,saveBusinessChoiceLibrary,withBusinessChoice,normalBusinessChoices,seedLegacyBusinessChoices,identityCampaignsForBusiness,reusableBusinessChoiceKeys,savedBusinessPublishing,businessPublishingMethods,rememberBusinessPublishing,publishingModeForPrefs,checkSavedBusinessChannels,bufferBusinessKey,savedBufferBusiness,rememberBufferBusiness,matchingBusinessChannel,bufferPreferenceScope,currentBusinessCampaign,businessCampaignGroups,snapshotLegacyCampaigns,businessVideoDirection,businessFootageTerms,promotionArtworkCTA,businessPresets,businessPreset,businessProfile,businessStarterPlan,setupHealthRows,businessNativeShop,businessWebsiteTarget,businessImportCollections,businessImportType,websiteSameScope,campaignBusinessProfile,isBusinessCampaign,campaignTasks,opportunityKindsFor,isMusicBusiness,businessCreationDefaults,businessChoiceValues,weeklyEventFollowUpText,weeklyEventDraftNeedsReview,weeklyPromotionTiming,campaignTrackingLabel,facebookCampaignLink,promotionPreflight,weeklyPick,weeklyBuffer,weeklyBufferRefreshRows,dexUsualTime,dexCaption,autopilotDrafts,autopilotRequest,autopilotProduct,autopilotPlan,captionLinkChange,quickPostBlock,calendarSnapshot,dueBufferChecks,publishingWorkRows,nativeProductId,websiteCampaignMatches,shopLinkHistory,shopDraftLinkIssues,shopLinkReview,shopCampaignType,phoneCaptionReady,phoneTransferActions,helpQuickTopics,contextualMarketingIntent,marketingCampaignMatches,nextPlatformDraft,canChangeSuggestedDay,suggestedDayChange,websiteCustomCollection,promotionalComparisons,preferenceEvidence,proactiveLearning,websiteBase,websiteTarget,websiteTypes,websitePage,websiteTotalPages,websiteEndpoint,websiteItems,websiteText,schedulingInsights,marketingDate,marketingCampaignPlatforms,marketingCampaignPlan,marketingCampaignDrafts,marketingIntent,marketingRestricted,marketingFollowup,parseMarketingRoute,validLogoId,campaignIdentity,campaignIdentityFromForm,identityChoices,campaignCreationDefaults,homeCreativeActions,recommendedReuseTargets,previewQueue,previewImageCache,operationRecovery,phonePostStatus,phonePostStatuses,phoneStudioPriority,savedDraftStep,resumableStandalone,resumablePromotion,phoneLibrary,promotionGuidance,resumeWorkspace,batchJourney,dexWeeklyHandoff,dexWeeklySavedGroups,dexWeekFeedRows,dexWeeklyNextAction,dexWeeklyProgress,dexWeeklyFollowups,dexWeeklyDueBooking,dexWeeklyAfterGroup,dexMissedDay,dexReusableVideo,videoNeedsRender,resumePromotionStep,mediaKinds,mediaRecord,mediaCatalogue,mediaReuseChoices,captionIssue,cleanAICaption,publicCaption,draftCaptionIssue,batchPlatforms,creativeThemes,creationDefaults,quickCreationPlan,promotionBatch,batchGroups,seedBatch,contactGroups,publishingPreferenceOptions,publishingPlatformKeys,publishingPreference,manualReminder,reminderTime,reminderICS,publishingMethods,publishingAgenda,nextPublishingAction,publishingReceiptNeedsCheck,postReady,studioPosts,quickPost,reuseTargets,adaptedDraft,crossPlatformTargets,crossPlatformDraft,crossPlatformBatch,reusePublishingBlock,crossCaption,crossCompatibility,videoCompatibility,relatedReuseTrack,draftGroups,promotionReviewReady,guideAction,helpArticles,helpSearch,editorHelp,helpText,stageDraft,homeRecommendation,weeklyReview,reusableStyles,applyPromotionStyle,pendingPackage,learningBaseline,learningSuggestions,experimentResult,localDay,publicationAction,promotionalPackage,packageDraft,publicationStatus,publishingRows,promotionProfile,promotionProfileFor,promotionOptions,promotionCTA,promotionText,usablePromotion,instagramLink,instagramTones,instagramPhases,instagramOptions,instagramCTA,instagramCaption,usableInstagram,audienceProfiles,shortlistNextAction,audienceResearchPlan,freeResearchUrl,searchPurpose,submissionRoute,researchDecision,refinementAvailable,researchSuggestions,researchDecisionOptions,suggestedResearch,researchResultGuide,recoveryPlan,parseRecoveryPlan,marketingLesson,campaignLesson,leadType,leadNextSearch,leadRisk,targetedSearch,leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,researchWorkspaceAction,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,focusTasks,outreachKinds,communicationKinds,collaborationStages,canOutreach,suggestedOutreachKind,outreachMessageIssue,outreachMessageGuide,outreachDraft,sentCount,followupReviewState,followupTasks,collaborationTotals,relationshipDrafts,relationshipGuide,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,contactVerificationGuide,nextPotentialContact,shortlist,rankedContacts,contactDirectory,restrictedContactSource,applyContactRestrictions,reuseContact,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
+return {businessOutcomeChoices,outcomeKind,outcomeLabel,outcomeComparisons,resultBusinessScope,businessCampaignGuidance,businessCampaignCTA,businessVideoOptions,businessArtworkLayouts,artworkLayoutForCampaign,businessToneOptions,savedBusinessSetups,captureBusinessSetup,rememberBusinessSetup,restoreBusinessSetup,businessChoiceScope,savedChoiceLibrary,saveBusinessChoiceLibrary,withBusinessChoice,normalBusinessChoices,seedLegacyBusinessChoices,identityCampaignsForBusiness,reusableBusinessChoiceKeys,savedBusinessPublishing,businessPublishingMethods,rememberBusinessPublishing,publishingModeForPrefs,checkSavedBusinessChannels,bufferBusinessKey,savedBufferBusiness,rememberBufferBusiness,matchingBusinessChannel,bufferPreferenceScope,currentBusinessCampaign,businessCampaignGroups,snapshotLegacyCampaigns,businessVideoDirection,businessFootageTerms,promotionArtworkCTA,businessPresets,businessPreset,businessProfile,businessStarterPlan,setupHealthRows,businessNativeShop,businessWebsiteTarget,businessImportCollections,businessImportType,websiteSameScope,campaignBusinessProfile,isBusinessCampaign,campaignTasks,opportunityKindsFor,isMusicBusiness,businessCreationDefaults,businessChoiceValues,weeklyEventFollowUpText,weeklyEventDraftNeedsReview,weeklyPromotionTiming,campaignTrackingLabel,facebookCampaignLink,promotionPreflight,weeklyPick,weeklyBuffer,weeklyBufferRefreshRows,dexUsualTime,dexCaption,autopilotDrafts,autopilotRequest,autopilotProduct,autopilotPlan,captionLinkChange,quickPostBlock,calendarSnapshot,dueBufferChecks,publishingWorkRows,nativeProductId,websiteCampaignMatches,shopLinkHistory,shopDraftLinkIssues,shopLinkReview,shopCampaignType,phoneCaptionReady,phoneTransferActions,helpQuickTopics,contextualMarketingIntent,marketingCampaignMatches,nextPlatformDraft,canChangeSuggestedDay,suggestedDayChange,websiteCustomCollection,promotionalComparisons,preferenceEvidence,proactiveLearning,websiteBase,websiteTarget,websiteTypes,websitePage,websiteTotalPages,websiteEndpoint,websiteItems,websiteText,schedulingInsights,marketingDate,marketingCampaignPlatforms,marketingCampaignPlan,marketingCampaignDrafts,marketingIntent,marketingRestricted,marketingFollowup,parseMarketingRoute,validLogoId,campaignIdentity,campaignIdentityFromForm,identityChoices,campaignCreationDefaults,homeCreativeActions,recommendedReuseTargets,previewQueue,previewImageCache,operationRecovery,phonePostStatus,phonePostStatuses,phoneStudioPriority,savedDraftStep,resumableStandalone,resumablePromotion,phoneLibrary,promotionGuidance,resumeWorkspace,batchJourney,dexWeeklyHandoff,dexWeeklySavedGroups,dexWeekFeedRows,dexWeeklyNextAction,dexWeeklyProgress,dexWeeklyFollowups,dexWeeklyDueBooking,dexWeeklyAfterGroup,dexMissedDay,dexReusableVideo,videoNeedsRender,resumePromotionStep,mediaKinds,mediaRecord,mediaCatalogue,mediaReuseChoices,captionIssue,cleanAICaption,publicCaption,draftCaptionIssue,batchPlatforms,creativeThemes,creationDefaults,quickCreationPlan,promotionBatch,batchGroups,seedBatch,contactGroups,publishingPreferenceOptions,publishingPlatformKeys,publishingPreference,manualReminder,reminderTime,reminderICS,publishingMethods,publishingAgenda,nextPublishingAction,publishingReceiptNeedsCheck,postReady,studioPosts,quickPost,reuseTargets,adaptedDraft,crossPlatformTargets,crossPlatformDraft,crossPlatformBatch,reusePublishingBlock,crossCaption,crossCompatibility,videoCompatibility,relatedReuseTrack,draftGroups,promotionReviewReady,guideAction,helpArticles,helpSearch,editorHelp,helpText,stageDraft,homeRecommendation,weeklyReview,reusableStyles,applyPromotionStyle,pendingPackage,learningBaseline,learningSuggestions,experimentResult,localDay,publicationAction,promotionalPackage,packageDraft,publicationStatus,publishingRows,promotionProfile,promotionProfileFor,promotionOptions,promotionCTA,promotionText,usablePromotion,instagramLink,instagramTones,instagramPhases,instagramOptions,instagramCTA,instagramCaption,usableInstagram,audienceProfiles,shortlistNextAction,audienceResearchPlan,freeResearchUrl,searchPurpose,submissionRoute,researchDecision,refinementAvailable,researchSuggestions,researchDecisionOptions,suggestedResearch,researchResultGuide,recoveryPlan,parseRecoveryPlan,marketingLesson,campaignLesson,leadType,leadNextSearch,leadRisk,targetedSearch,leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,researchWorkspaceAction,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,focusTasks,outreachKinds,communicationKinds,collaborationStages,canOutreach,suggestedOutreachKind,outreachMessageIssue,outreachMessageGuide,outreachDraft,sentCount,followupReviewState,followupTasks,collaborationTotals,relationshipDrafts,relationshipGuide,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,contactVerificationGuide,nextPotentialContact,shortlist,rankedContacts,contactDirectory,restrictedContactSource,applyContactRestrictions,reuseContact,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
 });
