@@ -121,7 +121,7 @@ final class DTR_Cloud_Signup {
         <p><a class="button" href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=dtr_cloud_export_history'),'dtr-cloud-export-history')); ?>">Download completed campaign history</a></p>
         <p>Historical aggregate mailer counts only, not inbox delivery or recipient details. Active queues are excluded.</p>
         <p><a class="button" href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=dtr_cloud_export_optouts'),'dtr-cloud-export-optouts')); ?>">Download latest opt-out snapshot</a></p>
-        <p>After initial subscriber migration, use this private file to reconcile late withdrawals without transferring the entire subscriber list. Old WordPress unsubscribe links must remain available. Import within 30 minutes; no live synchronisation or sending is enabled.</p>
+        <p>After initial subscriber migration, use this private file to reconcile late withdrawals without transferring the entire subscriber list. Historical withdrawals remain blocked even if someone later signs up again in WordPress. Old WordPress unsubscribe links must remain available. Import within 30 minutes; no live synchronisation or sending is enabled.</p>
         <?php else : ?><p>No original Marketing Studio newsletter plugin detected.</p><?php endif; ?>
         <p>Customers choose their own interests and confirm by email on the Studio signup page. A purchase does not subscribe anybody. Test the footer and an order on staging before enabling on a live store.</p></div>
         <?php
@@ -188,7 +188,13 @@ final class DTR_Cloud_Signup {
         $records=array();$seen=array();
         foreach($rows as $r){
             $email=strtolower(trim((string)($r['email']??'')));$status=$r['status']??'';$withdrawn=$r['withdrawn']??null;
-            if(!filter_var($email,FILTER_VALIDATE_EMAIL)||isset($seen[$email])||!in_array($status,array('blocked','unsubscribed'),true)||!is_numeric($withdrawn)||!preg_match('/^\d+$/D',(string)$withdrawn)||(int)$withdrawn>$at)return null;
+            if(!filter_var($email,FILTER_VALIDATE_EMAIL)||isset($seen[$email])||!is_numeric($withdrawn)||!preg_match('/^\d+$/D',(string)$withdrawn)||(int)$withdrawn>$at)return null;
+            if(!in_array($status,array('blocked','unsubscribed'),true)){
+                if(!in_array($status,array('active','pending'),true)||(int)$withdrawn===0)return null;
+                // The legacy plugin retains withdrawal timestamps even after a new signup.
+                // Never let later WordPress signups reactivate a migrated withdrawal.
+                $status='unsubscribed';
+            }
             $seen[$email]=true;$records[]=array('email'=>$email,'status'=>$status,'withdrawn'=>(int)$withdrawn);
         }
         return array('format'=>'dtr-wordpress-optouts-v1','brand'=>$brand,'profile'=>$profile,'source'=>$site,'exportedAt'=>$at,'records'=>$records);
@@ -201,7 +207,7 @@ final class DTR_Cloud_Signup {
         if(empty($identity['identityMatches'])||empty($identity['emailBrand']))wp_die('Return to the matching mailing-list business before exporting.','',array('response'=>409));
         global $wpdb;
         $table=DTRMS_Newsletter::table();$at=time();
-        $rows=$wpdb->get_results("SELECT email,status,withdrawn FROM $table WHERE status IN ('unsubscribed','blocked') ORDER BY id LIMIT 5001",ARRAY_A);
+        $rows=$wpdb->get_results("SELECT email,status,withdrawn FROM $table WHERE status IN ('unsubscribed','blocked') OR withdrawn>0 ORDER BY id LIMIT 5001",ARRAY_A);
         if($wpdb->last_error||!is_array($rows))wp_die('Unable to read all withdrawals. No snapshot created.','',array('response'=>503));
         $archive=self::optout_archive($rows,$identity['emailBrand'],$workspace['businessProfile']['id']??'dtr',home_url('/','https'),$at);
         if(!$archive)wp_die('Unable to produce a complete snapshot. Check the list size and records, then retry.','',array('response'=>409));

@@ -71,5 +71,6 @@ $snapshot=DTR_Cloud_Signup::optout_archive($withdrawals,'Fixture business','coff
 check($snapshot['format']==='dtr-wordpress-optouts-v1'&&count($snapshot['records'])===2&&$snapshot['records'][0]['email']==='old@example.test','private opt-out-only export');
 check(!isset($snapshot['records'][0]['name'])&&!isset($snapshot['records'][0]['proof']),'no unnecessary subscriber fields');
 check(DTR_Cloud_Signup::optout_archive(array(array('email'=>'active@example.test','status'=>'active','withdrawn'=>0)),'Fixture business','coffee','https://cafe.example.test/',1700000010)===null,'reject active records');
+check(DTR_Cloud_Signup::optout_archive(array(array('email'=>'pending@example.test','status'=>'pending','withdrawn'=>1700000000)),'Fixture business','coffee','https://cafe.example.test/',1700000010)['records'][0]['status']==='unsubscribed','retain legacy withdrawal despite pending resubscription');
 check(DTR_Cloud_Signup::optout_archive(array(),'Fixture business','coffee','https://cafe.example.test/',1700000010)['records']===array(),'empty snapshot permitted');
 echo "WordPress companion contract fixtures passed.\n";
