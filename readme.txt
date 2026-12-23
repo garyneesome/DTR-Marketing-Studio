@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.161
+Stable tag: 0.275.162
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.162: Extend sector-specific website-page choice to new campaigns and Quick Create. Explicitly select a public destination, recheck it when saving, preserve manually entered links and imported product sources, and offer undo. A changed or unavailable selected page cannot silently create drafts.
 
 0.275.161: Add a guided sector-specific local website destination dropdown inside editable social drafts. Discover relevant public pages only, recheck publication at selection, replace exact old caption URLs with undo, and protect product-linked or approved posts. No campaign, published post or external account changes.
 

@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),crypto=require('node:crypto'),path=re
 const M=require('../assets/model.js');
 module.exports=async function businessSetup(browser){
  const origin='https://business-setup.test',page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(12000);
- let mailReports=false,shopReports=false,shopTracking=false,shopReportFail=false,healthBuffer=false,healthMail={signups:false,sending:false},websiteBrand=null,websiteLogoData='',nativeAvailable=false,nativeRows=[],saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'},requests=[],trackingModes=[],media=new Map(),errors=[];
+ let destinationBlocked=false,mailReports=false,shopReports=false,shopTracking=false,shopReportFail=false,healthBuffer=false,healthMail={signups:false,sending:false},websiteBrand=null,websiteLogoData='',nativeAvailable=false,nativeRows=[],saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'},requests=[],trackingModes=[],media=new Map(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.route(origin+'/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
  await page.route(origin+'/ajax',route=>{
@@ -22,7 +22,7 @@ module.exports=async function businessSetup(browser){
   if(action==='dtrms_shop_products')data={products:nativeRows,categories:[],more:false};
   if(action==='dtrms_business_website_ideas')data={site:websiteBrand,products:nativeRows};
   if(action==='dtrms_business_destination_check'){
-   const link=p.get('link');assert.ok(link.startsWith(origin+'/'));data={status:/\/(?:afternoon|menu)\/$/.test(link)?'published':'unavailable'};
+   const link=p.get('link');assert.ok(link.startsWith(origin+'/'));data={status:!destinationBlocked&&/\/(?:afternoon|menu)\/$/.test(link)?'published':'unavailable'};
   }
   if(action==='dtrms_shop_campaign_tracking'){
    const id=p.get('campaign'),c=saved.campaigns.find(z=>z.id===id),source=p.get('source'),days=Number(p.get('days')),today=M.today(),tag='dtrms-'+'a'.repeat(32);
@@ -214,6 +214,21 @@ module.exports=async function businessSetup(browser){
  await dialog.locator('[name=type]').selectOption('Menu highlight');
  assert.match(await dialog.locator('[data-sector-campaign-guide]').textContent(),/actual drink or dish/);
  await dialog.getByLabel('Real promotion details (optional)').fill('Freshly baked cinnamon cake.');
+ await dialog.locator('[name=link]').fill('');
+ const campaignPicker=dialog.locator('[data-campaign-page-picker]');
+ await campaignPicker.locator('summary').click();
+ await campaignPicker.getByText('Choose the page that best matches this promotion.').waitFor();
+ await campaignPicker.locator('[data-destination-picker-select]').selectOption({label:'Menu · Menu highlight'});
+ await campaignPicker.getByRole('button',{name:'Use this page'}).click();
+ await campaignPicker.getByText(/Public page selected/).waitFor();
+ assert.equal(await dialog.locator('[name=link]').inputValue(),origin+'/menu/');
+ const checks=requests.filter(a=>a==='dtrms_business_destination_check').length;
+ destinationBlocked=true;
+ await dialog.getByRole('button',{name:'Create campaign & draft posts'}).click();
+ await dialog.getByText(/The selected page is no longer verified/).waitFor();
+ assert.equal(saved.campaigns.length,0);
+ assert.equal(requests.filter(a=>a==='dtrms_business_destination_check').length,checks+1);
+ destinationBlocked=false;
  await dialog.getByRole('button',{name:'Create campaign & draft posts'}).click();
  await dialog.getByRole('heading',{name:'Your campaign is ready'}).waitFor();
  assert.equal(saved.campaigns.length,1);
