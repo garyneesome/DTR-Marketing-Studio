@@ -1,0 +1,106 @@
+# First private Cloudflare test (0.24.0)
+
+Keep the existing WordPress edition running. This is a separate Workers + Static Assets pilot, not a production migration. Start with two approved testers, fictional businesses and images only. No subscriber lists, real campaigns, provider credentials, publication or newsletter sending.
+
+## Cost before committing
+
+As checked on 23 December 2026:
+
+| Resource | First-test allowance |
+| --- | --- |
+| [Workers Free](https://developers.cloudflare.com/workers/platform/limits/) | 100,000 Worker requests daily; 10 ms CPU per invocation; 50 subrequests per invocation. |
+| [D1 Free](https://developers.cloudflare.com/d1/platform/pricing/) | 5 million rows read and 100,000 written daily; 5 GB across the account; ten databases. |
+| [R2 Standard](https://developers.cloudflare.com/r2/pricing/) | 10 GB-month, 1 million Class A and 10 million Class B operations monthly. |
+| [Zero Trust Access](https://www.cloudflare.com/plans/zero-trust-services/) | Free plan for small teams (up to 50 users). |
+
+The limits are shared with other workloads in the account. R2 requires an
+[explicit subscription checkout](https://developers.cloudflare.com/r2/get-started/)
+even if usage remains within its included allowance; overages are chargeable.
+Confirm available headroom and billing before creating any resources. Use the
+existing Cloudflare-managed domain's new subdomain (no new domain purchase).
+The pilot needs no AI, email, Buffer or WooCommerce service plan and uses **zero
+scheduled triggers**. Free Workers CPU is the main uncertainty: CI proves
+correctness, not edge-runtime performance. Check actual CPU/requests and errors
+in the dashboard before deciding whether Workers Paid is required. Do not
+upgrade automatically.
+
+## 1. Create a dedicated private environment (only after approval)
+
+- Reserve a new hostname such as `studio-pilot.your-domain.example` in a zone
+  you control. Do not replace any existing DNS record, live Worker or site.
+- In Cloudflare Zero Trust, create a self-hosted Access application covering the
+  **whole** hostname, with Allow for just the two approved tester identities.
+  No Bypass rules, wildcard audiences or service tokens. Copy the team URL and
+  application AUD; protect the host before attaching the Worker.
+- Create a new D1 database named `dtr-marketing-studio-pilot`. Copy its actual
+  UUID; verify it is empty and distinct from all production databases.
+- After reviewing R2 billing, create only the new Standard bucket
+  `dtr-marketing-studio-pilot-media`. Keep public access and public development
+  URL off; do not assign a public media hostname. No existing bucket reuse.
+
+## 2. Check configuration before deploying
+
+In the repository root use Node 24 and Wrangler 4. From `cloudflare/`, copy
+`wrangler.pilot.json` to `wrangler.pilot.local.json` (ignored by Git).
+Change only these values:
+
+- `d1_databases[0].database_id`: dedicated pilot database UUID.
+- `vars.ACCESS_TEAM_DOMAIN`: for example, `https://your-team.cloudflareaccess.com`.
+- `vars.ACCESS_AUD`: the specific pilot Access application's audience.
+- `vars.STUDIO_PILOT_HOST`: your exact new hostname beginning `studio-pilot.`.
+- Add `"routes": [{"pattern":"studio-pilot.your-domain.example","custom_domain":true}]`
+  at the top level, using the exact same hostname.
+
+Keep all optional switches off, AI binding absent, cron list empty, and no
+secrets in the JSON. Workers.dev and version preview URLs must stay disabled.
+Run only local checks first:
+
+```sh
+node pilot-preflight.mjs wrangler.pilot.local.json
+node build.mjs
+npx wrangler@4 deploy --config wrangler.pilot.local.json --dry-run
+```
+
+Preflight checks local configuration, not cloud account permissions or resource
+identity. Check identities and privacy in the dashboard independently. The
+template is deliberately unusable for a live installation. Once approved and
+after verifying Wrangler's authenticated account and database UUID, run the
+following **remote** operations only against the new pilot:
+
+```sh
+npx wrangler@4 d1 migrations apply DB --remote --config wrangler.pilot.local.json
+npx wrangler@4 deploy --config wrangler.pilot.local.json
+```
+
+Check the dashboard's actual Worker hostname, routes, bindings, secret list,
+Access policy and empty schedule. Do not run plain `wrangler deploy` or use the
+full integration configuration. CI runs just the dry-run, not these remote
+operations.
+
+## 3. Acceptance test (no sends)
+
+1. In a signed-out private window, verify root, API, manifest, logo, shop and
+   email desk require Access login. Unapproved account must be denied.
+2. Sign in as first tester; choose café or salon, then Mike's recording studio.
+   Verify distinct presets, starter logo/splash, colours, campaign ideas and
+   saved state after refresh. Add only fictional drafts.
+3. Upload one small image, reopen it, create a design, and check phone preview.
+   Confirm the second tester cannot see the first tester's drafts or images.
+4. Test on a real Android phone, portrait/landscape, add to home screen, reopen,
+   go offline then online; confirm no cached private workspace while offline.
+5. Review drafts and email previews. Do not use real subscriber import or
+   connect providers; all external sending and background jobs are disabled.
+6. Inspect account usage, D1 query statistics and Worker CPU/errors. Test larger
+   uploads and portable backups only after the small-data journey passes.
+   If 1102 or resource-limit errors appear, investigate and retest; do not
+   assume paid service is necessary or change subscriptions without approval.
+
+## 4. Stop or expand
+
+If anything fails, leave WordPress untouched, withdraw pilot access and
+remove the dedicated hostname route or disable the pilot Worker. Retain
+fictional test state until the decision is made. Never delete a live resource.
+Even when the pilot passes, connecting providers, sending test messages,
+enabling automation and migrating real data are separate approval decisions.
+Legacy WordPress unsubscribe links need a verified reconciliation process
+before any real newsletter migration.

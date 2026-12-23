@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.23.0
+# DTR Marketing Studio — Cloudflare preview 0.24.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -63,7 +63,11 @@ fixtures (including simulated Buffer account reads, image upload, mutation, ambi
 real provider calls, or live sends are used. The production runtime requires
 actual D1 and R2 bindings and signed Access tokens.
 
-## Deployment checklist (do not run against an existing live workspace)
+## First private test
+
+Use [the separate low-cost pilot guide](PILOT.md), not the full configuration below.
+
+## Full integration deployment checklist (not the first pilot; do not run against an existing live workspace)
 
 1. Use a **new** Cloudflare Worker project/custom hostname. Choose Workers with
    Static Assets rather than Pages because later Dex jobs need scheduled Workers.

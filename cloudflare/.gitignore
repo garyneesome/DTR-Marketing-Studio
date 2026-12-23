@@ -1,6 +1,6 @@
-dist/
+# Account-specific pilot settings, local development state and secrets.
+wrangler.pilot.local.json
+.dev.vars*
+.env*
 .wrangler/
-node_modules/
-.dev.vars
-.dev.vars.*
-wrangler.local.jsonc
+dist/

@@ -15,7 +15,8 @@ import {artworkStatus,artworkPreference,artworkGenerate} from './ai-artwork.mjs'
 import {weeklyStatus,weeklyUpdate,runDexWeekly} from './dex-weekly.mjs';
 import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs';
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
-export const VERSION='cloud-0.23.0';
+import {pilotSafe,pilotHost} from './pilot.mjs';
+export const VERSION='cloud-0.24.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -174,7 +175,7 @@ async function shell(state,identity,uid,origin,cspNonce,env){
  const serviceStatus=await providers(env,uid),branding=installBranding(state),appIcon=branding.mode!=='built-in'&&branding.large?iconPath(512,branding.large):iconPath(512,'');
  const logo=validMediaId(state.defaultLogoId)?'/brand-image/'+state.defaultLogoId:'';
  const splash=validMediaId(state.splashArtworkId)?'/brand-image/'+state.splashArtworkId:'';
- const config={cloudflare:true,bufferDiscovery:credentialReady(env),bufferPublishing:publishingReady(env),launchWizard:true,front:true,canConfigure:true,state,sessionUser:uid,name:identity.name,nonce:identity.nonce,version:VERSION,ajax:'/api/studio',siteHome:websiteHome(env,state),siteUrl:websiteHome(env,state),cloudWebsiteHosts:websiteHosts(env),publicShopImage:credentialReady(env)?'/website-image':'',studioUrl:origin+'/',nativeShop:false,shopReports:false,shopTracking:false,mailReports:!!state.businessProfile,mailDesk:origin+'/mail',wooDesk:origin+'/shop',aiReady:serviceStatus.cloudflare.ready,providers:serviceStatus,background:{},dexWeekly:await weeklyStatus(env,uid),stockReady:false,releaseCheck:false,pwaIcon:appIcon,pwaWorker:'/studio-worker.js',loginUrl:origin+'/',logoutUrl:origin+'/cdn-cgi/access/logout'};
+ const config={cloudflare:true,pilot:env.STUDIO_PILOT==='yes',bufferDiscovery:credentialReady(env),bufferPublishing:publishingReady(env),launchWizard:true,front:true,canConfigure:true,state,sessionUser:uid,name:identity.name,nonce:identity.nonce,version:VERSION,ajax:'/api/studio',siteHome:websiteHome(env,state),siteUrl:websiteHome(env,state),cloudWebsiteHosts:websiteHosts(env),publicShopImage:credentialReady(env)?'/website-image':'',studioUrl:origin+'/',nativeShop:false,shopReports:false,shopTracking:false,mailReports:!!state.businessProfile,mailDesk:origin+'/mail',wooDesk:origin+'/shop',aiReady:serviceStatus.cloudflare.ready,providers:serviceStatus,background:{},dexWeekly:await weeklyStatus(env,uid),stockReady:false,releaseCheck:false,pwaIcon:appIcon,pwaWorker:'/studio-worker.js',loginUrl:origin+'/',logoutUrl:origin+'/cdn-cgi/access/logout'};
  if(logo)config.workspaceLogo={id:state.defaultLogoId,data:logo};
  const title=htmlEscape(state.welcome||state.businessProfile?state.brand||'Marketing Studio':'Marketing Studio');
  const accent=safeColour(state.studioTheme?.accent,'#137855'),bg=safeColour(state.splashBackground,accent);
@@ -184,8 +185,12 @@ async function shell(state,identity,uid,origin,cspNonce,env){
 // Injection is available to tests via module import only; deployed fetch always
 // uses real Access verification, never an environment flag or test header.
 export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fetch,websiteFetch=fetch,wooFetch=fetch}={}){
- return {async scheduled(event,env){if(!event?.cron||event.cron==='37 * * * *')await collectScheduledMetrics(env,bufferFetch);if(!event?.cron||event.cron==='*/5 * * * *')await runMailQueue(env,mailFetch);if(!event?.cron||event.cron==='17 * * * *')await runDexWeekly(env);if(!event?.cron||event.cron==='47 * * * *')await runWooReports(env,wooFetch,websiteFetch);},async fetch(req,env){
+ return {async scheduled(event,env){if(env.STUDIO_PILOT==='yes')return;if(!event?.cron||event.cron==='37 * * * *')await collectScheduledMetrics(env,bufferFetch);if(!event?.cron||event.cron==='*/5 * * * *')await runMailQueue(env,mailFetch);if(!event?.cron||event.cron==='17 * * * *')await runDexWeekly(env);if(!event?.cron||event.cron==='47 * * * *')await runWooReports(env,wooFetch,websiteFetch);},async fetch(req,env){
   const url=new URL(req.url);
+  if(env.STUDIO_PILOT==='yes'){
+   if(!pilotSafe(env)||!pilotHost(env.STUDIO_PILOT_HOST)||url.hostname!==env.STUDIO_PILOT_HOST||url.protocol!=='https:')return fail('Pilot configuration is not ready.',503);
+   if(/^\/(mail-webhook|subscribe|confirm|unsubscribe)\//.test(url.pathname))return fail('Public endpoints are disabled in the private pilot.',404);
+  }
   if(url.pathname.startsWith('/mail-webhook/'))return receiveWebhook(req,env);
   if(/^\/(subscribe|confirm|unsubscribe)\//.test(url.pathname))return publicMail(req,env,mailFetch,boundedForm);
   if(url.pathname.startsWith('/assets/'))return env.ASSETS.fetch(req);

@@ -25,7 +25,8 @@ jobs:
           node tests/training.cjs
           node tests/music.cjs
           node tests/preview.cjs
-          node --test cloudflare/tests/worker.test.mjs
+          node --test cloudflare/tests/worker.test.mjs cloudflare/tests/pilot.test.mjs
+          node cloudflare/pilot-preflight.mjs --template
       - name: Install CI-only browser and deployment tooling
         run: |
           npm install --no-save --no-package-lock playwright wrangler@4
@@ -34,4 +35,6 @@ jobs:
         run: node cloudflare/tests/browser.mjs
       - name: Validate Worker deployment bundle (no deployment)
         working-directory: cloudflare
-        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/studio-worker"
+        run: |
+          npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/studio-worker"
+          npx wrangler deploy --config wrangler.pilot.json --dry-run --outdir "$RUNNER_TEMP/studio-pilot"

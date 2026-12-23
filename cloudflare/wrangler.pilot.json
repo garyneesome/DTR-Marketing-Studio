@@ -1,0 +1,65 @@
+{
+  "name": "dtr-marketing-studio-pilot",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-12-23",
+  "workers_dev": false,
+  "preview_urls": false,
+  "build": {
+    "command": "node build.mjs"
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/",
+      "/mail",
+      "/shop",
+      "/api/*",
+      "/brand-image/*",
+      "/manifest.webmanifest",
+      "/app-icon/*",
+      "/studio-worker.js",
+      "/website-image",
+      "/subscribe/*",
+      "/confirm/*",
+      "/unsubscribe/*",
+      "/mail-webhook/*"
+    ]
+  },
+  "vars": {
+    "STUDIO_ENABLE_WORKERS_AI": "no",
+    "STUDIO_ENABLE_WORKERS_AI_ARTWORK": "no",
+    "STUDIO_ENABLE_PRIVATE_WOO": "no",
+    "STUDIO_ENABLE_AUTO_WOO_REPORTS": "no",
+    "STUDIO_PUBLIC_WEBSITE_HOSTS": "",
+    "STUDIO_PUBLIC_CONTENT_TYPES": "",
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": "",
+    "STUDIO_ENABLE_BUFFER_PUBLISHING": "no",
+    "STUDIO_ENABLE_AUTO_METRICS": "no",
+    "STUDIO_ENABLE_EMAIL_DELIVERY": "no",
+    "STUDIO_ENABLE_NEWSLETTERS": "no",
+    "STUDIO_REQUIRE_EMAIL_WEBHOOK": "yes",
+    "STUDIO_MAIL_PUBLIC_ORIGIN": "",
+    "STUDIO_TURNSTILE_SITE_KEY": "",
+    "STUDIO_PILOT": "yes",
+    "STUDIO_PILOT_HOST": ""
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dtr-marketing-studio-pilot",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": {
+    "crons": []
+  },
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "dtr-marketing-studio-pilot-media"
+    }
+  ]
+}
