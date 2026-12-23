@@ -500,6 +500,23 @@ module.exports=async function businessSetup(browser){
  assert.ok(saved.campaigns[0].drafts.every(d=>d.text.includes('A fictional cinnamon cake detail for testing.')&&!d.approved));
  assert.ok(saved.campaigns[0].drafts.filter(d=>d.kind==='TikTok video').every(d=>d.videoCaption.includes('A fictional cinnamon cake detail for testing.')&&!d.videoApproved&&!d.videoId));
  await dialog.getByRole('button',{name:'View campaign'}).click();
+ // A phone owner sees a simple free-first guide, can model a budget, and
+ // explicitly saves the cap and advice without triggering an ad or a post.
+ await page.getByRole('button',{name:'Marketing plan & budget',exact:true}).click();
+ await dialog.getByRole('heading',{name:'Marketing plan & budget'}).waitFor();
+ assert.equal(await dialog.locator('.ms-business-plan-steps li').count(),3);
+ await dialog.getByText('£0 plan · no paid promotion needed',{exact:true}).waitFor();
+ await dialog.getByLabel('Maximum campaign budget (£)').fill('80');
+ await dialog.getByText('Illustrative spending ceilings · £80.00',{exact:true}).waitFor();
+ assert.equal(await dialog.getByText('Up to £24.00',{exact:true}).count(),1);
+ assert.equal(await dialog.getByText('Up to £16.00',{exact:true}).count(),1);
+ assert.equal(await dialog.getByText('Up to £40.00',{exact:true}).count(),1);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await dialog.getByRole('button',{name:'Save budget & plan'}).click();
+ await dialog.getByRole('heading',{name:'Marketing plan saved'}).waitFor();
+ assert.equal(saved.campaigns[0].budget,'80.00');
+ assert.match(saved.campaigns[0].advice.at(-1).text,/Menu photography or design: £24.00/);
+ await dialog.getByRole('button',{name:'Continue campaign'}).click();
  await page.getByRole('button',{name:'Ask Dex',exact:true}).click();
  assert.equal(await dialog.locator('.ms-dex-shortcuts .ms-dex-shortcut').count(),4);
  await dialog.getByRole('button',{name:'Get campaign ideas',exact:true}).click();

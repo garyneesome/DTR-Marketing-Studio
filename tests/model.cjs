@@ -1307,3 +1307,34 @@ console.log('Verified website destinations, stock/backorder gating, existing cam
  assert.ok(rows.length<=6);
 }
 console.log('Nonstandard page titles, public custom content, privacy exclusion and diverse suggestion cards passed');
+
+// Every alternative business has a free-first plan and finite, cent-exact
+// illustrative spending ceilings, including the independent recording studio.
+{
+ const labels=new Set();
+ for(const preset of M.businessPresets){
+  const c=M.normalize(M.newCampaign({name:'Fixture promotion',businessType:preset.title,type:preset.types[0],date:M.today(),budget:'99.99'}));
+  const plan=M.businessMarketingFocus(c);
+  if(preset.id==='dtr'){assert.equal(plan,null);assert.match(M.freeAdvice(c,'DTR','plan'),/creator collaborations/);continue;}
+  assert.equal(plan.steps.length,3);
+  assert.ok(plan.steps.every(step=>step.length>30),preset.id);
+  assert.ok(M.businessOutcomeChoices(c).includes(plan.metric),preset.id);
+  const key=plan.caps.map(r=>r.label).join('|');assert.ok(!labels.has(key));labels.add(key);
+  for(const amount of [0,0.01,1.23,99.99,1000000000,Infinity,-100]){
+   const f=M.businessMarketingFocus(c,amount);
+   assert.ok(f.caps.every(r=>Number.isFinite(r.amount)&&r.amount>=0));
+   assert.equal(Math.round(f.caps.reduce((a,r)=>a+r.amount,0)*100),Math.round(f.maximum*100));
+   assert.ok(!amount||!Number.isFinite(amount)||amount<0||f.caps[2].amount>=f.caps[1].amount||preset.id==='online');
+  }
+  assert.match(M.freeAdvice(c,'Fixture','plan'),/Start free/);
+  assert.match(M.businessPlanAdvice(c,M.businessMarketingFocus(c,0)),/Zero-budget/);
+  assert.ok(!M.freeAdvice(c,'Fixture','plan').includes('creator collaborations'));
+ }
+ assert.equal(labels.size,10);
+ assert.equal(M.businessMarketingFocus({businessType:'Restaurant',type:'Takeaway promotion'},80).metric,'Takeaway orders');
+ assert.equal(M.businessMarketingFocus({businessType:'Property & real estate',type:'Valuation service'},100).metric,'Valuation enquiries');
+ assert.equal(M.businessMarketingFocus({businessType:'Recording studio',type:'Music release'},80).metric,'Music streams');
+ assert.equal(M.businessMarketingFocus({businessType:'Recording studio',type:'Other'},80).metric,'Studio bookings');
+ assert.equal(M.businessMarketingFocus({name:'Legacy music'}),null);
+}
+console.log('Ten sector-specific free-first plans, exact spending ceilings and DTR compatibility passed');
