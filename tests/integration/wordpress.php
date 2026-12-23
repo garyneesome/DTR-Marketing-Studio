@@ -166,6 +166,47 @@ function dtrms_ci_release_update(){
  echo "WordPress release discovery, permissions, cache and package integrity checks passed\n";
 }
 
+// Exercise actual WordPress private state and cleanup for saved business setups.
+function dtrms_ci_saved_businesses($original,$other){
+ global $wpdb;
+ $owner=dtrms_ci_user('studio-setup-fixture','dtrms_manager');
+ wp_set_current_user($owner);
+ dtrms_ci_check(!current_user_can('manage_options'),'Setup fixture must be a manager');
+ $png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX9sAAAAASUVORK5CYII=';
+ $second='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAD0lEQVR4nGNg+M8AQhAKABvyA/1tVLjHAAAAAElFTkSuQmCC';
+ $orphan='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAADAAMDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDzmiiiuY8c/9k=';
+ $logo=dtrms_ci_ajax('media_store',['image'=>$png])['id'];
+ $splash=dtrms_ci_ajax('media_store',['image'=>$second])['id'];
+ $unused=dtrms_ci_ajax('media_store',['image'=>$orphan])['id'];
+ dtrms_ci_check(count(array_unique([$logo,$splash,$unused]))===3,'Invalid setup image fixture');
+ $previous=['key'=>'["dtr","","dark trooper recordings"]','profile'=>['id'=>'dtr','label'=>'Dark Trooper Recordings'],'brand'=>'Dark Trooper Recordings','defaultPromotionUrl'=>'https://dtr.example.test/','sourceWebsite'=>'https://dtr.example.test/','studioTheme'=>['accent'=>'#123456','background'=>'#eeeeee','text'=>'#222222','sections'=>'brand'],'creationDefaults'=>['tone'=>'Friendly','theme'=>'Jungle green','videoStyle'=>'Liquid Chrome','platforms'=>['TikTok video']],'defaultLogoId'=>$logo,'splashArtworkId'=>$splash,'splashBackground'=>'#222222','social'=>true,'email'=>false];
+ $drafts=[['id'=>'fixture-release','name'=>'Saved artist campaign','businessType'=>'Dark Trooper Recordings','businessBrand'=>'Dark Trooper Recordings','drafts'=>[['id'=>'saved-post','kind'=>'Facebook post','text'=>'Do not replace this draft.','approved'=>true]]]];
+ $state=['revision'=>0,'brand'=>'Riverside Café','businessProfile'=>['id'=>'coffee','label'=>'Coffee shop'],'defaultPromotionUrl'=>'https://cafe.example.test/','campaigns'=>$drafts,'businessSetups'=>[$previous],'launchSetup'=>['social'=>false,'email'=>true,'done'=>true]];
+ dtrms_ci_check(dtrms_ci_ajax('save',['state'=>wp_json_encode($state)])['revision']===1,'Saved setup metadata did not persist');
+ $state['revision']=1;
+ dtrms_ci_check(get_user_meta($owner,DTR_Marketing_Studio::META,true)===$state,'Saved setup metadata changed after saving');
+ // Make the three independent fixture images eligible for cleanup.
+ $table=$wpdb->prefix.'dtrms_media';
+ dtrms_ci_check($wpdb->update($table,['created_at'=>gmdate('Y-m-d H:i:s',time()-172800)],['user_id'=>$owner])===3,'Could not age setup media fixture');
+ dtrms_ci_check(dtrms_ci_ajax('media_cleanup')['removed']===1,'Cleanup did not remove only the unused artwork');
+ dtrms_ci_check(dtrms_ci_ajax('media_read',['id'=>$logo])['data']===$png,'Saved business logo was removed');
+ dtrms_ci_check(dtrms_ci_ajax('media_read',['id'=>$splash])['data']===$second,'Saved business splash was removed');
+ dtrms_ci_ajax('media_read',['id'=>$unused],false);
+ wp_set_current_user($other);
+ dtrms_ci_ajax('media_read',['id'=>$logo],false);dtrms_ci_ajax('media_read',['id'=>$splash],false);
+ dtrms_ci_check(get_user_meta($other,DTR_Marketing_Studio::META,true)==='','Another manager received the saved business setup');
+ wp_set_current_user($owner);
+ // Simulate the confirmed restoration of only the saved brand settings.
+ $state['brand']=$previous['brand'];$state['businessProfile']=$previous['profile'];
+ foreach(['defaultPromotionUrl','sourceWebsite','studioTheme','creationDefaults','defaultLogoId','splashArtworkId','splashBackground'] as $field)$state[$field]=$previous[$field];
+ dtrms_ci_check(dtrms_ci_ajax('save',['state'=>wp_json_encode($state)])['revision']===2,'Could not restore saved business setup');
+ $actual=get_user_meta($owner,DTR_Marketing_Studio::META,true);
+ dtrms_ci_check($actual['campaigns']===$drafts&&$actual['defaultLogoId']===$logo&&$actual['splashArtworkId']===$splash,'Restoring the saved setup changed campaign drafts or artwork references');
+ dtrms_ci_check(dtrms_ci_ajax('pub_calendar',['revision'=>'2'])['items']===[],'Saving a business setup created a publishing record');
+ wp_set_current_user($original);
+ echo "Saved business setups: actual WordPress save, manager isolation and artwork cleanup passed\n";
+}
+
 $mode=$args[0]??'';$version=$args[1]??'';
 dtrms_ci_check(DTR_Marketing_Studio::VERSION===$version,'Wrong installed plugin version');
 if($mode==='seed'){
@@ -217,6 +258,7 @@ if($mode==='seed'){
   return;
  }
  dtrms_ci_release_update();
+ dtrms_ci_saved_businesses($uid,dtrms_ci_existing('studio-other'));
  foreach(['535 login'=>'authentication','451 retry'=>'temporary','550 5.1.1 unknown'=>'invalid mailbox','unknown'=>'connection'] as $response=>$expectedHint)
   dtrms_ci_check(strpos(DTRMS_Newsletter::failure_hint($response),$expectedHint)!==false,'Incorrect delivery guidance');
  wp_set_current_user(dtrms_ci_existing('studio-other'));
