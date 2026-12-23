@@ -1262,6 +1262,10 @@ console.log('Sector outcome metrics, reporting comparability, brand isolation an
  assert.deepEqual(cards.map(r=>r.title),['Our café menu','Events at the café','Cinnamon cake']);
  assert.equal(cards[0].type,'Menu highlight');assert.match(cards[0].reason,/actual drink or dish/);
  assert.equal(cards[2].nativeProductId,42);
+ const weekly=M.weeklyWebsiteIdeas(state,site,[item],[{link:home+'menu/'},{productId:42}]);
+ assert.deepEqual(weekly.map(r=>r.title),['Events at the café']);
+ assert.deepEqual(M.weeklyWebsiteIdeas({...state,sourceWebsite:'https://other-business.test/'},site,[item],[]),[]);
+ assert.equal(M.weeklyWebsiteIdeas(state,site,[{...item,promotionReady:false}],[]).some(r=>r.nativeProductId===42),false);
  assert.ok(!M.autopilotProduct({...item,stockStatus:'onbackorder'}));
  assert.ok(!M.autopilotProduct({...item,promotionReady:false}));
  assert.deepEqual(M.businessWebsiteIdeas({...state,sourceWebsite:'https://external-cafe.test/'},site,[item]),[]);

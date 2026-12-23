@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.149
+Stable tag: 0.275.150
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.150: Manual weekly and monthly planning discovers relevant local website opportunities alongside existing promotions. Confirm real details and dates, recheck selected sources at saving, avoid duplicate plan cards, and return to the plan. No automatic website-derived drafts or external sends.
 0.275.149: Discover nonstandard page titles, public posts and public custom content such as property listings and event pages during an explicit local website scan. Exclude restricted/private ancestors, customer-record types and non-marketing utility pages; balance page and product suggestions; secure endpoint access regression included.
 0.275.148: Dex can explicitly scan the selected local WordPress site for relevant published destinations and sellable WooCommerce products, recheck a chosen idea, and guide verified details. Backorders, unavailable variations, hidden or unpublished products are not proactively suggested. External sites use the public importer.
 0.275.147: Explicit sector-specific customer outcome definitions, relevant reporting and cost per outcome, same-brand comparisons and experiments, and scoped performance cards. Unknown historical conversion definitions are not inferred.
