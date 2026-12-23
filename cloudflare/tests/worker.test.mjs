@@ -415,6 +415,34 @@ test('native AI is optional, owner-isolated, bounded, validated and never sends 
  h.sqlite.close();
 });
 
+test('external AI engines need separate free-plan and owner opt-ins; fallback is bounded and never retries uncertain outcomes',async()=>{
+ const h=await harness(),a=await token('fallback-owner'),b=await token('fallback-other');
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const send=(action,data={})=>post(a,action,{nonce:sa.nonce,...data}),pref=(provider,enabled='yes',confirm='yes')=>send('cloud_ai_preference',{provider,enabled,confirm});
+ const context={provider:'gemini',action:'instagram_post',name:'Garden centre',postDetail:'Email private@example.test with gsk_testSecret1234567890',link:'https://secret.example.test/',contacts:[{email:'contact@example.test'}]};
+ const gen=()=>send('dtrms_ai',{context:JSON.stringify(context)}),age=()=>h.sqlite.prepare('UPDATE ai_attempts SET at=0').run();
+ assert.equal((await gen()).status,501);
+ Object.assign(h.env,{STUDIO_ENABLE_GEMINI:'yes',STUDIO_GEMINI_KEY:'fixture-gemini-key',STUDIO_ENABLE_GROQ:'yes',STUDIO_GROQ_KEY:'fixture-groq-key'});
+ assert.equal((await pref('gemini')).status,503);assert.equal(h.aiCalls.length,0);
+ Object.assign(h.env,{STUDIO_GEMINI_FREE_CONFIRMED:'yes',STUDIO_GROQ_FREE_CONFIRMED:'yes'});
+ assert.equal((await pref('gemini','yes','no')).status,400);
+ assert.equal((await pref('gemini')).status,200);assert.equal((await pref('fallback')).status,409);
+ assert.equal((await post(b,'dtrms_ai',{nonce:sb.nonce,context:JSON.stringify(context)})).status,429);
+ let r=(await(await gen()).json()).data;assert.equal(r.provider,'gemini');assert.deepEqual(r.attempts,['gemini']);assert.doesNotMatch(r.text,/private reasoning/);
+ assert.doesNotMatch(JSON.stringify(h.aiCalls),/private@example|gsk_testSecret|secret.example|contact@example/);
+ assert.equal((await pref('groq')).status,200);age();h.behavior.aiRate='gemini';
+ assert.equal((await gen()).status,429);assert.equal(h.aiCalls.length,2);
+ assert.equal((await pref('fallback')).status,200);age();
+ r=(await(await gen()).json()).data;assert.equal(r.provider,'groq');assert.deepEqual(r.attempts,['gemini','groq']);assert.equal(h.aiCalls.length,4);
+ const status=(await(await send('dtrms_provider_status')).json()).data.providers;assert.equal(status.gemini.used,4);assert.equal(status.groq.providerUsed,1);assert.doesNotMatch(JSON.stringify(status),/fixture-groq-key|fixture-gemini-key/);
+ h.behavior.aiRate='';h.behavior.aiUnknown='gemini';age();assert.equal((await gen()).status,503);assert.equal(h.aiCalls.length,5);
+ h.behavior.aiUnknown='';h.behavior.aiBlocked='gemini';age();assert.equal((await gen()).status,502);assert.equal(h.aiCalls.length,6);
+ age();assert.equal((await gen()).status,429);assert.equal(h.aiCalls.length,6);
+ assert.equal((await pref('gemini','no')).status,200);
+ assert.equal(h.mailCalls.length,0);assert.equal(h.bufferCalls.length,0);h.sqlite.close();
+});
+
 test('Dex weekly preparation is opt-in, scoped, review-only, background refreshed and skip-safe',async()=>{
  const h=await harness(),a=await token('weekly-owner'),b=await token('weekly-other');
  const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);

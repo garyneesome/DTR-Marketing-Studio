@@ -9,6 +9,10 @@
   "ai": { "binding": "AI" },
   "vars": {
     "STUDIO_ENABLE_WORKERS_AI": "no",
+    "STUDIO_ENABLE_GEMINI": "no",
+    "STUDIO_ENABLE_GROQ": "no",
+    "STUDIO_GEMINI_FREE_CONFIRMED": "no",
+    "STUDIO_GROQ_FREE_CONFIRMED": "no",
     "STUDIO_ENABLE_WORKERS_AI_ARTWORK": "no",
     "STUDIO_ENABLE_PRIVATE_WOO": "no",
     "STUDIO_ENABLE_AUTO_WOO_REPORTS": "no",

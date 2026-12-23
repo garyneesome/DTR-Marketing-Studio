@@ -240,6 +240,26 @@ try{
  await page.getByRole('button',{name:'Turn off AI writing'}).click();
  await page.getByRole('button',{name:'Enable optional AI writing'}).waitFor();
  assert.equal(aiCalls.length,1);
+ Object.assign(app.env,{STUDIO_ENABLE_GEMINI:'yes',STUDIO_GEMINI_FREE_CONFIRMED:'yes',STUDIO_GEMINI_KEY:'fixture-gemini-key',STUDIO_ENABLE_GROQ:'yes',STUDIO_GROQ_FREE_CONFIRMED:'yes',STUDIO_GROQ_KEY:'fixture-groq-key'});
+ await page.reload();await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More'}).click();
+ await page.getByRole('button',{name:'AI configuration',exact:true}).click();
+ await page.getByRole('button',{name:'Enable Gemini AI',exact:true}).click();
+ await page.locator('[data-confirm-yes]').click();
+ await page.getByRole('button',{name:'Turn off Gemini AI',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Enable Groq AI',exact:true}).click();
+ await page.locator('[data-confirm-yes]').click();
+ await page.getByRole('button',{name:'Enable AI fallback',exact:true}).click();
+ await page.locator('[data-confirm-yes]').click();
+ await page.getByRole('button',{name:'Turn off AI fallback',exact:true}).waitFor();
+ app.sqlite.prepare('UPDATE ai_attempts SET at=0').run();app.behavior.aiRate='gemini';
+ const fallback=await page.evaluate(async()=>{const r=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action:'dtrms_ai',nonce:window.DTRMS.nonce,context:JSON.stringify({action:'instagram_post',provider:'gemini',name:'Fixture garden centre'})})});return (await r.json()).data;});
+ assert.equal(fallback.provider,'groq');assert.deepEqual(fallback.attempts,['gemini','groq']);app.behavior.aiRate='';
+ await page.getByRole('button',{name:'Turn off AI fallback',exact:true}).click();
+ await page.getByRole('button',{name:'Enable AI fallback',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Turn off Gemini AI',exact:true}).click();
+ await page.getByRole('button',{name:'Enable Gemini AI',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Turn off Groq AI',exact:true}).click();
+ await page.getByRole('button',{name:'Enable Groq AI',exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 
  // A fresh dated campaign exercises the mobile weekly review with a saved

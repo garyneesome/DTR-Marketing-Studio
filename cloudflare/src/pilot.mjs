@@ -2,6 +2,7 @@
 // deployment: no paid integrations, public newsletter endpoints or cron jobs.
 export const pilotOff = [
  'STUDIO_ENABLE_WORKERS_AI','STUDIO_ENABLE_WORKERS_AI_ARTWORK',
+ 'STUDIO_ENABLE_GEMINI','STUDIO_ENABLE_GROQ','STUDIO_GEMINI_FREE_CONFIRMED','STUDIO_GROQ_FREE_CONFIRMED',
  'STUDIO_ENABLE_PRIVATE_WOO','STUDIO_ENABLE_AUTO_WOO_REPORTS',
  'STUDIO_ENABLE_BUFFER_PUBLISHING','STUDIO_ENABLE_AUTO_METRICS',
  'STUDIO_ENABLE_EMAIL_DELIVERY','STUDIO_ENABLE_NEWSLETTERS'
@@ -13,5 +14,5 @@ export const pilotBlank = [
 ];
 export const pilotHost = host => typeof host==='string' && /^studio-pilot\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(host) && !host.endsWith('.invalid') && !host.endsWith('.workers.dev');
 export const pilotSafe = env => pilotOff.every(k=>env[k]==='no') &&
- pilotBlank.every(k=>!env[k]) && !env.AI &&
+ pilotBlank.every(k=>!env[k]) && !env.STUDIO_GEMINI_KEY && !env.STUDIO_GROQ_KEY && !env.AI &&
  env.STUDIO_REQUIRE_EMAIL_WEBHOOK==='yes';
