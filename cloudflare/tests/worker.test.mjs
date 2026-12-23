@@ -364,3 +364,43 @@ test('native AI is optional, owner-isolated, bounded, validated and never sends 
  assert.equal(h.bufferCalls.length,0);assert.equal(h.mailCalls.length,0);
  h.sqlite.close();
 });
+
+test('Dex weekly preparation is opt-in, scoped, review-only, background refreshed and skip-safe',async()=>{
+ const h=await harness(),a=await token('weekly-owner'),b=await token('weekly-other');
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const send=(action,data={})=>post(a,action,{nonce:sa.nonce,...data});
+ const date=new Date(Date.now()+2*86400000).toISOString().slice(0,10);
+ const campaign=(id,name,brand,type,sector,drafts=[])=>({id,name,date,type,businessType:sector,businessBrand:brand,identity:{name:brand},drafts,link:'https://example.test/offer'});
+ const state={revision:0,brand:'Fixture salon',businessProfile:{id:'hair',label:'Hair & beauty'},campaigns:[
+  campaign('hair-one','Spring haircut','Fixture salon','Haircut & styling','Hair & beauty',[{id:'saved',kind:'Facebook post',text:'Existing'}]),
+  campaign('hair-two','Colour consultation','Fixture salon','Colour service','Hair & beauty'),
+  campaign('old','Secret old release','Dark Trooper Recordings','Music release','Dark Trooper Recordings')
+ ]};
+ assert.equal((await send('dtrms_save',{state:JSON.stringify(state)})).status,200);
+ const status=async(refresh='')=>(await(await send('dtrms_dex_weekly_status',{refresh})).json()).data.weekly;
+ const update=(mode,fields={})=>send('dtrms_dex_weekly_update',{mode,workspaceRevision:'1',...fields});
+ assert.equal((await status()).enabled,false);await h.worker.scheduled({cron:'17 * * * *'},h.env);assert.equal(h.sqlite.prepare('SELECT COUNT(*) AS n FROM dex_weekly').get().n,0);
+ assert.equal((await update('start')).status,200);
+ let p=await status();assert.equal(p.prepared,true);assert.equal(p.items.length,2);
+ assert.ok(p.items.every(i=>i.id.startsWith('hair-')));assert.deepEqual(p.items.find(i=>i.id==='hair-one').drafts.map(d=>d.platform),['Instagram']);
+ assert.doesNotMatch(JSON.stringify(p),/Secret old release/);
+ const before=h.sqlite.prepare('SELECT body FROM workspaces WHERE user_id=?').get(sa.user).body;
+ assert.equal((await update('story-on')).status,200);assert.equal((await update('tiktok-on')).status,200);
+ p=await status();assert.ok(p.items[0].drafts.some(d=>d.platform==='TikTok'));assert.ok(p.items[0].drafts.some(d=>d.platform==='Story'));
+ assert.equal((await update('skip',{week:p.week,key:'hair-one|Instagram'})).status,200);
+ assert.equal((await update('skip',{week:p.week,key:'old|Facebook'})).status,409);
+ h.sqlite.prepare('UPDATE dex_weekly SET next_at=0').run();await h.worker.scheduled({cron:'17 * * * *'},h.env);
+ assert.deepEqual((await status()).skipped,['hair-one|Instagram']);assert.equal(h.sqlite.prepare('SELECT body FROM workspaces WHERE user_id=?').get(sa.user).body,before);
+ const other=(await(await post(b,'dtrms_dex_weekly_status',{nonce:sb.nonce,refresh:'1'})).json()).data.weekly;assert.equal(other.enabled,false);
+ const changed={...state,revision:1,brand:'Dark Trooper Recordings',businessProfile:{id:'dtr',label:'Dark Trooper Recordings'}};
+ assert.equal((await send('dtrms_save',{state:JSON.stringify(changed)})).status,200);
+ assert.equal((await status('1')).enabled,false);assert.equal((await update('start')).status,409);
+ assert.equal((await update('start',{workspaceRevision:'2'})).status,200);
+ p=await status();assert.deepEqual(p.items.map(i=>i.id),['old']);assert.equal(p.storyEnabled,false);assert.deepEqual(p.skipped,[]);
+ assert.equal((await update('pause',{workspaceRevision:'2'})).status,200);assert.equal((await status()).enabled,false);
+ assert.equal((await send('dtrms_save',{state:JSON.stringify({...state,revision:2})})).status,200);
+ p=await status('1');assert.equal(p.enabled,true);assert.equal(p.storyEnabled,true);assert.deepEqual(p.skipped,['hair-one|Instagram']);
+ assert.equal(h.bufferCalls.length,0);assert.equal(h.mailCalls.length,0);
+ h.sqlite.close();
+});

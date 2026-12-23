@@ -1096,7 +1096,8 @@ async function calendarRefresh(key,weeklyPost=''){
 async function calendarManual(arg){await recordPhonePublication(arg);}
 function calendarOpenDraft(arg){const [cid,did]=arg.split('|'),x=state.campaigns.find(c=>c.id===cid),d=x?.drafts.find(d=>d.id===did);if(!d)return;current=cid;if(M.promotionProfile(d.kind)){const status=phoneStatus(x,d);if(status.protected||!status.known){phonePostPreview(d.id,true);return;}}go('content');draftForm(d.kind,d);}
 
-function weeklyData(){return M.weeklyReview(state.campaigns,calendarRecords,M.today(),calendarLoaded);}
+function dexScopedCampaigns(){return cloud?M.businessCampaignGroups(state).active:state.campaigns;}
+function weeklyData(){const scope=cloud?M.weeklyBusinessScope(state,calendarRecords):{campaigns:state.campaigns,records:calendarRecords};return M.weeklyReview(scope.campaigns,scope.records,M.today(),calendarLoaded);}
 function weeklyBufferData(w){
  const scope=M.weeklyBusinessScope(state,calendarRecords);
  return w.loaded&&!calendarLimited?M.weeklyBuffer(scope.campaigns,scope.records,w.start):null;
@@ -1344,8 +1345,9 @@ async function dexBackgroundChange(mode){
 function dexNext(w,records=calendarRecords,limited=calendarLimited,day=M.today()){
  if(!w.loaded||limited)return {calendar:'all',text:'Check the full publishing calendar first.'};
  if(w.issues.length)return {calendar:'check',text:'Check outstanding publishing issues before planning another post.'};
- const plans=M.autopilotPlan(state.campaigns,[],records,{start:day,days:7},savedCreationDefaults(null),day);
- const p=M.weeklyPick(plans,M.weeklyBuffer(state.campaigns,records,w.start).wins,day);
+ const scope=cloud?M.weeklyBusinessScope(state,records):{campaigns:state.campaigns,records};
+ const plans=M.autopilotPlan(scope.campaigns,[],scope.records,{start:day,days:7},savedCreationDefaults(null),day);
+ const p=M.weeklyPick(plans,M.weeklyBuffer(scope.campaigns,scope.records,w.start).wins,day);
  if(!p)return {text:'Check your shop or add a campaign. No suitable gap found for a saved non-shop campaign.'};
  const kind=p.learned||p.platforms[0],timing=M.weeklyPromotionTiming(p);
  return {id:p.campaignId,day:p.date,kind,timing,token:[p.campaignId,p.date,kind,p.release].join('|'),
@@ -1355,7 +1357,7 @@ function dexNext(w,records=calendarRecords,limited=calendarLimited,day=M.today()
 const dexWeekChanged='The weekly recommendation changed. Refresh Weekly review before preparing a draft.';
 function verifyDexWeekPick(opts,records){
  if(!opts.weekPick)return;
- const day=M.today(),w=M.weeklyReview(state.campaigns,records,day,true);
+ const day=M.today(),scope=cloud?M.weeklyBusinessScope(state,records):{campaigns:state.campaigns,records},w=M.weeklyReview(scope.campaigns,scope.records,day,true);
  if(dexNext(w,records,false,day).token!==opts.weekPick)throw Error(dexWeekChanged);
  return w.start;
 }
@@ -1366,7 +1368,7 @@ async function dexOpenWeekPick(token){
  await autopilotOpen({ids:[d.id],exactDay:d.day,platforms:[d.kind],weekPick:d.token});
 }
 function dexSavedWeekDraft(w){
- const saved=state.campaigns.flatMap(x=>x.drafts.filter(d=>d.dexReviewWeek===w.start&&M.promotionProfile(d.kind)).map(d=>({x,d,locked:dexCaptionLocked(x,d)})));
+ const saved=dexScopedCampaigns().flatMap(x=>x.drafts.filter(d=>d.dexReviewWeek===w.start&&M.promotionProfile(d.kind)).map(d=>({x,d,locked:dexCaptionLocked(x,d)})));
  return saved.find(r=>!r.locked)||saved.at(-1);
 }
 async function dexOpenSavedWeekDraft(arg){
@@ -1435,7 +1437,7 @@ function dexWeekCard(w){
  return '<section class="ms-context-guide ms-dex-week-brief" data-dex-week><h3>Dex · Your week in brief</h3>'+next+evidence+'</section>';
 }
 function dexMailLink(x,d,label='Prepare a newsletter'){
- if(!cfg.mailDesk||!x?.id||!d?.batchId||(x.nativeProductId&&!cfg.nativeShop))return '';
+ if(cloud||!cfg.mailDesk||!x?.id||!d?.batchId||(x.nativeProductId&&!cfg.nativeShop))return '';
  const link=new URL(cfg.mailDesk,location.href);
  link.searchParams.set('promotion',x.id);
  link.searchParams.set('batch',d.batchId);
@@ -1495,7 +1497,7 @@ async function dexWeekFollowup(refresh=false){
  const start=modal,revision=state.revision||0,week=start?.dexQueueWeek;
  if((refresh?start?.dexFollowupRevision:start?.dexQueueCalendar?.revision)!==revision||
    (refresh?!start?.dexFollowupStamp:!start?.dexQueue)||dexWeekBusy||calendarBusy||publishingBusy||mediaSaving||busy||dirty||err||sessionMismatch)return;
- const groups=()=>M.dexWeeklySavedGroups(state.campaigns,week);
+ const groups=()=>M.dexWeeklySavedGroups(dexScopedCampaigns(),week);
  const stamp=refresh?start.dexFollowupStamp:M.dexWeeklyFollowups(groups(),start.dexQueueCalendar.calendar)[0]?.stamp;
  if(!stamp||!await close()||modal)return;
  const back=btn('Back to weekly review','dex-week-queue','quiet');
@@ -1544,7 +1546,7 @@ async function openDuePromotionReminder(arg){
  }catch(ex){if(modal===ref)show('Could not open the reminder','<p>'+e(ex.message)+'</p>',back,opts);}
 }
 function dexWeekSavedPromotions(week,newDrafts,checked){
- const groups=M.dexWeeklySavedGroups(state.campaigns,week);
+ const groups=M.dexWeeklySavedGroups(dexScopedCampaigns(),week);
  if(!groups.length)return '';
  const known=checked?.revision===(state.revision||0)&&!dirty&&!busy&&!err;
  const picked=known?M.dexWeeklyNextAction(groups,week,checked.calendar):null;
@@ -1600,7 +1602,7 @@ function dexWeekRows(pack=dexWeekPack){
   const productId=M.nativeProductId(item.productId),product=!!productId;
   if(product&&(!safeUrl(item.link)||typeof item.name!=='string'||!item.name.trim()||
    M.websiteCampaignMatches({nativeProductId:productId,link:item.link},state.campaigns).length))return [];
-  const x=product?null:state.campaigns.find(c=>c.id===item.id&&c.date===item.date&&c.name===item.name&&c.type===item.type&&!c.nativeProductId);
+  const x=product?null:dexScopedCampaigns().find(c=>c.id===item.id&&c.date===item.date&&c.name===item.name&&c.type===item.type&&!c.nativeProductId);
   if(!product&&(!x||x.date<M.today()))return [];
   const group=product?'product:'+item.id:item.id;
   return (item.drafts||[]).flatMap(({platform,text})=>{
@@ -1629,16 +1631,16 @@ function dexWeekQueueRender(message='',checked=null){
   const locked=r.saved||r.skipped||(r.x?.drafts.length||0)>=100;
   return '<article class="ms-dex-caption-card"><strong>'+e(r.platform)+'</strong><small>'+e(status)+'</small>'+(locked?'':'<label class="ms-task"><input type="checkbox" name="include" value="'+r.i+'"'+(product||story||video?'':' checked')+'> Save this draft</label><p data-dex-week-preview>'+e(r.text)+'</p><details><summary>Edit '+e(r.platform)+(story?' wording':' caption')+'</summary>'+area(r.platform+(story?' wording for ':' caption for ')+item.name,'caption_'+r.i,r.text,'rows="4" maxlength="2200" data-dex-week-edit')+(story?'<p class="ms-muted">This wording is a guide for the artwork. It won’t be printed on the graphic automatically or sent as a feed caption.</p>':video?'<p class="ms-muted">This is the caption viewers will see. Your video plan is separate. Make or import the clip before approving it.</p>':'')+'</details>'+btn('Skip '+r.platform+' this week','dex-week-queue-skip:'+r.i,'quiet'))+'</article>';
  }).join('')+'</div></section>').join('');
- const intro=p.enabled?'<p>Dex checks upcoming saved campaigns when you open this review and in the background. Check the captions here, then review artwork in the saved promotion.</p>':'<p>Let Dex prepare weekly Facebook and Instagram drafts from upcoming saved music releases, radio shows, events and podcasts. No paid AI, automatic scheduling or automatic publishing.</p>';
+ const intro=p.enabled?'<p>Dex checks upcoming saved campaigns when you open this review and in the background. Check the captions here, then review artwork in the saved promotion.</p>':'<p>Let Dex prepare weekly Facebook and Instagram drafts from upcoming saved campaigns for this business. No paid AI, automatic scheduling or automatic publishing.</p>';
  const replaceShop=p.shopReplacementKey?'<p>The previous product no longer qualifies.</p>'+btn('Find another shop product','dex-week-queue-mode:shop-replace','primary'):'';
  const shop=p.enabled&&p.shopAvailable?'<section class="ms-dex-queue-group"><h3>Shop suggestions</h3><p>'+ (p.shopEnabled?'Dex looks for one in-stock product from this site: a sale ending soon, or a recent addition if no sale qualifies.':'Optional: let Dex look for a sale ending soon or a recent addition from this site’s WooCommerce shop.')+'</p>'+ (p.shopEnabled&&!rows.some(r=>r.productId)?(replaceShop||'<p>No new eligible shop suggestion for this review.</p>'):'')+btn(p.shopEnabled?'Turn off shop suggestions':'Suggest a shop product','dex-week-queue-mode:'+(p.shopEnabled?'shop-off':'shop-on'),'quiet')+'</section>':'';
  const storyOption=Object.hasOwn(p,'storyEnabled')?'<p>Add an optional vertical Story. Select each Story you want to save, then check the artwork.</p>'+btn(p.storyEnabled?'Turn off Story suggestions':'Suggest Story drafts','dex-week-queue-mode:'+(p.storyEnabled?'story-off':'story-on'),'quiet'):'';
  const tiktokOption=Object.hasOwn(p,'tiktokEnabled')?'<p>Add an optional TikTok caption and video plan. You make or import the clip separately, without holding up feed posts.</p>'+btn(p.tiktokEnabled?'Turn off TikTok suggestions':'Suggest TikTok drafts','dex-week-queue-mode:'+(p.tiktokEnabled?'tiktok-off':'tiktok-on'),'quiet'):'';
  const weeklyOptions=p.enabled&&(storyOption||tiktokOption)?'<details class="ms-dex-options"'+(/^(Story|TikTok) draft/.test(message)?' open':'')+'><summary>Weekly options'+(p.storyEnabled?' · Story drafts on':'')+(p.tiktokEnabled?' · TikTok drafts on':'')+'</summary>'+storyOption+tiktokOption+'</details>':'';
  const saved=dexWeekSavedPromotions(p.week,open,checked);
- const weeklyEmail=cfg.mailDesk&&state.campaigns.some(c=>c.drafts.some(d=>d.approved&&!d.contactId&&['Facebook post','Instagram post'].includes(d.kind)&&d.batchId&&d.packageDate>=M.today()&&d.packageDate<=M.offsetDate(M.today(),6)&&['Dex weekly promotion','Dex weekly drafts','Dex shop suggestion','Dex monthly promotion'].includes(d.batchLabel)))?
+ const weeklyEmail=!cloud&&cfg.mailDesk&&state.campaigns.some(c=>c.drafts.some(d=>d.approved&&!d.contactId&&['Facebook post','Instagram post'].includes(d.kind)&&d.batchId&&d.packageDate>=M.today()&&d.packageDate<=M.offsetDate(M.today(),6)&&['Dex weekly promotion','Dex weekly drafts','Dex shop suggestion','Dex monthly promotion'].includes(d.batchLabel)))?
   '<p><a class="ms-btn quiet" target="_blank" rel="noopener noreferrer" href="'+e(new URL(cfg.mailDesk,location.href).href+'&weekly_digest=1&mail_step=compose')+'">Review weekly newsletter draft</a></p>':'';
- const empty=p.enabled&&!cards?'<p>'+(p.prepared?'No eligible new drafts from saved campaigns for this review.':'The next WordPress background check will prepare your drafts.')+'</p>':'';
+ const empty=p.enabled&&!cards?'<p>'+(p.prepared?'No eligible new drafts from saved campaigns for this review.':'The next background check will prepare your drafts.')+'</p>':'';
  const form=p.enabled&&cards?'<form id="ms-dex-week-queue">'+cards+'<p class="ms-muted">Saving creates draft groups only. Suggested dates are not bookings.</p><p id="ms-dex-week-queue-status" role="status">'+e(message)+'</p>'+(open?submit('Save selected drafts'):'')+'</form>':'<p id="ms-dex-week-queue-status" role="status">'+e(message)+'</p>';
  const footer=(p.enabled?btn('Pause weekly preparation','dex-week-queue-mode:pause','quiet'):btn('Start weekly preparation','dex-week-queue-mode:start','primary'))+btn('Close','close','quiet');
  show('Review my week',saved+intro+weeklyOptions+empty+form+shop+weeklyEmail+dexWeekMailChoices(dexWeekMailBatches(p.week)),footer,{lesson:false,simpleGuide:true,mobileSheet:front,dexQueue:true,dexQueueRows:rows,dexQueueWeek:p.week,dexQueueCalendar:checked});
@@ -1653,7 +1655,7 @@ async function dexWeekQueueOpen(){
   if(modal!==ref)return;
   dexWeekPack=data.weekly||{};
   let checked=null;
-  if(M.dexWeeklySavedGroups(state.campaigns,dexWeekPack.week).length){
+  if(M.dexWeeklySavedGroups(dexScopedCampaigns(),dexWeekPack.week).length){
    const revision=state.revision||0;
    const status=root.querySelector('#ms-modal .ms-dialog-body [role="status"]');
    if(status)status.textContent='Checking saved promotions…';
@@ -1669,7 +1671,7 @@ async function dexWeekQueueOpen(){
 // Weekly review is approval-only. Going through this dialog never chooses
 // accounts or sends/schedules posts; the existing publishing flow stays separate.
 function dexWeekApprovalState(week,raw,approved=false){
- return M.dexWeekFeedRows(M.dexWeeklySavedGroups(state.campaigns,week),week,raw,M.today(),approved);
+ return M.dexWeekFeedRows(M.dexWeeklySavedGroups(dexScopedCampaigns(),week),week,raw,M.today(),approved);
 }
 function dexWeekApprovalCurrent(revision){
  return (state.revision||0)===revision&&!busy&&!dirty&&!err&&!publishingBusy&&!mediaSaving&&!sessionMismatch;
@@ -1786,7 +1788,7 @@ function dexWeekBufferInvalidate(f,batch){
 async function dexWeekCheckBooking(){
  const start=modal,week=start?.dexQueueWeek,revision=state.revision||0;
  if(!start?.dexQueue||start.dexQueueCalendar?.revision!==revision||dexWeekBusy||calendarBusy||publishingBusy||mediaSaving||busy||dirty||err||sessionMismatch)return;
- const expected=M.dexWeeklyDueBooking(M.dexWeeklySavedGroups(state.campaigns,week),week,start.dexQueueCalendar.calendar);
+ const expected=M.dexWeeklyDueBooking(M.dexWeeklySavedGroups(dexScopedCampaigns(),week),week,start.dexQueueCalendar.calendar);
  if(!expected||!await close()||modal)return;
  const back=btn('Back to weekly review','dex-week-queue','primary');
  show('Checking the saved booking','<p role="status">Checking the saved post before asking Buffer for its latest status…</p>',btn('Close','close','quiet'),{lesson:false,simpleGuide:true,statusCheck:true});
@@ -1795,7 +1797,7 @@ async function dexWeekCheckBooking(){
   const snapshot=M.calendarSnapshot(await request('dtrms_pub_calendar',{revision:String(revision)}));
   if(modal!==ref)return;
   if(!snapshot||snapshot.limited)throw Error('Publishing records are incomplete. No Buffer status was requested.');
-  const latest=M.dexWeeklyDueBooking(M.dexWeeklySavedGroups(state.campaigns,week),week,snapshot);
+  const latest=M.dexWeeklyDueBooking(M.dexWeeklySavedGroups(dexScopedCampaigns(),week),week,snapshot);
   if((state.revision||0)!==revision||busy||dirty||err||calendarBusy||publishingBusy||mediaSaving||sessionMismatch||
    !latest||latest.key!==expected.key||latest.id!==expected.id||latest.x.id!==expected.x.id||latest.d.id!==expected.d.id||
    latest.d.kind!==expected.d.kind||latest.channel!==expected.channel||latest.when!==expected.when)
@@ -1813,7 +1815,7 @@ async function dexWeekQueueUpdate(mode,key=''){
  }
  dexWeekBusy=true;if(status)status.textContent='Updating your weekly review…';
  try{
-  const data=await request('dtrms_dex_weekly_update',{mode,key:mode==='shop-replace'?dexWeekPack.shopReplacementKey:key,week:ref.dexQueueWeek||''});
+  const data=await request('dtrms_dex_weekly_update',{mode,key:mode==='shop-replace'?dexWeekPack.shopReplacementKey:key,week:ref.dexQueueWeek||'',...(cloud?{workspaceRevision:String(state.revision||0)}:{})});
   dexWeekPack=data.weekly||{};
   if(modal===ref){render();dexWeekQueueRender(mode==='skip'?'Draft skipped for this week.':mode==='pause'?'Weekly preparation paused. Saved campaign drafts are unchanged.':mode==='shop-replace'?(dexWeekPack.shop?'Replacement product ready to review. Nothing was saved.':'No eligible replacement found. Nothing was saved.'):mode==='shop-on'?'Shop suggestions turned on.':mode==='shop-off'?'Shop suggestions turned off.':mode==='story-on'?'Story draft suggestions turned on.':mode==='story-off'?'Story draft suggestions turned off. Saved Stories are unchanged.':mode==='tiktok-on'?'TikTok draft suggestions turned on.':mode==='tiktok-off'?'TikTok draft suggestions turned off. Saved drafts are unchanged.':'Weekly preparation started.',ref.dexQueueCalendar);}
  }catch(ex){if(modal===ref&&status)status.textContent=ex.message;}
@@ -1885,7 +1887,7 @@ function weeklyPage(){
  const task=t=>`<div class="ms-campaign-row"><div><strong>${e(t.text)}</strong><small>${e(t.campaign)} · ${e(date(t.date))}</small></div>${btn('Open action','daily-open:'+t.id)}</div>`;
  const campaign=x=>`<div class="ms-campaign-row"><div><strong>${e(x.name)}</strong><small>Launch: ${e(date(x.date))}</small></div>${btn('Open campaign','open:'+x.id)}</div>`;
  const result=x=>`<div class="ms-campaign-row"><div><strong>${e(x.name)}</strong><small>${e(M.performanceAdvice(x)[0])}</small></div>${btn('Review results','performance-open:'+x.id)}</div>`;
- return panel('Your weekly marketing review',`${dexWeekQueuePanel()}${dexWeekCard(w)}${dexBackgroundPanel()}<p class="ms-eyebrow">${e(date(w.start))} – ${e(date(w.end))}</p><div class="ms-performance-stats">${[['Tasks due',w.overdue.length],['Upcoming launches',w.launches.length],['Results to review',local.results.length],['Publishing checks',w.loaded&&!calendarLimited?w.issues.length:'Check']].map(([label,n])=>'<div><strong>'+e(String(n))+'</strong><small>'+e(label)+'</small></div>').join('')}</div>${saved?'<p class="ms-note">Weekly focus recorded '+e(date(saved.date))+': '+e(saved.note)+'</p>':''}<h3>Your recommended next action</h3><p><strong>${e(p.text)}</strong>${p.campaign?' · '+e(p.campaign):''}</p>${action}${btn('Weekly report','weekly-report','quiet')}${calendarError?'<p role="status">'+e(calendarError)+'</p>':''}${!w.loaded?'<p>Publishing records not loaded. You can still review tasks.</p>':calendarLimited?'<p>Publishing history is limited to the latest saved records.</p>':'<p>Saved publishing status may be stale; check Buffer for live status when needed.</p>'}`,'ms-guide')+
+ return panel('Your weekly marketing review',`${dexWeekQueuePanel()}${dexWeekCard(w)}${cloud?'':dexBackgroundPanel()}<p class="ms-eyebrow">${e(date(w.start))} – ${e(date(w.end))}</p><div class="ms-performance-stats">${[['Tasks due',w.overdue.length],['Upcoming launches',w.launches.length],['Results to review',local.results.length],['Publishing checks',w.loaded&&!calendarLimited?w.issues.length:'Check']].map(([label,n])=>'<div><strong>'+e(String(n))+'</strong><small>'+e(label)+'</small></div>').join('')}</div>${saved?'<p class="ms-note">Weekly focus recorded '+e(date(saved.date))+': '+e(saved.note)+'</p>':''}<h3>Your recommended next action</h3><p><strong>${e(p.text)}</strong>${p.campaign?' · '+e(p.campaign):''}</p>${action}${btn('Weekly report','weekly-report','quiet')}${calendarError?'<p role="status">'+e(calendarError)+'</p>':''}${!w.loaded?'<p>Publishing records not loaded. You can still review tasks.</p>':calendarLimited?'<p>Publishing history is limited to the latest saved records.</p>':'<p>Saved publishing status may be stale; check Buffer for live status when needed.</p>'}`,'ms-guide')+
  summary('1. Resolve outstanding work · '+w.overdue.length+(w.loaded?' tasks, '+w.issues.length+' publishing checks':' tasks; publishing not checked'),'Review urgent tasks or previous publishing attempts. No posts are resent automatically.',w.overdue,task,btn('Open daily tasks','nav:daily')+btn('Open publishing calendar','nav:publishing'))+
  summary('2. Prepare for the next seven days · '+w.launches.length+' launches, '+w.upcoming.length+' tasks','Prepare the next campaign and review planned content before publication.',w.launches,campaign,w.upcoming.slice(0,5).map(task).join('')+btn('View upcoming tasks','weekly-upcoming'))+
  panel('3. Learn from your results','<p>Check the results available for '+e(state.brand||'your business')+'. Missing figures never mean zero.</p>'+(front?'<div class="ms-weekly-results-tile">'+phoneTile('View weekly results','Social, email, shop and recorded outcomes','weekly-results-hub','review','accent')+'</div>':btn('View weekly results','weekly-results-hub','primary'))+'<details class="ms-panel"><summary>Campaigns to review · '+local.results.length+'</summary>'+[...local.results,...local.learned.filter(x=>!local.results.some(z=>z.id===x.id))].slice(0,5).map(result).join('')+'</details>')+
@@ -5634,7 +5636,7 @@ async function launchBrandSave(f,d){
  if(d.applyPreset){state.studioTheme=look.theme;state.creationDefaults=look.creative;state.splashBackground=look.splash;}
  else if(d.splashMode==='starter'&&!splashFile)state.splashBackground=look.splash;
  launchBusinessDraft=null;launchBrandDraft=null;launchLookDraft=null;
- const sameScope=M.bufferBusinessKey(state)===oldScope;await launchSaveStep('channels',first||separate?{social:true,email:!cloud,done:false,socialMode:''}:{social:previous.social,email:previous.email,done:false,socialMode:sameScope?previous.socialMode:M.savedBusinessPublishing(state)?.mode||''});
+ const sameScope=M.bufferBusinessKey(state)===oldScope;if(cloud&&!sameScope)dexWeekPack={};await launchSaveStep('channels',first||separate?{social:true,email:!cloud,done:false,socialMode:''}:{social:previous.social,email:previous.email,done:false,socialMode:sameScope?previous.socialMode:M.savedBusinessPublishing(state)?.mode||''});
 }
 async function launchBufferCheck(f=null,d={},organization=''){
  if(modal?.launchStep!=='social'||publishingBusy)return;

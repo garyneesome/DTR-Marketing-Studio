@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.10.0
+# DTR Marketing Studio — Cloudflare preview 0.11.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -44,8 +44,7 @@ rewritten. The WordPress plugin and live website are not modified by this projec
   Zero/missing metrics are not assumed to be measured; timestamps are retained.
 
 This is a **development preview**, not a production-ready substitute for the
-WordPress edition. Native optional Workers AI text generation (disabled by default), with business-aware plans, captions, navigation and bounded daily attempts. Local guidance remains free of AI calls. Background
-automation, AI artwork, WooCommerce and website import integrations are not yet enabled. The
+WordPress edition. Native optional Workers AI text generation (disabled by default), with business-aware plans, captions, navigation and bounded daily attempts. Local guidance remains free of AI calls. Weekly Dex preparation is now supported; AI artwork, WooCommerce and website import integrations are not yet enabled. The
 API returns an explicit unavailable response for unsupported actions; no
 provider keys except the explicitly verified Buffer and Resend connections are
 accepted or saved. Some inherited settings still link to
@@ -171,3 +170,7 @@ automatically from GitHub.
 ## Optional Workers AI writing
 
 The AI binding uses a fixed low-cost Llama 3.1 8B fast model. Leave STUDIO_ENABLE_WORKERS_AI=no until the account allowance and billing are reviewed. Once enabled, each signed-in owner must opt in via Help & settings → AI services. Only selected campaign fields are sent; no private contact lists or credentials, no AI calls during setup, and no autonomous publishing. Six attempted calls per owner and twelve per installation per UTC day, with a 15-second owner cooldown; failed calls count without retries. These are usage controls, not a monetary cap or a guarantee of free inference. See https://developers.cloudflare.com/workers-ai/platform/pricing/.
+
+## Dex weekly Autopilot
+
+Open Weekly marketing review → Review my week → Start weekly preparation. Dex checks up to three upcoming saved campaigns for the active business, preparing editable Facebook/Instagram captions and optional Story/TikTok wording. It excludes existing drafts and publishing receipts, remembers skips for the current UTC week, and never approves, sends or schedules posts. The hourly cron processes at most four opted-in business scopes and refreshes each due active scope roughly every five hours. Switching businesses preserves distinct preferences; inactive scopes are only rescheduled. Pausing clears suggestions, not saved drafts. The local review and background copy require no AI allowance.

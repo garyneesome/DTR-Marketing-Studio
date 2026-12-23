@@ -230,6 +230,24 @@ try{
  await page.getByRole('button',{name:'Enable optional AI writing'}).waitFor();
  assert.equal(aiCalls.length,1);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+
+ // A fresh dated campaign exercises the mobile weekly review with a saved
+ // business-scoped snapshot and the actual draft-saving UI, not a provider.
+ const mutationsBefore=app.bufferCalls.filter(c=>c.query.includes('mutation')).length;
+ await page.evaluate(async()=>{const s=window.DTRMS.state,M=window.DTRMSModel,source=s.campaigns[0];const c=M.newCampaign({...source,name:'Weekly garden workshop',date:M.offsetDate(M.today(),2)});s.campaigns.push(c);const r=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action:'dtrms_save',nonce:window.DTRMS.nonce,state:JSON.stringify(s)})});if(!r.ok)throw Error('Weekly fixture save failed');});
+ await page.reload();
+ await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More'}).click();
+ await page.locator('[data-action="nav:weekly"]').click();
+ await page.getByRole('button',{name:'Review my week',exact:true}).click();
+ await page.getByRole('button',{name:'Start weekly preparation'}).click();
+ await page.getByRole('heading',{name:'Weekly garden workshop',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Save selected drafts',exact:true}).click();
+ await page.getByRole('heading',{name:'Weekly drafts saved'}).waitFor();
+ const weeklySaved=JSON.parse(app.sqlite.prepare('SELECT body FROM workspaces').get().body).campaigns.find(c=>c.name==='Weekly garden workshop');
+ assert.equal(weeklySaved.drafts.length,2);
+ assert.ok(weeklySaved.drafts.every(d=>!d.approved&&d.batchLabel==='Dex weekly drafts'));
+ assert.equal(app.bufferCalls.filter(c=>c.query.includes('mutation')).length,mutationsBefore);
+ assert.equal(aiCalls.length,1);
  const second=await browser.newContext({extraHTTPHeaders:{'cf-access-jwt-assertion':await token('another-owner')}});
  const other=await second.newPage();await other.goto(app.origin);await other.getByRole('heading',{name:'Choose your business'}).waitFor();assert.equal(await other.evaluate(()=>window.DTRMS.state.campaigns.length),0);
  assert.deepEqual(errors,[]);
