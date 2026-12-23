@@ -647,7 +647,6 @@ module.exports=async function businessSetup(browser){
  saved.campaigns[0].drafts=[{id:'cream-fb',kind:'Facebook post',text:originalCaption,approved:false,post:{postLink:originalLink,postPhase:'Launch day / available now'}}];
  await open();
  await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).click();
- await page.locator('#ms-studio-campaign').selectOption(saved.campaigns[0].id);
  await page.locator('[data-phone-thumb="cream-fb"]').click();
  await page.getByRole('button',{name:'Review this draft',exact:true}).click();
  const editor=page.locator('#ms-draft-form'),tags=editor.locator('[data-facebook-tags]'),draftLink=editor.locator('[name=postLink]'),draftCaption=editor.locator('[name=text]');

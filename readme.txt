@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.154
+Stable tag: 0.275.155
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.155: Strip Studio shop tracking tags on cross-platform reuse and companion drafts, explain how to use the correct platform link, and reject mismatched tags in reused captions. Existing posts and unrelated URL parameters are untouched.
 
 0.275.154: Add verified shop order tracking directly to an editable Facebook draft, update the caption with undo, and flag tagged old product destinations for review. No order report access needed for adding links; no publishing or changes to approved posts.
 

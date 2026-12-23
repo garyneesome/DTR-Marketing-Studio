@@ -1486,11 +1486,31 @@ function reuseTargets(c,source,brand){
  }
  return list.sort((a,b)=>Number(b.same)-Number(a.same)||String(a.date||'9999').localeCompare(String(b.date||'9999')));
 }
+// A copied destination is not the original platform's impression or click.
+ // Strip only exact Studio order tags; leave other website parameters intact.
+function stripStudioShopTags(text){
+ return String(text||'').replace(/https?:\/\/[^\s<>"']+/gi,token=>{
+  const trimmed=token.replace(/[.,;!?\])}]+$/g,'');
+  const plain=shopTaggedBase(token)||shopTaggedBase(trimmed);
+  if(!plain)return token;
+  const hit=shopTaggedBase(token)?token:trimmed;
+  return plain+token.slice(hit.length);
+ });
+}
+function reusePostOptions(c,source,kind){
+ const from=promotionOptions(c,source,source.kind);
+ if(kind===source.kind)return from;
+ return {...from,postLink:shopTaggedBase(from.postLink)||from.postLink,postDetail:stripStudioShopTags(from.postDetail)};
+}
+function reusedShopTracking(source,kind){
+ return kind!==source.kind&&!!(shopTaggedBase(source?.post?.postLink)||stripStudioShopTags(publicCaption(source))!==String(publicCaption(source)||'')||stripStudioShopTags(source?.post?.postDetail)!==String(source?.post?.postDetail||''));
+}
 // Keep the source's factual message, but remove platform-specific calls to action.
 function crossCaption(c,source,kind,post,override){
  const original=String(override??publicCaption(source)??'').trim(),old=promotionCTA(source.kind,promotionOptions(c,source,source.kind),c),link=post.postLink||'',story=kind==='Instagram / Facebook Story',video=kind==='TikTok video'||kind==='Short video idea',facebook=kind==='Facebook post';
  let body=original.replace(/\*\*([^*\n]+)\*\*/g,'$1').replace(/__([^_\n]+)__/g,'$1');
  if(old)body=body.split(old).join('');
+ if(source.kind!==kind)body=stripStudioShopTags(body);
  body=body.split(/\n/).filter(line=>!(/^\s*(?:what are you listening to at the moment\?|find out more via the link in our bio\.?|visit our profile for more information\.?|follow (?:us )?for (?:more )?updates\.?|find out more\.?|direct viewers to your profile or supported link field\.?)\s*$/i.test(line))).join('\n');
  if(!facebook&&link){body=body.split(link).join('');body=body.replace(/^\s*(?:find out more|listen here|listen now|shop now|learn more|website|link)\s*:\s*$/gim,'');}
  const tags=[...new Set(body.match(/#[\p{L}\p{N}_]+/gu)||[])];
@@ -1506,7 +1526,13 @@ function crossCaption(c,source,kind,post,override){
 }
 function crossCompatibility(kind,post,text){
  const p=promotionProfile(kind),video=kind==='TikTok video'||kind==='Short video idea',story=kind==='Instagram / Facebook Story',caption=String(text||'').trim(),notes=[];
- const issue=!p?'Unsupported platform.':!caption?'Enter public wording.':caption.length>2200?'Studio allows up to 2,200 caption characters.':captionIssue(caption,post?.postPhase)||(!p.formats.includes(post?.postFormat)?'Choose a supported artwork format.':'');
+ const target={'Facebook post':'facebook','Instagram post':'instagram','TikTok video':'tiktok'}[kind],
+  mismatched=[post?.postLink,...(caption.match(/https?:\/\/[^\s<>"']+/gi)||[])].some(token=>{
+   const raw=String(token||''),trimmed=raw.replace(/[.,;!?\])}]+$/g,'');
+   const tagged=shopTaggedBase(raw)?raw:shopTaggedBase(trimmed)?trimmed:'';
+   return tagged&&(!target||new URL(tagged).searchParams.get('utm_source')!==target);
+  });
+ const issue=!p?'Unsupported platform.':mismatched?'Remove the other platform’s shop tracking link before saving.':!caption?'Enter public wording.':caption.length>2200?'Studio allows up to 2,200 caption characters.':captionIssue(caption,post?.postPhase)||(!p.formats.includes(post?.postFormat)?'Choose a supported artwork format.':'');
  if(video||story)notes.push('9:16 vertical artwork; keep text clear of app controls.');
  if(post?.postImageFit==='Preserve artwork')notes.push('Full source image retained inside the new frame.');
  if(video)notes.push('A finished, approved video is required; 15–30 seconds is Studio’s suggested length.');
@@ -1528,7 +1554,7 @@ function relatedReuseTrack(c,source){
  return d?{audioId:d.audioId,audioName:String(d.audioName||c.name+' — music').slice(0,120)}:{};
 }
 function adaptedDraft(c,brand,source,target){
- const from=promotionOptions(c,source,source.kind),dest=promotionOptions(c,{post:{...from,postImageFit:'Preserve artwork',postPhase:target.phase,postDetail:target.same?from.postDetail:''}},target.kind);
+ const from=reusePostOptions(c,source,target.kind),dest=promotionOptions(c,{post:{...from,postImageFit:'Preserve artwork',postPhase:target.phase,postDetail:target.same?from.postDetail:''}},target.kind);
  const video=['TikTok video','Short video idea'].includes(target.kind),story=target.kind==='Instagram / Facebook Story';
  const suggested=promotionText(c,brand,target.kind,dest),text=target.same&&!video?crossCaption(c,source,target.kind,dest):suggested;
  const caption=video?(target.same?crossCaption(c,source,target.kind,dest):crossCaption(c,{kind:'General promotion',text:promotionText(c,brand,'General promotion',dest),post:dest},target.kind,dest)):'';
@@ -1542,9 +1568,9 @@ function crossPlatformTargets(source){
 }
 function crossPlatformDraft(c,brand,source,kind){
  if(!crossPlatformTargets(source).includes(kind))return null;
- const from=promotionOptions(c,source,source.kind),post=promotionOptions(c,{post:{...from,postImageFit:'Preserve artwork'}},kind);
+ const from=reusePostOptions(c,source,kind),post=promotionOptions(c,{post:{...from,postImageFit:'Preserve artwork'}},kind);
  const isVideo=kind==='TikTok video',text=crossCaption(c,source,kind,post);
- const out={kind,post,text,approved:false,imageId:source.imageId||'',reusedFrom:source.id,packageDate:'',resumeStep:''};
+ const out={kind,post,text,approved:false,imageId:source.imageId||'',reusedFrom:source.id,packageDate:'',resumeStep:'',...(reusedShopTracking(source,kind)?{shopTrackingReset:true}:{})};
  if(isVideo){out.videoCaption=text;out.text=promotionText(c,brand,kind,post);out.videoApproved=false;out.resumeStep='video';Object.assign(out,relatedReuseTrack(c,source));}
  return out;
 }

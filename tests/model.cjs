@@ -1379,3 +1379,26 @@ console.log('Campaign tracking link scope, tags, platform and unavailable report
  assert.equal(issues[1].destination,false);assert.equal(JSON.stringify(c),snapshot);
 }
 console.log('Previous product links with exact campaign tags are flagged without changing approved posts');
+
+{
+ const link='https://fixture-shop.test/product/tea/',tag='dtrms-'+'a'.repeat(32),fb=link+'?utm_source=facebook&utm_medium=social&utm_campaign='+tag;
+ const c=M.newCampaign({name:'Tea',type:'Menu highlight',businessType:'Coffee shop',link,date:M.today()}),source={id:'fb-source',kind:'Facebook post',approved:true,text:'Try the tea! Details: '+fb+'.',post:{postLink:fb,postDetail:'See '+fb,postPhase:'Launch day / available now',postFormat:'Square post'}};
+ const snapshot=JSON.stringify(source);
+ for(const kind of ['Instagram post','Instagram / Facebook Story','TikTok video']){
+  const reused=M.crossPlatformDraft(c,'Fixture Café',source,kind);
+  assert.equal(reused.post.postLink,link);
+  assert.equal(reused.post.postDetail,'See '+link);
+  assert.ok(reused.shopTrackingReset);
+  assert.ok(!JSON.stringify(reused).includes('utm_source=facebook'));
+  assert.equal(M.crossCompatibility(kind,reused.post,M.publicCaption(reused)).issue,'');
+  assert.match(M.crossCompatibility(kind,reused.post,'Wrong link '+fb+'.').issue,/other platform/);
+  const adapted=M.adaptedDraft(c,'Fixture Café',source,{kind,phase:M.instagramPhases[1],same:true});
+  assert.ok(!JSON.stringify(adapted).includes('utm_source=facebook'));
+ }
+ assert.equal(JSON.stringify(source),snapshot);
+ const ig=link+'?utm_source=instagram&utm_medium=social&utm_campaign='+tag;
+ assert.equal(M.crossCompatibility('Instagram post',{postLink:ig,postFormat:'Square post'},'See our profile').issue,'');
+ const unknown={...source,post:{...source.post,postLink:fb+'&variation=2'},text:'Tea'};
+ assert.equal(M.crossPlatformDraft(c,'Cafe',unknown,'Instagram post').post.postLink,unknown.post.postLink);
+}
+console.log('Reused and batch-seeded posts remove only exact Studio tracking tags; mismatched platform tags are rejected');
