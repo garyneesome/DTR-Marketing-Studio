@@ -23,7 +23,7 @@ const reportFields='total_sales,net_sales,total_orders,total_items';
 async function read(env,uid,home,credentials,path,params,fetcher){
  // The only permitted paths are bounded read operations. Never return raw
  // REST bodies or errors, use query-string credentials or follow redirects.
- if(!/^(?:products(?:\/[1-9]\d{0,14}(?:\/variations)?)?|reports\/(?:sales|top_sellers)|dtr-studio-attribution)$/.test(path))return error('Unsupported shop operation.');
+ if(!/^(?:products(?:\/[1-9]\d{0,14}(?:\/variations)?)?|reports\/(?:sales|top_sellers)|dtr-studio-attribution|dtr-studio-visits)$/.test(path))return error('Unsupported shop operation.');
  if(!await quota(env,uid))return error('Daily private shop read limit reached. Try tomorrow.',429);
  const u=new URL('wp-json/wc/v3/'+path,home);for(const [k,v] of Object.entries(params))u.searchParams.set(k,String(v));
  let r;try{r=await fetcher(u.href,{method:'GET',redirect:'error',credentials:'omit',cache:'no-store',headers:{Accept:'application/json',Authorization:'Basic '+btoa(credentials)},signal:AbortSignal.timeout(10000)});}catch{return error('The shop could not be reached securely.',502);}
@@ -204,6 +204,18 @@ function reportShape(v,tag,source,days){
  if(![v.from,v.to,v.previousFrom,v.previousTo].every(date)||M.offsetDate(v.from,days-1)!==v.to||M.offsetDate(v.previousFrom,days-1)!==v.previousTo||M.offsetDate(v.previousTo,1)!==v.from||typeof v.timezone!=='string'||v.timezone.length>100||typeof v.checkedAt!=='string'||!Number.isFinite(Date.parse(v.checkedAt)))return null;
  return {days,from:v.from,to:v.to,previousFrom:v.previousFrom,previousTo:v.previousTo,paidOrders:v.paidOrders,previousPaidOrders:v.previousPaidOrders,timezone:v.timezone,checkedAt:v.checkedAt};
 }
+function visitShape(v,tag,source,days){
+ if(!v||!['requests','previousRequests'].every(k=>v[k]===null||count(v[k])!==null&&v[k]<=1000000000)||typeof v.trackingSince!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v.trackingSince)||M.offsetDate(v.trackingSince,0)!==v.trackingSince)return null;
+ const dates=reportShape({...v,paidOrders:0,previousPaidOrders:0},tag,source,days);
+ if(!dates)return null;
+ const {paidOrders,previousPaidOrders,...period}=dates;
+ if(v.requests!==null&&dates.from<=v.trackingSince||v.previousRequests!==null&&dates.previousFrom<=v.trackingSince)return null;
+ return {...period,requests:v.requests,previousRequests:v.previousRequests,trackingSince:v.trackingSince};
+}
+async function visitReport(env,uid,c,key,tag,source,days,fetcher){
+ const r=await read(env,uid,c.home,key,'dtr-studio-visits',{tag,source,days},fetcher);
+ return r.status?null:visitShape(r.data.body,tag,source,days);
+}
 export async function wooAction(env,uid,data,fetcher){
  const c=await context(env,uid),scope=c.scope?.key,action=data.get('action');
  if(!scope||data.get('scope')!==scope)return error('Your business workspace changed. Reopen Shop intelligence.',409);
@@ -247,24 +259,26 @@ export async function wooAction(env,uid,data,fetcher){
  }
  if(!row?.encrypted||row.home!==c.home||String(row.version)!==data.get('version'))return error('Connect or reopen the current business shop first.',409);
  let key;try{key=await open(env,row);}catch{return error('Stored connection could not be unlocked. Reconnect using the correct key.',503);}
- if(action==='woo_newsletter_report'){
+ if(action==='woo_newsletter_report'||action==='woo_newsletter_visits'){
   const days=Number(data.get('days')||7),id=data.get('campaign');
   if(![7,30].includes(days)||typeof id!=='string'||!/^[-a-f0-9]{36}$/.test(id))return error('Choose a sent newsletter and 7 or 30 complete dates.');
   const selected=(await trackingEmails(env,uid,c)).find(x=>x.id===id);
   if(!selected)return error('Choose a newsletter from this business with tagged links and at least one accepted send.',409);
+  if(action==='woo_newsletter_visits'){const visits=await visitReport(env,uid,c,key,selected.tag,'email',days,fetcher);if(!await stillCurrent(env,uid,c,row)||(await context(env,uid)).stored?.revision!==c.stored.revision)return error('Shop connection or workspace changed.',409);return result({visits});}
   const r=await read(env,uid,c.home,key,'dtr-studio-attribution',{tag:selected.tag,source:'email',days},fetcher);
   if(!await stillCurrent(env,uid,c,row)||(await context(env,uid)).stored?.revision!==c.stored.revision)return error('Shop connection or workspace changed. Reopen the report.',409);
   const report=r.status?null:reportShape(r.data.body,selected.tag,'email',days);
   return result({campaign:selected,report,reason:report?'':'Counts unavailable. Update the WordPress companion to 0.6.0, enable aggregate reports and check WooCommerce Order Attribution.'});
  }
  if(action==='woo_tracking_list')return result({campaigns:trackingCampaigns(c)});
- if(action==='woo_tracking_report'){
+ if(action==='woo_tracking_report'||action==='woo_tracking_visits'){
   const id=data.get('campaign'),source=data.get('source')||'all',days=Number(data.get('days')||7);
   if(!['all',...platforms].includes(source)||![7,30].includes(days))return error('Choose a platform and 7 or 30 complete dates.');
   const candidates=trackingCampaigns(c).filter(x=>x.id===id);
   if(candidates.length!==1||!candidates[0].destination)return error('Choose a saved campaign in this business with an untagged public link to the connected shop.',409);
   const selected=candidates[0],tag=await trackingTag(uid,scope,id),links={};
   for(const platform of platforms){const u=new URL(selected.destination);u.searchParams.set('utm_source',platform);u.searchParams.set('utm_medium','social');u.searchParams.set('utm_campaign',tag);links[platform]=u.href;}
+  if(action==='woo_tracking_visits'){const visits=await visitReport(env,uid,c,key,tag,source,days,fetcher);if(!await stillCurrent(env,uid,c,row)||(await context(env,uid)).stored?.revision!==c.stored.revision)return error('Shop connection or workspace changed.',409);return result({visits});}
   const r=await read(env,uid,c.home,key,'dtr-studio-attribution',{tag,source,days},fetcher);
   if(!await stillCurrent(env,uid,c,row)||(await context(env,uid)).stored?.revision!==c.stored.revision)return error('Shop connection or workspace changed. Reopen the report.',409);
   const report=r.status?null:reportShape(r.data.body,tag,source,days);

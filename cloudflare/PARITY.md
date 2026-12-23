@@ -3,7 +3,7 @@
 
 Reference: WordPress business setup branch `feature/business-setup-wizard`,
 version 0.275.174, commit `a2abc61ff00f84e61a851bdfe9a4af2b00cb95e9`.
-Cloudflare reference: `feature/cloudflare-studio`, 0.51.0
+Cloudflare reference: `feature/cloudflare-studio`, 0.52.0
 (current development branch).
 
 **Conclusion: substantial functional parity, not a complete one-to-one port.**
@@ -13,7 +13,7 @@ not been deployed. Automated browser/Worker tests use test fixtures. Live
 delivery, physical phones, runtime limits, real provider accounts and WordPress
 companion installation still need real-world validation.
 
-| Area | WordPress 0.275.174 | Cloudflare 0.51.0 | Assessment |
+| Area | WordPress 0.275.174 | Cloudflare 0.52.0 | Assessment |
 |---|---|---|---|
 | Business wizard | 11 presets, separate Mike/DTR and independent studio, custom questions | Shared business model, tailored dropdowns/defaults, branding and guided screens | Core implemented |
 | Mobile/PWA | Large themed tiles, icon, splash, colours, cache, guided publishing | Shared interface, private business icons/splash, offline protection, temporary memory caching | Core implemented; physical phone tests outstanding |
@@ -31,13 +31,13 @@ companion installation still need real-world validation.
 | Email signup | Native forms, classic/block checkout opt-in, footer/popup, account preferences | Public double opt-in by interest; companion classic/block checkout opt-in, thank-you invitation, footer and Elementor shortcode | Partial: My Account/shortcode preference recovery implemented; popup/automated Elementor footer integration absent; actual checkout tests pending |
 | Welcome automation | Editable business-specific welcome email automatically after confirmation | Editable reviewed welcome after new confirmed signup, scoped queue, receipt, opt-out and provider limits | Core implemented; real email test outstanding |
 | Consent, unsubscribes | Local records, unsubscribe/preferences recovery, exports | Isolated lists, suppression, unsubscribe and interests, private consent export and legacy reconciliation | Partial: self-requested preferences recovery implemented; old WordPress links require manual reconciliation |
-| Email results | Mailer acceptance, failed/skipped, opt-in image loads and visits, Woo attributed sales | Resend signed delivery/open/click/bounce/complaint events; Forward Email signed bounce only; historical aggregate import | Partial: email-tagged Woo paid orders implemented; independent website visit metrics absent |
+| Email results | Mailer acceptance, failed/skipped, opt-in image loads and visits, Woo attributed sales | Resend signed delivery/open/click/bounce/complaint events; Forward Email signed bounce only; historical aggregate import | Partial: email-tagged Woo paid orders implemented; optional companion aggregate tagged page requests, distinct from provider events; caching and scanners limit accuracy |
 | Storage/backup | Local image/AV storage, workspace JSON and plugin update | Private bounded R2, cleanup, portable media, checksum review, per-draft transfer, subscriber migration, aggregate history | Cloudflare adds recovery features; not a complete full-install/consent history restore |
 | Administration | WordPress roles, plugins, FluentSMTP and one-click plugin update | Access-managed private identities, account/data screen and pause guard | Platform-specific replacement; complete administrator deletion/recovery and production load tests remain |
 | Deployment | Running WordPress plugin | Dedicated private pilot, local configuration wizard and readiness screen | Not yet live or production validated |
 
 ## Remaining development priorities
-1. Independent website visit metrics.
+1. Validate the optional aggregate website request counts on an actual WordPress shop and its caching setup.
 2. Website connection parity: guided native
    footer integration via the optional WordPress companion.
 3. Guided personal discovery/artwork provider configuration (optional).

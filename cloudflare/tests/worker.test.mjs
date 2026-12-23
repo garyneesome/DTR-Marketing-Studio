@@ -772,6 +772,11 @@ test('private WooCommerce keys are encrypted and scoped; catalogue, variations a
  const instagram=(await(await tracking({source:'instagram',days:'30'})).json()).data;assert.equal(instagram.report.paidOrders,1);assert.equal(new URL(instagram.links.tiktok).searchParams.get('utm_campaign'),tag);
  h.behavior.wooTrackingWrongTag=true;assert.equal((await(await tracking({})).json()).data.report,null);h.behavior.wooTrackingWrongTag=false;
  h.behavior.wooTrackingUnavailable=true;assert.equal((await(await tracking({})).json()).data.report,null);h.behavior.wooTrackingUnavailable=false;
+ const visits=()=>get('woo_tracking_visits',{campaign:'cake',source:'all',days:'7'});
+ let observed=(await(await visits()).json()).data.visits;assert.equal(observed.requests,13);assert.equal(observed.previousRequests,4);assert.doesNotMatch(JSON.stringify(observed),/customer_email|must-not-return/);
+ h.behavior.wooVisitsNew=true;observed=(await(await visits()).json()).data.visits;assert.equal(observed.requests,null);assert.equal(observed.previousRequests,null);h.behavior.wooVisitsNew=false;
+ h.behavior.wooVisitsWrongTag=true;assert.equal((await(await visits()).json()).data.visits,null);h.behavior.wooVisitsWrongTag=false;
+ h.behavior.wooVisitsUnavailable=true;assert.equal((await(await visits()).json()).data.visits,null);h.behavior.wooVisitsUnavailable=false;
  const other=(await(await post(b,'woo_status',{scope:otherScope,nonce:sb.nonce})).json()).data;assert.equal(other.connected,false);
  h.sqlite.prepare('INSERT INTO woo_connections(user_id,scope,home,encrypted,verified_at) VALUES(?,?,?,?,?)').run(sb.user,otherScope,row.home,row.encrypted,row.verified_at);
  assert.equal((await post(b,'woo_products',{scope:otherScope,nonce:sb.nonce,version:'1'})).status,503);
@@ -1397,6 +1402,7 @@ test('email shop attribution is opt-in, frozen, same-shop, aggregate-only and av
  assert.match(h.mailCalls[1].payload.text,/utm_medium=email/);assert.match(h.mailCalls[1].payload.headers['List-Unsubscribe'],/unsubscribe/);
  assert.equal((await(await send('mail_queue_list')).json()).data.campaigns[0].tracked,1);
  const report=(await(await send('woo_newsletter_report',{version:'1',campaign:id,days:'30'})).json()).data;assert.equal(report.report.paidOrders,1);assert.doesNotMatch(JSON.stringify(report),/customer_email|reader@example.test/);
+ const visits=(await(await send('woo_newsletter_visits',{version:'1',campaign:id,days:'30'})).json()).data.visits;assert.equal(visits.requests,13);assert.equal(visits.previousRequests,4);assert.doesNotMatch(JSON.stringify(visits),/customer_email|reader@example.test/);
  assert.equal(new URL(h.wooCalls.at(-1).url).searchParams.get('source'),'email');
  assert.equal(new URL(h.wooCalls.at(-1).url).searchParams.get('tag'),frozen.emailAttribution.tag);
  h.behavior.wooTrackingWrongTag=true;assert.equal((await(await send('woo_newsletter_report',{version:'1',campaign:id,days:'7'})).json()).data.report,null);h.behavior.wooTrackingWrongTag=false;

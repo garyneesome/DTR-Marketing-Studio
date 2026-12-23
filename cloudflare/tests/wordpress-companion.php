@@ -4,7 +4,7 @@
 define('ABSPATH', __DIR__);
 $settings = array(); $actions = array(); $messages = array(); $checkout = false; $received = false; $orderstatus = 'processing';
 function add_action($hook, $cb, $priority = 10) { $GLOBALS['actions'][$hook] = $cb; }
-function get_option($key, $default) { return $GLOBALS['settings']; }
+function get_option($key, $default) { return $key==='dtr_cloud_visit_schema'?($GLOBALS['visit_schema']??$default):$GLOBALS['settings']; }
 function wp_parse_url($url) { return parse_url($url); }
 function sanitize_text_field($v) { return is_string($v) ? trim(strip_tags($v)) : ''; }
 function wp_html_excerpt($v,$n,$more) { return substr($v,0,$n); }
@@ -14,6 +14,8 @@ function esc_html($v) { return htmlspecialchars($v,ENT_QUOTES); }
 function is_admin() { return false; }
 function is_feed() { return false; }
 function is_404() { return false; }
+function is_preview() { return false; }
+function is_search() { return false; }
 function is_checkout() { return $GLOBALS['checkout']; }
 function is_order_received_page() { return $GLOBALS['received']; }
 function is_ssl() { return true; }
@@ -119,4 +121,29 @@ $settings=DTR_Cloud_Signup::sanitize(array_merge($input,array('preferences'=>'1'
 $pref=DTR_Cloud_Signup::preferences_html();check(strpos($pref,'/preferences/')!==false&&strpos($pref,'email=')===false,'optional private preferences recovery link');
 $checkout=true;$received=false;check(DTR_Cloud_Signup::preferences_html()==='','preferences link not in active checkout');
 $checkout=false;
+$tag='dtrms-'.str_repeat('a',32);
+check(DTR_Cloud_Signup::visit_tags(array('utm_campaign'=>$tag,'utm_source'=>'dtrms','utm_medium'=>'email'))===array($tag,'email'),'exact aggregate email tag');
+check(DTR_Cloud_Signup::visit_tags(array('utm_campaign'=>$tag,'utm_source'=>'facebook','utm_medium'=>'social'))===array($tag,'facebook'),'exact social tag');
+check(DTR_Cloud_Signup::visit_tags(array('utm_campaign'=>array($tag),'utm_source'=>'facebook','utm_medium'=>'social'))===null,'reject malformed tag');
+check(DTR_Cloud_Signup::visit_tags(array('utm_campaign'=>$tag,'utm_source'=>'facebook','utm_medium'=>'email'))===null,'reject mixed attribution');
+class VisitFixtureDB {
+ public $prefix='wp_'; public $queries=array();
+ function prepare($sql,...$args) {return array($sql,$args);}
+ function query($sql){$this->queries[]=$sql;return 1;}
+ function get_var($sql){$this->queries[]=$sql;return '12';}
+}
+$wpdb=new VisitFixtureDB();$visit_schema='1';
+$settings['visits']=false;$logged_in=true;
+check(!DTR_Cloud_Signup::visit_permission(),'visit reports separately off');
+$settings['visits']=true;$settings['visit_start']='2026-11-01';
+check(DTR_Cloud_Signup::visit_permission(),'authorised aggregate requests');
+$vr=DTR_Cloud_Signup::visit_report(new FixtureRequest(array('tag'=>$tag,'source'=>'email','days'=>'7')));
+check($vr->data['requests']===12&&$vr->data['previousRequests']===12,'complete periods');
+$settings['visit_start']='2026-12-20';
+$vr=DTR_Cloud_Signup::visit_report(new FixtureRequest(array('tag'=>$tag,'source'=>'email','days'=>'7')));
+check($vr->data['requests']===null&&$vr->data['previousRequests']===null,'partial periods unknown');
+$logged_in=false;$_SERVER['REQUEST_METHOD']='GET';$_GET=array('utm_campaign'=>$tag,'utm_source'=>'facebook','utm_medium'=>'social','email'=>'private@example.test');
+$wpdb->queries=array();DTR_Cloud_Signup::record_visit();
+check(count($wpdb->queries)===1&&strpos(json_encode($wpdb->queries),'private@example.test')===false&&strpos(json_encode($wpdb->queries),'ON DUPLICATE KEY UPDATE')!==false,'aggregate only, atomic increment');
+$settings['visits']=false;DTR_Cloud_Signup::record_visit();check(count($wpdb->queries)===1,'disabled collection');
 echo "WordPress companion contract fixtures passed.\n";

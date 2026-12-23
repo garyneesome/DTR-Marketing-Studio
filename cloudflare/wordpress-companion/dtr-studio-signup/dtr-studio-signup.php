@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Studio Newsletter Signup
  * Description: Connect the Cloudflare Marketing Studio newsletter form to a WordPress website and WooCommerce order confirmation, with optional confirmed checkout consent.
- * Version: 0.8.0
+ * Version: 0.9.0
  * Requires PHP: 7.4
  * Requires at least: 6.4
  * Text Domain: dtr-studio-signup
@@ -21,6 +21,9 @@ final class DTR_Cloud_Signup {
         add_action('admin_post_dtr_cloud_export_draft', array(__CLASS__, 'export_draft'));
         add_action('rest_api_init', array(__CLASS__, 'report_route'));
         add_action('admin_init', array(__CLASS__, 'register'));
+        add_action('admin_init', array(__CLASS__, 'install_visits'));
+        add_action('template_redirect', array(__CLASS__, 'record_visit'), 99);
+        add_action('dtr_cloud_visit_cleanup', array(__CLASS__, 'cleanup_visits'));
         add_action('init', array(__CLASS__, 'shortcode'));
         add_action('woocommerce_after_checkout_billing_form', array(__CLASS__, 'classic_checkbox'));
         add_action('woocommerce_checkout_create_order', array(__CLASS__, 'classic_save'), 10, 2);
@@ -62,6 +65,8 @@ final class DTR_Cloud_Signup {
             'footer' => !empty($v['footer']),
             'confirmed' => !empty($v['confirmed']),
             'reports' => !empty($v['reports']),
+            'visits' => !empty($v['visits']),
+            'visit_start' => is_string($v['visit_start'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D',$v['visit_start']) ? $v['visit_start'] : '',
             'pair' => self::valid_pair($v['pair'] ?? null, self::valid_link($v['link'] ?? '')),
             'direct' => !empty($v['direct']),
             'preferences' => !empty($v['preferences'])
@@ -94,6 +99,8 @@ final class DTR_Cloud_Signup {
             'footer' => $confirmed && ($input['footer'] ?? '') === '1',
             'confirmed' => $confirmed,
             'reports' => ($input['reports'] ?? '') === '1',
+            'visits' => ($input['visits'] ?? '') === '1',
+            'visit_start' => ($input['visits'] ?? '') === '1' ? ($previous['visits'] && $previous['visit_start'] ? $previous['visit_start'] : current_datetime()->format('Y-m-d')) : '',
             'pair' => $pair, 'direct' => $confirmed && $pair && ($input['direct'] ?? '') === '1',
             'preferences' => $confirmed && ($input['preferences'] ?? '') === '1'
         );
@@ -137,6 +144,8 @@ final class DTR_Cloud_Signup {
         <h2>4. Optional campaign reports</h2>
         <p><label><input type="checkbox" name="<?php echo esc_attr(self::OPTION); ?>[reports]" value="1" <?php checked($v['reports']); ?>> Allow authorised WooCommerce reporting accounts to read aggregate Studio campaign order counts</label></p>
         <p>Requires WooCommerce Order Attribution and high-performance order storage. The endpoint returns counts only, not order IDs, values, emails or other customer details. Keep it off until your consent and shop settings have been reviewed. It works independently of newsletter signup.</p>
+        <p><label><input type="checkbox" name="<?php echo esc_attr(self::OPTION); ?>[visits]" value="1" <?php checked($v['visits']); ?>> Count tagged public campaign page requests</label></p>
+        <p>Optional and separate from order attribution. Records only day, campaign tag, channel and aggregate request count; no customer identity, IP address, cookie or browser identifier is stored by this feature. Review your privacy notice and caching configuration before enabling. Cache hits may bypass WordPress; reloads and automated link scanners may be counted. Results are not unique visitors.</p>
         <h2>5. Make it your own</h2>
         <p><label for="dtr-cloud-label">Link wording</label><br><input id="dtr-cloud-label" name="<?php echo esc_attr(self::OPTION); ?>[label]" class="regular-text" maxlength="100" value="<?php echo esc_attr($v['label']); ?>"></p>
         <?php submit_button('Save newsletter setup'); ?>
@@ -295,10 +304,71 @@ final class DTR_Cloud_Signup {
         $order->update_meta_data('_dtr_cloud_newsletter_attempt',!is_wp_error($response)&&(int)wp_remote_retrieve_response_code($response)===202?'submitted':'not_confirmed');$order->save();
     }
     public static function report_route() {
+        register_rest_route('wc/v3', '/dtr-studio-visits', array('methods'=>'GET','permission_callback'=>array(__CLASS__,'visit_permission'),'callback'=>array(__CLASS__,'visit_report')));
         register_rest_route('wc/v3', '/dtr-studio-attribution', array(
             'methods' => 'GET', 'permission_callback' => array(__CLASS__, 'report_permission'),
             'callback' => array(__CLASS__, 'report')
         ));
+    }
+
+    public static function install_visits() {
+        if (!current_user_can('manage_options')) return;
+        if (!wp_next_scheduled('dtr_cloud_visit_cleanup')) wp_schedule_event(time()+3600,'daily','dtr_cloud_visit_cleanup');
+        if (get_option('dtr_cloud_visit_schema','') === '1') return;
+        global $wpdb;
+        $table = $wpdb->prefix . 'dtr_cloud_visits';
+        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+        dbDelta("CREATE TABLE $table (
+            day date NOT NULL,
+            tag varchar(38) NOT NULL,
+            source varchar(12) NOT NULL,
+            hits int unsigned NOT NULL DEFAULT 0,
+            PRIMARY KEY  (day,tag,source)
+        ) " . $wpdb->get_charset_collate() . ";");
+        if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table))) === $table) update_option('dtr_cloud_visit_schema','1',false);
+    }
+    public static function cleanup_visits() {
+        if (get_option('dtr_cloud_visit_schema','')!=='1') return;
+        global $wpdb; $table=$wpdb->prefix.'dtr_cloud_visits';
+        $wpdb->query($wpdb->prepare("DELETE FROM $table WHERE day < %s",current_datetime()->modify('-60 days')->format('Y-m-d')));
+    }
+    public static function visit_tags($query) {
+        $tag=$query['utm_campaign']??''; $source=$query['utm_source']??''; $medium=$query['utm_medium']??'';
+        if (!is_string($tag) || !preg_match('/^dtrms-[a-f0-9]{32}$/D',$tag) || !is_string($source) || !is_string($medium)) return null;
+        if ($medium==='email' && $source==='dtrms') return array($tag,'email');
+        return $medium==='social' && in_array($source,array('facebook','instagram','tiktok'),true) ? array($tag,$source) : null;
+    }
+    public static function record_visit() {
+        if (($_SERVER['REQUEST_METHOD']??'')!=='GET' || is_admin() || is_user_logged_in() || is_feed() || is_404() || is_preview() || is_search() || (function_exists('is_checkout') && is_checkout()) || (function_exists('is_cart') && is_cart()) || (function_exists('is_account_page') && is_account_page()) || (function_exists('is_order_received_page') && is_order_received_page())) return;
+        $tags=self::visit_tags($_GET);
+        if (!$tags || !self::settings()['visits'] || get_option('dtr_cloud_visit_schema','')!=='1') return;
+        global $wpdb;
+        $table=$wpdb->prefix.'dtr_cloud_visits'; $now=current_datetime(); $day=$now->format('Y-m-d');
+        // Bound retained data and daily cardinality; no individual visit rows.
+        // Older/disabled periods are not reported as zeros.
+        $wpdb->query($wpdb->prepare("INSERT INTO $table (day,tag,source,hits) SELECT %s,%s,%s,1 FROM DUAL WHERE EXISTS (SELECT 1 FROM $table WHERE day=%s AND tag=%s AND source=%s) OR (SELECT COUNT(*) FROM $table WHERE day=%s)<500 ON DUPLICATE KEY UPDATE hits=LEAST(hits+1,1000000)",$day,$tags[0],$tags[1],$day,$tags[0],$tags[1],$day));
+    }
+    public static function visit_permission() {
+        return is_ssl() && self::settings()['visits'] && is_user_logged_in() && current_user_can('view_woocommerce_reports');
+    }
+    public static function visit_report($request) {
+        if (!self::visit_permission()) return new WP_Error('studio_visits_denied','Visit counts are disabled or unavailable to this account.',array('status'=>403));
+        $tag=$request->get_param('tag'); $source=$request->get_param('source'); $days=$request->get_param('days');
+        if (!is_string($tag)||!preg_match('/^dtrms-[a-f0-9]{32}$/D',$tag)||!in_array($source,array('all','facebook','instagram','tiktok','email'),true)||!in_array($days,array('7','30'),true)) return new WP_Error('studio_visits_input','Choose a valid campaign and period.',array('status'=>400));
+        $start=self::settings()['visit_start'];
+        if (!$start || get_option('dtr_cloud_visit_schema','')!=='1') return new WP_Error('studio_visits_unavailable','Visit collection is not ready.',array('status'=>409));
+        $now=current_datetime(); $end=$now->setTime(0,0,0); $from=$end->modify('-'.(int)$days.' days'); $before=$from->modify('-'.(int)$days.' days');
+        global $wpdb;$table=$wpdb->prefix.'dtr_cloud_visits';
+        $read=function($a,$b) use ($wpdb,$table,$tag,$source,$start) {
+            if ($a->format('Y-m-d') <= $start) return null;
+            $sql="SELECT COALESCE(SUM(hits),0) FROM $table WHERE day >= %s AND day < %s AND tag=%s AND ";
+            $args=array($a->format('Y-m-d'),$b->format('Y-m-d'),$tag);
+            if ($source==='all') $sql.="source IN ('facebook','instagram','tiktok')"; else {$sql.='source=%s';$args[]=$source;}
+            $n=$wpdb->get_var($wpdb->prepare($sql,$args));
+            return is_numeric($n) && $n>=0 && $n<=1000000000 ? (int)$n : null;
+        };
+        $response=rest_ensure_response(array('tag'=>$tag,'source'=>$source,'days'=>(int)$days,'from'=>$from->format('Y-m-d'),'to'=>$end->modify('-1 day')->format('Y-m-d'),'previousFrom'=>$before->format('Y-m-d'),'previousTo'=>$from->modify('-1 day')->format('Y-m-d'),'requests'=>$read($from,$end),'previousRequests'=>$read($before,$from),'trackingSince'=>$start,'timezone'=>$now->getTimezone()->getName(),'checkedAt'=>$now->format(DATE_ATOM)));
+        $response->header('Cache-Control','private, no-store, max-age=0');return $response;
     }
 
     public static function report_permission() {

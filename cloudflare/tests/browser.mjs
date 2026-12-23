@@ -405,6 +405,8 @@ try{
  await page.locator('select[name=campaign]').selectOption(stockCampaign.id);
  await page.getByRole('button',{name:'Check campaign orders'}).click();
  await page.getByText('Matched paid orders',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Check website visits',exact:true}).click();
+ await page.getByText('13 recorded tagged page requests',{exact:true}).waitFor();
  assert.match(await page.getByLabel('facebook link',{exact:true}).inputValue(),/utm_campaign=dtrms-[a-f0-9]{32}/);
 
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -440,6 +442,8 @@ try{
  await page.getByText('1 matching paid orders',{exact:true}).waitFor();
  await page.getByRole('button',{name:'30 days',exact:true}).click();
  await page.getByText('1 matching paid orders',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Check website visits',exact:true}).click();
+ await page.getByText('13 recorded tagged page requests',{exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.match(app.mailCalls.at(-1).payload.text,/utm_medium=email/);
  // Pair this fictional shop before continuing. No contact data or provider call.

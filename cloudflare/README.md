@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.51.0
+# DTR Marketing Studio — Cloudflare preview 0.52.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -363,3 +363,7 @@ Workers AI FLUX.1 Schnell remains the default. With STUDIO_ENABLE_FLUX2_ARTWORK=
 
 ### Guided personal AI keys
 Installation administrators may set STUDIO_ALLOW_OWNER_AI_KEYS=yes and the desired Gemini/Groq provider flag (off by default). In AI configuration choose Configure personal Gemini/Groq key, follow the provider link, verify a dedicated free-tier project, paste the key and choose a supported model. Studio encrypts it with AES-GCM scoped to owner, provider, model and version. Save makes no external request; Check key and model performs only the provider metadata GET, not generation. A successful metadata check does not guarantee usable free quota or billing status. Then explicitly enable writing; replacing/checking/removing a key disables the old preference and fallback. A personal key never silently falls back to an administrator shared key. Normal shared daily attempt limits apply. Personal credentials are excluded from workspace/portable backups. Real quota and credential testing remains outstanding.
+
+
+### Optional website response counts (companion 0.9.0)
+After reviewing the site's privacy and caching setup, enable **Count tagged public campaign page requests** in WordPress → Settings → Studio newsletter. Open a social campaign order report or a tagged sent newsletter's Shop orders screen, then choose **Check website visits**. The existing read-only shop key must have reporting permission. Collection and order attribution are independently enabled. No recipient IDs, cookies, IPs or individual request records are stored by this feature; it records only day, exact campaign tag, channel and count. Logged-in, checkout, cart, account, preview, feed and search pages are excluded. Cached pages may bypass WordPress; reloads and automated scanners may count. These are observed requests, not unique visitors. Daily cardinality and count caps protect the site; scheduled cleanup removes counts older than 60 days. Incomplete collection periods show unknown, not zero. No live shop has been tested.
