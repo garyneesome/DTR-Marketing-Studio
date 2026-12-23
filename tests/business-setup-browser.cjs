@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),crypto=require('node:crypto'),path=re
 const M=require('../assets/model.js');
 module.exports=async function businessSetup(browser){
  const origin='https://business-setup.test',page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(12000);
- let destinationBlocked=false,mailReports=false,shopReports=false,shopTracking=false,shopReportFail=false,healthBuffer=false,healthMail={signups:false,sending:false},websiteBrand=null,websiteLogoData='',nativeAvailable=false,nativeRows=[],saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'},requests=[],trackingModes=[],media=new Map(),errors=[];
+ let mailJourney=null,destinationBlocked=false,mailReports=false,shopReports=false,shopTracking=false,shopReportFail=false,healthBuffer=false,healthMail={signups:false,sending:false},websiteBrand=null,websiteLogoData='',nativeAvailable=false,nativeRows=[],saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'},requests=[],trackingModes=[],media=new Map(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.route(origin+'/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
  await page.route(origin+'/ajax',route=>{
@@ -43,7 +43,7 @@ module.exports=async function businessSetup(browser){
   }
   return route.fulfill({json:{success:true,data}});
  });
- const open=async()=>{await page.goto(origin+'/');await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved,websiteBrand,nativeAvailable,shopReports,shopTracking,mailReports})=>{window.DTRMS={websiteBrand,nativeShop:nativeAvailable,shopReports,shopTracking,mailReports,siteHome:origin+'/',siteUrl:origin+'/',front:true,launchWizard:true,canConfigure:true,sessionUser:42,ajax:origin+'/ajax',mailDesk:origin+'/mail?dtrms_mail=desk',nonce:'fixture',state:saved};},{origin,saved,websiteBrand,nativeAvailable,shopReports,shopTracking,mailReports});for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});};
+ const open=async()=>{await page.goto(origin+'/');await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved,websiteBrand,nativeAvailable,shopReports,shopTracking,mailReports,mailJourney})=>{window.DTRMS={websiteBrand,nativeShop:nativeAvailable,shopReports,shopTracking,mailReports,mailJourney,siteHome:origin+'/',siteUrl:origin+'/',front:true,launchWizard:true,canConfigure:true,sessionUser:42,ajax:origin+'/ajax',mailDesk:origin+'/mail?dtrms_mail=desk',nonce:'fixture',state:saved};},{origin,saved,websiteBrand,nativeAvailable,shopReports,shopTracking,mailReports,mailJourney});for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});};
  await open();
  let dialog=page.getByRole('dialog');
  await dialog.getByRole('heading',{name:'Choose your business'}).waitFor();
@@ -812,6 +812,19 @@ module.exports=async function businessSetup(browser){
  await first.getByRole('button',{name:'Get campaign ideas',exact:true}).waitFor();
  assert.equal(await first.getByRole('link',{name:'Write your first email',exact:true}).count(),0);
  console.log('First-use channel guidance: email-only and social workspaces, practice option, earlier business isolation.');
+ saved.launchSetup={...saved.launchSetup,email:true,social:false};
+ mailJourney={identityMatches:true,signups:true,sending:true,deliveryCheck:'accepted',queueState:'none'};await open();
+ await first.getByRole('heading',{name:'Check your private email test'}).waitFor();
+ assert.match(await first.getByRole('link',{name:'Review private test'}).getAttribute('href'),/mail_step=preview/);
+ mailJourney={...mailJourney,deliveryCheck:'receipt-confirmed',queueState:'queued'};await open();
+ await first.getByRole('heading',{name:'Your newsletter is queued'}).waitFor();
+ assert.match(await first.getByRole('link',{name:'Review newsletter queue'}).getAttribute('href'),/mail_step=home/);
+ mailJourney={...mailJourney,identityMatches:false,queueState:'none'};await open();
+ await first.getByRole('heading',{name:'Check your mailing-list business'}).waitFor();
+ await first.getByRole('button',{name:'Check my setup',exact:true}).waitFor();
+ assert.equal(await first.getByRole('link',{name:'Write your first email'}).count(),0);
+ console.log('Email-first guidance resumes real private test and queue stages, blocking cross-business entry.');
+
 
 
 

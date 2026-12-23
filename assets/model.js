@@ -221,10 +221,26 @@ function snapshotLegacyCampaigns(state){
 // Readiness is based on saved settings or explicit read-only checks, never an assumed delivery.
 // The first-use path follows the channels the operator actually chose,
  // rather than assuming every business wants to publish a social post.
-function firstBusinessStart(state,mailAvailable){
+function firstBusinessStart(state,mailAvailable,mailStatus=null){
  if(!state?.businessProfile||businessCampaignGroups(state).active.length)return null;
  const progress=state.launchSetup||{},profile=businessProfile(state.businessProfile),emailOnly=progress.email===true&&progress.social!==true;
- if(emailOnly)return mailAvailable?{mode:'email',title:'Start your first newsletter',detail:'Choose a real topic for your '+profile.label.toLowerCase()+'. Prepare a draft, check the subscriber interests and send a private test before anything goes to your list.',steps:['Choose a useful topic','Preview and test your email','Review before sending']}:{mode:'setup',title:'Set up your email workspace',detail:'Email marketing is not available here yet. Check your setup; you can still use the practice campaign without sending anything.',steps:[]};
+ if(emailOnly){
+  if(!mailAvailable)return {mode:'setup',title:'Set up your email workspace',detail:'Email marketing is not available here yet. Check your setup; you can still use the practice campaign without sending anything.',steps:[]};
+  if(mailStatus?.identityMatches===false)return {mode:'setup',title:'Check your mailing-list business',detail:'Your selected business does not match the configured newsletter list. Review the email identity before preparing or sending an email.',steps:[]};
+  const next=(title,detail,action,step)=>({mode:'email',title,detail,action,step,steps:[]});
+  if(mailStatus?.identityMatches===true){
+   if(mailStatus.queueState==='paused')return next('Your newsletter needs a check','The sending queue is paused. Check its status and the email logs before retrying.','Review newsletter queue','home');
+   if(mailStatus.queueState==='queued')return next('Your newsletter is queued','Review the saved sending progress. There is no need to send the campaign again.','Review newsletter queue','home');
+   if(mailStatus.queueState==='complete')return next('Review your newsletter results','See recorded mailer handoffs and available website visits. A mailer handoff is not a confirmed inbox receipt.','Review email activity','home');
+   if(mailStatus.queueState==='cancelled')return next('Review your cancelled newsletter','Check the saved queue before preparing another email. Do not resend automatically.','Review newsletter queue','home');
+   if(mailStatus.deliveryCheck==='account-email-needed')return {mode:'setup',title:'Check your account email',detail:'A valid WordPress account email is needed for a private newsletter test.',steps:[]};
+   if(mailStatus.deliveryCheck==='accepted')return next('Check your private email test','WordPress accepted your test. Check your inbox and junk folder, then mark it received only if it arrived.','Review private test','preview');
+   if(mailStatus.deliveryCheck==='rejected'||mailStatus.deliveryCheck==='uncertain')return next('Review your email test','The previous test failed or its outcome is uncertain. Check the inbox and mail logs before trying again.','Review private test','preview');
+   if(mailStatus.deliveryCheck==='receipt-confirmed')return mailStatus.sending?next('Review your newsletter before sending','Your private test was marked received. Review the subscriber audience and current sending options before queueing.','Review newsletter','preview'):next('Finish email sending setup','Your private test was marked received. Subscriber sending is not enabled. Review the setup and limits first.','Review email setup','setup');
+   if(mailStatus.deliveryCheck==='not-tested')return next('Continue your first newsletter','Your draft is saved. Preview the wording, check its audience and send yourself a private test.','Review saved email','preview');
+  }
+  return {mode:'email',title:'Start your first newsletter',detail:'Choose a real topic for your '+profile.label.toLowerCase()+'. Prepare a draft, check the subscriber interests and send a private test before anything goes to your list.',action:'Write your first email',step:'compose',steps:['Choose a useful topic','Preview and test your email','Review before sending']};
+ }
  return {mode:'social',title:'What should we promote first?',detail:'Dex has three ideas for your '+profile.label.toLowerCase()+'. Choose one or start your own promotion below.',steps:['Choose a promotion','Add real details and a link','Review your draft before publishing']};
 }
 function setupWebsiteTargets(state,home,links=[]){

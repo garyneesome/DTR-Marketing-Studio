@@ -425,6 +425,24 @@ final class DTRMS_Newsletter {
         if(!empty($entry['seen'])&&self::can_record_receipt($entry))return 'receipt-confirmed';
         return in_array($entry['outcome']??'',['accepted','rejected','uncertain'],true)?$entry['outcome']:'not-tested';
     }
+    // Only a consent-matching workspace may see the newsletter journey.
+    // No subjects, recipient addresses, draft body or queue identifiers leave
+    // the server. This is guidance based on existing state, not a send.
+    public static function journey_status($uid,$workspace){
+        $identity=self::identity_status(is_array($workspace)?$workspace:[]);
+        $signups=(bool)get_option('dtrms_mail_enabled');$limits=get_option('dtrms_mail_limits');
+        $matches=$identity['identityMatches']&&DTRMS_Access::allowed()&&(int)$uid===get_current_user_id();
+        $delivery=$matches?self::delivery_status($uid):'no-draft';$queue='none';
+        if($matches){
+            $job=get_option(self::JOB,[]);$status=$job['state']??'';
+            if(in_array($status,['queued','paused'],true))$queue=$status;
+            elseif(in_array($status,['complete','cancelled'],true)){
+                $draft=get_user_meta($uid,'_dtrms_newsletter_draft_'.get_current_blog_id(),true);
+                if($delivery==='no-draft'||(is_array($draft)&&isset($job['draft'])&&$draft===$job['draft']))$queue=$status;
+            }
+        }
+        return ['signups'=>$signups,'sending'=>$signups&&is_array($limits)&&!empty($limits['hour'])&&!empty($limits['day']),'deliveryCheck'=>$delivery]+$identity+['queueState'=>$queue];
+    }
     private static function preview_history($uid,$draft){
         $to=wp_get_current_user()->user_email;
         if(!is_email($to))return '';

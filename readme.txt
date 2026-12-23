@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.164
+Stable tag: 0.275.165
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.165: Email-first Today guidance resumes the current saved newsletter stage, including private test receipt, sending setup, queued/paused mail and results. Refreshes when returning to the app; verifies mailing-list business identity and returns no draft content or recipients. No automatic sends or retries.
 
 0.275.164: First-use guidance follows the selected email-only or social promotion channels and current business, offers three simple next steps, readiness checks and practice, and keeps archived campaigns and urgent publishing work accessible.
 

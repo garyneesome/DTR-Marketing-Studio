@@ -1489,3 +1489,14 @@ console.log('Setup health verifies exact saved local links, flags changed destin
  }
 }
 console.log('First-use channel guidance follows explicit email/social choices and ignores archived business campaigns');
+
+{
+ const s={brand:'Café',businessProfile:{id:'coffee'},launchSetup:{email:true,social:false},campaigns:[]},m={identityMatches:true,sending:true,queueState:'none'};
+ for(const [status,title] of [['not-tested','Continue your first newsletter'],['accepted','Check your private email test'],['rejected','Review your email test'],['uncertain','Review your email test'],['receipt-confirmed','Review your newsletter before sending']])assert.equal(M.firstBusinessStart(s,true,{...m,deliveryCheck:status}).title,title);
+ assert.equal(M.firstBusinessStart(s,true,{...m,deliveryCheck:'receipt-confirmed',sending:false}).step,'setup');
+ assert.equal(M.firstBusinessStart(s,true,{...m,deliveryCheck:'accepted',queueState:'queued'}).title,'Your newsletter is queued');
+ assert.equal(M.firstBusinessStart(s,true,{...m,queueState:'paused'}).title,'Your newsletter needs a check');
+ assert.equal(M.firstBusinessStart(s,true,{...m,queueState:'complete'}).title,'Review your newsletter results');
+ assert.equal(M.firstBusinessStart(s,true,{...m,identityMatches:false,queueState:'queued'}).mode,'setup');
+}
+console.log('Email-first journey follows verified draft, test and queue state without cross-brand access');

@@ -590,6 +590,10 @@ if($mode==='seed'){
  $snapshot=get_option($jobKey);$dtrState=['brand'=>'Dark Trooper Recordings','businessProfile'=>['id'=>'dtr']];
  $mailWeekly=DTRMS_Newsletter::weekly_report($dtrState,current_datetime());
  dtrms_ci_check($mailWeekly&&count($mailWeekly['campaigns'])===2&&$mailWeekly['campaigns'][1]['accepted']===1&&$mailWeekly['campaigns'][0]['state']==='queued','Weekly report lost the actual queued and archived mailer counters');
+ $journey=DTRMS_Newsletter::journey_status(get_current_user_id(),$dtrState);
+ dtrms_ci_check($journey['identityMatches']&&$journey['queueState']==='queued','Email-first guidance lost current queue');
+ dtrms_ci_check(DTRMS_Newsletter::journey_status(get_current_user_id(),['brand'=>'Riverside Café','businessProfile'=>['id'=>'coffee']])['queueState']==='none','Email-first guidance exposed another mailing list queue');
+
  dtrms_ci_check(strpos(wp_json_encode($mailWeekly),$addr)===false&&get_option($jobKey)===$snapshot,'Weekly report exposed subscriber data or changed the queue');
  dtrms_ci_check(DTRMS_Newsletter::weekly_report(['brand'=>'Riverside Café','businessProfile'=>['id'=>'coffee']],current_datetime())===null,'Wrong business read newsletter activity');
  $reportOwner=get_current_user_id();wp_set_current_user(dtrms_ci_existing('studio-manager'));
@@ -826,7 +830,7 @@ if($mode==='seed'){
          wp_delete_attachment($logoId,true);
      }
      $mailStatus=dtrms_ci_ajax('launch_status');
-     dtrms_ci_check(array_keys($mailStatus)===['signups','sending','deliveryCheck','emailBrand','identityMatches']&&is_bool($mailStatus['signups'])&&is_bool($mailStatus['sending'])&&is_string($mailStatus['deliveryCheck'])&&is_string($mailStatus['emailBrand'])&&is_bool($mailStatus['identityMatches']),'Setup status returned private or invalid mail data');
+     dtrms_ci_check(array_keys($mailStatus)===['signups','sending','deliveryCheck','emailBrand','identityMatches','queueState']&&is_bool($mailStatus['signups'])&&is_bool($mailStatus['sending'])&&is_string($mailStatus['deliveryCheck'])&&is_string($mailStatus['emailBrand'])&&is_bool($mailStatus['identityMatches']),'Setup status returned private or invalid mail data');
      $oldKey=get_user_meta($other,DTRMS_Publishing::KEY,true);
      $candidateCalls=0;
      $checkCandidate=function($pre,$args,$url)use(&$candidateCalls){
