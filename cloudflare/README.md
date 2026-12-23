@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.41.0
+# DTR Marketing Studio — Cloudflare preview 0.42.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -337,3 +337,6 @@ Account & data → Pause account activity disables public signup, pauses unsent 
 
 ### Local recovery rehearsal
 Account & data → Check a portable backup validates a downloaded .dtrstudio file on the device, including each media SHA-256 and newly generated metadata checksums. Older files still work but metadata lacks a checksum. The recovery panel reports missing references, originally omitted files and skipped drafts; it cannot attest authenticity, restore success or current customer consent. Nothing is uploaded and existing work is not changed. Follow the guided account handover checklist, including separate consent snapshots and draft exports, and rehearse an empty private test installation before enabling providers.
+
+### Guided private pilot setup
+See [PILOT.md](PILOT.md). The local four-question `pilot-configure.mjs` generator creates only a non-overwriting ignored local configuration. The authenticated pilot-only `/pilot-check` page checks expected database schema, R2 read binding and app assets without reading private records or creating data. It includes first-test guidance; no production deployment, real provider checks or billing changes are performed.

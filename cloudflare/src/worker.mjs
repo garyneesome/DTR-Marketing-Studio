@@ -21,7 +21,8 @@ import {monthlyStatus,monthlyUpdate,runDexMonthly} from './dex-monthly.mjs';
 import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs';
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
 import {pilotSafe,pilotHost} from './pilot.mjs';
-export const VERSION='cloud-0.41.0';
+import {pilotReadiness,pilotReadinessPage} from './pilot-readiness.mjs';
+export const VERSION='cloud-0.42.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -202,10 +203,16 @@ export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fe
   if(/^\/(subscribe|confirm|unsubscribe)\//.test(url.pathname))return publicMail(req,env,mailFetch,boundedForm);
   if(url.pathname.startsWith('/assets/'))return env.ASSETS.fetch(req);
   if(url.pathname==='/studio-worker.js'){const asset=await env.ASSETS.fetch(req);return new Response(asset.body,{status:asset.status,headers:{...headers,'Content-Type':'application/javascript; charset=utf-8','Service-Worker-Allowed':'/'}});}
-  if(url.pathname!=='/'&&url.pathname!=='/account'&&url.pathname!=='/mail'&&url.pathname!=='/shop'&&url.pathname!=='/api/studio'&&url.pathname!=='/website-image'&&url.pathname!=='/manifest.webmanifest'&&!url.pathname.startsWith('/app-icon/')&&!url.pathname.startsWith('/brand-image/'))return fail('Not found.',404);
+  if(url.pathname==='/pilot-check'&&env.STUDIO_PILOT!=='yes')return fail('Not found.',404);
+  if(url.pathname!=='/'&&url.pathname!=='/pilot-check'&&url.pathname!=='/account'&&url.pathname!=='/mail'&&url.pathname!=='/shop'&&url.pathname!=='/api/studio'&&url.pathname!=='/website-image'&&url.pathname!=='/manifest.webmanifest'&&!url.pathname.startsWith('/app-icon/')&&!url.pathname.startsWith('/brand-image/'))return fail('Not found.',404);
   const identity=await verify(req,env);
   if(!identity)return fail('Sign in through the configured Cloudflare Access application.',401);
   try{
+   if(url.pathname==='/pilot-check'){
+    if(req.method!=='GET')return fail('Use GET.',405);
+    const checks=await pilotReadiness(env,url.origin);
+    return new Response(pilotReadinessPage(checks,VERSION),{status:checks.every(c=>c.ok)?200:503,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"}});
+   }
    const {id:uid}=await user(env,identity);
    if(url.pathname==='/api/studio')return await api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFetch,aiFetch,discoveryFetch);
    if(req.method!=='GET')return fail('Use GET.',405);
@@ -224,7 +231,7 @@ export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fe
     const found=await imageFor(env,uid,id);if(!found)return fail('Not found.',404);
     return new Response(found.media.body,{headers:{...headers,'Content-Type':found.mime}});
    }
-   if(url.pathname==='/account')return new Response(accountPage(state,identity,await accountSummary(env,uid,state)),{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});
+   if(url.pathname==='/account')return new Response(accountPage(state,identity,await accountSummary(env,uid,state),env.STUDIO_PILOT==='yes'),{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});
    const cspNonce=crypto.randomUUID().replace(/-/g,'');
    if(url.pathname==='/shop'){return new Response(wooShell(await wooConfig(env,uid,state,identity),cspNonce),{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; script-src 'self' 'nonce-"+cspNonce+"'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});}
    if(url.pathname==='/mail'){

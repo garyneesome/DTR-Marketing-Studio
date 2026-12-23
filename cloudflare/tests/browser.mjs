@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import { chromium } from 'playwright';
-import { server,token } from './harness.mjs';
+import { server,token,harness } from './harness.mjs';
 const app=await server(),browser=await chromium.launch({headless:true});
 try{
  const context=await browser.newContext({viewport:{width:390,height:844},extraHTTPHeaders:{'cf-access-jwt-assertion':await token('studio-owner')}});
@@ -767,6 +767,29 @@ try{
  await target.getByRole('button',{name:'Check backup file',exact:true}).click();
  await target.getByText(/Backup could not be verified/).waitFor();
  assert.deepEqual(recoveryPosts,[]);
+
+ // Test the authenticated pilot-only page in the actual browser via a
+ // fixture hostname routed to the Worker handler; never contact a real host.
+ const pilot=await harness(),pilotHost='studio-pilot.example.test';
+ const pilotTemplate=JSON.parse(await (await import('node:fs/promises')).readFile(new URL('../wrangler.pilot.json',import.meta.url),'utf8'));
+ delete pilot.env.STUDIO_CREDENTIAL_KEY;delete pilot.env.AI;
+ const pilotEnv={...pilot.env,...pilotTemplate.vars,ACCESS_TEAM_DOMAIN:pilot.env.ACCESS_TEAM_DOMAIN,ACCESS_AUD:pilot.env.ACCESS_AUD,STUDIO_PILOT_HOST:pilotHost};
+ const pilotContext=await browser.newContext({viewport:{width:320,height:720},extraHTTPHeaders:{'cf-access-jwt-assertion':await token('browser-pilot')}});
+ try{
+  await pilotContext.route('https://'+pilotHost+'/**',async route=>{
+   const req=route.request();assert.equal(req.method(),'GET');
+   const res=await pilot.worker.fetch(new Request(req.url(),{headers:await req.allHeaders()}),pilotEnv);
+   await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:Buffer.from(await res.arrayBuffer())});
+  });
+  const pilotPage=await pilotContext.newPage();
+  await pilotPage.goto('https://'+pilotHost+'/pilot-check');
+  await pilotPage.getByRole('heading',{name:'Read-only checks passed'}).waitFor();
+  assert.equal(await pilotPage.getByRole('checkbox').count(),8);
+  await pilotPage.getByRole('checkbox').first().check();
+  assert.equal(await pilotPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.equal(pilot.sqlite.prepare('SELECT COUNT(*) n FROM studio_users').get().n,0);
+  assert.equal(pilot.r2.size,0);
+ }finally{await pilotContext.close();pilot.sqlite.close();}
  assert.deepEqual(errors,[]);
  console.log('Cloudflare mobile setup, encrypted Buffer discovery, real API saves, R2 artwork, Dex drafts, simulated image and Story scheduling, receipt persistence, reload and owner isolation passed.');
 }catch(error){console.error(error);throw error;}finally{await browser.close();await app.close();}

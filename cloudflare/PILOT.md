@@ -1,4 +1,4 @@
-# First private Cloudflare test (0.24.0)
+# First private Cloudflare test (0.42.0)
 
 Keep the existing WordPress edition running. This is a separate Workers + Static Assets pilot, not a production migration. Start with two approved testers, fictional businesses and images only. No subscriber lists, real campaigns, provider credentials, publication or newsletter sending.
 
@@ -40,8 +40,10 @@ upgrade automatically.
 
 ## 2. Check configuration before deploying
 
-In the repository root use Node 24 and Wrangler 4. From `cloudflare/`, copy
-`wrangler.pilot.json` to `wrangler.pilot.local.json` (ignored by Git).
+In the repository root use Node 24 and Wrangler 4. From `cloudflare/`, run
+`node pilot-configure.mjs` for a guided four-question local file generator.
+It does not create resources, deploy, or overwrite an existing local configuration.
+Alternatively copy `wrangler.pilot.json` to `wrangler.pilot.local.json` (ignored by Git).
 Change only these values:
 
 - `d1_databases[0].database_id`: dedicated pilot database UUID.
@@ -78,6 +80,8 @@ full integration configuration. CI runs just the dry-run, not these remote
 operations.
 
 ## 3. Acceptance test (no sends)
+
+First open `/pilot-check` on the private pilot hostname while signed in. The read-only checks cover Access identity, the expected D1 schema and guards, a missing-object R2 read and the built assets. If any check fails, stop; the screen reports what to inspect. The interactive checklist does not save data, write to R2, or contact providers. The actual dashboard, second tester, device, storage write and CPU checks still need to be performed. The account page links to this test screen.
 
 1. In a signed-out private window, verify root, API, manifest, logo, shop and
    email desk require Access login. Unapproved account must be denied.
