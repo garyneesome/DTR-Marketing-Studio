@@ -41,6 +41,45 @@ test('auth, isolated workspaces, revision conflicts, media and unavailable integ
  h.sqlite.close();
 });
 
+test('private artwork cleanup protects saved references and serializes deletion against reupload and stale saves',async()=>{
+ const h=await harness(),a=await token('cleanup-owner'),b=await token('cleanup-other');
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const send=(action,data={})=>post(a,action,{nonce:sa.nonce,...data}),save=state=>send('dtrms_save',{state:JSON.stringify(state)});
+ const make=n=>'data:image/png;base64,'+Buffer.concat([Buffer.from(png.split(',')[1],'base64'),Buffer.from([n])]).toString('base64');
+ const ids=[];for(let n=1;n<=6;n++)ids.push((await(await send('dtrms_media_store',{image:make(n)})).json()).data.id);
+ const other=(await(await post(b,'dtrms_media_store',{nonce:sb.nonce,image:make(7)})).json()).data.id;
+ const state={revision:0,brand:'Cleanup',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[],savedOtherBrand:{splashArtworkId:ids[0]}};
+ assert.equal((await save(state)).status,200);
+ h.sqlite.prepare("INSERT INTO mail_drafts(user_id,scope,id,body) VALUES(?,?,?,?)").run(sa.user,'scope','mail-fixture',JSON.stringify({imageId:ids[1]}));
+ h.sqlite.prepare("INSERT INTO mail_artwork(user_id,scope,image_id,label) VALUES(?,?,?,?)").run(sa.user,'scope',ids[2],'Saved artwork');
+ h.sqlite.prepare('UPDATE private_media SET last_touched_at=1 WHERE user_id=? AND id<>?').run(sa.user,ids[5]);
+ const review=async()=>(await(await send('dtrms_media_cleanup_preview')).json()).data;
+ const perform=(r,list,confirm='yes')=>send('dtrms_media_cleanup',{review:r.review,ids:JSON.stringify(list),confirm});
+ let r=await review();assert.equal(r.count,6);assert.equal(r.protectedCount,3);assert.equal(r.recentCount,1);assert.deepEqual(new Set(r.candidates.map(x=>x.id)),new Set([ids[3],ids[4]]));
+ assert.equal((await perform(r,[ids[3]],'no')).status,400);assert.equal((await perform(r,[other])).status,409);
+ const changed={...state,revision:1,defaultLogoId:ids[3]};assert.equal((await save(changed)).status,200);
+ assert.equal((await perform(r,[ids[3]])).status,409);assert.ok(h.r2.has('studio/'+sa.user+'/'+ids[3]));
+ assert.equal((await save({...state,revision:2})).status,200);r=await review();
+ let started,release;const entered=new Promise(resolve=>started=resolve),unblock=new Promise(resolve=>release=resolve),original=h.env.MEDIA.delete;
+ h.env.MEDIA.delete=async key=>{started();await unblock;return original(key);};
+ const deletion=perform(r,[ids[3]]);await entered;
+ assert.equal((await save({...state,revision:3,defaultLogoId:ids[3]})).status,409);
+ assert.equal((await send('dtrms_media_store',{image:make(4)})).status,409);
+ assert.throws(()=>h.sqlite.prepare("INSERT INTO mail_drafts(user_id,scope,id,body) VALUES(?,?,?,?)").run(sa.user,'scope','late',JSON.stringify({imageId:ids[3]})),/STUDIO_MEDIA_REFERENCE/);
+ release();const done=(await(await deletion).json()).data;assert.equal(done.removed,1);assert.equal(h.r2.has('studio/'+sa.user+'/'+ids[3]),false);
+ h.env.MEDIA.delete=original;
+ assert.equal((await send('dtrms_media_read',{id:ids[3]})).status,404);
+ assert.equal((await save({...state,revision:3,defaultLogoId:ids[3]})).status,409);
+ assert.equal((await send('dtrms_media_store',{image:make(4)})).status,200);
+ assert.equal((await save({...state,revision:3,defaultLogoId:ids[3]})).status,200);
+ r=await review();h.behavior.mediaDeleteUncertain=true;
+ const unresolved=(await(await perform(r,[ids[4]])).json()).data;assert.deepEqual(unresolved.pending,[ids[4]]);
+ h.behavior.mediaDeleteUncertain=false;r=await review();assert.equal(r.pending.length,1);assert.ok(!r.candidates.some(x=>x.id===ids[4]));
+ assert.equal((await send('dtrms_media_store',{image:make(5)})).status,409);assert.equal((await perform(r,[ids[4]])).status,409);
+ assert.ok(h.r2.has('studio/'+sb.user+'/'+other));assert.ok(h.r2.has('studio/'+sa.user+'/'+ids[0]));assert.ok(h.r2.has('studio/'+sa.user+'/'+ids[1]));h.sqlite.close();
+});
+
 test('Buffer credentials are encrypted, verified and isolated; discovery never schedules',async()=>{
  const h=await harness(),a=await token('alice'),b=await token('bob');
  const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);

@@ -155,7 +155,7 @@ export async function mailAction(env,uid,data,websiteFetch=fetch){
    return r.meta.changes===1?result({saved:true}):error('Active contact not found in this business.',404);
   }
   return error('Email delivery and public signup are not enabled in this preview. Nothing was sent.',501);
- }catch{return error('Email storage is unavailable. Previously saved drafts and contacts are unchanged.',503);}
+ }catch(ex){if(String(ex?.message).includes('STUDIO_MEDIA_REFERENCE'))return error('Artwork was removed. Re-upload or choose another image.',409);return error('Email storage is unavailable. Previously saved drafts and contacts are unchanged.',503);}
 }
 export function mailConfig(state,scope,identity){
  const preset=M.businessPreset(scope.profile),col=(v,f)=>/^#[0-9a-f]{6}$/i.test(v||'')?v:f;

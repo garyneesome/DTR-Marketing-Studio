@@ -664,6 +664,22 @@ try{
 
  assert.equal(app.mailCalls.length,mailBeforeMonthly);
  assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ // Inspect and explicitly remove a synthetic aged unreferenced image on mobile.
+ await target.goto(app.origin);await target.waitForFunction(()=>!!window.DTRMS?.nonce);
+ const unused=await target.evaluate(async()=>{const cfg=window.DTRMS,base='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aQ2UAAAAASUVORK5CYII=',image='data:image/png;base64,'+btoa(atob(base)+'cleanup-fixture');const r=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action:'dtrms_media_store',nonce:cfg.nonce,image})});return (await r.json()).data.id;});
+ app.sqlite.prepare('UPDATE private_media SET last_touched_at=1 WHERE id=?').run(unused);
+ await target.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More'}).click();
+ await target.locator('[data-action="nav:settings"]').click();
+ await target.getByText('Storage and cleanup',{exact:true}).click();
+ await target.getByRole('button',{name:'Clear unused artwork',exact:true}).click();
+ await target.getByRole('heading',{name:'Review private artwork storage',exact:true}).waitFor();
+ const unusedCheckbox=target.locator('input[name=cleanup-image][value="'+unused+'"]');
+ await unusedCheckbox.check();
+ await target.getByRole('button',{name:'Remove selected artwork',exact:true}).click();
+ await target.locator('[data-confirm-yes]').click();
+ await target.getByRole('heading',{name:'Artwork cleanup complete',exact:true}).waitFor();
+ assert.equal(app.sqlite.prepare('SELECT COUNT(*) n FROM private_media WHERE id=?').get(unused).n,0);
+ assert.equal(app.sqlite.prepare("SELECT state FROM media_cleanup_claims WHERE image_id=?").get(unused).state,'deleted');
  assert.deepEqual(errors,[]);
  console.log('Cloudflare mobile setup, encrypted Buffer discovery, real API saves, R2 artwork, Dex drafts, simulated image and Story scheduling, receipt persistence, reload and owner isolation passed.');
 }catch(error){console.error(error);throw error;}finally{await browser.close();await app.close();}

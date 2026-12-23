@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.34.0
+# DTR Marketing Studio — Cloudflare preview 0.35.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -308,3 +308,10 @@ Enable `STUDIO_ENABLE_TAVILY=yes` and `STUDIO_TAVILY_FREE_CONFIRMED=yes` only on
 The existing research workflow searches public sources via one bounded basic Tavily request (no raw content, generated answer, images or automatic parameter escalation). It only returns titles, public links and short excerpts with obvious contact data omitted; private queries are rejected. Results remain leads to review, not confirmed facts or consent to contact anyone. No background searches, crawling or outreach.
 
 Promotional graphic and social artwork editors offer Find a free stock photo. Search a theme, review the original, check source attribution and commercial permissions, then explicitly import one image into private artwork. Import requires a recent result belonging to the current owner/business, fetches exact photo metadata and a bounded image from permitted Pexels hosts, verifies image bytes and records photographer and original page. It avoids downloading arbitrary URLs. [Pexels API](https://www.pexels.com/api/documentation/) and [license](https://www.pexels.com/license/) explain credit and rights requirements. Use illustrations only, never pretend a stock photo depicts an actual product, client or endorsed service. No automatic artwork approval or publication. Existing external browser stock-footage downloads still work; the in-app integration here is photos, not video search.
+
+
+## Review unused private artwork
+
+Settings → Media library → Storage and cleanup → Clear unused artwork opens a private inventory with image count, bytes, protected count, recently touched files and eligible candidates. Preview/download individual files and explicitly select up to ten before confirming permanent removal. Existing files without a known age get a full day of grace from this migration. Reuse/reupload resets the grace period. A conservative all-business reference scan covers saved workspace JSON (including presets, logos, splash screens and favourites), mail drafts/campaigns, publishing receipts, Dex snapshots and saved reusable newsletter/stock art. These library references are intentionally protected even if not currently attached to a campaign. No scheduled deletion.
+
+The review is checked again, and each deletion is atomically claimed in D1 with a fresh reference/age check. Database guards reject late saves that reference deleting/removed files; uploading the same bytes is blocked while removal is in flight. R2 deletion must be observed absent before corresponding metadata is removed and the claim marked deleted. Reupload of completed deletions restores the asset and clears its tombstone only after R2 succeeds. Uncertain cross-storage operations stay quarantined for administrator review rather than retrying a possible late delete. No real cleanup is performed by test fixtures.

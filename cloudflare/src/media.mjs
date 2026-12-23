@@ -47,11 +47,15 @@ export function toData(bytes,mime){
 // Shared private media reservation, used by Studio and explicit mail uploads.
 export async function storeImage(env,uid,data){
  const image=await parseImage(data);if(!image)return {status:400,message:'Choose a PNG, JPEG or WebP up to 5.5 MB and 16 million pixels.'};
- const {id,mime,bytes}=image;
- await env.DB.prepare('INSERT OR IGNORE INTO private_media(user_id,id,mime,bytes) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM private_media WHERE user_id=?)<100 AND (SELECT COALESCE(SUM(bytes),0) FROM private_media WHERE user_id=?)+?<=30000000').bind(uid,id,mime,bytes.length,uid,uid,bytes.length).run();
+ const {id,mime,bytes}=image,stamp=Date.now();
+ // Claim-aware reservation. Recent touches protect in-flight R2 writes.
+ await env.DB.prepare('INSERT OR IGNORE INTO private_media(user_id,id,mime,bytes,last_touched_at) SELECT ?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM media_cleanup_claims WHERE user_id=? AND image_id=? AND state=\'deleting\') AND (SELECT COUNT(*) FROM private_media WHERE user_id=?)<100 AND (SELECT COALESCE(SUM(bytes),0) FROM private_media WHERE user_id=?)+?<=30000000').bind(uid,id,mime,bytes.length,stamp,uid,id,uid,uid,bytes.length).run();
+ const touched=await env.DB.prepare("UPDATE private_media SET last_touched_at=? WHERE user_id=? AND id=? AND NOT EXISTS(SELECT 1 FROM media_cleanup_claims WHERE user_id=? AND image_id=? AND state='deleting')").bind(stamp,uid,id,uid,id).run();
+ if(touched.meta.changes!==1&&await env.DB.prepare("SELECT image_id FROM media_cleanup_claims WHERE user_id=? AND image_id=? AND state='deleting'").bind(uid,id).first())return {status:409,message:'This image is being removed. Wait for cleanup to finish, then upload it again.'};
  const row=await env.DB.prepare('SELECT mime,bytes FROM private_media WHERE user_id=? AND id=?').bind(uid,id).first();
  if(!row)return {status:413,message:'Your private artwork library is full. Export older artwork before adding more.'};
  if(row.mime!==mime||row.bytes!==bytes.length)return {status:409,message:'Saved artwork conflicts with this file.'};
  await env.MEDIA.put(mediaKey(uid,id),bytes,{httpMetadata:{contentType:mime}});
+ await env.DB.prepare("DELETE FROM media_cleanup_claims WHERE user_id=? AND image_id=? AND state='deleted'").bind(uid,id).run();
  return {data:{id}};
 }

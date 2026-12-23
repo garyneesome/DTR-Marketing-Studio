@@ -2,6 +2,7 @@ import M from '../../assets/model.js';
 import {prepareMigration} from './migration.mjs';
 import { authenticate } from './auth.mjs';
 import { parseImage,mediaKey,validMediaId,toData,storeImage } from './media.mjs';
+import {cleanupPreview,cleanupArtwork} from './media-cleanup.mjs';
 import { bufferAction,credentialReady } from './buffer.mjs';
 import { mailAction,mailScope,mailConfig,mailStatus,mailWeekly } from './mail.mjs';
 import { mailShell } from './mail-ui.mjs';
@@ -18,7 +19,7 @@ import {monthlyStatus,monthlyUpdate,runDexMonthly} from './dex-monthly.mjs';
 import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs';
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
 import {pilotSafe,pilotHost} from './pilot.mjs';
-export const VERSION='cloud-0.34.0';
+export const VERSION='cloud-0.35.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -61,7 +62,7 @@ async function save(env,uid,raw){
   return fail('A newer version exists. Export your current changes, then reload this page.',409);
  }
  // The conditional update/insert is atomic even when two tabs save together.
- let result;try{result=await env.DB.prepare('INSERT INTO workspaces(user_id,revision,body) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision,body=excluded.body,updated_at=CURRENT_TIMESTAMP WHERE workspaces.revision=?').bind(uid,next.revision,body,requested).run();}catch(ex){if(String(ex?.message).includes('STUDIO_AV_REFERENCE'))return fail('A saved audio or video reference is not ready. Reopen the draft or upload the media again.',409);if(String(ex?.message).includes('STUDIO_BUFFER_CLAIM'))return fail('A Buffer attempt already exists for this draft. Check the publishing calendar before using your phone.',409);throw ex;}
+ let result;try{result=await env.DB.prepare('INSERT INTO workspaces(user_id,revision,body) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision,body=excluded.body,updated_at=CURRENT_TIMESTAMP WHERE workspaces.revision=?').bind(uid,next.revision,body,requested).run();}catch(ex){if(String(ex?.message).includes('STUDIO_MEDIA_REFERENCE'))return fail('A private image was removed or is being removed. Re-upload the artwork before saving.',409);if(String(ex?.message).includes('STUDIO_AV_REFERENCE'))return fail('A saved audio or video reference is not ready. Reopen the draft or upload the media again.',409);if(String(ex?.message).includes('STUDIO_BUFFER_CLAIM'))return fail('A Buffer attempt already exists for this draft. Check the publishing calendar before using your phone.',409);throw ex;}
  return result.meta.changes===1?ok({revision:next.revision}):fail('Another tab saved first. Export your changes and reload.',409);
 }
 async function mediaStore(env,uid,data){
@@ -69,7 +70,7 @@ async function mediaStore(env,uid,data){
 }
 async function imageFor(env,uid,id){
  if(!validMediaId(id))return null;
- const row=await env.DB.prepare('SELECT mime,bytes FROM private_media WHERE user_id=? AND id=?').bind(uid,id).first();
+ const row=await env.DB.prepare('SELECT mime,bytes FROM private_media m WHERE user_id=? AND id=? AND NOT EXISTS(SELECT 1 FROM media_cleanup_claims c WHERE c.user_id=m.user_id AND c.image_id=m.id)').bind(uid,id).first();
  if(!row)return null;
  const media=await env.MEDIA.get(mediaKey(uid,id));if(!media||media.size!==row.bytes)return null;
  return {media,mime:row.mime};
@@ -139,6 +140,8 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFe
   return save(env,uid,JSON.stringify(plan.state));
  }
  case 'dtrms_save':return save(env,uid,data.get('state'));
+ case 'dtrms_media_cleanup_preview':{const r=await cleanupPreview(env,uid);return ok(r.data);}
+ case 'dtrms_media_cleanup':{const r=await cleanupArtwork(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  case 'dtrms_media_store':return mediaStore(env,uid,data.get('image'));
  case 'dtrms_media_read':{
   const found=await imageFor(env,uid,data.get('id'));if(!found)return fail('Saved artwork not found in this workspace.',404);
