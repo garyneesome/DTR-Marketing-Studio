@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.30.0
+# DTR Marketing Studio — Cloudflare preview 0.31.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -280,3 +280,8 @@ Shop intelligence → Campaign orders lists only current-business saved campaign
 ## Optional daily campaign reporting for Dex
 
 In Shop intelligence, first enable Automatic shop reports, then separately enable Campaign order reporting. Existing opt-ins do not expand automatically. The existing hourly Worker sweep leases one opted-in current-business connection for a daily check; when campaign reporting is enabled it also collects up to three recent valid saved campaign links through companion 0.2.0. Reports are bounded by the same private WooCommerce read quota and cache only aggregates, scoped to the exact connection and business. Dex Weekly results displays each verified seven-day count and its own preceding seven-day count, separately from store totals. It suggests a reviewed follow-up if recorded orders increased; it never assumes a sale from a click or a causal relationship. Missing tag data stays unknown, and a zero means no matching recorded paid order, not no sales. Disabling campaign reports clears cached reports and prevents in-flight updates, while disabling automatic reports or reconnecting resets both opt-ins. No background posting or sending.
+
+
+## Dex month-ahead preparation
+
+Today/Weekly review → Monthly plan enables separate, private monthly planning for the next full UTC calendar month. The existing Dex scheduled sweep prepares up to two due businesses per invocation, at most twice daily; opening the plan also refreshes it. It selects up to six current-business promotions: upcoming saved campaigns, occasional follow-ups with fresh scoped paid-order or recorded business outcomes, and tailored starter ideas when the plan is sparse. No expired dated events, unsupported destinations, already planned campaigns or uncertain publishing attempts are deliberately repeated. Follow-ups require review and stock/price checks where appropriate. Shop evidence is used only from the existing enabled, current-business aggregate cache within 48 hours; missing or paused reporting does not become a zero. Click to review a campaign or prepare editable drafts using the existing duplicate-aware planner. No workspace, calendar, provider, campaign or approval changes are made by preparing the plan. Pause clears stored suggestions; profile switches keep plans private. No new cron or paid AI dependencies.

@@ -428,6 +428,38 @@ test('Dex weekly preparation is opt-in, scoped, review-only, background refreshe
  h.sqlite.close();
 });
 
+test('Dex month ahead is private, separately opted-in, refreshed by cron and uses only fresh scoped evidence',async()=>{
+ const {mailScope}=await import('../src/mail.mjs'),h=await harness(),a=await token('monthly-owner'),b=await token('monthly-other');
+ h.env.STUDIO_PUBLIC_WEBSITE_HOSTS='cafe.example.test';h.env.STUDIO_ENABLE_PRIVATE_WOO='yes';h.env.STUDIO_ENABLE_AUTO_WOO_REPORTS='yes';
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const now=new Date(),month=new Date(now.toISOString().slice(0,7)+'-01T00:00:00Z');month.setUTCMonth(month.getUTCMonth()+1);
+ const first=month.toISOString().slice(0,10),today=now.toISOString().slice(0,10),offset=n=>new Date(Date.parse(today+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
+ const campaign=(id,name,date,type='Menu highlight',brand='Monthly Cafe',link='https://cafe.example.test/'+id+'/')=>({id,name,date,type,businessType:'Coffee shop',businessBrand:brand,link,drafts:[]});
+ const state={revision:0,brand:'Monthly Cafe',sourceWebsite:'https://cafe.example.test/',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[campaign('upcoming','Future menu',first),campaign('repeat','Breakfast favourites',offset(-10)),campaign('event','Expired café event',offset(-5),'Event'),campaign('other','Other brand secret',first,'Menu highlight','Other cafe'),{...campaign('scheduled','Already planned',first),drafts:[{id:'already',kind:'Facebook post',packageDate:first,text:'Already prepared'}]}]};
+ const save=(jwt,session,v)=>post(jwt,'dtrms_save',{nonce:session.nonce,state:JSON.stringify(v)});
+ assert.equal((await save(a,sa,state)).status,200);assert.equal((await save(b,sb,state)).status,200);
+ const scope=(await mailScope(sa.user,state)).key,send=(action,data={})=>post(a,action,{nonce:sa.nonce,scope,...data});
+ const status=async(refresh='')=>(await(await send('dtrms_dex_monthly_status',{refresh})).json()).data.monthly;
+ const opt=(mode,extra={})=>send('dtrms_dex_monthly_update',{mode,workspaceRevision:'1',confirm:'yes',...extra});
+ assert.equal((await status()).enabled,false);await h.worker.scheduled({cron:'17 * * * *'},h.env);assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM dex_monthly').get().n,0);
+ assert.equal((await opt('on',{confirm:'no'})).status,409);
+ const keys={key:'ck_'+'a'.repeat(40),secret:'cs_'+'b'.repeat(40),confirm:'yes',version:'0',workspaceRevision:'1'};
+ assert.equal((await send('woo_connect',keys)).status,200);assert.equal((await send('woo_auto',{mode:'on',confirm:'yes',version:'1'})).status,200);assert.equal((await send('woo_auto_tracking',{mode:'on',confirm:'yes',version:'1'})).status,200);
+ const report={checkedAt:new Date(Date.now()-1000).toISOString(),campaignOrders:[{id:'repeat',name:'Breakfast',destination:state.campaigns[1].link,report:{from:offset(-7),to:offset(-1),paidOrders:4}},{id:'event',destination:state.campaigns[2].link,report:{from:offset(-7),to:offset(-1),paidOrders:5}}]};
+ h.sqlite.prepare("UPDATE woo_report_preferences SET report_json=?,last_result='complete' WHERE user_id=? AND scope=?").run(JSON.stringify(report),sa.user,scope);
+ const before=h.sqlite.prepare('SELECT body FROM workspaces WHERE user_id=?').get(sa.user).body,calls=h.wooCalls.length;
+ assert.equal((await opt('on')).status,200);let p=await status();assert.equal(p.prepared,true);assert.equal(p.from,first);assert.ok(p.items.some(i=>i.id==='upcoming'));assert.equal(p.items.find(i=>i.id==='repeat').evidence.count,4);
+ assert.ok(!p.items.some(i=>['other','event','scheduled'].includes(i.id)));assert.ok(p.items.every(i=>i.date>=p.from&&i.date<=p.to));
+ assert.equal(h.wooCalls.length,calls);assert.equal(h.sqlite.prepare('SELECT body FROM workspaces WHERE user_id=?').get(sa.user).body,before);
+ assert.equal((await(await post(b,'dtrms_dex_monthly_status',{nonce:sb.nonce})).json()).data.monthly.enabled,false);
+ h.sqlite.prepare('UPDATE dex_monthly SET next_at=0').run();await h.worker.scheduled({cron:'17 * * * *'},h.env);assert.equal((await status()).prepared,true);
+ assert.equal((await send('woo_auto_tracking',{mode:'off',confirm:'yes',version:'1'})).status,200);assert.ok(!(await status()).items.some(i=>i.id==='repeat'));
+ p=await status('1');assert.ok(!p.items.some(i=>i.id==='repeat'));
+ assert.equal((await opt('off')).status,200);assert.equal((await status()).enabled,false);assert.equal(h.sqlite.prepare('SELECT items FROM dex_monthly').get().items,'[]');
+ assert.equal(h.bufferCalls.length,0);assert.equal(h.mailCalls.length,0);h.sqlite.close();
+});
+
 test('Dex email handoff uses one current-business feed per campaign, preserves links and never sends',async()=>{
  const {mailScope}=await import('../src/mail.mjs'),{renderMail}=await import('../src/mail-delivery.mjs'),h=await harness(),a=await token('dex-mail-owner'),b=await token('dex-mail-other');
  const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);

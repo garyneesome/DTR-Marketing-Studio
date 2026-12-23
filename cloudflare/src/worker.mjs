@@ -13,10 +13,11 @@ import { publishingAction,publishingReady,collectScheduledMetrics } from './publ
 import { aiStatus,aiPreference,aiGenerate } from './ai.mjs';
 import {artworkStatus,artworkPreference,artworkGenerate} from './ai-artwork.mjs';
 import {weeklyStatus,weeklyUpdate,runDexWeekly} from './dex-weekly.mjs';
+import {monthlyStatus,monthlyUpdate,runDexMonthly} from './dex-monthly.mjs';
 import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs';
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
 import {pilotSafe,pilotHost} from './pilot.mjs';
-export const VERSION='cloud-0.30.0';
+export const VERSION='cloud-0.31.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -166,6 +167,8 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFe
  case 'dtrms_launch_status':return ok(await mailStatus(env,uid,await workspace(env,uid)));
  case 'dtrms_mail_weekly_report':{const w=await workspace(env,uid),r=await mailWeekly(env,uid,w);if(r.status)return fail(r.message,r.status);const scope=await mailScope(uid,w);return ok({...r.data,campaigns:(await queueSummary(env,uid,scope.key,r.data.from,new Date().toISOString().slice(0,10))).slice(0,6).map(c=>({...c,subject:String(c.subject||'').slice(0,150)}))});}
  case 'dtrms_diagnostics':return ok({version:VERSION,platform:'Cloudflare Workers',revision:(await workspace(env,uid)).revision,https:true,providers:await providers(env,uid)});
+ case 'dtrms_dex_monthly_status':return ok({monthly:await monthlyStatus(env,uid,data.get('refresh')==='1')});
+ case 'dtrms_dex_monthly_update':{const r=await monthlyUpdate(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  case 'dtrms_dex_weekly_status':return ok({weekly:await weeklyStatus(env,uid,null,data.get('refresh')==='1')});
  case 'dtrms_dex_weekly_update':{const r=await weeklyUpdate(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  default:return fail('This integration is not yet available in the Cloudflare preview. Your drafts remain saved; no external action was taken.',501);
@@ -185,7 +188,7 @@ async function shell(state,identity,uid,origin,cspNonce,env){
 // Injection is available to tests via module import only; deployed fetch always
 // uses real Access verification, never an environment flag or test header.
 export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fetch,websiteFetch=fetch,wooFetch=fetch}={}){
- return {async scheduled(event,env){if(env.STUDIO_PILOT==='yes')return;if(!event?.cron||event.cron==='37 * * * *')await collectScheduledMetrics(env,bufferFetch);if(!event?.cron||event.cron==='*/5 * * * *')await runMailQueue(env,mailFetch);if(!event?.cron||event.cron==='17 * * * *')await runDexWeekly(env);if(!event?.cron||event.cron==='47 * * * *')await runWooReports(env,wooFetch,websiteFetch);},async fetch(req,env){
+ return {async scheduled(event,env){if(env.STUDIO_PILOT==='yes')return;if(!event?.cron||event.cron==='37 * * * *')await collectScheduledMetrics(env,bufferFetch);if(!event?.cron||event.cron==='*/5 * * * *')await runMailQueue(env,mailFetch);if(!event?.cron||event.cron==='17 * * * *'){await runDexWeekly(env);await runDexMonthly(env);}if(!event?.cron||event.cron==='47 * * * *')await runWooReports(env,wooFetch,websiteFetch);},async fetch(req,env){
   const url=new URL(req.url);
   if(env.STUDIO_PILOT==='yes'){
    if(!pilotSafe(env)||!pilotHost(env.STUDIO_PILOT_HOST)||url.hostname!==env.STUDIO_PILOT_HOST||url.protocol!=='https:')return fail('Pilot configuration is not ready.',503);

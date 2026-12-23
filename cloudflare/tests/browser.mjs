@@ -406,6 +406,15 @@ try{
  await page.getByRole('link',{name:'Back to Studio',exact:true}).click();
  await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More'}).click();
  await page.locator('[data-action="nav:weekly"]').click();
+ await page.getByRole('button',{name:'Monthly plan',exact:true}).click();
+ await page.getByRole('heading',{name:'Dex · Month ahead',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Enable monthly preparation',exact:true}).click();
+ await page.locator('[data-confirm-yes]').click();
+ await page.getByRole('button',{name:'Pause monthly preparation',exact:true}).waitFor();
+ assert.ok(app.sqlite.prepare('SELECT enabled,items FROM dex_monthly').get().enabled);
+ assert.ok(JSON.parse(app.sqlite.prepare('SELECT items FROM dex_monthly').get().items).length);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click();
  await page.locator('[data-action="weekly-results-hub"]').click();
  await page.getByRole('heading',{name:'WooCommerce shop performance',exact:true}).waitFor();
  await page.getByText(/Saved shop report · checked/).waitFor();
