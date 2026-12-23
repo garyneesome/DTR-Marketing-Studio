@@ -106,6 +106,8 @@ jobs:
           npm install --no-save --no-package-lock playwright
           npx playwright install --with-deps chromium
       - name: Browser smoke checks
+        env:
+          DTR_SETUP_SCREENSHOT_DIR: ${{ runner.temp }}/studio-setup-previews
         run: |
           node tests/browser.cjs
           node tests/phone-facebook-browser.cjs
@@ -113,6 +115,14 @@ jobs:
           node tests/dex-caption-browser.cjs
           node tests/dex-week-browser.cjs
           node tests/login-browser.cjs
+      - name: Upload fictional setup previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-setup-previews
+          path: ${{ runner.temp }}/studio-setup-previews/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Package
         id: package
         run: |

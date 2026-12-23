@@ -47,19 +47,42 @@ module.exports=async function businessSetup(browser){
  await open();
  let dialog=page.getByRole('dialog');
  const customSettings={model:'Products and services',reach:'Local',goal:'Visits',offers:['Plants','Garden design'],customers:['Local gardeners','New homeowners']};
+ const screenshot=async name=>{if(process.env.DTR_SETUP_SCREENSHOT_DIR){require('node:fs').mkdirSync(process.env.DTR_SETUP_SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.DTR_SETUP_SCREENSHOT_DIR,name+'-'+page.viewportSize().width+'.png'),animations:'disabled'});}};
+ const checkMobileSetup=async (button)=>{
+  const box=await dialog.getByRole('button',{name:button,exact:true}).boundingBox();
+  assert.ok(box&&box.height>=44&&box.y>=0&&box.y+box.height<=page.viewportSize().height+1,'Primary setup action is visible and tappable');
+  assert.equal(await page.locator('.ms-launch-dialog .ms-dialog-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'Setup body has no horizontal overflow');
+ };
  const fillCustom=async()=>{
   await dialog.getByLabel('Business type (your own description)').fill('Garden centre');
-  await dialog.getByLabel('What do you sell or provide?').selectOption(customSettings.model);
+  await dialog.getByRole('button',{name:'Continue to business details'}).click();
+  await dialog.getByRole('heading',{name:'What does your business offer?'}).waitFor();
+  assert.equal(await dialog.getByLabel('Who are your customers?').count(),0);
+  await dialog.getByRole('radio',{name:customSettings.model,exact:true}).check();
   await dialog.getByLabel('Your main products, services or activities').fill(customSettings.offers.join(', '));
+  await checkMobileSetup('Continue to customers');await screenshot('custom-offer');
+  await dialog.getByRole('button',{name:'Continue to customers'}).click();
+  await dialog.getByRole('heading',{name:'Who do you want to reach?'}).waitFor();
+  assert.equal(await dialog.getByLabel('Your main products, services or activities').count(),0);
   await dialog.getByLabel('Who are your customers?').fill(customSettings.customers.join(', '));
   await dialog.getByLabel('Your main marketing goal').selectOption(customSettings.goal);
-  await dialog.getByLabel('Where do you reach customers?').selectOption(customSettings.reach);
+  await dialog.getByRole('radio',{name:customSettings.reach,exact:true}).check();
+  await checkMobileSetup('Continue to appearance');await screenshot('custom-audience');
+  // Back is local only and must retain both pages of answers.
+  await dialog.getByRole('button',{name:'Back',exact:true}).click();
+  assert.equal(await dialog.getByLabel('Your main products, services or activities').inputValue(),customSettings.offers.join(', '));
+  await dialog.getByRole('button',{name:'Continue to customers'}).click();
+  assert.equal(await dialog.getByLabel('Who are your customers?').inputValue(),customSettings.customers.join(', '));
+  assert.equal(await dialog.getByLabel('Your main marketing goal').inputValue(),customSettings.goal);
+  assert.equal(await dialog.getByRole('radio',{name:customSettings.reach,exact:true}).isChecked(),true);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  };
  await dialog.getByRole('heading',{name:'Choose your business'}).waitFor();
  assert.equal(await dialog.locator('.ms-business-tile').count(),11);
  assert.equal(await dialog.locator('.ms-business-tile svg').count(),11);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  if(process.env.DTR_BUSINESS_SCREENSHOT)await page.screenshot({path:'/tmp/dtr-business-tiles.png'});
+ await screenshot('business-picker');
  await dialog.locator('[data-action="launch-business:hair"]').click();
  await dialog.getByRole('heading',{name:'Your brand and website'}).waitFor();
  assert.equal(await dialog.getByLabel('Brand name').inputValue(),'');
@@ -112,6 +135,7 @@ module.exports=async function businessSetup(browser){
  assert.equal(await dialog.getByLabel('Main website or shop link').inputValue(),'');
  await dialog.getByLabel('What are you setting up?').selectOption('keep');
  assert.equal(await dialog.getByLabel('Brand name').inputValue(),'The Glow Room');
+ await page.setViewportSize({width:320,height:740});
  await fillCustom();
  await dialog.getByRole('button',{name:'Continue to appearance'}).click();await dialog.getByRole('heading',{name:'Choose your Studio appearance'}).waitFor();
  assert.equal(await dialog.getByLabel('Logo choice').inputValue(),'keep');
@@ -122,6 +146,7 @@ module.exports=async function businessSetup(browser){
  assert.deepEqual(saved.businessProfile,{id:'custom',label:'Garden centre',customSettings});
  assert.equal(saved.defaultLogoId,oldLogo);assert.equal(saved.splashArtworkId,oldSplash);assert.deepEqual(saved.studioTheme,oldTheme);
  assert.equal(saved.campaigns[0].identity.logoId,oldLogo);assert.equal(saved.campaigns[0].type,oldCampaign.type);
+ await page.setViewportSize({width:390,height:844});
  // A separate new business receives its own suggested palette, artwork and links.
  await dialog.getByRole('checkbox',{name:/Social media/}).uncheck();await dialog.getByRole('checkbox',{name:/Email marketing/}).uncheck();await dialog.getByRole('button',{name:'Continue',exact:true}).click();
  await dialog.getByRole('button',{name:'Finish setup'}).click();await dialog.getByRole('button',{name:'Create a campaign'}).click();
@@ -412,9 +437,9 @@ module.exports=async function businessSetup(browser){
   const name=dtr?'Dark Trooper Recordings':'Fixture '+preset.title,site=dtr?preset.website:'https://'+preset.id+'.example.test/';
   assert.equal(await dialog.getByLabel('Brand name').inputValue(),dtr?name:'',preset.id+' fresh business name');
   assert.equal(await dialog.getByLabel('Main website or shop link').inputValue(),dtr?site:'',preset.id+' fresh link');
-  if(custom)await fillCustom();
   const profile=M.businessProfile({id:preset.id,label:custom?'Garden centre':preset.title,...(custom?{customSettings}:{})}),effective=M.businessPreset(profile);
   if(!dtr){await dialog.getByLabel('Brand name').fill(name);await dialog.getByLabel('Main website or shop link').fill(site);}
+  if(custom)await fillCustom();
   await dialog.getByRole('button',{name:'Continue to appearance'}).click();
   await dialog.getByRole('heading',{name:'Choose your Studio appearance'}).waitFor();
   assert.equal(await dialog.getByLabel('Logo choice').inputValue(),'starter');

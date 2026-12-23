@@ -2378,3 +2378,50 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 
 #dtrms-app .ms-business-switch-shortcut{margin-block-start:8px}
 #dtrms-app .ms-business-switch-shortcut .ms-btn{min-height:44px}
+
+/* Guided setup, 0.275.174 — compact progress, comfortable controls and
+   one decision group at a time. Keep the existing Studio theme tokens. */
+#dtrms-app .ms-launch-dialog .ms-launch-progress{margin:0 0 14px}
+#dtrms-app .ms-launch-progress-title{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+#dtrms-app .ms-launch-step-count{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--studio-muted,#52646c);white-space:nowrap}
+#dtrms-app .ms-launch-meter{display:block;appearance:none;width:100%;height:7px;margin:7px 0 10px;border:0;border-radius:999px;overflow:hidden;background:var(--studio-surface,#edf3f0);accent-color:var(--studio-accent,#256946)}
+#dtrms-app .ms-launch-meter::-webkit-progress-bar{background:var(--studio-surface,#edf3f0);border-radius:999px}
+#dtrms-app .ms-launch-meter::-webkit-progress-value{background:var(--studio-accent,#256946);border-radius:999px}
+#dtrms-app .ms-launch-meter::-moz-progress-bar{background:var(--studio-accent,#256946);border-radius:999px}
+#dtrms-app .ms-launch-progress li[aria-current]{background:var(--studio-deep,#183c2d);color:#fff;border-color:transparent}
+#dtrms-app .ms-launch-dialog :is(h2,h3){text-wrap:balance;overflow-wrap:anywhere}
+#dtrms-app .ms-launch-dialog :is(.ms-business-intro,.ms-launch-card p,.ms-custom-intro p,.ms-business-info small){text-wrap:pretty}
+#dtrms-app .ms-launch-dialog .ms-business-preview-card img{outline:1px solid rgba(0,0,0,.08);outline-offset:-1px}
+#dtrms-app .ms-business-tile[data-action="launch-business:custom"]{grid-column:span 2;flex-direction:row;min-height:unset;align-items:stretch}
+#dtrms-app .ms-business-tile[data-action="launch-business:custom"] .ms-business-art{flex:0 0 100px;min-height:104px}
+#dtrms-app .ms-business-tile[data-action="launch-business:custom"] .ms-business-info{justify-content:center;padding-inline:14px 32px}
+#dtrms-app .ms-custom-intro{padding:13px 15px;border:1px solid var(--studio-line,#dce5df);border-radius:16px;background:var(--studio-surface,#f0f7f2);margin-bottom:16px}
+#dtrms-app .ms-custom-intro p{margin:5px 0 0;color:var(--studio-ink,#243b32);font-size:14px;line-height:1.5}
+#dtrms-app .ms-custom-question{font-size:16px;line-height:1.35;margin:15px 0 9px;color:var(--studio-ink,#253b32)}
+#dtrms-app .ms-custom-radio-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:0 0 14px}
+#dtrms-app .ms-custom-radio-grid[aria-label="Where do you reach customers?"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+#dtrms-app .ms-custom-radio{position:relative;display:block;min-width:0;margin:0;cursor:pointer}
+#dtrms-app .ms-custom-radio>input{position:absolute;opacity:0;width:100%;height:100%;inset:0;margin:0;cursor:pointer;z-index:1}
+#dtrms-app .ms-custom-radio-content{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-width:0;min-height:104px;height:100%;box-sizing:border-box;gap:4px;padding:11px 10px;border:1px solid var(--studio-line,#dce5df);border-radius:15px;background:var(--studio-panel,#fff);color:var(--studio-ink,#263b33);box-shadow:0 1px 3px #182b2010;transition:border-color .15s,background-color .15s,box-shadow .15s,transform .15s}
+#dtrms-app .ms-custom-radio-content strong{font-size:14px;line-height:1.25;text-wrap:balance;overflow-wrap:anywhere}
+#dtrms-app .ms-custom-radio-content small{font-size:12px;line-height:1.3;color:var(--studio-muted,#52646c);overflow-wrap:anywhere;text-wrap:pretty}
+#dtrms-app .ms-custom-radio-mark{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--studio-surface,#edf3f0)}
+#dtrms-app .ms-custom-radio-mark svg{width:29px;height:29px}
+#dtrms-app .ms-custom-radio:has(input:checked) .ms-custom-radio-content{border-color:var(--studio-accent,#256946);background:color-mix(in srgb,var(--studio-accent,#256946) 8%,var(--studio-panel,#fff));box-shadow:0 0 0 1px var(--studio-accent,#256946)}
+#dtrms-app .ms-custom-radio:has(input:focus-visible) .ms-custom-radio-content{outline:3px solid var(--studio-accent,#256946);outline-offset:3px}
+#dtrms-app .ms-custom-radio:active .ms-custom-radio-content{transform:scale(.98)}
+#dtrms-app .ms-custom-free{display:flex;flex-direction:column;gap:4px;padding:11px 13px;border-radius:12px;background:var(--studio-surface,#f0f7f2);font-size:13px;line-height:1.4}
+#dtrms-app .ms-custom-free small{color:var(--studio-muted,#52646c);font-size:12px}
+#dtrms-app .ms-launch-dialog :is(#ms-launch-custom-offer,#ms-launch-custom-audience) .ms-field{margin-block:12px}
+@media(max-width:740px){
+ #dtrms-app .ms-launch-dialog .ms-launch-progress ol{display:none}
+ #dtrms-app .ms-launch-dialog .ms-launch-meter{margin-bottom:0}
+ #dtrms-app .ms-business-tile[data-action="launch-business:custom"] .ms-business-art{flex-basis:76px;min-height:86px}
+ #dtrms-app .ms-business-tile[data-action="launch-business:custom"] .ms-business-info{padding:10px 30px 10px 12px}
+ #dtrms-app .ms-business-grid{gap:10px}
+ #dtrms-app .ms-custom-radio-content{min-height:96px;padding:10px}
+ #dtrms-app .ms-custom-radio-grid[aria-label="Where do you reach customers?"] .ms-custom-radio-content{align-items:center;text-align:center;min-height:92px;padding:8px 5px}
+ #dtrms-app .ms-custom-radio-grid[aria-label="Where do you reach customers?"] .ms-custom-radio-mark{width:32px;height:32px}
+ .dtrms-front #dtrms-app .ms-launch-dialog>.ms-dialog-foot>.ms-btn{min-height:48px;line-height:1.2}
+}
+@media(prefers-reduced-motion:reduce){#dtrms-app .ms-custom-radio-content{transition:none}#dtrms-app .ms-custom-radio:active .ms-custom-radio-content,#dtrms-app .ms-business-tile:active{transform:none}}

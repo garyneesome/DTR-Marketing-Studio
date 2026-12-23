@@ -5211,27 +5211,23 @@ function businessBrandStartingValues(profile,mode){
  if(mode==='new')return {name:known?'Dark Trooper Recordings':'',site:known?preset.website:'',source:known?preset.website:'',custom:''};
  return {name:known&&!state.businessProfile?'Dark Trooper Recordings':fresh&&defaultBrand()==='Dark Trooper Recordings'?'':defaultBrand(),site:known&&!state.businessProfile?preset.website:state.defaultPromotionUrl||'',source:known&&!state.businessProfile?preset.website:state.sourceWebsite||'',custom:profile.label==='Custom business'?'':profile.label};
 }
-function customBusinessQuestions(settings){
- const q=settings||{};
- return '<section class="ms-launch-card" data-custom-business-questions><h3>Make Studio work for your business</h3><p>Answer these simple questions. Studio builds relevant dropdowns, artwork suggestions and campaign ideas locally. No AI account or API key is needed.</p>'+
- select('What do you sell or provide?','customModel',['Products','Services','Products and services','Events or membership'],q.model||'Products and services')+
- field('Your main products, services or activities','customOffers',(q.offers||[]).join(', '),'text','required maxlength="280" placeholder="e.g. plants, compost, garden design"')+
- '<small class="ms-muted">Enter up to four real examples, separated by commas.</small>'+
- field('Who are your customers?','customCustomers',(q.customers||[]).join(', '),'text','required maxlength="280" placeholder="e.g. local gardeners, garden beginners"')+
+function customBusinessQuestions(settings,stage){
+ const q=settings||{},list=v=>Array.isArray(v)?v.join(', '):String(v||'');
+ const modelTiles=[['Products','retail','Things customers buy'],['Services','services','Work, appointments or advice'],['Products and services','custom','A bit of both'],['Events or membership','pub','Activities, groups or events']];
+ const choices=(name,items,current)=>'<div class="ms-custom-radio-grid" role="group" aria-label="'+e(name==='customModel'?'What do you sell or provide?':'Where do you reach customers?')+'">'+items.map(([value,icon,desc])=>'<label class="ms-custom-radio"><input type="radio" name="'+e(name)+'" value="'+e(value)+'" aria-label="'+e(value)+'" '+(current===value?'checked':'')+'><span class="ms-custom-radio-content"><span class="ms-custom-radio-mark">'+businessSvg(M.businessPreset(icon))+'</span><strong>'+e(value)+'</strong><small>'+e(desc)+'</small></span></label>').join('')+'</div>';
+ if(stage==='custom-offer')return '<div class="ms-custom-intro"><span class="ms-eyebrow">LET’S GET TO KNOW YOUR BUSINESS</span><p>Choose what best describes your business. Add a couple of real examples so Studio can build relevant marketing options.</p></div><form id="ms-launch-custom-offer"><h3 class="ms-custom-question">What do you sell or provide?</h3>'+choices('customModel',modelTiles,q.model||'Products and services')+
+ field('Your main products, services or activities','customOffers',list(q.offers),'text','required maxlength="280" placeholder="e.g. plants, compost, garden design"')+'<small class="ms-muted">Up to four examples, separated by commas. You can edit these later.</small></form>';
+ return '<div class="ms-custom-intro"><span class="ms-eyebrow">YOUR MARKETING FOCUS</span><p>Tell Studio who you want to reach and what you want to achieve. Your answers shape the suggested campaigns, emails and results.</p></div><form id="ms-launch-custom-audience">'+
+ field('Who are your customers?','customCustomers',list(q.customers),'text','required maxlength="280" placeholder="e.g. local gardeners, garden beginners"')+
  select('Your main marketing goal','customGoal',['Sales','Bookings','Enquiries','Visits','Signups'],q.goal||'Enquiries')+
- select('Where do you reach customers?','customReach',['Local','Online','Both'],q.reach||'Both')+
- '<p class="ms-muted">You can change these answers later. Studio does not invent prices, availability, testimonials or customer details.</p></section>';
+ '<h3 class="ms-custom-question">Where do you reach customers?</h3>'+choices('customReach',[['Local','services','Nearby customers'],['Online','online','Online customers'],['Both','custom','Local and online']],q.reach||'Both')+
+ '<div class="ms-custom-free"><strong>No AI account needed</strong><small>Studio uses your answers, not invented prices or availability.</small></div></form>';
 }
 function changeLaunchBrandMode(form){
  const profile=businessReview(),mode=form.elements.businessSetupMode.value,v=businessBrandStartingValues(profile,mode);
  form.elements.brand.value=v.name;form.elements.site.value=v.site;form.elements.source.value=v.source;
- if(form.elements.businessLabel){
- form.elements.businessLabel.value=v.custom;
- const q=mode==='keep'&&state.businessProfile?.id==='custom'?workspaceBusiness().customSettings:null;
- form.elements.customModel.value=q?.model||'Products and services';form.elements.customOffers.value=(q?.offers||[]).join(', ');form.elements.customCustomers.value=(q?.customers||[]).join(', ');form.elements.customGoal.value=q?.goal||'Enquiries';form.elements.customReach.value=q?.reach||'Both';
- }
- 
- launchLookDraft=null;launchBrandDraft={id:profile.id,mode,...v};
+ if(form.elements.businessLabel)form.elements.businessLabel.value=v.custom;
+ launchLookDraft=null;launchBrandDraft={id:profile.id,mode,...v,customSettings:mode==='keep'&&state.businessProfile?.id==='custom'?workspaceBusiness().customSettings:null};
  launchStatus(mode==='new'?'New business details and starter branding. Your old setup stays saved.':'Your current business name, links and artwork are retained unless you change them.');
 }
 function businessPresetReviewMarkup(p){
@@ -5446,16 +5442,16 @@ async function setupHealthAction(id){
  if(action==='social'){launchAccounts=null;launchShow(launchProgress().social?'social':'channels');}
  if(action==='dex'){go('weekly');calendarLoad();}
 }
-function launchTitle(step){return {business:'Choose your business',brand:'Your brand and website',appearance:'Choose your Studio appearance',channels:'How do you want to promote?',social:'Set up social publishing',email:'Set up email marketing',finish:'Your setup summary'}[step];}
+function launchTitle(step){return {business:'Choose your business',brand:'Your brand and website','custom-offer':'What does your business offer?','custom-audience':'Who do you want to reach?',appearance:'Choose your Studio appearance',channels:'How do you want to promote?',social:'Set up social publishing',email:'Set up email marketing',finish:'Your setup summary'}[step];}
 function launchStatus(text){const target=root.querySelector('[data-launch-status]');if(target)target.textContent=text;}
 function launchNav(next,back){
  return (next?btn(next[0],next[1],'primary'):'')+(back?btn('Back','launch-step:'+back,'quiet'):'')+btn('Finish later','launch-pause','text-link');
 }
 function launchShow(step=launchProgress().step,autoRead=true,switchPreview=false){
  if(!cfg.launchWizard)return;
- const p=launchProgress(),steps=['business','brand','appearance','channels',...(p.social||step==='social'?['social']:[]),...(p.email||step==='email'?['email']:[]),'finish'];
+ const p=launchProgress(),custom=businessReview().id==='custom',steps=['business','brand',...(custom?['custom-offer','custom-audience']:[]),'appearance','channels',...(p.social||step==='social'?['social']:[]),...(p.email||step==='email'?['email']:[]),'finish'];
  const currentStep=Math.max(0,steps.indexOf(step));
- const header='<div class="ms-launch-progress"><span class="ms-eyebrow">STUDIO SETUP</span><ol aria-label="Setup progress">'+steps.map((s,i)=> '<li aria-label="'+e((i+1)+' '+launchTitle(s))+'" '+(s===step?'aria-current="step"':'')+' data-complete="'+(i<currentStep)+'">'+(i+1)+'<span> '+e(({business:'Business',brand:'Brand',appearance:'Look',channels:'Channels',social:'Social',email:'Email',finish:'Finish'})[s])+'</span></li>').join('')+'</ol></div>';
+ const header='<div class="ms-launch-progress"><div class="ms-launch-progress-title"><span class="ms-eyebrow">STUDIO SETUP</span><span class="ms-launch-step-count">Step '+(currentStep+1)+' of '+steps.length+'</span></div><progress class="ms-launch-meter" aria-label="Setup progress" max="'+steps.length+'" value="'+(currentStep+1)+'"></progress><ol aria-label="Setup steps">'+steps.map((s,i)=> '<li aria-label="'+e((i+1)+' '+launchTitle(s))+'" '+(s===step?'aria-current="step"':'')+' data-complete="'+(i<currentStep)+'">'+(i+1)+'<span> '+e(({business:'Business',brand:'Brand','custom-offer':'Offer','custom-audience':'Audience',appearance:'Look',channels:'Channels',social:'Social',email:'Email',finish:'Finish'})[s])+'</span></li>').join('')+'</ol></div>';
  const status='<p data-launch-status role="status" aria-live="polite" class="ms-launch-status"></p>';
  let body='',footer='';
  if(step==='business'){
@@ -5471,15 +5467,18 @@ function launchShow(step=launchProgress().step,autoRead=true,switchPreview=false
    (profile.id==='custom'?field('Business type (your own description)','businessLabel',draft?.custom??starting.custom,'text','required maxlength="100" placeholder="e.g. Garden centre"'):'')+
    field('Brand name','brand',suggestedName,'text','required maxlength="120"')+
    field('Main website or shop link','site',site,'url','maxlength="300" placeholder="https://your-website.co.uk"')+
-   (profile.id==='custom'?customBusinessQuestions(draft?.customSettings||(mode==='keep'?profile.customSettings:null)):'')+
    (known?'<div class="ms-note"><strong>DTR website suggested</strong><p>Music releases, radio shows, merchandise, mentoring and education are the starting choices. Confirm the actual link for each promotion.</p></div>':'')+
    (websiteBrandMarkup()||(launchUrl(cfg.siteHome)?btn('Use this WordPress website','launch-use-site','quiet'):''))+
    '<p class="ms-muted">Used as the starting link for new posts and emails. Replace it with the product, booking or release page when needed.</p>'+
    '<details><summary>Import content from a different WordPress site?</summary>'+field('WordPress site for imports','source',draft?.source??starting.source,'url','maxlength="300" placeholder="https://your-wordpress-site.co.uk"')+'<small class="ms-muted">If left blank, Studio uses the main website as a suggestion.</small></details>'+status+'</form>';
-  footer='<button class="ms-btn primary" type="submit" form="ms-launch-brand">Continue to appearance</button>'+launchNav(null,'business');
+  footer='<button class="ms-btn primary" type="submit" form="ms-launch-brand">'+(custom?'Continue to business details':'Continue to appearance')+'</button>'+launchNav(null,'business');
+ }else if(step==='custom-offer'||step==='custom-audience'){
+  const offer=step==='custom-offer';
+  body=customBusinessQuestions(launchBrandDraft?.customSettings||businessReview().customSettings,step)+status;
+  footer='<button class="ms-btn primary" type="submit" form="ms-launch-'+(offer?'custom-offer':'custom-audience')+'">'+(offer?'Continue to customers':'Continue to appearance')+'</button>'+launchNav(null,offer?'brand':'custom-offer');
  }else if(step==='appearance'){
   const profile=businessReview(),preset=M.businessPreset(profile),fresh=!state.welcome&&!state.businessProfile;
-  const draft=launchBrandDraft?.id===profile.id?launchBrandDraft:{id:profile.id,mode:'keep',name:defaultBrand(),custom:profile.label,site:state.defaultPromotionUrl||'',source:state.sourceWebsite||''};
+  const draft=launchBrandDraft?.id===profile.id?launchBrandDraft:{id:profile.id,mode:'keep',name:defaultBrand(),custom:profile.label,site:state.defaultPromotionUrl||'',source:state.sourceWebsite||'',customSettings:profile.customSettings};
   launchBrandDraft=draft;
   const separate=draft.mode==='new',hasLogo=separate?'':M.validLogoId(state.defaultLogoId),hasSplash=separate?'':M.validLogoId(state.splashArtworkId);
   const websiteLogo=!!cfg.websiteBrand?.logo&&websiteBrandMatches(draft.site),preferWebsite=websiteLogo&&!hasLogo;
@@ -5494,7 +5493,7 @@ function launchShow(step=launchProgress().step,autoRead=true,switchPreview=false
    '<label class="ms-field"><span>Opening splash screen</span><select name="splashMode"><option value="keep" '+(hasSplash?'selected':'')+'>Keep existing appearance</option><option value="starter" '+(!hasSplash&&!preferWebsite?'selected':'')+'>Create matching starter artwork</option><option value="logo" '+(!hasSplash&&preferWebsite?'selected':'')+'>Use the selected logo only</option></select></label>'+
    '<details><summary>Upload my own splash artwork</summary><label class="ms-field"><span>Custom splash image (optional)</span><input name="splashFile" type="file" accept="image/png,image/jpeg,image/webp"></label><small class="ms-muted">An upload overrides the starter splash. Studio stores a small private JPEG for fast opening.</small></details></div>'+
    status+'</form>';
-  footer='<button class="ms-btn primary" type="submit" form="ms-launch-appearance">Save &amp; continue</button>'+launchNav(null,'brand');
+  footer='<button class="ms-btn primary" type="submit" form="ms-launch-appearance">Save &amp; continue</button>'+launchNav(null,custom?'custom-audience':'brand');
  }else if(step==='channels'){
   body='<p>Pick one or both. You can also skip both and add them later.</p><form id="ms-launch-channels"><div class="ms-launch-picks"><label><input type="checkbox" name="social" '+(p.social?'checked':'')+'><span><strong>Social media</strong><small>Use Buffer or publish from your phone.</small></span></label><label><input type="checkbox" name="email" '+(p.email?'checked':'')+'><span><strong>Email marketing</strong><small>Collect signups and test a newsletter.</small></span></label></div></form>';
   footer='<button class="ms-btn primary" type="submit" form="ms-launch-channels">Continue</button>'+launchNav(null,'appearance');
@@ -5529,15 +5528,17 @@ function launchShow(step=launchProgress().step,autoRead=true,switchPreview=false
 
 }
 async function launchNavigate(step){
- if(!modal?.launchStep||!['business','brand','appearance','channels','social','email','finish'].includes(step)||publishingBusy||mediaSaving||busy||dirty||err)return;
- const retain=modal.launchStep==='appearance'&&step==='brand';
+ if(!modal?.launchStep||!['business','brand','custom-offer','custom-audience','appearance','channels','social','email','finish'].includes(step)||publishingBusy||mediaSaving||busy||dirty||err)return;
+ const retain=modal.launchStep==='appearance'&&['brand','custom-audience'].includes(step);
+ const retainCustom=['custom-offer','custom-audience'].includes(modal.launchStep)&&['brand','custom-offer'].includes(step);
+ if(retainCustom){const f=root.querySelector('#ms-launch-'+modal.launchStep);if(f)rememberCustomAnswers(modal.launchStep,Object.fromEntries(new FormData(f)));}
  if(retain){
   const form=root.querySelector('#ms-launch-appearance');
   if((form.elements.logo?.files.length||form.elements.splashFile?.files.length)&&!await studioConfirm('Go back to the brand details? Your colour and creative choices will be kept, but please select your uploaded image again after returning.'))return;
   updateBusinessLook(form,'navigate');
  }
- if(!await close(retain))return;
- if(['business','brand','appearance','channels','social'].includes(step))launchShow(step);
+ if(!await close(retain||retainCustom))return;
+ if(['business','brand','custom-offer','custom-audience','appearance','channels','social'].includes(step))launchShow(step);
  else{launchShow(step);await launchSaveStep(step);}
 }
 async function launchSaveStep(step,changes={}){
@@ -5580,11 +5581,28 @@ async function launchBrandNext(f,d){
  const profile=businessReview(),name=String(d.brand||'').trim(),site=launchUrl(d.site),source=launchUrl(d.source),custom=String(d.businessLabel||'').trim();
  if(!name||profile.id==='custom'&&!custom||String(d.site||'').trim()&&!site||String(d.source||'').trim()&&!source){launchStatus('Enter your business and brand name, and check website links. Use http or https with no login details.');return;}
  const mode=d.businessSetupMode==='new'?'new':'keep';
- const customSettings=profile.id==='custom'?M.customBusinessSettings({model:d.customModel,offers:d.customOffers,customers:d.customCustomers,goal:d.customGoal,reach:d.customReach}):null;
- if(profile.id==='custom'&&!customSettings){launchStatus('Add at least one real product, service or activity and one customer group.');return;}
+ const customSettings=profile.id==='custom'?(launchBrandDraft?.customSettings||(mode==='keep'?profile.customSettings:null)):null;
  if(launchBrandDraft?.mode&&launchBrandDraft.mode!==mode)launchLookDraft=null;
  launchBusinessDraft=M.businessProfile({id:profile.id,label:custom,customSettings});
- launchBrandDraft={id:profile.id,mode,name,site,source,custom,customSettings};launchShow('appearance');
+ launchBrandDraft={id:profile.id,mode,name,site,source,custom,customSettings};launchShow(profile.id==='custom'?'custom-offer':'appearance');
+}
+function rememberCustomAnswers(step,d){
+ if(!launchBrandDraft)return;
+ const q=launchBrandDraft.customSettings||{};
+ launchBrandDraft.customSettings=step==='custom-offer'?{...q,model:d.customModel,offers:d.customOffers}:{...q,customers:d.customCustomers,goal:d.customGoal,reach:d.customReach};
+}
+function launchCustomNext(step,d){
+ if(modal?.launchStep!==step||businessReview().id!=='custom'||!launchBrandDraft||busy||dirty||err||mediaSaving)return;
+ rememberCustomAnswers(step,d);
+ if(step==='custom-offer'){
+  if(!String(d.customOffers||'').split(/[,;\n]/).some(v=>v.trim())){launchStatus('Add at least one real example of what your business offers.');return;}
+  launchShow('custom-audience');return;
+ }
+ const customSettings=M.customBusinessSettings(launchBrandDraft.customSettings);
+ if(!customSettings){launchStatus('Add at least one real customer group and check your business examples.');return;}
+ if(launchLookDraft?.values?.businessPalette==='recommended'&&JSON.stringify(businessReview().customSettings)!==JSON.stringify(customSettings))launchLookDraft=null;
+ launchBrandDraft.customSettings=customSettings;
+ launchBusinessDraft=M.businessProfile({id:'custom',label:launchBrandDraft.custom,customSettings});launchShow('appearance');
 }
 async function launchBrandSave(f,d){
  if(modal?.launchStep!=='appearance'||busy||dirty||err||mediaSaving||!launchBrandDraft)return;
@@ -5644,7 +5662,7 @@ async function launchLeave(finish){
  const step=modal?.launchStep;
  if(!step||busy||dirty||err||mediaSaving||publishingBusy||!await close())return;
  const p=launchProgress();
- state.launchSetup={...p,step:!finish&&['brand','appearance'].includes(step)&&launchBusinessDraft?'business':step,done:finish||p.done,paused:!finish};launchBusinessDraft=null;launchBrandDraft=null;launchLookDraft=null;state.welcome=true;
+ state.launchSetup={...p,step:!finish&&['brand','custom-offer','custom-audience','appearance'].includes(step)&&launchBusinessDraft?'business':step,done:finish||p.done,paused:!finish};launchBusinessDraft=null;launchBrandDraft=null;launchLookDraft=null;state.welcome=true;
  await confirmedChange(()=>{
   if(!finish)return;
   const first=M.firstBusinessStart(state,!!safeUrl(cfg.mailDesk),currentEmailJourney());
@@ -6103,7 +6121,7 @@ case 'ms-dex-week-approval':await dexWeekApproveSave(f);break;case 'ms-dex-week-
  const opts=modal?.autopilotOptions,query=String(d.query||'').trim().slice(0,100);
  if(query&&opts&&selectedNativeShop()&&!opts.weekPick&&!opts.ids?.length&&!modal.autopilotBusy&&await close(true))await autopilotOpen({...opts,shopQuery:query,repeatDue:null});break;
 }case 'ms-native-shop':if(!modal?.websiteBusy)await nativeShop(1,d.query,d.visibility,d.category);break;case 'ms-website-import':await websiteSearch(f,d);break;case 'ms-marketing-campaign':await saveMarketingCampaign(f);break;case 'ms-marketing-assistant':{if(marketingVoice){stopMarketingVoice('Review the captured words, then continue.');return;}if(!d.query.trim())return;delete f.dataset.edited;marketingAnswer(d.query.trim());break;}case 'ms-marketing-followup':{if(marketingVoice){stopMarketingVoice('Review the captured words, then continue.');return;}if(!d.reply.trim()||!modal?.marketingPlan)return;const p=M.marketingFollowup(modal.marketingPlan,d.reply,state.campaigns),q=modal.marketingQuery;delete f.dataset.edited;marketingAnswer(d.reply.trim(),p,'',q);break;}case 'ms-flow-new':{if(modal?.campaignPageBusy)return;if(!d.name.trim()||!M.offsetDate(d.date,0)||d.link&&!safeUrl(d.link)||state.campaigns.length>=100){studioAlert('Check the name, date and link, or the campaign limit.');return;}if(modal?.verifiedCampaignPage&&!(await recheckCampaignPage(f,d)))return;if(!f.isConnected||busy||dirty||err)return;const x=M.newCampaign(identityForNewCampaign({...d,name:d.name.trim(),type:d.type||'Music release',genre:d.genre||'',audience:d.audience||'',goal:d.goal||'Awareness',budget:d.budget||'0'}));state.campaigns.push(x);current=x.id;state.welcome=true;const requested=modal?.assistantPlatforms||[],quick=modal?.quickNew===true;close(true);await confirmedChange(()=>flowPlatforms(x.id,quick,requested));break;}case 'ms-flow-platforms':{if(!x||modal?.flowCampaign!==x.id)return;const prefs=savedCreationDefaults(),kinds=new FormData(f).getAll('platform'),quick=modal.quickCreate===true,posts=M.promotionBatch(x,brand(),{...d,kinds,defaults:prefs});if(!posts.length||x.drafts.length+posts.length>100){f.querySelector('#ms-flow-status').textContent='Choose at least one platform and a valid date. Check the draft limit.';return;}if(busy||dirty||err||publishingBusy)return;state.creationDefaults=M.creationDefaults({...savedCreationDefaults(null),platforms:kinds});x.drafts.push(...posts);delete x.checked.c1;delete x.done.content;const arg=x.id+'|'+posts[0].batchId;close(true);await confirmedChange(async()=>{if(!quick){openFlowBatch(arg);return;}current=x.id;activeBatch=posts[0].batchId;go('batch');if(!calendarBusy)await calendarLoad();if(view==='batch'&&current===x.id&&activeBatch===posts[0].batchId&&!modal&&calendarLoaded&&!calendarLimited&&!calendarBusy&&!calendarRecords.some(r=>r.campaign===x.id&&r.draft===posts[0].id)){instagramForm(posts[0],posts[0].kind,true);modal.phoneIndividual=true;}});break;}case 'ms-manual-plan':await saveManualPlan(f,d);break;case 'ms-cross-platform':await saveCrossPlatform(f,d);break;case 'ms-cross-multiple':await saveCrossMultiple(f);break;case 'ms-quick-post':await saveQuickPost(f,{...d,quickPublish:ev.submitter?.name==='quickPublish'?'yes':''});break;case 'ms-reuse-form':await applyReuse(f);break;case 'ms-weekly-form':{const w=weeklyData(),note=String(d.note||'').trim();if(modal?.weeklyWeek!==w.start||!note){studioAlert('Enter a focus for the current week. Reopen the review if the week changed.');return;}const rows=Array.isArray(state.weeklyReviews)?state.weeklyReviews:[];state.weeklyReviews=[{week:w.start,date:M.today(),note:note.slice(0,500)},...rows.filter(r=>r.week!==w.start)].sort((a,b)=>b.week.localeCompare(a.week)).slice(0,52);close(true);change();break;}
-case 'ms-launch-brand':await launchBrandNext(f,d);break;case 'ms-launch-appearance':await launchBrandSave(f,d);break;
+case 'ms-launch-brand':await launchBrandNext(f,d);break;case 'ms-launch-custom-offer':launchCustomNext('custom-offer',d);break;case 'ms-launch-custom-audience':launchCustomNext('custom-audience',d);break;case 'ms-launch-appearance':await launchBrandSave(f,d);break;
 case 'ms-launch-channels':{if(modal?.launchStep!=='channels')break;const social=!!d.social,email=!!d.email;await launchSaveStep(social?'social':email?'email':'finish',{social,email,socialMode:social?launchProgress().socialMode:''});break;}
 case 'ms-launch-buffer':await launchBufferCheck(f,d);break;
 case 'ms-launch-org':if(launchAccounts?.orgs?.some(o=>o.id===d.org))await launchBufferCheck(null,{},d.org);break;
