@@ -1460,3 +1460,17 @@ console.log('Local destination checks accept only exact safe local addresses and
  assert.deepEqual(M.destinationChoices(state,c,{...site,home:'https://other.test/'},home),[]);
 }
 console.log('Destination picker prioritises campaign-relevant pages, supports plain links, protects product and business scope');
+
+{
+ const home='https://fixture-shop.test/',state={brand:'Fixture Café',businessProfile:{id:'coffee'},defaultPromotionUrl:home+'menu/',sourceWebsite:home};
+ const targets=M.setupWebsiteTargets(state,home,[]);
+ assert.deepEqual(targets,[{role:'Promotion link',link:home+'menu/',check:home+'menu/'},{role:'Import source',link:home,check:home}]);
+ const checked=targets.map((r,i)=>({...r,status:i?'home':'published'})),row=M.setupHealthRows(state,{website:checked}).find(r=>r.id==='website');
+ assert.equal(row.badge,'WordPress checked');assert.equal(row.kind,'ready');
+ assert.equal(M.setupHealthRows(state,{website:[{...checked[0],status:'unavailable'},checked[1]]}).find(r=>r.id==='website').badge,'Review destination');
+ assert.equal(M.setupHealthRows({...state,defaultPromotionUrl:'https://other.test/'},{website:checked}).find(r=>r.id==='website').badge,'Link saved');
+ const external={...state,sourceWebsite:'https://other.test/',defaultPromotionUrl:'https://other.test/menu/'};
+ assert.ok(M.setupWebsiteTargets(external,home,[]).every(r=>!r.check));
+ assert.equal(M.setupHealthRows(external,{website:M.setupWebsiteTargets(external,home,[]).map(r=>({...r,status:'manual'}))}).find(r=>r.id==='website').badge,'Manual check needed');
+}
+console.log('Setup health verifies exact saved local links, flags changed destinations and does not check external sites');

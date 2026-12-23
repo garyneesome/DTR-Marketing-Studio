@@ -5318,7 +5318,7 @@ function launchReadyMarkup(p){
  const rows=[
   ['Business profile','Ready',workspaceBusiness().label,'ready'],
   ['Brand logo',logo?'Saved':'Optional',logo?'Used in new promotions and Studio.':'You can add a logo later in Help & settings.',logo?'ready':'optional'],
-  ['Website link',url?'Saved':'Add later',url?new URL(url).hostname:'Add a link when creating your first campaign.',url?'ready':'optional'],
+  ['Website link',url?'Saved':'Add later',url?new URL(url).hostname+' · Open Check my setup to verify the saved destination.':'Add a link when creating your first campaign.',url?'ready':'optional'],
   ['Social media',!p.social?'Not selected':p.socialMode==='phone'?'Phone publishing':p.socialMode==='buffer'&&launchAccounts?.rows?.length?'Accounts checked':p.socialMode==='buffer'?'Recheck accounts':'Setup remaining',!p.social?'Enable it whenever needed.':p.socialMode==='phone'?'Review and share from your phone.':p.socialMode==='buffer'&&launchAccounts?.rows?.length?(M.savedBufferBusiness(state)?.channels.map(ch=>ch.name||ch.service).join(' · ')||'Check the destination when scheduling.'):'Open social setup before scheduling.',!p.social?'optional':p.socialMode==='phone'||p.socialMode==='buffer'&&launchAccounts?.rows?.length?'ready':'review'],
   ['Email marketing',!p.email?'Not selected':launchMail?.identityMatches===false?'Check business identity':launchMail?.sending?'Private test needed':'Setup remaining',!p.email?'Add email marketing later.':launchMail?.identityMatches===false?'The mailing list belongs to '+launchMail.emailBrand+'. Review email setup.':launchMail?.sending?'Sending limits configured. Check delivery in your own inbox.':'Check signup and sending settings before emailing subscribers.',!p.email?'optional':'review']
  ];
@@ -5334,15 +5334,26 @@ function setupHealthDraw(checks,loading=false,notice=''){
  const footer=(loading?'':next?btn(next.label,'setup-health-action:'+next.id,'primary'):btn('Get ideas from Dex','dex-starter','primary'))+btn('Recheck saved settings','setup-health','quiet')+btn('Close','close','quiet');
  show('Check my setup',hero+'<p class="ms-muted">Read-only review of saved settings. Tap a row for the next step. No posts or emails are sent.</p><p data-health-status role="status" aria-live="polite">'+e(notice)+'</p>'+cards,footer,{lesson:false,simpleGuide:true,setupHealth:true,healthChecks:checks,healthRows:rows});
 }
+async function setupHealthWebsiteChecks(){
+ const targets=M.setupWebsiteTargets(state,cfg.siteHome||cfg.siteUrl||location.origin+'/',cfg.websiteBrand?.links||[]);
+ return Promise.all(targets.map(async row=>{
+  if(!row.check)return {role:row.role,link:row.link,status:'manual'};
+  try{
+   const data=await request('dtrms_business_destination_check',{link:row.check});
+   return {role:row.role,link:row.link,status:M.destinationCheckMessage(data)?data.status:'error'};
+  }catch{return {role:row.role,link:row.link,status:'error'};}
+ }));
+}
 async function setupHealthOpen(){
  if(busy||dirty||err||mediaSaving||publishingBusy){studioAlert('Finish saving your work before checking setup.');return;}
- const checks={mailAvailable:!!cfg.mailDesk,dexEnabled:!!cfg.dexWeekly?.enabled||!!cfg.background?.mode,buffer:null,mail:null,live:null};
+ const checks={mailAvailable:!!cfg.mailDesk,dexEnabled:!!cfg.dexWeekly?.enabled||!!cfg.background?.mode,buffer:null,mail:null,live:null,website:null};
  setupHealthDraw(checks,true);
  const ref=modal;
- const [buffer,mail]=await Promise.allSettled([request('dtrms_pub_settings',{}),cfg.mailDesk?request('dtrms_launch_status',{}):Promise.resolve(null)]);
+ const [buffer,mail,website]=await Promise.allSettled([request('dtrms_pub_settings',{}),cfg.mailDesk?request('dtrms_launch_status',{}):Promise.resolve(null),setupHealthWebsiteChecks()]);
  if(modal!==ref)return;
  if(buffer.status==='fulfilled'&&typeof buffer.value?.connected==='boolean')checks.buffer=buffer.value.connected;
  if(mail.status==='fulfilled'&&typeof mail.value?.signups==='boolean')checks.mail=mail.value;
+ if(website.status==='fulfilled')checks.website=website.value;
  setupHealthDraw(checks,false,buffer.status==='rejected'||mail.status==='rejected'?'Some saved settings could not be checked. Recheck when connected.':'Saved settings checked.');
 }
 async function setupHealthBuffer(){

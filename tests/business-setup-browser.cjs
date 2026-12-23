@@ -22,7 +22,7 @@ module.exports=async function businessSetup(browser){
   if(action==='dtrms_shop_products')data={products:nativeRows,categories:[],more:false};
   if(action==='dtrms_business_website_ideas')data={site:websiteBrand,products:nativeRows};
   if(action==='dtrms_business_destination_check'){
-   const link=p.get('link');assert.ok(link.startsWith(origin+'/'));data={status:!destinationBlocked&&/\/(?:afternoon|menu)\/$/.test(link)?'published':'unavailable'};
+   const link=p.get('link');assert.ok(link.startsWith(origin+'/'));data={status:destinationBlocked?'unavailable':link===origin+'/'?'home':/\/(?:afternoon|menu)\/$/.test(link)?'published':'unavailable'};
   }
   if(action==='dtrms_shop_campaign_tracking'){
    const id=p.get('campaign'),c=saved.campaigns.find(z=>z.id===id),source=p.get('source'),days=Number(p.get('days')),today=M.today(),tag='dtrms-'+'a'.repeat(32);
@@ -366,6 +366,14 @@ module.exports=async function businessSetup(browser){
  const beforeHealth=requests.length;
  await page.getByRole('button',{name:'Check my setup',exact:true}).click();
  await dialog.getByText('Saved settings checked.',{exact:true}).waitFor();
+ await dialog.getByText('WordPress checked',{exact:true}).waitFor();
+ assert.equal(requests.slice(beforeHealth).filter(a=>a==='dtrms_business_destination_check').length,1);
+ destinationBlocked=true;
+ await dialog.getByRole('button',{name:'Recheck saved settings'}).click();
+ await dialog.getByText('Review destination',{exact:true}).waitFor();
+ destinationBlocked=false;
+ await dialog.getByRole('button',{name:'Recheck saved settings'}).click();
+ await dialog.getByText('WordPress checked',{exact:true}).waitFor();
  await dialog.getByText('Different business',{exact:true}).waitFor();
  await dialog.getByText('Key saved',{exact:true}).waitFor();
  assert.ok(!requests.slice(beforeHealth).some(a=>['dtrms_pub_orgs','dtrms_pub_channels','dtrms_save'].includes(a)));
