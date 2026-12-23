@@ -44,7 +44,11 @@ export async function graph(env,uid,key,query,fetcher){
  try{res=await fetcher(ENDPOINT,{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({query,variables:{}}),signal:AbortSignal.timeout(15000)});}catch{throw new BufferError('Buffer could not be reached. Existing records have not changed.',502);}
  if(!res.ok)throw new BufferError(res.status===429?'Buffer rate limit reached; try later.':res.status===401||res.status===403?'Buffer did not accept the key or its account-read permissions.':'Buffer account information is temporarily unavailable.',res.status===429?429:res.status===401||res.status===403?400:502);
  const data=await readJSON(res);
- if(!data?.data||data.errors?.length)throw new BufferError('Buffer could not confirm account information. Check account-read permissions and try again.',502);
+ if(!data?.data||data.errors?.length){
+  const ex=new BufferError('Buffer could not confirm account information. Check account-read permissions and try again.',502);
+  ex.metricsUnavailable=Array.isArray(data?.errors)&&data.errors.length>0&&data.errors.every(e=>['metrics','metricsUpdatedAt'].includes(e?.path?.[1])||e?.extensions?.code==='GRAPHQL_VALIDATION_FAILED');
+  throw ex;
+ }
  return data.data;
 }
 async function organizations(env,uid,key,fetcher){
@@ -68,6 +72,7 @@ export async function bufferAction(env,uid,action,data,fetcher=fetch){
   if(action==='dtrms_pub_settings'){
    const raw=data.get('key'),disconnect=data.get('disconnect')==='yes';
    if(disconnect){
+    await env.DB.prepare('UPDATE buffer_metrics_settings SET enabled=0 WHERE user_id=?').bind(uid).run();
     await env.DB.prepare('DELETE FROM provider_credentials WHERE user_id=? AND provider=?').bind(uid,PROVIDER).run();
     return {data:{connected:false,discoveryReady:credentialReady(env)}};
    }
@@ -76,6 +81,7 @@ export async function bufferAction(env,uid,action,data,fetcher=fetch){
     // Encrypt first and verify before replacing any existing credential.
     const encrypted=await seal(env,uid,raw);
     const orgs=await organizations(env,uid,raw,fetcher);
+    await env.DB.prepare('UPDATE buffer_metrics_settings SET enabled=0 WHERE user_id=?').bind(uid).run();
     await env.DB.prepare('INSERT INTO provider_credentials(user_id,provider,encrypted) VALUES(?,?,?) ON CONFLICT(user_id,provider) DO UPDATE SET encrypted=excluded.encrypted').bind(uid,PROVIDER,encrypted).run();
     return {data:{connected:true,discoveryReady:true,organizations:orgs}};
    }

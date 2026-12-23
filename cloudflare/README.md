@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.3.0
+# DTR Marketing Studio — Cloudflare preview 0.4.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -19,15 +19,19 @@ rewritten. The WordPress plugin and live website are not modified by this projec
 - Secure Buffer account connection, encrypted with an installation-specific
   AES-256-GCM secret and authenticated owner binding. Verify orgs/channels and
   remember explicit selections per business.
-- Optional Facebook Page and Instagram business image-post scheduling: now,
+- Optional Facebook Page and Instagram business image-post and Story scheduling: now,
   future date or queue. Explicit review, private image upload, atomic D1 draft
   claim across channels, saved provider receipts, manual status refresh and
   recovery. A lost response locks the draft instead of resending it. No real
   sends in CI. The deployment flag is off by default.
-- 30 Buffer API requests per signed-in account per UTC day; no polling.
+- 30 Buffer API requests per signed-in account per UTC day. Read-only queue
+  checks and verified performance figures are supported; optional hourly scan
+  checks up to one opted-in owner and three due posts per UTC day per owner.
+  Automatic collection is off by default for the installation and per account.
+  Zero/missing metrics are not assumed to be measured; timestamps are retained.
 
 This is a **development preview**, not a production-ready substitute for the
-WordPress edition. No real email, AI generation, video/Story scheduling, background
+WordPress edition. No real email, AI generation, video scheduling, background
 automation, WooCommerce or website import integrations have been enabled. The
 API returns an explicit unavailable response for unsupported actions; no
 provider keys except the explicitly verified Buffer connection are
@@ -43,7 +47,7 @@ node --test cloudflare/tests/worker.test.mjs
 node tests/model.cjs
 ```
 Browser CI exercises the actual UI and Worker handler using Node SQLite and R2
-fixtures (including simulated Buffer account reads, image upload, mutation, ambiguous response and receipt recovery), and separately validates Wrangler's deploy bundle. No credentials,
+fixtures (including simulated Buffer account reads, image upload, mutation, ambiguous response and receipt recovery, Story white-listing and bounded read-only metrics cron), and separately validates Wrangler's deploy bundle. No credentials,
 real provider calls, or live sends are used. The production runtime requires
 actual D1 and R2 bindings and signed Access tokens.
 
@@ -78,7 +82,13 @@ actual D1 and R2 bindings and signed Access tokens.
    flag, and use only a designated test social account. Use fresh, fictional
    campaigns; verify receipt state, duplicate protection and queue delivery before
    using real campaigns. Do not enable it on an existing live installation.
-8. Monitor Workers, D1 and R2 usage. Configure spending controls before enabling
+8. To test automatic post figures, enable `STUDIO_ENABLE_AUTO_METRICS=yes`
+   on the test installation and opt in under Automatic Buffer figures in
+   Studio. The hourly cron checks one eligible owner each run; a durable daily
+   lease limits each owner to three posts per UTC day. Disconnecting or
+   replacing a Buffer key stops collection until the user explicitly opts in
+   again. Check the saved timestamp and actual provider figures.
+9. Monitor Workers, D1 and R2 usage. Configure spending controls before enabling
    metered integrations. Do not enable public registration or customer data
    imports until production readiness and export/deletion have been reviewed.
 
@@ -91,7 +101,7 @@ See [Access JWT verification](https://developers.cloudflare.com/cloudflare-one/a
 
 1. Cloudflare runtime rehearsal with dedicated D1/R2, account sign-in and
    persistence, data export and quota administration.
-2. Extend approved publishing to Stories/videos, slot discovery and metrics,
+2. Extend approved publishing to videos and deeper statistics,
    provider AI quotas and manual approval.
 3. Email composition, opt-in/out, per-business mailing lists, provider delivery,
    queues/limits, bounce suppression and verified test delivery.

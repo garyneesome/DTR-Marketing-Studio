@@ -1,8 +1,8 @@
 import { authenticate } from './auth.mjs';
 import { parseImage,mediaKey,validMediaId,toData } from './media.mjs';
 import { bufferAction,credentialReady } from './buffer.mjs';
-import { publishingAction,publishingReady } from './publishing.mjs';
-export const VERSION='cloud-0.3.0';
+import { publishingAction,publishingReady,collectScheduledMetrics } from './publishing.mjs';
+export const VERSION='cloud-0.4.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -88,7 +88,7 @@ async function api(req,env,uid,identity,bufferFetch){
   return ok({data:toData(await found.media.arrayBuffer(),found.mime)});
  }
  case 'dtrms_pub_calendar':case 'dtrms_pub_receipt':case 'dtrms_pub_schedule':
- case 'dtrms_pub_preview':case 'dtrms_pub_refresh':case 'dtrms_pub_resolve':{
+ case 'dtrms_pub_preview':case 'dtrms_pub_refresh':case 'dtrms_pub_resolve':case 'dtrms_pub_slots':case 'dtrms_pub_metrics_settings':{
   const result=await publishingAction(env,uid,action,data,bufferFetch);
   return result.status?json(false,{message:result.message,retrySafe:result.retrySafe===true},result.status):ok(result.data);
  }
@@ -117,7 +117,7 @@ function shell(state,identity,uid,origin,cspNonce,env){
 // Injection is available to tests via module import only; deployed fetch always
 // uses real Access verification, never an environment flag or test header.
 export function createWorker({verify=authenticate,bufferFetch=fetch}={}){
- return {async fetch(req,env){
+ return {async scheduled(_event,env){await collectScheduledMetrics(env,bufferFetch);},async fetch(req,env){
   const url=new URL(req.url);
   if(url.pathname.startsWith('/assets/')||url.pathname==='/manifest.webmanifest')return env.ASSETS.fetch(req);
   if(url.pathname!=='/'&&url.pathname!=='/api/studio'&&!url.pathname.startsWith('/brand-image/'))return fail('Not found.',404);

@@ -105,3 +105,43 @@ test('approved image scheduling, receipt isolation and atomic duplicate protecti
  assert.equal((await send('dtrms_pub_schedule',fields('three'))).status,200);assert.equal(mutationCount(),4);
  h.sqlite.close();
 });
+
+test('Stories, verified queue times and opt-in bounded statistics',async()=>{
+ const h=await harness();h.env.STUDIO_ENABLE_BUFFER_PUBLISHING='yes';
+ const jwt=await token('story-owner'),other=await token('other-story-owner');
+ const post=(auth,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':auth,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const a=(await(await post(jwt,'dtrms_session')).json()).data,b=(await(await post(other,'dtrms_session')).json()).data;
+ const send=(action,data={})=>post(jwt,action,{nonce:a.nonce,...data});
+ assert.equal((await send('dtrms_pub_settings',{key:'fixture-buffer-alice',free:'yes'})).status,200);
+ const state={revision:0,brand:'Cafe',businessProfile:{id:'coffee',label:'Coffee shop'},bufferBusinessAccounts:[{key:JSON.stringify(['coffee','','cafe']),org:'fixture-org',channels:[{id:'fixture-fb',name:'Fixture Facebook',service:'facebook'},{id:'fixture-ig',name:'Fixture Instagram',service:'instagram'}]}],campaigns:[{id:'campaign',businessType:'Coffee shop',businessBrand:'Cafe',name:'Menu',drafts:[{id:'story',kind:'Instagram / Facebook Story',approved:true,text:'Our spring menu is ready.'}]}]};
+ assert.equal((await send('dtrms_save',{state:JSON.stringify(state)})).status,200);
+ const fields={campaign:'campaign',draft:'story',org:'fixture-org',channel:'fixture-ig',revision:'1',approved:'yes',delivery:'automatic',text:'Our spring menu is ready.',image:png,due:new Date(Date.now()+3*86400000).toISOString()};
+ assert.equal((await send('dtrms_pub_schedule',fields)).status,400);
+ const scheduled=(await(await send('dtrms_pub_schedule',{...fields,storyArtworkOnly:'yes'})).json()).data;
+ assert.equal(scheduled.receipt.contentVerified,true);const providerPost=h.bufferPosts.get(scheduled.receipt.id);assert.equal(providerPost.text,'');
+ const key=scheduled.record.key;const q=(await(await send('dtrms_pub_slots',{org:'fixture-org',accounts:'fixture-ig',cursor:''})).json()).data;
+ assert.equal(q.slots.length,1);assert.equal(q.slots[0].dueAt,fields.due);
+ assert.equal((await send('dtrms_pub_slots',{org:'fixture-org',accounts:'another-company',cursor:''})).status,403);
+ assert.equal((await post(other,'dtrms_pub_slots',{nonce:b.nonce,org:'fixture-org',accounts:'fixture-ig'})).status,403);
+ providerPost.status='sent';providerPost.sentAt=new Date(Date.now()-3*86400000).toISOString();providerPost.metricsUpdatedAt=new Date(Date.now()-86400000).toISOString();
+ providerPost.metrics=[{type:'impressions',value:200,unit:'count'},{type:'clicks',value:7,unit:'count'},{type:'reach',value:0,unit:'count'},{type:'madeUp',value:999}];
+ const refreshed=(await(await send('dtrms_pub_refresh',{key})).json()).data.receipt;
+ assert.deepEqual(refreshed.bufferCounts,{impressions:200,clicks:7});
+ h.behavior.metricsUnavailable=true;const fallback=(await(await send('dtrms_pub_refresh',{key})).json()).data.receipt;assert.deepEqual(fallback.bufferCounts,refreshed.bufferCounts);
+ h.behavior.metricsUnavailable=false;
+ assert.equal((await send('dtrms_pub_metrics_settings',{mode:'on'})).status,409);
+ h.env.STUDIO_ENABLE_AUTO_METRICS='yes';assert.equal((await(await send('dtrms_pub_metrics_settings',{mode:'on'})).json()).data.enabled,true);
+ // A due receipt, with last successful check 25 hours ago.
+ const old={...fallback,checkedAt:new Date(Date.now()-25*3600000).toISOString()};
+ h.sqlite.prepare('UPDATE buffer_receipts SET receipt=? WHERE receipt_key=?').run(JSON.stringify(old),key);
+ providerPost.metricsUpdatedAt=new Date(Date.now()-60000).toISOString();providerPost.metrics=[{type:'impressions',value:300,unit:'count'},{type:'clicks',value:9,unit:'count'}];
+ const count=h.bufferCalls.length;
+ await h.worker.scheduled({},h.env);assert.equal(h.bufferCalls.length,count+1);
+ const saved=JSON.parse(h.sqlite.prepare('SELECT receipt FROM buffer_receipts WHERE receipt_key=?').get(key).receipt);assert.deepEqual(saved.bufferCounts,{impressions:300,clicks:9});
+ await h.worker.scheduled({},h.env);assert.equal(h.bufferCalls.length,count+1);
+ assert.equal((await(await send('dtrms_pub_metrics_settings')).json()).data.checked,1);
+ assert.equal((await send('dtrms_pub_settings',{disconnect:'yes'})).status,200);
+ assert.equal((await(await send('dtrms_pub_metrics_settings')).json()).data.enabled,false);
+ assert.ok(h.bufferCalls.filter(c=>c.query.includes('mutation')).length===1);
+ h.sqlite.close();
+});
