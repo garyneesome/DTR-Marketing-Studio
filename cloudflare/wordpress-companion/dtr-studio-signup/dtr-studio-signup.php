@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Studio Newsletter Signup
  * Description: Connect the Cloudflare Marketing Studio newsletter form to a WordPress website and WooCommerce order confirmation, without importing customer details.
- * Version: 0.1.0
+ * Version: 0.2.0
  * Requires PHP: 7.4
  * Requires at least: 6.4
  * Text Domain: dtr-studio-signup
@@ -16,6 +16,7 @@ final class DTR_Cloud_Signup {
 
     public static function boot() {
         add_action('admin_menu', array(__CLASS__, 'menu'));
+        add_action('rest_api_init', array(__CLASS__, 'report_route'));
         add_action('admin_init', array(__CLASS__, 'register'));
         add_action('init', array(__CLASS__, 'shortcode'));
         add_action('woocommerce_thankyou', array(__CLASS__, 'thankyou'), 30);
@@ -48,7 +49,8 @@ final class DTR_Cloud_Signup {
             'label' => sanitize_text_field($v['label'] ?? 'Join our newsletter'),
             'checkout' => !empty($v['checkout']),
             'footer' => !empty($v['footer']),
-            'confirmed' => !empty($v['confirmed'])
+            'confirmed' => !empty($v['confirmed']),
+            'reports' => !empty($v['reports'])
         );
     }
 
@@ -70,7 +72,8 @@ final class DTR_Cloud_Signup {
             'link' => $link, 'label' => $label !== '' ? wp_html_excerpt($label, 100, '') : 'Join our newsletter',
             'checkout' => $confirmed && ($input['checkout'] ?? '') === '1',
             'footer' => $confirmed && ($input['footer'] ?? '') === '1',
-            'confirmed' => $confirmed
+            'confirmed' => $confirmed,
+            'reports' => ($input['reports'] ?? '') === '1'
         );
     }
 
@@ -101,11 +104,64 @@ final class DTR_Cloud_Signup {
         <p><label><input type="checkbox" name="<?php echo esc_attr(self::OPTION); ?>[checkout]" value="1" <?php checked($v['checkout']); ?>> Invite customers to sign up after placing a successful WooCommerce order</label></p>
         <p><label><input type="checkbox" name="<?php echo esc_attr(self::OPTION); ?>[footer]" value="1" <?php checked($v['footer']); ?>> Show a small newsletter invitation at the bottom of public pages (skip checkout)</label></p>
         <p>For a designed Elementor footer, leave automatic footer off and place <code>[dtr_cloud_newsletter]</code> in a Shortcode widget instead. No existing templates are modified.</p>
-        <h2>3. Make it your own</h2>
+        <h2>3. Optional campaign reports</h2>
+        <p><label><input type="checkbox" name="<?php echo esc_attr(self::OPTION); ?>[reports]" value="1" <?php checked($v['reports']); ?>> Allow authorised WooCommerce reporting accounts to read aggregate Studio campaign order counts</label></p>
+        <p>Requires WooCommerce Order Attribution and high-performance order storage. The endpoint returns counts only, not order IDs, values, emails or other customer details. Keep it off until your consent and shop settings have been reviewed. It works independently of newsletter signup.</p>
+        <h2>4. Make it your own</h2>
         <p><label for="dtr-cloud-label">Link wording</label><br><input id="dtr-cloud-label" name="<?php echo esc_attr(self::OPTION); ?>[label]" class="regular-text" maxlength="100" value="<?php echo esc_attr($v['label']); ?>"></p>
         <?php submit_button('Save newsletter setup'); ?>
         </form><p>Customers choose their own interests and confirm by email on the Studio signup page. A purchase does not subscribe anybody. Test the footer and an order on staging before enabling on a live store.</p></div>
         <?php
+    }
+
+    public static function report_route() {
+        register_rest_route('wc/v3', '/dtr-studio-attribution', array(
+            'methods' => 'GET', 'permission_callback' => array(__CLASS__, 'report_permission'),
+            'callback' => array(__CLASS__, 'report')
+        ));
+    }
+
+    public static function report_permission() {
+        return is_ssl() && self::settings()['reports'] && is_user_logged_in() && current_user_can('view_woocommerce_reports');
+    }
+
+    public static function report_ready() {
+        return function_exists('wc_get_orders')
+            && class_exists('Automattic\\WooCommerce\\Utilities\\FeaturesUtil')
+            && \Automattic\WooCommerce\Utilities\FeaturesUtil::feature_is_enabled('order_attribution')
+            && class_exists('Automattic\\WooCommerce\\Utilities\\OrderUtil')
+            && \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
+    }
+
+    public static function paid_count($start, $end, $tag, $source) {
+        $sources = array('facebook', 'instagram', 'tiktok');
+        try {
+            $r = wc_get_orders(array(
+                'type' => 'shop_order', 'status' => array('wc-processing', 'wc-completed'),
+                'date_paid' => $start->getTimestamp() . '...' . ($end->getTimestamp() - 1),
+                'return' => 'ids', 'limit' => 1, 'paginate' => true,
+                'meta_query' => array('relation' => 'AND',
+                    array('key' => '_wc_order_attribution_utm_campaign', 'value' => $tag, 'compare' => '='),
+                    array('key' => '_wc_order_attribution_utm_medium', 'value' => 'social', 'compare' => '='),
+                    array('key' => '_wc_order_attribution_utm_source', 'value' => $source === 'all' ? $sources : $source, 'compare' => $source === 'all' ? 'IN' : '=')
+                )
+            ));
+            $total = is_object($r) ? ($r->total ?? null) : null;
+            return (is_int($total) || is_string($total) && preg_match('/^[0-9]+$/D', $total)) && $total >= 0 && $total <= 1000000000 ? (int) $total : null;
+        } catch (Throwable $ex) { return null; }
+    }
+
+    public static function report($request) {
+        if (!self::report_permission()) return new WP_Error('studio_report_denied', 'Reports are disabled or unavailable to this account.', array('status' => 403));
+        $tag = $request->get_param('tag'); $source = $request->get_param('source'); $days = $request->get_param('days');
+        if (!is_string($tag) || !preg_match('/^dtrms-[a-f0-9]{32}$/D', $tag) || !is_string($source) || !in_array($source, array('all','facebook','instagram','tiktok'), true) || !is_string($days) || !in_array($days, array('7','30'), true)) return new WP_Error('studio_report_input', 'Choose a valid campaign tag, period and platform.', array('status' => 400));
+        if (!self::report_ready()) return new WP_Error('studio_report_unavailable', 'Enable WooCommerce Order Attribution and HPOS after reviewing consent and your shop setup.', array('status' => 409));
+        $now = current_datetime(); $end = $now->setTime(0,0,0); $from = $end->modify('-' . (int) $days . ' days'); $before = $from->modify('-' . (int) $days . ' days');
+        $current = self::paid_count($from, $end, $tag, $source); $previous = self::paid_count($before, $from, $tag, $source);
+        if ($current === null || $previous === null) return new WP_Error('studio_report_failed', 'The shop could not verify both counts.', array('status' => 503));
+        $response = rest_ensure_response(array('tag'=>$tag,'source'=>$source,'days'=>(int)$days,'from'=>$from->format('Y-m-d'),'to'=>$end->modify('-1 day')->format('Y-m-d'),'previousFrom'=>$before->format('Y-m-d'),'previousTo'=>$from->modify('-1 day')->format('Y-m-d'),'paidOrders'=>$current,'previousPaidOrders'=>$previous,'timezone'=>$now->getTimezone()->getName(),'checkedAt'=>$now->format(DATE_ATOM)));
+        $response->header('Cache-Control','private, no-store, max-age=0');
+        return $response;
     }
 
     private static function render() {

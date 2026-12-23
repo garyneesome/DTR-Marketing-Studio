@@ -555,7 +555,7 @@ test('private WooCommerce keys are encrypted and scoped; catalogue, variations a
  h.env.STUDIO_PUBLIC_WEBSITE_HOSTS='cafe.example.test,gardencentre.example.test';
  const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
  const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
- const state={revision:0,brand:'Woo Cafe',sourceWebsite:'https://cafe.example.test/',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[]};
+ const state={revision:0,brand:'Woo Cafe',sourceWebsite:'https://cafe.example.test/',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[{id:'cake',name:'Cake promotion',businessType:'Coffee shop',businessBrand:'Woo Cafe',link:'https://cafe.example.test/product/cake/',drafts:[]},{id:'unsafe',name:'Other destination',businessType:'Coffee shop',businessBrand:'Woo Cafe',link:'https://other.example.test/',drafts:[]}]};
  const save=(jwt,s,v)=>post(jwt,'dtrms_save',{nonce:s.nonce,state:JSON.stringify(v)});
  assert.equal((await save(a,sa,state)).status,200);assert.equal((await save(b,sb,state)).status,200);
  const scope=(await mailScope(sa.user,state)).key,otherScope=(await mailScope(sb.user,state)).key;
@@ -578,6 +578,15 @@ test('private WooCommerce keys are encrypted and scoped; catalogue, variations a
  result=(await(await get('woo_variations',{id:'12'})).json()).data;assert.equal(result.variations.length,2);assert.equal(result.variations[1].stock,'outofstock');
  assert.equal((await get('woo_variations',{id:'11'})).status,502);
  result=(await(await get('woo_sales')).json()).data;assert.equal(result.gross,'102.00');assert.equal(result.orders,3);assert.equal(result.currency,null);assert.doesNotMatch(JSON.stringify(result),/customer_email|example.test/);
+ const campaigns=(await(await get('woo_tracking_list')).json()).data.campaigns;
+ assert.equal(campaigns.find(c=>c.id==='cake').destination,'https://cafe.example.test/product/cake/');assert.equal(campaigns.find(c=>c.id==='unsafe').destination,'');
+ const tracking=extra=>get('woo_tracking_report',{campaign:'cake',source:'all',days:'7',...extra});
+ const report=(await(await tracking({})).json()).data;assert.equal(report.report.paidOrders,3);assert.equal(report.report.previousPaidOrders,1);assert.doesNotMatch(JSON.stringify(report),/customer_email|must-not-return/);
+ const tag=new URL(report.links.facebook).searchParams.get('utm_campaign');assert.match(tag,/^dtrms-[a-f0-9]{32}$/);assert.equal(new URL(report.links.instagram).searchParams.get('utm_source'),'instagram');
+ assert.equal((await tracking({campaign:'unsafe'})).status,409);assert.equal((await tracking({campaign:'missing'})).status,409);
+ const instagram=(await(await tracking({source:'instagram',days:'30'})).json()).data;assert.equal(instagram.report.paidOrders,1);assert.equal(new URL(instagram.links.tiktok).searchParams.get('utm_campaign'),tag);
+ h.behavior.wooTrackingWrongTag=true;assert.equal((await(await tracking({})).json()).data.report,null);h.behavior.wooTrackingWrongTag=false;
+ h.behavior.wooTrackingUnavailable=true;assert.equal((await(await tracking({})).json()).data.report,null);h.behavior.wooTrackingUnavailable=false;
  const other=(await(await post(b,'woo_status',{scope:otherScope,nonce:sb.nonce})).json()).data;assert.equal(other.connected,false);
  h.sqlite.prepare('INSERT INTO woo_connections(user_id,scope,home,encrypted,verified_at) VALUES(?,?,?,?,?)').run(sb.user,otherScope,row.home,row.encrypted,row.verified_at);
  assert.equal((await post(b,'woo_products',{scope:otherScope,nonce:sb.nonce,version:'1'})).status,503);

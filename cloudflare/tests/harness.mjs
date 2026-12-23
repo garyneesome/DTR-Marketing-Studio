@@ -79,6 +79,11 @@ export async function harness(){
   if(path==='products/12')return Response.json(hidden);
   if(path==='products/1'||path==='products/6'){const id=Number(path.split('/')[1]);return Response.json({...visible,id,name:'Fixture product page '+id,permalink:u.origin+'/product/fixture-'+id+'/'});}
   if(path==='products/12/variations')return Response.json([{id:21,status:'publish',stock_status:'instock',purchasable:true,price:'15.00',attributes:[{name:'Size',option:'Small'}]},{id:22,status:'publish',stock_status:'outofstock',purchasable:false,price:'15.00',attributes:[{name:'Size',option:'Large'}]},{id:23,status:'private',price:'1'}],{headers:{'X-WP-TotalPages':'1'}});
+  if(path==='dtr-studio-attribution'){
+   if(behavior.wooTrackingUnavailable)return Response.json({message:'Unavailable'},{status:409});
+   const days=Number(u.searchParams.get('days')),tag=u.searchParams.get('tag'),source=u.searchParams.get('source'),day=new Date().toISOString().slice(0,10),offset=n=>new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
+   return Response.json({tag:behavior.wooTrackingWrongTag?'dtrms-'+'0'.repeat(32):tag,source,days,from:offset(-days),to:offset(-1),previousFrom:offset(-days*2),previousTo:offset(-days-1),paidOrders:source==='all'?3:1,previousPaidOrders:1,timezone:'Europe/London',checkedAt:new Date().toISOString(),customer_email:'must-not-return@example.test'});
+  }
   if(path==='reports/sales'){const prior=u.searchParams.get('date_min')===new Date(Date.now()-14*86400000).toISOString().slice(0,10);return Response.json(prior&&behavior.wooPreviousMissing?[]:[{total_sales:prior?'70.00':'102.00',net_sales:prior?'50.00':'80.00',total_orders:prior?2:3,total_items:prior?3:5,customer_email:'must-not-return@example.test'}]);}
   if(path==='reports/top_sellers')return Response.json([{title:'Fixture product page 6',product_id:6,quantity:9,customer_email:'private@example.test'},{title:'Hidden variable item',product_id:12,quantity:5},{title:'Fixture product page 1',product_id:1,quantity:3},{title:'Duplicate',product_id:6,quantity:2}]);
   return Response.json({message:'Fixture not found'},{status:404});

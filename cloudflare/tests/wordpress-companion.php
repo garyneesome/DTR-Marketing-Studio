@@ -16,6 +16,19 @@ function is_feed() { return false; }
 function is_404() { return false; }
 function is_checkout() { return $GLOBALS['checkout']; }
 function is_order_received_page() { return $GLOBALS['received']; }
+function is_ssl() { return true; }
+function is_user_logged_in() { return $GLOBALS['logged_in'] ?? false; }
+function current_user_can($cap) { return $cap==='view_woocommerce_reports' && ($GLOBALS['can_report'] ?? false); }
+function current_datetime() { return new DateTimeImmutable('2026-12-23 15:00:00',new DateTimeZone('Europe/London')); }
+function wc_get_orders($args) { $GLOBALS['query_args'][]=$args; return (object)array('total'=>2,'orders'=>array(1234)); }
+class WooFeatures { static function feature_is_enabled($name) { return $name==='order_attribution'; } }
+class WooOrderUtil { static function custom_orders_table_usage_is_enabled() { return true; } }
+class_alias('WooFeatures','Automattic\\WooCommerce\\Utilities\\FeaturesUtil');
+class_alias('WooOrderUtil','Automattic\\WooCommerce\\Utilities\\OrderUtil');
+class WP_Error { public $code; function __construct($code,$message,$data) { $this->code=$code; } }
+class FixtureResponse { public $data; public $headers=array(); function __construct($data){$this->data=$data;} function header($name,$value){$this->headers[$name]=$value;} }
+function rest_ensure_response($data){return new FixtureResponse($data);}
+class FixtureRequest { private $params; function __construct($params){$this->params=$params;}function get_param($key){return $this->params[$key]??null;} }
 function wc_get_order($id) { return $id ? new class { function has_status($statuses) { return in_array($GLOBALS['orderstatus'],$statuses,true); } } : false; }
 function add_shortcode($tag,$cb) { $GLOBALS['shortcode'] = $tag; }
 function check($value,$message) { if (!$value) throw new RuntimeException($message); }
@@ -38,4 +51,12 @@ reset_view();check(strpos(render('footer'),$link)!==false,'automatic footer');
 $settings=DTR_Cloud_Signup::sanitize(array_merge($input,array('link'=>'https://other.example.test/subscribe/'.str_repeat('b',64))));reset_view();check(DTR_Cloud_Signup::shortcode_html()==='','changed link needs fresh confirmation');
 $settings=DTR_Cloud_Signup::sanitize(array_merge($input,array('link'=>'')));check(!$settings['confirmed'],'clear link disables');
 check(isset($actions['woocommerce_thankyou'],$actions['wp_footer']),'standard hooks registered');
+$request=new FixtureRequest(array('tag'=>'dtrms-'.str_repeat('c',32),'source'=>'instagram','days'=>'7'));
+check(!DTR_Cloud_Signup::report_permission(),'disabled report endpoint');
+$settings['reports']=true;$logged_in=true;check(!DTR_Cloud_Signup::report_permission(),'no reporting capability');
+$can_report=true;check(DTR_Cloud_Signup::report_permission(),'authorised report user');
+$r=DTR_Cloud_Signup::report($request);check($r instanceof FixtureResponse,'aggregate response');
+check($r->data['paidOrders']===2&&$r->data['previousPaidOrders']===2&&$r->data['from']==='2026-12-16'&&$r->data['to']==='2026-12-22','equal complete periods');check(!isset($r->data['orders'])&&$r->headers['Cache-Control']==='private, no-store, max-age=0','private aggregates only');
+check(count($query_args)===2&&$query_args[0]['return']==='ids'&&$query_args[0]['limit']===1&&$query_args[0]['meta_query'][2]['value']==='social'&&$query_args[0]['meta_query'][3]['value']==='instagram','exact matching metadata');
+check(DTR_Cloud_Signup::report(new FixtureRequest(array('tag'=>'anything','source'=>'all','days'=>'7'))) instanceof WP_Error,'reject arbitrary tag');
 echo "WordPress companion contract fixtures passed.\n";

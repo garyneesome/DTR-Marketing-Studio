@@ -1,4 +1,5 @@
 import M from '../../assets/model.js';
+import {digest} from './auth.mjs';
 import {mailScope} from './mail.mjs';
 import {websiteHome,checkPublicProduct} from './website.mjs';
 import {credentialReady} from './buffer.mjs';
@@ -22,7 +23,7 @@ const reportFields='total_sales,net_sales,total_orders,total_items';
 async function read(env,uid,home,credentials,path,params,fetcher){
  // The only permitted paths are bounded read operations. Never return raw
  // REST bodies or errors, use query-string credentials or follow redirects.
- if(!/^(?:products(?:\/[1-9]\d{0,14}(?:\/variations)?)?|reports\/(?:sales|top_sellers))$/.test(path))return error('Unsupported shop operation.');
+ if(!/^(?:products(?:\/[1-9]\d{0,14}(?:\/variations)?)?|reports\/(?:sales|top_sellers)|dtr-studio-attribution)$/.test(path))return error('Unsupported shop operation.');
  if(!await quota(env,uid))return error('Daily private shop read limit reached. Try tomorrow.',429);
  const u=new URL('wp-json/wc/v3/'+path,home);for(const [k,v] of Object.entries(params))u.searchParams.set(k,String(v));
  let r;try{r=await fetcher(u.href,{method:'GET',redirect:'error',credentials:'omit',cache:'no-store',headers:{Accept:'application/json',Authorization:'Basic '+btoa(credentials)},signal:AbortSignal.timeout(10000)});}catch{return error('The shop could not be reached securely.',502);}
@@ -139,6 +140,21 @@ export async function runWooReports(env,fetcher,websiteFetch,at=new Date()){
   await env.DB.prepare("UPDATE woo_report_preferences SET last_result='failed' WHERE user_id=? AND scope=? AND generation=? AND connection_version=? AND last_attempt_at=? AND last_result='running'").bind(pref.user_id,pref.scope,pref.generation,pref.connection_version,attempt).run();
  }
 }
+const platforms=['facebook','instagram','tiktok'];
+function trackingDestination(link,home){
+ try{
+  const u=new URL(link),base=new URL(home);
+  if(u.protocol!=='https:'||u.origin!==base.origin||u.username||u.password||u.search||u.hash||!u.pathname.startsWith(base.pathname)||!/^\/(?:[a-zA-Z0-9_-]+\/?)*$/.test(u.pathname)||/(?:^|\/)(?:wp-admin|wp-json|wp-login|checkout|cart|my-account)(?:\/|$)/i.test(u.pathname))return '';
+  return u.href;
+ }catch{return '';}
+}
+function trackingCampaigns(c){return M.businessCampaignGroups(c.state).active.filter(x=>typeof x.id==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(x.id)).slice().reverse().slice(0,100).map(x=>({id:x.id,name:str(x.name,120),destination:trackingDestination(x.link,c.home)}));}
+function reportShape(v,tag,source,days){
+ if(!v||v.tag!==tag||v.source!==source||v.days!==days||count(v.paidOrders)===null||v.paidOrders>1000000000||count(v.previousPaidOrders)===null||v.previousPaidOrders>1000000000)return null;
+ const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&M.offsetDate(x,0)===x;
+ if(![v.from,v.to,v.previousFrom,v.previousTo].every(date)||M.offsetDate(v.from,days-1)!==v.to||M.offsetDate(v.previousFrom,days-1)!==v.previousTo||M.offsetDate(v.previousTo,1)!==v.from||typeof v.timezone!=='string'||v.timezone.length>100||typeof v.checkedAt!=='string'||!Number.isFinite(Date.parse(v.checkedAt)))return null;
+ return {days,from:v.from,to:v.to,previousFrom:v.previousFrom,previousTo:v.previousTo,paidOrders:v.paidOrders,previousPaidOrders:v.previousPaidOrders,timezone:v.timezone,checkedAt:v.checkedAt};
+}
 export async function wooAction(env,uid,data,fetcher){
  const c=await context(env,uid),scope=c.scope?.key,action=data.get('action');
  if(!scope||data.get('scope')!==scope)return error('Your business workspace changed. Reopen Shop intelligence.',409);
@@ -173,6 +189,19 @@ export async function wooAction(env,uid,data,fetcher){
  }
  if(!row?.encrypted||row.home!==c.home||String(row.version)!==data.get('version'))return error('Connect or reopen the current business shop first.',409);
  let key;try{key=await open(env,row);}catch{return error('Stored connection could not be unlocked. Reconnect using the correct key.',503);}
+ if(action==='woo_tracking_list')return result({campaigns:trackingCampaigns(c)});
+ if(action==='woo_tracking_report'){
+  const id=data.get('campaign'),source=data.get('source')||'all',days=Number(data.get('days')||7);
+  if(!['all',...platforms].includes(source)||![7,30].includes(days))return error('Choose a platform and 7 or 30 complete dates.');
+  const candidates=trackingCampaigns(c).filter(x=>x.id===id);
+  if(candidates.length!==1||!candidates[0].destination)return error('Choose a saved campaign in this business with an untagged public link to the connected shop.',409);
+  const selected=candidates[0],tag='dtrms-'+(await digest(enc.encode(JSON.stringify(['cloud-shop-tracking-v1',uid,scope,id])))).slice(0,32),links={};
+  for(const platform of platforms){const u=new URL(selected.destination);u.searchParams.set('utm_source',platform);u.searchParams.set('utm_medium','social');u.searchParams.set('utm_campaign',tag);links[platform]=u.href;}
+  const r=await read(env,uid,c.home,key,'dtr-studio-attribution',{tag,source,days},fetcher);
+  if(!await stillCurrent(env,uid,c,row)||(await context(env,uid)).stored?.revision!==c.stored.revision)return error('Shop connection or workspace changed. Reopen the report.',409);
+  const report=r.status?null:reportShape(r.data.body,tag,source,days);
+  return result({campaign:selected,source,links,report,reason:report?'':r.status===403?'Verify the shop reporting permission and enable reports on the companion.':r.status===429?'Daily read limit reached. Try tomorrow.':'Install/update the WordPress companion, enable its aggregate reports and verify WooCommerce Order Attribution and HPOS. Counts were not verified.'});
+ }
  if(action==='woo_products'){
   const query=str(data.get('query'),101),page=Number(data.get('page')||1),visibility=data.get('visibility')||'visible';
   if(query.length>100||!Number.isSafeInteger(page)||page<1||page>100||!['visible','hidden','all'].includes(visibility))return error('Choose a valid search and page.');

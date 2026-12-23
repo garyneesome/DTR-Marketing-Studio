@@ -375,6 +375,13 @@ try{
  await page.getByRole('button',{name:/^Weekly sales totals/}).click();
  await page.getByRole('heading',{name:'Shop-wide sales',exact:true}).waitFor();
  await page.getByRole('heading',{name:'102.00',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Shop home',exact:true}).click();
+ await page.getByRole('button',{name:/^Campaign orders/}).click();
+ await page.getByLabel('Campaign',{exact:true}).selectOption(stockCampaign.id);
+ await page.getByRole('button',{name:'Check campaign orders'}).click();
+ await page.getByText('Matched paid orders',{exact:true}).waitFor();
+ assert.match(await page.getByLabel('facebook link',{exact:true}).inputValue(),/utm_campaign=dtrms-[a-f0-9]{32}/);
+
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.ok(app.wooCalls.every(c=>c.authorized&&c.method==='GET'&&!/\/orders|\/customers|consumer_key|consumer_secret/.test(c.url)));
 
