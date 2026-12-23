@@ -138,7 +138,7 @@ export async function publicMail(req,env,fetcher,readForm){
    if(!row||row.consumed||Date.parse(row.expires_at)<=Date.now()||!(await connection(env,row.user_id,row.scope))?.signup_enabled||await env.DB.prepare('SELECT email FROM mail_suppressions WHERE user_id=? AND scope=? AND email=?').bind(row.user_id,row.scope,row.email).first())return publicPage('Link unavailable','<p>Request a fresh signup link from the business if needed.</p>',404);
    if(!isPost)return publicPage('Confirm subscription','<p>Confirm that you want to receive marketing emails from this business.</p><form method="post"><button name="confirm" value="yes">Confirm subscription</button></form>');
    const form=await readForm(req,32000);if(req.headers.get('origin')!==url.origin||form.get('confirm')!=='yes')return publicPage('Confirmation required','<p>Use the confirmation button.</p>',400);
-   const r=await env.DB.prepare('UPDATE mail_pending SET consumed=1 WHERE token_hash=? AND consumed=0 AND expires_at>?').bind(row.token_hash,now()).run();
+   const r=await env.DB.prepare('UPDATE mail_pending SET consumed=1 WHERE token_hash=? AND consumed=0 AND expires_at>? AND NOT EXISTS(SELECT 1 FROM mail_suppressions s WHERE s.user_id=mail_pending.user_id AND s.scope=mail_pending.scope AND s.email=mail_pending.email)').bind(row.token_hash,now()).run();
    return r.meta.changes===1?publicPage('Subscription confirmed','<p>Thank you. You can unsubscribe at any time.</p>'):publicPage('Link unavailable','<p>This link was already used or expired.</p>',409);
   }
   if(type!=='subscribe'||!publicReady(env))return publicPage('Signup unavailable','<p>This signup page is not enabled.</p>',404);

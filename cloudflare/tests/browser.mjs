@@ -509,6 +509,28 @@ try{
  assert.ok(restored.campaigns.some(c=>c.drafts.some(d=>d.videoId&&d.videoApproved===false)));
  assert.ok(restored.campaigns.every(c=>c.drafts.every(d=>!d.approved&&!d.packageDate)));
  assert.equal(app.sqlite.prepare("SELECT COUNT(*) AS count FROM workspaces").get().count,3);
+ // Import the exact WordPress CSV format into the restored fictional business.
+ await target.goto(app.origin+'/mail');
+ await target.locator('[data-action="subscribers"]').click();
+ await target.getByRole('button',{name:'Import or reconcile WordPress list'}).click();
+ await target.getByRole('heading',{name:'Import subscribers for Fixture Garden Centre'}).waitFor();
+ const wording='I agree to receive marketing emails from Fixture Garden Centre about my selected topics. I can unsubscribe at any time.';
+ const importCSV=[['Email','First name','Status','Topics','Source','Requested UTC','Confirmed UTC','Withdrawn UTC','Consent wording'],['garden-active@example.test','Fixture','active','Plants','signup','2026-12-01 10:00:00','2026-12-01 10:05:00','',wording],['garden-optout@example.test','','unsubscribed','Plants','signup','2026-12-01 10:00:00','2026-12-01 10:05:00','2026-12-02 11:00:00',wording]].map(r=>r.map(v=>'"'+v+'"').join(',')).join('\r\n');
+ await target.locator('#migration-preview input[type=file]').setInputFiles({name:'dtr-newsletter.csv',mimeType:'text/csv',buffer:Buffer.from(importCSV)});
+ await target.getByLabel('Confirm the original business name').fill('Fixture Garden Centre');
+ await target.locator('#migration-preview [name=same]').check();
+ await target.getByRole('button',{name:'Review subscriber import'}).click();
+ await target.getByText('1 confirmed new subscribers',{exact:true}).waitFor();
+ await target.getByText('1 opt-out or blocked records',{exact:true}).waitFor();
+ await target.locator('#migration-apply [name=confirm]').check();
+ await target.getByRole('button',{name:'Import reviewed subscribers'}).click();
+ await target.getByText('Sending held',{exact:true}).waitFor();
+ await target.getByRole('button',{name:'Review sending handover'}).click();
+ await target.getByLabel('Confirm business name').fill('Fixture Garden Centre');
+ await target.locator('#migration-release [name=confirm]').check();
+ await target.getByRole('button',{name:'Confirm reconciled list'}).click();
+ await target.getByText(/Reconciliation current until/).waitFor();
+ assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.deepEqual(errors,[]);
  console.log('Cloudflare mobile setup, encrypted Buffer discovery, real API saves, R2 artwork, Dex drafts, simulated image and Story scheduling, receipt persistence, reload and owner isolation passed.');
 }catch(error){console.error(error);throw error;}finally{await browser.close();await app.close();}

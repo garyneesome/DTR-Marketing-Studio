@@ -745,3 +745,58 @@ test('portable backup includes exact images and AV, rejects tampering, and resto
  const state=JSON.parse(h.sqlite.prepare('SELECT body FROM workspaces WHERE user_id=?').get(sb.user).body),d=state.campaigns[0].drafts[0];assert.equal(d.audioId,audioId);assert.equal(d.imageId,imageId);assert.equal(d.approved,false);assert.equal(d.videoApproved,false);assert.equal(d.packageDate,undefined);assert.equal(state.mediaFavourites[0].id,audioId);
  assert.equal(h.bufferCalls.length,0);assert.equal(h.mailCalls.length,0);h.sqlite.close();
 });
+
+test('WordPress subscriber migration keeps same-business consent, suppression and late opt-outs, and holds newsletters',async()=>{
+ const {mailScope}=await import('../src/mail.mjs'),{migrationOpen}=await import('../src/mail-migration.mjs'),h=await harness(),a=await token('migration-mail-owner'),b=await token('migration-mail-other');
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const state={revision:0,brand:'Dark Trooper Recordings',businessProfile:{id:'dtr'},campaigns:[]};await post(a,'dtrms_save',{nonce:sa.nonce,state:JSON.stringify(state)});await post(b,'dtrms_save',{nonce:sb.nonce,state:JSON.stringify(state)});
+ const scope=(await mailScope(sa.user,state)).key,other=(await mailScope(sb.user,state)).key;
+ const call=(action,data={})=>post(a,action,{nonce:sa.nonce,scope,...data}),brand=state.brand;
+ const header=['Email','First name','Status','Topics','Source','Requested UTC','Confirmed UTC','Withdrawn UTC','Consent wording'];
+ const wording='I agree to receive marketing emails from Dark Trooper Recordings about my selected topics. I can unsubscribe at any time.';
+ const record=(email,status='active',text=wording,withdrawn='')=>[email,'Fixture','music','music','signup','2026-12-01 12:00:00',status==='pending'?'':'2026-12-01 12:04:00',withdrawn,text].map((v,i)=>i===2?status:v);
+ const toCSV=rows=>[header,...rows].map(r=>r.map(v=>'"'+v.replace(/"/g,'""')+'"').join(',')).join('\r\n');
+ const rows=[record('valid@example.test'),record('withdrawn@example.test'),record('withdrawn@example.test','unsubscribed',wording,'2026-12-02 12:00:00'),record('blocked@example.test','blocked'),record('pending@example.test','pending'),record('other@example.test','active','I agree to receive marketing emails from Independent Studio about my selected topics. I can unsubscribe at any time.'),record('invalid','active')];
+ const csv=toCSV(rows),preview=(await(await call('mail_migration_preview',{brand,csv})).json()).data;assert.equal(preview.stats.eligible,1);assert.equal(preview.stats.suppressed,2);assert.equal(preview.stats.uncertain,1);assert.equal(preview.stats.mismatch,1);assert.equal(preview.stats.invalid,1);assert.equal(preview.stats.duplicates,1);
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM mail_subscribers').get().n,0);
+ assert.equal((await call('mail_migration_apply',{brand:'Independent Studio',csv,review:preview.review,confirm:'yes'})).status,400);
+ assert.equal((await call('mail_migration_apply',{brand,csv,review:preview.review,confirm:'no'})).status,409);
+ // A new contact invalidates the earlier review. No partial write.
+ await call('mail_confirm_contact',{email:'existing@example.test',source:'Original verified sign-up',consent:'yes'});
+ assert.equal((await call('mail_migration_apply',{brand,csv,review:preview.review,confirm:'yes'})).status,409);
+ async function apply(text){const p=(await(await call('mail_migration_preview',{brand,csv:text})).json()).data;const r=await call('mail_migration_apply',{brand,csv:text,review:p.review,confirm:'yes'});assert.equal(r.status,200,await r.clone().text());return p;}
+ await apply(csv);
+ const subs=()=>h.sqlite.prepare('SELECT email,status,consent_at,consent_source,name FROM mail_subscribers WHERE scope=? ORDER BY email').all(scope);
+ assert.deepEqual(subs().map(x=>[x.email,x.status]),[['blocked@example.test','unsubscribed'],['existing@example.test','active'],['valid@example.test','active'],['withdrawn@example.test','unsubscribed']]);
+ assert.equal(subs().find(x=>x.email==='valid@example.test').consent_at,'2026-12-01T12:04:00.000Z');assert.match(subs().find(x=>x.email==='valid@example.test').consent_source,/Dark Trooper Recordings/);
+ assert.equal(subs().find(x=>x.email==='blocked@example.test').name,'');
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM mail_migration_jobs').get().n,0);
+ assert.equal(await migrationOpen(h.env,sa.user,scope),false);
+ const draft=(await(await call('mail_save_draft',{subject:'Fixture',body:'Test only'})).json()).data.draft;
+ const queuedReview=(await(await call('mail_queue_review',{id:draft.id})).json()).data;assert.equal(queuedReview.migrationBlocked,true);assert.equal(queuedReview.ready,false);
+ assert.equal((await call('mail_migration_release',{brand,confirm:'yes'})).status,200);assert.equal(await migrationOpen(h.env,sa.user,scope),true);
+ assert.equal(await migrationOpen(h.env,sb.user,other),true);
+ // An in-flight recipient prevents the entire migration transaction.
+ const qid=crypto.randomUUID(),rev=h.sqlite.prepare('SELECT revision FROM mail_audience_revision WHERE user_id=? AND scope=?').get(sa.user,scope).revision;
+ h.sqlite.prepare("INSERT INTO mail_campaigns(id,user_id,scope,draft_id,draft_revision,config_version,audience_revision,expected_count,interest,body,contact_address,due_at,created_at,state) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'queued')").run(qid,sa.user,scope,draft.id,1,1,rev,2,'',JSON.stringify({subject:'Fixture'}),'Fixture address',new Date().toISOString(),new Date().toISOString());
+ h.sqlite.prepare("UPDATE mail_recipients SET status='sending' WHERE campaign_id=? AND email='valid@example.test'").run(qid);
+ const pending=(await(await call('mail_migration_preview',{brand,csv})).json()).data;
+ assert.equal((await call('mail_migration_apply',{brand,csv,review:pending.review,confirm:'yes'})).status,409);
+ assert.equal(await migrationOpen(h.env,sa.user,scope),true);
+ h.sqlite.prepare("UPDATE mail_recipients SET status='pending' WHERE campaign_id=?").run(qid);
+ // An opt-out from a forwarded old newsletter is reconciled in a fresh export.
+ await apply(toCSV([record('valid@example.test','unsubscribed',wording,'2026-12-03 12:00:00')]));
+ assert.equal(subs().find(x=>x.email==='valid@example.test').status,'unsubscribed');
+ assert.equal(h.sqlite.prepare('SELECT state FROM mail_campaigns WHERE id=?').get(qid).state,'paused');
+ await apply(csv);assert.equal(subs().find(x=>x.email==='valid@example.test').status,'unsubscribed');
+ assert.equal((await call('mail_confirm_contact',{email:'valid@example.test',source:'stale import',consent:'yes'})).status,409);
+ const report=(await(await call('mail_migration_suppressions')).json()).data;assert.match(report.csv,/valid@example.test/);assert.doesNotMatch(report.csv,/existing@example.test/);
+ assert.equal(await migrationOpen(h.env,sa.user,scope),false);
+ assert.equal((await call('mail_migration_release',{brand,confirm:'yes'})).status,200);
+ h.sqlite.prepare("UPDATE mail_migration_state SET reviewed_until='2000-01-01T00:00:00Z'").run();assert.equal(await migrationOpen(h.env,sa.user,scope),false);
+ const otherState={...state,revision:1,brand:'Independent Studio',businessProfile:{id:'music'}};await post(a,'dtrms_save',{nonce:sa.nonce,state:JSON.stringify(otherState)});
+ const scope2=(await mailScope(sa.user,otherState)).key;assert.notEqual(scope,scope2);
+ const isolated=(await(await post(a,'mail_migration_preview',{nonce:sa.nonce,scope:scope2,brand:otherState.brand,csv})).json()).data;assert.equal(isolated.stats.eligible,1);assert.equal(isolated.stats.mismatch,5);assert.equal(h.sqlite.prepare("SELECT COUNT(*) n FROM mail_subscribers WHERE scope=?").get(scope2).n,0);
+ assert.equal(h.mailCalls.length,0);assert.equal(h.bufferCalls.length,0);h.sqlite.close();
+});

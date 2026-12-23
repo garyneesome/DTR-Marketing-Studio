@@ -1,3 +1,4 @@
+import {mailMigration,migrationOpen} from './mail-migration.mjs';
 import M from '../../assets/model.js';
 import { digest } from './auth.mjs';
 const enc=new TextEncoder(),now=()=>new Date().toISOString();
@@ -56,7 +57,7 @@ export async function mailStatus(env,uid,state){
  const test=conn&&draft?await env.DB.prepare('SELECT state FROM mail_tests WHERE user_id=? AND scope=? AND draft_id=? AND draft_revision=? AND config_version=?').bind(uid,scope.key,draft.id,draft.revision,conn.version).first():null;
  const hook=await env.DB.prepare('SELECT verified_at FROM mail_webhooks WHERE user_id=? AND scope=?').bind(uid,scope.key).first();
  const campaign=await env.DB.prepare('SELECT state FROM mail_campaigns WHERE user_id=? AND scope=? ORDER BY created_at DESC LIMIT 1').bind(uid,scope.key).first();
- return {emailBrand:scope.brand,identityMatches:true,signups:env.STUDIO_ENABLE_EMAIL_DELIVERY==='yes'&&conn?.signup_enabled===1,sending:env.STUDIO_ENABLE_EMAIL_DELIVERY==='yes'&&env.STUDIO_ENABLE_NEWSLETTERS==='yes'&&!!env.STUDIO_MAIL_PUBLIC_ORIGIN&&!!env.STUDIO_TURNSTILE_SECRET&&!!env.STUDIO_TURNSTILE_SITE_KEY&&conn?.verified===1&&conn?.signup_enabled===1&&(env.STUDIO_REQUIRE_EMAIL_WEBHOOK!=='yes'||!!hook?.verified_at),deliveryCheck:test?.state==='received'?'receipt-confirmed':test?.state==='accepted'?'accepted':test?.state==='uncertain'?'uncertain':test?.state==='rejected'?'rejected':draft?'not-tested':'no-draft',queueState:campaign?.state||'none'};
+ return {emailBrand:scope.brand,identityMatches:true,signups:env.STUDIO_ENABLE_EMAIL_DELIVERY==='yes'&&conn?.signup_enabled===1,sending:await migrationOpen(env,uid,scope.key)&&env.STUDIO_ENABLE_EMAIL_DELIVERY==='yes'&&env.STUDIO_ENABLE_NEWSLETTERS==='yes'&&!!env.STUDIO_MAIL_PUBLIC_ORIGIN&&!!env.STUDIO_TURNSTILE_SECRET&&!!env.STUDIO_TURNSTILE_SITE_KEY&&conn?.verified===1&&conn?.signup_enabled===1&&(env.STUDIO_REQUIRE_EMAIL_WEBHOOK!=='yes'||!!hook?.verified_at),deliveryCheck:test?.state==='received'?'receipt-confirmed':test?.state==='accepted'?'accepted':test?.state==='uncertain'?'uncertain':test?.state==='rejected'?'rejected':draft?'not-tested':'no-draft',queueState:campaign?.state||'none'};
 }
 export async function mailWeekly(env,uid,state){
  const scope=await mailScope(uid,state);if(!scope)return error('Select a business first.',409);
@@ -70,12 +71,13 @@ export async function mailAction(env,uid,data){
   if(!scope)return error('Complete your business setup before opening Email marketing.',409);
   if(data.get('scope')!==scope.key)return error('Your business workspace has changed. Reload Email marketing before saving.',409);
   const action=data.get('action');
+  if(typeof action==='string'&&action.startsWith('mail_migration_'))return await mailMigration(env,uid,scope,data);
   if(action==='mail_dex_sources')return await dexSources(env,uid,state,data);
   if(action==='mail_home'){
    const {results:drafts}=await env.DB.prepare('SELECT * FROM mail_drafts WHERE user_id=? AND scope=? ORDER BY updated_at DESC LIMIT 50').bind(uid,scope.key).all();
    const {results:subscribers}=await env.DB.prepare('SELECT s.id,s.email,s.name,s.interest,s.consent_source,s.consent_at,s.status,s.withdrawn_at,m.reason suppression FROM mail_subscribers s LEFT JOIN mail_suppressions m ON m.user_id=s.user_id AND m.scope=s.scope AND m.email=s.email WHERE s.user_id=? AND s.scope=? ORDER BY consent_at DESC LIMIT 100').bind(uid,scope.key).all();
    const counts=await env.DB.prepare("SELECT COUNT(*) total,COALESCE(SUM(CASE WHEN status='active' THEN 1 ELSE 0 END),0) active FROM mail_subscribers WHERE user_id=? AND scope=?").bind(uid,scope.key).first();
-   return result({drafts:drafts.map(draftRow),subscribers,counts,sendEnabled:false});
+   return result({drafts:drafts.map(draftRow),subscribers,counts,sendEnabled:false,migrationBlocked:!await migrationOpen(env,uid,scope.key)});
   }
   if(action==='mail_save_draft'){
    const existingId=str(data.get('id'),36),revision=Number(data.get('revision')||0),subject=str(data.get('subject'),180),body=str(data.get('body'),16000),topic=str(data.get('topic'),120),linkRaw=str(data.get('link'),500),link=cleanURL(linkRaw),cta=str(data.get('cta'),100),image=str(data.get('imageId'),64);
@@ -98,7 +100,7 @@ export async function mailAction(env,uid,data){
    if(await env.DB.prepare('SELECT email FROM mail_suppressions WHERE user_id=? AND scope=? AND email=?').bind(uid,scope.key,email).first())return error('This address is suppressed by a delivery event. It cannot be manually re-added.',409);
    if(existing?.status==='unsubscribed')return error('This address unsubscribed. It cannot be re-added manually; wait for a new verified signup.',409);
    if(existing)return error('This address is already on this business list.',409);
-   const r=await env.DB.prepare("INSERT OR IGNORE INTO mail_subscribers(user_id,scope,id,email,name,interest,consent_source,consent_at,status) SELECT ?,?,?,?,?,?,?,?,'active' WHERE (SELECT COUNT(*) FROM mail_subscribers WHERE user_id=? AND scope=?)<5000").bind(uid,scope.key,crypto.randomUUID(),email,name,interest,source,now(),uid,scope.key).run();
+   const r=await env.DB.prepare("INSERT OR IGNORE INTO mail_subscribers(user_id,scope,id,email,name,interest,consent_source,consent_at,status) SELECT ?,?,?,?,?,?,?,?,'active' WHERE (SELECT COUNT(*) FROM mail_subscribers WHERE user_id=? AND scope=?)<5000 AND NOT EXISTS(SELECT 1 FROM mail_suppressions WHERE user_id=? AND scope=? AND email=?)").bind(uid,scope.key,crypto.randomUUID(),email,name,interest,source,now(),uid,scope.key,uid,scope.key,email).run();
    return r.meta.changes===1?result({saved:true}):error('The contact could not be added. Check for an existing record or list limit.',409);
   }
   if(action==='mail_unsubscribe'){

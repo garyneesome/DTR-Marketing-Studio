@@ -1,3 +1,4 @@
+import {migrationOpen} from './mail-migration.mjs';
 import { mailScope } from './mail.mjs';
 import { connection,draftFor,renderMail,resend,unsubscribeLink,origin,publicReady } from './mail-delivery.mjs';
 import { webhookReady } from './mail-webhook.mjs';
@@ -12,12 +13,13 @@ async function review(env,uid,scope,id){
  const draft=await draftFor(env,uid,scope.key,id),conn=await connection(env,uid,scope.key);
  if(!draft)return null;
  const body=JSON.parse(draft.body),interest=body.interest||'';
- const audience=await env.DB.prepare("SELECT COUNT(*) count FROM mail_subscribers WHERE user_id=? AND scope=? AND status='active' AND (?='' OR interest=?)").bind(uid,scope.key,interest,interest).first();
+ const audience=await env.DB.prepare("SELECT COUNT(*) count FROM mail_subscribers s WHERE user_id=? AND scope=? AND status='active' AND (?='' OR interest=?) AND NOT EXISTS(SELECT 1 FROM mail_suppressions m WHERE m.user_id=s.user_id AND m.scope=s.scope AND m.email=s.email)").bind(uid,scope.key,interest,interest).first();
  const version=await env.DB.prepare('SELECT revision FROM mail_audience_revision WHERE user_id=? AND scope=?').bind(uid,scope.key).first();
  const test=conn?await env.DB.prepare('SELECT state FROM mail_tests WHERE user_id=? AND scope=? AND draft_id=? AND draft_revision=? AND config_version=?').bind(uid,scope.key,id,draft.revision,conn.version).first():null;
  const existing=conn?await env.DB.prepare('SELECT id,state FROM mail_campaigns WHERE user_id=? AND scope=? AND draft_id=? AND draft_revision=? AND config_version=?').bind(uid,scope.key,id,draft.revision,conn.version).first():null;
  const hookReady=env.STUDIO_REQUIRE_EMAIL_WEBHOOK!=='yes'||await webhookReady(env,uid,scope.key);
- return {hookReady,draft,conn,body,interest,count:audience.count,audienceRevision:version?.revision||0,testReceived:test?.state==='received',existing,ready:hookReady&&queueEnabled(env)&&conn?.verified===1&&conn?.signup_enabled===1&&test?.state==='received'&&!existing&&audience.count>0&&audience.count<=100};
+ const migrationBlocked=!await migrationOpen(env,uid,scope.key);
+ return {migrationBlocked,hookReady,draft,conn,body,interest,count:audience.count,audienceRevision:version?.revision||0,testReceived:test?.state==='received',existing,ready:!migrationBlocked&&hookReady&&queueEnabled(env)&&conn?.verified===1&&conn?.signup_enabled===1&&test?.state==='received'&&!existing&&audience.count>0&&audience.count<=100};
 }
 export async function queueSummary(env,uid,scope,from='',until=''){
  const {results}=await env.DB.prepare("SELECT c.id,c.state,c.due_at,c.created_at,c.expected_count,c.interest,json_extract(c.body,'$.subject') subject, COALESCE(SUM(CASE WHEN r.status='accepted' THEN 1 ELSE 0 END),0) accepted,COALESCE(SUM(CASE WHEN r.status='rejected' THEN 1 ELSE 0 END),0) failed,COALESCE(SUM(CASE WHEN r.status='uncertain' THEN 1 ELSE 0 END),0) uncertain,COALESCE(SUM(CASE WHEN r.status='skipped' THEN 1 ELSE 0 END),0) skipped,COALESCE(SUM(CASE WHEN r.status IN ('pending','sending') THEN 1 ELSE 0 END),0) pending,COUNT(CASE WHEN r.delivered_at<>'' THEN 1 END) delivered,COUNT(CASE WHEN r.opened_at<>'' THEN 1 END) opened,COUNT(CASE WHEN r.clicked_at<>'' THEN 1 END) clicked,COUNT(CASE WHEN r.bounced_at<>'' THEN 1 END) bounced,COUNT(CASE WHEN r.complained_at<>'' THEN 1 END) complained,COUNT(CASE WHEN r.suppressed_at<>'' THEN 1 END) suppressed FROM mail_campaigns c LEFT JOIN mail_recipients r ON r.campaign_id=c.id WHERE c.user_id=? AND c.scope=? AND (?='' OR substr(c.created_at,1,10)>=?) AND (?='' OR substr(c.created_at,1,10)<?) GROUP BY c.id ORDER BY c.created_at DESC LIMIT 50").bind(uid,scope,from,from,until,until).all();
@@ -31,14 +33,15 @@ export async function queueAction(env,uid,data){
   if(action==='mail_queue_review'||action==='mail_queue_approve'){
    if(!uuid(id))return error('Select a saved newsletter.');
    const p=await review(env,uid,scope,id);if(!p)return error('Saved newsletter not found.',404);
-   if(action==='mail_queue_review')return result({available:queueEnabled(env),ready:p.ready,hookReady:p.hookReady,subject:p.body.subject,interest:p.interest,count:p.count,audienceRevision:p.audienceRevision,draftRevision:p.draft.revision,configVersion:p.conn?.version||0,testReceived:p.testReceived,senderVerified:p.conn?.verified===1,signupEnabled:p.conn?.signup_enabled===1,existing:p.existing||null});
+   if(action==='mail_queue_review')return result({available:queueEnabled(env),ready:p.ready,migrationBlocked:p.migrationBlocked,hookReady:p.hookReady,subject:p.body.subject,interest:p.interest,count:p.count,audienceRevision:p.audienceRevision,draftRevision:p.draft.revision,configVersion:p.conn?.version||0,testReceived:p.testReceived,senderVerified:p.conn?.verified===1,signupEnabled:p.conn?.signup_enabled===1,existing:p.existing||null});
    if(p.count>100)return error('Select an interest with 100 or fewer active subscribers for this preview.',409);
+   if(p.migrationBlocked)return error('Subscriber migration is paused. Reconcile the old list before enabling newsletters.',409);
    if(!p.ready||data.get('confirm')!=='yes')return error('Complete the exact draft inbox test, enable verified signup, and confirm your audience.',409);
    if(Number(data.get('count'))!==p.count||Number(data.get('audienceRevision'))!==p.audienceRevision||Number(data.get('draftRevision'))!==p.draft.revision||Number(data.get('configVersion'))!==p.conn.version)return error('The audience, sender or draft changed. Review the latest version.',409);
    const address=contactAddress(data.get('contactAddress')),rawDue=data.get('due')||'',due=rawDue||now();
    if(address.length<5||rawDue&&(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(rawDue)||!Number.isFinite(Date.parse(rawDue))||Date.parse(rawDue)<Date.now()+60000))return error('Enter your business contact address and a valid future time, or choose next available run.');
    const campaign=crypto.randomUUID();
-   const claim=await env.DB.prepare("INSERT OR IGNORE INTO mail_campaigns(id,user_id,scope,draft_id,draft_revision,config_version,audience_revision,expected_count,interest,body,contact_address,due_at,created_at,state) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,'queued' WHERE COALESCE((SELECT revision FROM mail_audience_revision WHERE user_id=? AND scope=?),0)=? AND EXISTS(SELECT 1 FROM mail_drafts WHERE user_id=? AND scope=? AND id=? AND revision=?) AND EXISTS(SELECT 1 FROM mail_connections WHERE user_id=? AND scope=? AND version=? AND verified=1 AND signup_enabled=1)").bind(campaign,uid,scope.key,id,p.draft.revision,p.conn.version,p.audienceRevision,p.count,p.interest,p.draft.body,address,due,now(),uid,scope.key,p.audienceRevision,uid,scope.key,id,p.draft.revision,uid,scope.key,p.conn.version).run();
+   const claim=await env.DB.prepare("INSERT OR IGNORE INTO mail_campaigns(id,user_id,scope,draft_id,draft_revision,config_version,audience_revision,expected_count,interest,body,contact_address,due_at,created_at,state) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,'queued' WHERE COALESCE((SELECT revision FROM mail_audience_revision WHERE user_id=? AND scope=?),0)=? AND EXISTS(SELECT 1 FROM mail_drafts WHERE user_id=? AND scope=? AND id=? AND revision=?) AND EXISTS(SELECT 1 FROM mail_connections WHERE user_id=? AND scope=? AND version=? AND verified=1 AND signup_enabled=1) AND NOT EXISTS(SELECT 1 FROM mail_migration_state WHERE user_id=? AND scope=? AND (hold=1 OR reviewed_until<=?))").bind(campaign,uid,scope.key,id,p.draft.revision,p.conn.version,p.audienceRevision,p.count,p.interest,p.draft.body,address,due,now(),uid,scope.key,p.audienceRevision,uid,scope.key,id,p.draft.revision,uid,scope.key,p.conn.version,uid,scope.key,now()).run();
    return claim.meta.changes===1?result({queued:true,id:campaign,count:p.count}):error('This exact draft is already queued, or its audience or sender changed.',409);
   }
   if(!uuid(id))return error('Choose a scheduled newsletter.');
@@ -54,6 +57,7 @@ export async function queueAction(env,uid,data){
    await env.DB.prepare("UPDATE mail_recipients SET status='skipped' WHERE campaign_id=? AND status='pending' AND EXISTS(SELECT 1 FROM mail_campaigns WHERE id=? AND state='cancelled')").bind(id,id).run();return result({saved:true});
   }
   if(action==='mail_queue_resume'){
+   if(!await migrationOpen(env,uid,scope.key))return error('Subscriber migration is paused. Reconcile the old list first.',409);
    const conn=await connection(env,uid,scope.key);if(Date.parse(campaign.due_at)<Date.now()-7*86400000)return error('This campaign is over seven days old. Cancel and review a fresh draft.',409);
    if(!queueEnabled(env)||conn?.version!==campaign.config_version||conn?.verified!==1||conn?.signup_enabled!==1)return error('The original verified sender is no longer configured. Cancel and create a new reviewed campaign.',409);
    const outstanding=await env.DB.prepare("SELECT COUNT(*) count FROM mail_recipients WHERE campaign_id=? AND status='pending'").bind(id).first();if(!outstanding.count)return error('No unsent recipients remain. Review the recorded outcomes or cancel this campaign.',409);
@@ -80,7 +84,7 @@ export async function runMailQueue(env,fetcher){
  const {results:jobs}=await env.DB.prepare("SELECT c.*,r.subscriber_id,r.email,r.consent_at FROM mail_campaigns c JOIN mail_recipients r ON r.campaign_id=c.id WHERE c.state='queued' AND c.due_at<=? AND r.status='pending' AND (r.not_before='' OR r.not_before<=?) ORDER BY c.due_at,c.created_at,r.subscriber_id LIMIT 3").bind(now(),now()).all();
  for(const c of jobs){
   const conn=await connection(env,c.user_id,c.scope);
-  if(!conn||conn.version!==c.config_version||conn.verified!==1||conn.signup_enabled!==1||env.STUDIO_REQUIRE_EMAIL_WEBHOOK==='yes'&&!await webhookReady(env,c.user_id,c.scope)){await pause(env,c.id);continue;}
+  if(!await migrationOpen(env,c.user_id,c.scope)||!conn||conn.version!==c.config_version||conn.verified!==1||conn.signup_enabled!==1||env.STUDIO_REQUIRE_EMAIL_WEBHOOK==='yes'&&!await webhookReady(env,c.user_id,c.scope)){await pause(env,c.id);continue;}
   // State/consent rechecked immediately before dispatch too. No network send
   // can be undone once started, so an unsubscribe during in-flight delivery
   // is honoured for every subsequent recipient/campaign.
@@ -94,7 +98,7 @@ export async function runMailQueue(env,fetcher){
    const payload={...await renderMail(env,c.user_id,{body:c.body},conn,{unsubscribe,subscribe,contactAddress:c.contact_address}),to:[c.email],tags:[{name:'studio_scope',value:c.scope},{name:'studio_ref',value:sendRef}]};
    const latest=await connection(env,c.user_id,c.scope),state=await env.DB.prepare('SELECT state FROM mail_campaigns WHERE id=?').bind(c.id).first();
    if(!await liveConsent(env,c,c)||state?.state==='cancelled'){await setRecipient(env,c.id,c.subscriber_id,'skipped');await finish(env,c.id);continue;}
-   if(state?.state!=='queued'||latest?.version!==c.config_version||latest?.verified!==1||latest?.signup_enabled!==1){await setRecipient(env,c.id,c.subscriber_id,'pending');await pause(env,c.id);continue;}
+   if(!await migrationOpen(env,c.user_id,c.scope)||state?.state!=='queued'||latest?.version!==c.config_version||latest?.verified!==1||latest?.signup_enabled!==1){await setRecipient(env,c.id,c.subscriber_id,'pending');await pause(env,c.id);continue;}
    const sent=await resend(env,latest,payload,'studio-campaign-'+sendRef,fetcher);
    if(sent.state==='deferred'){
     const next=new Date();next.setUTCDate(next.getUTCDate()+1);next.setUTCHours(0,0,0,0);
