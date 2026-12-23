@@ -1,7 +1,7 @@
 === DTR Studio Newsletter Signup ===
 Requires at least: 6.4
 Requires PHP: 7.4
-Stable tag: 0.4.0
+Stable tag: 0.5.0
 
 This optional companion adds a public Cloudflare Marketing Studio newsletter signup link to your website. Install separately from the original Marketing Studio plugin. In Settings > Studio newsletter paste the exact signup URL, preview the correct business, confirm it and choose placement.
 

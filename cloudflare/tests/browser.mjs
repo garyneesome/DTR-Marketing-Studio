@@ -598,6 +598,21 @@ try{
  await target.locator('#migration-release [name=confirm]').check();
  await target.getByRole('button',{name:'Confirm reconciled list'}).click();
  await target.getByText(/Reconciliation current until/).waitFor();
+ await target.getByRole('button',{name:'Reconcile latest opt-outs',exact:true}).click();
+ const optout=JSON.stringify({format:'dtr-wordpress-optouts-v1',brand:'Fixture Garden Centre',profile:'custom',source:'https://gardencentre.example.test/',exportedAt:Math.floor(Date.now()/1000),records:[{email:'garden-active@example.test',status:'unsubscribed',withdrawn:0}]});
+ await target.locator('#optout-preview input[type=file]').setInputFiles({name:'optouts.json',mimeType:'application/json',buffer:Buffer.from(optout)});
+ await target.getByRole('button',{name:'Review opt-out snapshot',exact:true}).click();
+ await target.getByRole('heading',{name:'Review latest opt-outs'}).waitFor();
+ await target.locator('#optout-apply [name=confirm]').check();
+ await target.getByRole('button',{name:'Import opt-outs',exact:true}).click();
+ await target.getByText('Sending held',{exact:true}).waitFor();
+ assert.equal(app.sqlite.prepare("SELECT status FROM mail_subscribers WHERE email='garden-active@example.test'").get().status,'unsubscribed');
+ await target.getByRole('button',{name:'Review sending handover'}).click();
+ await target.getByLabel('Confirm business name').fill('Fixture Garden Centre');
+ await target.locator('#migration-release [name=confirm]').check();
+ await target.getByRole('button',{name:'Confirm reconciled list'}).click();
+ await target.getByText(/Reconciliation current until/).waitFor();
+
  assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  // Prepare two upcoming fictional promotions through the real workspace
  // API in the isolated restored account. Selecting a month is read-only.

@@ -42,12 +42,25 @@ function classify(rows,brand){
  const entries=[...map.values()];counts.uncertain=entries.filter(r=>r.status==='uncertain').length;
  return {rows:entries.filter(r=>r.status!=='uncertain'),counts};
 }
+function parseOptouts(raw,scope){
+ if(typeof raw!=='string'||enc.encode(raw).length>1500000)return null;
+ let a;try{a=JSON.parse(raw);}catch{return null;}
+ if(!a||a.format!=='dtr-wordpress-optouts-v1'||normalize(a.brand)!==normalize(scope.brand)||a.profile!==scope.profile.id||!Number.isSafeInteger(a.exportedAt)||a.exportedAt*1000>Date.now()||a.exportedAt*1000<Date.now()-1800000||!Array.isArray(a.records)||a.records.length>5000)return null;
+ let site;try{const u=new URL(a.source);if(u.protocol!=='https:'||u.username||u.password||u.hash||u.search||!u.hostname.includes('.')||u.href.length>350)return null;site=u.href;}catch{return null;}
+ const rows=[],seen=new Set(),at=new Date(a.exportedAt*1000).toISOString();
+ for(const r of a.records){
+  const email=normalize(r?.email);
+  if(!r||email.length>254||!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)||seen.has(email)||!['unsubscribed','blocked'].includes(r.status)||!Number.isSafeInteger(r.withdrawn)||r.withdrawn<0||r.withdrawn>a.exportedAt)return null;
+  seen.add(email);rows.push({id:crypto.randomUUID(),email,status:'suppressed',reason:r.status==='blocked'?'legacy blocked':'legacy unsubscribe',withdrawn:r.withdrawn?new Date(r.withdrawn*1000).toISOString():at});
+ }
+ return {rows,site,at};
+}
 export async function migrationOpen(env,uid,scope){const r=await env.DB.prepare('SELECT hold,reviewed_until FROM mail_migration_state WHERE user_id=? AND scope=?').bind(uid,scope).first();return !r||r.hold===0&&r.reviewed_until>now();}
 const revision=async(env,uid,scope)=> (await env.DB.prepare('SELECT revision FROM mail_audience_revision WHERE user_id=? AND scope=?').bind(uid,scope).first())?.revision||0;
 const csvCell=v=>{let s=String(v??'').replace(/[\r\n\t]/g,' ');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
 export async function mailMigration(env,uid,scope,data){
  const action=data.get('action');
- if(action==='mail_migration_status'){const r=await env.DB.prepare('SELECT hold,imported_at,reviewed_until FROM mail_migration_state WHERE user_id=? AND scope=?').bind(uid,scope.key).first();return result({exists:!!r,blocked:!await migrationOpen(env,uid,scope.key),importedAt:r?.imported_at||'',reviewedUntil:r?.reviewed_until||''});}
+ if(action==='mail_migration_status'){const r=await env.DB.prepare('SELECT hold,imported_at,reviewed_until,snapshot_required,snapshot_at,source_site FROM mail_migration_state WHERE user_id=? AND scope=?').bind(uid,scope.key).first();return result({exists:!!r,blocked:!await migrationOpen(env,uid,scope.key),importedAt:r?.imported_at||'',reviewedUntil:r?.reviewed_until||'',snapshotRequired:r?.snapshot_required===1,snapshotAt:r?.snapshot_at||'',sourceSite:r?.source_site||''});}
  if(action==='mail_migration_suppressions'){
   const {results:rows}=await env.DB.prepare("SELECT email,withdrawn_at AS at,'unsubscribe' reason FROM mail_subscribers WHERE user_id=? AND scope=? AND status='unsubscribed' UNION SELECT email,created_at AS at,reason FROM mail_suppressions WHERE user_id=? AND scope=? ORDER BY email LIMIT 10001").bind(uid,scope.key,uid,scope.key).all();
   if(rows.length>10000)return error('Too many suppression records to export in one file.',413);
@@ -58,8 +71,27 @@ export async function mailMigration(env,uid,scope,data){
  if(normalize(data.get('brand'))!==normalize(scope.brand))return error('Type the name of the current business exactly. Do not import a different business’s list.');
  if(action==='mail_migration_release'){
   if(data.get('confirm')!=='yes')return error('Confirm the cutover safeguards.');
-  const r=await env.DB.prepare("UPDATE mail_migration_state SET hold=0,reviewed_until=? WHERE user_id=? AND scope=? AND imported_at>=?").bind(new Date(Date.now()+86400000).toISOString(),uid,scope.key,new Date(Date.now()-1800000).toISOString()).run();
-  return r.meta.changes===1?result({reviewedUntil:new Date(Date.now()+86400000).toISOString()}):error('Reconcile a fresh WordPress export first. The previous review is too old.',409);
+  const current=await env.DB.prepare('SELECT digest,snapshot_required,snapshot_at FROM mail_migration_state WHERE user_id=? AND scope=?').bind(uid,scope.key).first();
+  const cutoff=new Date(Date.now()-1800000).toISOString();
+  if(!current||current.snapshot_required===1&&(!current.snapshot_at||current.snapshot_at<cutoff))return error('Download and import a fresh WordPress opt-out snapshot first.',409);
+  const until=new Date((current.snapshot_required===1?Date.parse(current.snapshot_at):Date.now())+86400000).toISOString();
+  const r=await env.DB.prepare("UPDATE mail_migration_state SET hold=0,reviewed_until=? WHERE user_id=? AND scope=? AND imported_at>=? AND digest=?").bind(until,uid,scope.key,cutoff,current.digest).run();
+  return r.meta.changes===1?result({reviewedUntil:until}):error('Reconcile a fresh WordPress export first. The previous review is too old.',409);
+ }
+ if(action==='mail_migration_optouts_preview'||action==='mail_migration_optouts_apply'){
+  const raw=data.get('archive'),plan=parseOptouts(raw,scope);
+  if(!plan)return error('Choose a complete same-business WordPress opt-out export made within the last 30 minutes.');
+  const state=await env.DB.prepare('SELECT digest,source_site,last_snapshot_at FROM mail_migration_state WHERE user_id=? AND scope=?').bind(uid,scope.key).first();
+  if(!state)return error('Import the original subscriber list before reconciling legacy opt-outs.',409);
+  if(state.source_site&&state.source_site!==plan.site||state.last_snapshot_at>plan.at)return error('This is an older export or a different WordPress source.',409);
+  const audienceRevision=await revision(env,uid,scope.key);
+  const review=await digest(enc.encode(JSON.stringify([uid,scope.key,audienceRevision,state.digest,raw])));
+  if(action==='mail_migration_optouts_preview')return result({review,count:plan.rows.length,source:plan.site,exportedAt:plan.at});
+  if(data.get('confirm')!=='yes'||data.get('review')!==review)return error('Review this exact snapshot and confirm it again.',409);
+  try{
+   await env.DB.prepare('INSERT INTO mail_migration_jobs(user_id,scope,digest,imported_at,rows,audience_revision,snapshot_at,source_site) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM mail_migration_state WHERE user_id=? AND scope=? AND digest=?)').bind(uid,scope.key,review,now(),JSON.stringify(plan.rows),audienceRevision,plan.at,plan.site,uid,scope.key,state.digest).run().then(r=>{if(!r.meta.changes)throw Error('changed');});
+  }catch{return error('The list changed, exceeded its limit or a newsletter is in flight. Pause sending and review again.',409);}
+  return result({count:plan.rows.length,held:true});
  }
  const raw=data.get('csv'),parsed=parseCSV(raw);if(!parsed)return error('Choose the original Studio subscriber CSV with its nine column headings (up to 5,000 records).');
  const plan=classify(parsed,scope.brand),audienceRevision=await revision(env,uid,scope.key);

@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.37.0
+# DTR Marketing Studio — Cloudflare preview 0.38.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -325,3 +325,6 @@ Cloudflare Email marketing → Saved drafts → Import newsletter draft accepts 
 
 ### Legacy campaign history
 Use the WordPress companion (Settings → Studio newsletter) to download completed/cancelled campaign summaries, then open Email marketing → Scheduled emails → WordPress history. Review and import only the matching business. History is a separate read-only archive, deduplicated by original campaign ID; no recipient records, drafts, approvals, sending queues or live delivery metrics are imported. WordPress mailer acceptance is not delivery.
+
+### Repeat legacy opt-out reconciliation
+After the original subscriber import, use companion 0.5.0 → Settings → Studio newsletter → Download latest opt-out snapshot. It includes only blocked/unsubscribed addresses and withdrawal timestamps, never active contacts, names or consent details. In Cloudflare Email marketing → My subscribers → Import or reconcile WordPress list → Reconcile latest opt-outs, review the source website and import within 30 minutes. This pauses existing queues and never reactivates a contact. After opting into snapshot reconciliation, only a fresh snapshot from the same website can release sending; old full CSV imports cannot refresh the window. The 24-hour review window starts at snapshot creation, not import time. No automatic live synchronization: repeat immediately before sending while old links are still used, keep old links functional and old sending paused. Never claim a snapshot catches later withdrawals.

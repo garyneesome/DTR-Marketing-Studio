@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Studio Newsletter Signup
  * Description: Connect the Cloudflare Marketing Studio newsletter form to a WordPress website and WooCommerce order confirmation, without importing customer details.
- * Version: 0.4.0
+ * Version: 0.5.0
  * Requires PHP: 7.4
  * Requires at least: 6.4
  * Text Domain: dtr-studio-signup
@@ -16,6 +16,7 @@ final class DTR_Cloud_Signup {
 
     public static function boot() {
         add_action('admin_menu', array(__CLASS__, 'menu'));
+        add_action('admin_post_dtr_cloud_export_optouts', array(__CLASS__, 'export_optouts'));
         add_action('admin_post_dtr_cloud_export_history', array(__CLASS__, 'export_history'));
         add_action('admin_post_dtr_cloud_export_draft', array(__CLASS__, 'export_draft'));
         add_action('rest_api_init', array(__CLASS__, 'report_route'));
@@ -119,6 +120,8 @@ final class DTR_Cloud_Signup {
         <p><a class="button" href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=dtr_cloud_export_draft'),'dtr-cloud-export-draft')); ?>">Download saved WordPress email</a></p>
         <p><a class="button" href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=dtr_cloud_export_history'),'dtr-cloud-export-history')); ?>">Download completed campaign history</a></p>
         <p>Historical aggregate mailer counts only, not inbox delivery or recipient details. Active queues are excluded.</p>
+        <p><a class="button" href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=dtr_cloud_export_optouts'),'dtr-cloud-export-optouts')); ?>">Download latest opt-out snapshot</a></p>
+        <p>After initial subscriber migration, use this private file to reconcile late withdrawals without transferring the entire subscriber list. Old WordPress unsubscribe links must remain available. Import within 30 minutes; no live synchronisation or sending is enabled.</p>
         <?php else : ?><p>No original Marketing Studio newsletter plugin detected.</p><?php endif; ?>
         <p>Customers choose their own interests and confirm by email on the Studio signup page. A purchase does not subscribe anybody. Test the footer and an order on staging before enabling on a live store.</p></div>
         <?php
@@ -176,6 +179,33 @@ final class DTR_Cloud_Signup {
         $archive=self::legacy_history(get_option(DTRMS_Newsletter::JOB,array()),$identity['emailBrand'],$workspace['businessProfile']['id']??'dtr');
         if(!$archive)wp_die('No completed or cancelled campaigns are available.');
         nocache_headers();header('Content-Disposition: attachment; filename="dtr-wordpress-newsletter-history.json"');wp_send_json($archive);
+    }
+
+    public static function optout_archive($rows,$brand,$profile,$site,$at){
+        if(!is_array($rows)||count($rows)>5000||!is_int($at)||$at<1||!is_string($site)||strlen($site)>350)return null;
+        $url=wp_parse_url($site);
+        if(!$url||($url['scheme']??'')!=='https'||empty($url['host'])||strpos($url['host'],'.')===false||isset($url['user'])||isset($url['pass'])||isset($url['query'])||isset($url['fragment']))return null;
+        $records=array();$seen=array();
+        foreach($rows as $r){
+            $email=strtolower(trim((string)($r['email']??'')));$status=$r['status']??'';$withdrawn=$r['withdrawn']??null;
+            if(!filter_var($email,FILTER_VALIDATE_EMAIL)||isset($seen[$email])||!in_array($status,array('blocked','unsubscribed'),true)||!is_numeric($withdrawn)||!preg_match('/^\d+$/D',(string)$withdrawn)||(int)$withdrawn>$at)return null;
+            $seen[$email]=true;$records[]=array('email'=>$email,'status'=>$status,'withdrawn'=>(int)$withdrawn);
+        }
+        return array('format'=>'dtr-wordpress-optouts-v1','brand'=>$brand,'profile'=>$profile,'source'=>$site,'exportedAt'=>$at,'records'=>$records);
+    }
+    public static function export_optouts(){
+        if(!current_user_can('manage_options')||!class_exists('DTRMS_Newsletter')||!class_exists('DTR_Marketing_Studio')||!class_exists('DTRMS_Access')||!DTRMS_Access::allowed()||!is_ssl())wp_die('Newsletter opt-out export is unavailable.','',array('response'=>403));
+        check_admin_referer('dtr-cloud-export-optouts');
+        $workspace=get_user_meta(get_current_user_id(),DTR_Marketing_Studio::META,true);
+        $identity=DTRMS_Newsletter::identity_status(is_array($workspace)?$workspace:array());
+        if(empty($identity['identityMatches'])||empty($identity['emailBrand']))wp_die('Return to the matching mailing-list business before exporting.','',array('response'=>409));
+        global $wpdb;
+        $table=DTRMS_Newsletter::table();$at=time();
+        $rows=$wpdb->get_results("SELECT email,status,withdrawn FROM $table WHERE status IN ('unsubscribed','blocked') ORDER BY id LIMIT 5001",ARRAY_A);
+        if($wpdb->last_error||!is_array($rows))wp_die('Unable to read all withdrawals. No snapshot created.','',array('response'=>503));
+        $archive=self::optout_archive($rows,$identity['emailBrand'],$workspace['businessProfile']['id']??'dtr',home_url('/','https'),$at);
+        if(!$archive)wp_die('Unable to produce a complete snapshot. Check the list size and records, then retry.','',array('response'=>409));
+        nocache_headers();header('Content-Disposition: attachment; filename="dtr-wordpress-optouts.json"');wp_send_json($archive);
     }
 
     public static function report_route() {

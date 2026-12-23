@@ -66,4 +66,10 @@ $finished=array('id'=>'a2345678-1234-1234-1234-123456789012','start'=>1700000000
 $history=DTR_Cloud_Signup::legacy_history(array_merge($finished,array('state'=>'queued','archive'=>array($finished))), 'Fixture business','coffee');
 check(count($history['campaigns'])===1&&$history['campaigns'][0]['accepted']===3,'only finished campaigns exported');
 check(!isset($history['campaigns'][0]['pending'])&&!isset($history['campaigns'][0]['draft']),'no queue or email body exported');
+$withdrawals=array(array('email'=>'OLD@example.test','status'=>'unsubscribed','withdrawn'=>'1700000000','name'=>'Private','proof'=>'secret'),array('email'=>'blocked@example.test','status'=>'blocked','withdrawn'=>'0'));
+$snapshot=DTR_Cloud_Signup::optout_archive($withdrawals,'Fixture business','coffee','https://cafe.example.test/',1700000010);
+check($snapshot['format']==='dtr-wordpress-optouts-v1'&&count($snapshot['records'])===2&&$snapshot['records'][0]['email']==='old@example.test','private opt-out-only export');
+check(!isset($snapshot['records'][0]['name'])&&!isset($snapshot['records'][0]['proof']),'no unnecessary subscriber fields');
+check(DTR_Cloud_Signup::optout_archive(array(array('email'=>'active@example.test','status'=>'active','withdrawn'=>0)),'Fixture business','coffee','https://cafe.example.test/',1700000010)===null,'reject active records');
+check(DTR_Cloud_Signup::optout_archive(array(),'Fixture business','coffee','https://cafe.example.test/',1700000010)['records']===array(),'empty snapshot permitted');
 echo "WordPress companion contract fixtures passed.\n";

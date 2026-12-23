@@ -1123,3 +1123,41 @@ test('legacy campaign history is aggregate, business scoped and cannot recreate 
  assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM mail_campaigns').get().n,0);assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM mail_drafts').get().n,0);
  assert.equal(h.mailCalls.length,0);h.sqlite.close();
 });
+
+test('fresh legacy opt-out snapshots never activate subscribers and old files cannot renew sending',async()=>{
+ const {mailScope}=await import('../src/mail.mjs'),{migrationOpen}=await import('../src/mail-migration.mjs'),h=await harness(),a=await token('optout-owner'),b=await token('optout-other');
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const state={revision:0,brand:'Optout Cafe',businessProfile:{id:'coffee'},campaigns:[]};
+ for(const [jwt,s] of [[a,sa],[b,sb]])assert.equal((await post(jwt,'dtrms_save',{nonce:s.nonce,state:JSON.stringify(state)})).status,200);
+ const scope=(await mailScope(sa.user,state)).key,other=(await mailScope(sb.user,state)).key,brand=state.brand,send=(action,data={})=>post(a,action,{nonce:sa.nonce,scope,brand,...data});
+ const now=Math.floor(Date.now()/1000),source='https://cafe.example.test/',archive={format:'dtr-wordpress-optouts-v1',brand,profile:'coffee',source,exportedAt:now-20,records:[{email:'old@example.test',status:'unsubscribed',withdrawn:now-100},{email:'blocked@example.test',status:'blocked',withdrawn:0}]};
+ const raw=JSON.stringify(archive);
+ assert.equal((await send('mail_migration_optouts_preview',{archive:raw})).status,409);
+ const csv='Email,First name,Status,Topics,Source,Requested UTC,Confirmed UTC,Withdrawn UTC,Consent wording\r\nold@example.test,Fixture,active,Breakfast,signup,2026-12-01 10:00:00,2026-12-01 10:05:00,,I agree to receive marketing emails from Optout Cafe about my selected topics. I can unsubscribe at any time.';
+ async function importCSV(){const p=(await(await send('mail_migration_preview',{csv})).json()).data;assert.equal((await send('mail_migration_apply',{csv,review:p.review,confirm:'yes'})).status,200);}
+ await importCSV();
+ assert.equal(h.sqlite.prepare("SELECT status FROM mail_subscribers WHERE email='old@example.test'").get().status,'active');
+ for(const invalid of [{...archive,brand:'Different Cafe'},{...archive,exportedAt:now-1801},{...archive,exportedAt:now+120},{...archive,records:[{email:'old@example.test',status:'active',withdrawn:0}]},{...archive,records:[...archive.records,archive.records[0]]}])assert.equal((await send('mail_migration_optouts_preview',{archive:JSON.stringify(invalid)})).status,400);
+ const preview=(await(await send('mail_migration_optouts_preview',{archive:raw})).json()).data;
+ assert.equal(preview.count,2);assert.equal(preview.source,source);
+ assert.equal((await send('mail_migration_optouts_apply',{archive:raw,review:preview.review,confirm:'no'})).status,409);
+ const applied=await send('mail_migration_optouts_apply',{archive:raw,review:preview.review,confirm:'yes'});assert.equal(applied.status,200,await applied.clone().text());
+ assert.equal(await migrationOpen(h.env,sa.user,scope),false);
+ assert.equal(h.sqlite.prepare("SELECT status FROM mail_subscribers WHERE email='old@example.test'").get().status,'unsubscribed');
+ assert.equal(h.sqlite.prepare("SELECT COUNT(*) n FROM mail_suppressions WHERE scope=?").get(scope).n,2);
+ assert.equal(h.sqlite.prepare("SELECT COUNT(*) n FROM mail_suppressions WHERE scope=?").get(other).n,0);
+ const released=(await(await send('mail_migration_release',{confirm:'yes'})).json()).data;assert.equal(released.reviewedUntil,new Date((archive.exportedAt+86400)*1000).toISOString());
+ assert.equal(await migrationOpen(h.env,sa.user,scope),true);
+ assert.equal((await send('mail_migration_optouts_preview',{archive:JSON.stringify({...archive,source:'https://different.example.test/'})})).status,409);
+ assert.equal((await send('mail_migration_optouts_preview',{archive:JSON.stringify({...archive,exportedAt:now-30})})).status,409);
+ await importCSV();
+ assert.equal((await send('mail_migration_release',{confirm:'yes'})).status,409);
+ const empty=JSON.stringify({...archive,exportedAt:now,records:[]});const p=(await(await send('mail_migration_optouts_preview',{archive:empty})).json()).data;
+ assert.equal(p.count,0);assert.equal((await send('mail_migration_optouts_apply',{archive:empty,review:p.review,confirm:'yes'})).status,200);
+ assert.equal(h.sqlite.prepare("SELECT COUNT(*) n FROM mail_suppressions WHERE scope=?").get(scope).n,2);
+ assert.equal((await send('mail_migration_release',{confirm:'yes'})).status,200);
+ h.sqlite.prepare("UPDATE mail_migration_state SET snapshot_at='2000-01-01T00:00:00.000Z' WHERE scope=?").run(scope);
+ assert.equal((await send('mail_migration_release',{confirm:'yes'})).status,409);
+ assert.equal(h.mailCalls.length,0);h.sqlite.close();
+});
