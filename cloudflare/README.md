@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.15.0
+# DTR Marketing Studio — Cloudflare preview 0.16.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -44,7 +44,7 @@ rewritten. The WordPress plugin and live website are not modified by this projec
   Zero/missing metrics are not assumed to be measured; timestamps are retained.
 
 This is a **development preview**, not a production-ready substitute for the
-WordPress edition. Native optional Workers AI text generation (disabled by default), with business-aware plans, captions, navigation and bounded daily attempts. Local guidance remains free of AI calls. Weekly Dex preparation is now supported; Public WordPress pages/posts and WooCommerce product importing are supported for administrator-allowlisted business sites. AI artwork and private WooCommerce integration are not yet enabled. The
+WordPress edition. Native optional Workers AI text generation (disabled by default), with business-aware plans, captions, navigation and bounded daily attempts. Local guidance remains free of AI calls. Weekly Dex preparation is now supported; Public WordPress pages/posts and WooCommerce product importing are supported for administrator-allowlisted business sites. Optional private WooCommerce read access is now supported; AI artwork is not yet enabled. The
 API returns an explicit unavailable response for unsupported actions; no
 provider keys except the explicitly verified Buffer and Resend connections are
 accepted or saved. Some inherited settings still link to
@@ -190,3 +190,7 @@ Same-origin public WordPress uploads discovered in the configured catalogue get 
 ## Stock-aware public product ideas
 
 Dex reads visible simple products using the public WooCommerce Store API filters for in-stock products. Recommendations require explicit purchasable, in-stock, unprotected and no-options response fields; unknown/variable/backorder products are excluded from automated suggestions. The public sale flag is only a suggestion to review the actual price and terms. No invented price, stock quantity, discount or end date. Exact business URL and external product ID are rechecked before creating a campaign and before automatic Buffer scheduling; future stock is not guaranteed. Product-linked campaigns are kept out of unattended repeat/weekly preparation until a fresh product-specific check is implemented. Public product IDs are never stored as native WordPress IDs. Manual import still supports separate restock and coming-soon campaigns.
+
+## Optional private WooCommerce shop connection
+
+Enable STUDIO_ENABLE_PRIVATE_WOO=yes only on a trusted installation with STUDIO_CREDENTIAL_KEY and an exact administrator-allowlisted business domain. In WooCommerce Settings → Advanced → REST API generate a **Read** key for a suitable account. In Studio More → WooCommerce shop intelligence enter the consumer key and secret; a bounded product read verifies access before AES-GCM encrypted storage (owner, business, and exact origin bound). A read probe cannot establish that the key cannot write; use only Read permissions. No credentials are returned, sent in URLs or followed to redirects. Only GET for published products, published options, and aggregate sales reports is implemented; no orders/customers/payment endpoints, no private product data in generated public promotions. Visibility filters apply to the current page, with name search and pagination across published products. Product prices and sales are shop currency, not attributed campaign revenue. The feature is off by default. See https://developer.woocommerce.com/docs/apis/rest-api/authentication/ and https://woocommerce.github.io/woocommerce-rest-api-docs/.

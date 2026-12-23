@@ -12,8 +12,8 @@ export async function token(subject='owner',changes={}){
  const sig=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',keys.privateKey,Buffer.from(unsigned));return unsigned+'.'+Buffer.from(sig).toString('base64url');
 }
 export async function harness(){
- const sqlite=new DatabaseSync(':memory:');sqlite.exec(await readFile(new URL('../migrations/0001_workspace.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0002_buffer.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0003_buffer_receipts.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0004_metrics.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0005_av.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0006_mail.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0007_mail_delivery.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0008_mail_queue.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0009_mail_webhooks.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0010_ai.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0011_dex_weekly.sql',import.meta.url),'utf8'));
- const r2=new Map(),bufferCalls=[],bufferPosts=new Map(),mailCalls=[],websiteCalls=[],behavior={unknown:false,rejected:false,uploadFailure:false,metricsUnavailable:false,mailUnknown:false,mailRejected:false};
+ const sqlite=new DatabaseSync(':memory:');sqlite.exec(await readFile(new URL('../migrations/0001_workspace.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0002_buffer.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0003_buffer_receipts.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0004_metrics.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0005_av.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0006_mail.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0007_mail_delivery.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0008_mail_queue.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0009_mail_webhooks.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0010_ai.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0011_dex_weekly.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0012_woo.sql',import.meta.url),'utf8'));
+ const r2=new Map(),bufferCalls=[],bufferPosts=new Map(),mailCalls=[],websiteCalls=[],wooCalls=[],behavior={unknown:false,rejected:false,uploadFailure:false,metricsUnavailable:false,mailUnknown:false,mailRejected:false};
  const env={ACCESS_TEAM_DOMAIN:team,ACCESS_AUD:aud,STUDIO_CREDENTIAL_KEY:'11'.repeat(32),
  DB:{prepare(sql){const stmt=sqlite.prepare(sql);return {bind(...args){return {async first(){return stmt.get(...args)||null},async all(){return {results:stmt.all(...args)}},async run(){const r=stmt.run(...args);return {meta:{changes:Number(r.changes)}}}}}}}},
  MEDIA:{async put(k,bytes,options){r2.set(k,{bytes:Buffer.from(bytes),mime:options?.httpMetadata?.contentType||''});},async get(k,options){const r=r2.get(k);if(!r)return null;const range=options?.range,b=range?r.bytes.subarray(range.offset,range.offset+range.length):r.bytes;return {body:new Uint8Array(b),size:r.bytes.length,arrayBuffer:async()=>Uint8Array.from(b).buffer};},async delete(keys){for(const k of Array.isArray(keys)?keys:[keys])r2.delete(k);}},
@@ -65,8 +65,24 @@ export async function harness(){
   if(path.endsWith('/public-events'))return Response.json([{id:1,status:'publish',title:{rendered:'Public event'},link:u.origin+'/event/public-event/',excerpt:{rendered:'Public event'}}]);
   return Response.json({message:'Not found'},{status:404});
  };
- const worker=createWorker({bufferFetch,mailFetch,websiteFetch,verify:(r,e)=>authenticate(r,e,async url=>{if(url!==team+'/cdn-cgi/access/certs')throw Error('Unexpected JWKS request');return Response.json({keys:[jwk]});})});
- return {env,worker,sqlite,r2,bufferCalls,bufferPosts,mailCalls,websiteCalls,behavior};
+ const wooFetch=async(value,init)=>{
+  const u=new URL(value),base='/wp-json/wc/v3/';
+  if(!['gardencentre.example.test','cafe.example.test'].includes(u.hostname)||init.method!=='GET'||init.redirect!=='error'||!u.pathname.startsWith(base)||u.searchParams.has('consumer_key')||u.searchParams.has('consumer_secret'))throw Error('Unexpected private Woo request');
+  const path=u.pathname.slice(base.length),authorized=init.headers.Authorization==='Basic '+btoa('ck_'+'a'.repeat(40)+':cs_'+'b'.repeat(40));
+  wooCalls.push({url:u.href,path,method:init.method,authorized,redirect:init.redirect});
+  if(!authorized||behavior.wooRejected)return Response.json({message:'Private provider error'}, {status:401});
+  if(behavior.wooRedirect)return new Response('',{status:302,headers:{Location:'https://unapproved.example.test/'}});
+  const visible={id:11,name:'Visible private catalogue item',type:'simple',status:'publish',catalog_visibility:'visible',stock_status:'instock',purchasable:true,price:'12.50',on_sale:false,variations:[],secret_field:'never returned'};
+  const hidden={id:12,name:'Hidden variable item',type:'variable',status:'publish',catalog_visibility:'hidden',stock_status:'instock',purchasable:true,price:'15.00',on_sale:false,variations:[21,22]};
+  if(path==='products'&&u.searchParams.get('per_page')==='1')return Response.json([{id:11}]);
+  if(path==='products')return Response.json([visible,hidden,{...visible,id:13,status:'private',name:'Private draft must not appear'}],{headers:{'X-WP-TotalPages':'2'}});
+  if(path==='products/12')return Response.json(hidden);
+  if(path==='products/12/variations')return Response.json([{id:21,status:'publish',stock_status:'instock',purchasable:true,price:'15.00',attributes:[{name:'Size',option:'Small'}]},{id:22,status:'publish',stock_status:'outofstock',purchasable:false,price:'15.00',attributes:[{name:'Size',option:'Large'}]},{id:23,status:'private',price:'1'}],{headers:{'X-WP-TotalPages':'1'}});
+  if(path==='reports/sales')return Response.json([{total_sales:'102.00',net_sales:'80.00',total_orders:3,total_items:5,customer_email:'must-not-return@example.test'}]);
+  return Response.json({message:'Fixture not found'},{status:404});
+ };
+ const worker=createWorker({bufferFetch,mailFetch,websiteFetch,wooFetch,verify:(r,e)=>authenticate(r,e,async url=>{if(url!==team+'/cdn-cgi/access/certs')throw Error('Unexpected JWKS request');return Response.json({keys:[jwk]});})});
+ return {env,worker,sqlite,r2,bufferCalls,bufferPosts,mailCalls,websiteCalls,wooCalls,behavior};
 }
 export async function server(){
  const h=await harness();

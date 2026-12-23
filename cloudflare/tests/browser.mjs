@@ -337,6 +337,35 @@ try{
  assert.equal(stockCampaign.publicCatalogue.id,1);assert.equal(stockCampaign.nativeProductId,undefined);
  assert.ok(stockCampaign.drafts.every(d=>!d.approved));
  assert.equal(app.bufferCalls.filter(c=>c.query.includes('mutation')).length,mutationsBefore);
+
+ // Private read-only WooCommerce setup and catalogue/report pages on mobile.
+ app.env.STUDIO_ENABLE_PRIVATE_WOO='yes';
+ await page.goto(app.origin);
+ await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More'}).click();
+ await page.getByRole('link',{name:'WooCommerce shop intelligence'}).click();
+ await page.getByRole('heading',{name:'Shop intelligence'}).waitFor();
+ await page.getByRole('button',{name:/^Connect WooCommerce/}).click();
+ await page.getByLabel('Consumer key',{exact:true}).fill('ck_'+'a'.repeat(40));
+ await page.getByLabel('Consumer secret',{exact:true}).fill('cs_'+'b'.repeat(40));
+ await page.getByRole('checkbox',{name:/I created a Read-only key/}).check();
+ await page.getByRole('button',{name:'Connect read-only shop'}).click();
+ await page.getByText('WooCommerce connection verified',{exact:true}).waitFor();
+ await page.getByRole('button',{name:/^Browse catalogue/}).click();
+ await page.getByText('Visible private catalogue item',{exact:true}).waitFor();
+ await page.locator('select[name=visibility]').selectOption('hidden');
+ await page.getByRole('button',{name:'Find products'}).click();
+ await page.getByText('Hidden variable item',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Check variations'}).click();
+ await page.getByRole('heading',{name:'Hidden variable item',exact:true}).waitFor();
+ await page.getByText('Size: Small',{exact:true}).waitFor();
+ await page.getByText(/Out of stock · Not purchasable/).waitFor();
+ await page.getByRole('button',{name:'Back to products'}).click();
+ await page.getByRole('button',{name:'Shop home',exact:true}).click();
+ await page.getByRole('button',{name:/^Weekly sales totals/}).click();
+ await page.getByRole('heading',{name:'Shop-wide sales',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'102.00',exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ assert.ok(app.wooCalls.every(c=>c.authorized&&c.method==='GET'&&!/\/orders|\/customers|consumer_key|consumer_secret/.test(c.url)));
  const second=await browser.newContext({extraHTTPHeaders:{'cf-access-jwt-assertion':await token('another-owner')}});
  const other=await second.newPage();await other.goto(app.origin);await other.getByRole('heading',{name:'Choose your business'}).waitFor();assert.equal(await other.evaluate(()=>window.DTRMS.state.campaigns.length),0);
  assert.deepEqual(errors,[]);

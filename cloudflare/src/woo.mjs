@@ -1,0 +1,111 @@
+import M from '../../assets/model.js';
+import {mailScope} from './mail.mjs';
+import {websiteHome} from './website.mjs';
+import {credentialReady} from './buffer.mjs';
+const enc=new TextEncoder(),dec=new TextDecoder(),now=()=>new Date().toISOString();
+const error=(message,status=400)=>({message,status}),result=data=>({data});
+const b64=a=>btoa(String.fromCharCode(...a)),unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const ready=env=>env.STUDIO_ENABLE_PRIVATE_WOO==='yes'&&credentialReady(env);
+const str=(v,n=120)=>typeof v==='string'?v.trim().slice(0,n):'';
+const money=v=>typeof v==='string'&&/^-?\d{1,15}(?:\.\d{1,6})?$/.test(v)?v:null;
+const count=v=>Number.isSafeInteger(v)&&v>=0?v:null;
+const positive=v=>Number.isSafeInteger(v)&&v>0;
+const conn=(e,uid,scope)=>e.DB.prepare('SELECT * FROM woo_connections WHERE user_id=? AND scope=?').bind(uid,scope).first();
+async function cipher(env){return crypto.subtle.importKey('raw',Uint8Array.from(env.STUDIO_CREDENTIAL_KEY.match(/../g),x=>parseInt(x,16)),'AES-GCM',false,['encrypt','decrypt']);}
+const aad=(uid,scope,home)=>enc.encode(JSON.stringify(['studio-woo-v1',uid,scope,home]));
+async function seal(env,uid,scope,home,value){const iv=crypto.getRandomValues(new Uint8Array(12)),ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(uid,scope,home)},await cipher(env),enc.encode(value));return 'v1.'+b64(iv)+'.'+b64(new Uint8Array(ct));}
+async function open(env,row){const [v,iv,ct]=String(row.encrypted).split('.');if(v!=='v1'||!iv||!ct)throw Error('Invalid credential');return dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(iv),additionalData:aad(row.user_id,row.scope,row.home)},await cipher(env),unb64(ct)));}
+async function quota(env,uid){const p='private-woo',day=now().slice(0,10),r=await env.DB.prepare('INSERT INTO provider_daily_usage(user_id,provider,day,attempts) SELECT ?,?,?,1 WHERE (SELECT COALESCE(SUM(attempts),0) FROM provider_daily_usage WHERE provider=? AND day=?)<120 ON CONFLICT(user_id,provider,day) DO UPDATE SET attempts=attempts+1 WHERE attempts<30').bind(uid,p,day,p,day).run();return r.meta.changes===1;}
+const productFields='id,name,status,type,catalog_visibility,stock_status,purchasable,price,on_sale,variations';
+const variationFields='id,status,stock_status,purchasable,price,on_sale,attributes';
+const reportFields='total_sales,net_sales,total_orders,total_items';
+async function read(env,uid,home,credentials,path,params,fetcher){
+ // The only permitted paths are bounded read operations. Never return raw
+ // REST bodies or errors, use query-string credentials or follow redirects.
+ if(!/^(?:products(?:\/[1-9]\d{0,14}(?:\/variations)?)?|reports\/sales)$/.test(path))return error('Unsupported shop operation.');
+ if(!await quota(env,uid))return error('Daily private shop read limit reached. Try tomorrow.',429);
+ const u=new URL('wp-json/wc/v3/'+path,home);for(const [k,v] of Object.entries(params))u.searchParams.set(k,String(v));
+ let r;try{r=await fetcher(u.href,{method:'GET',redirect:'error',credentials:'omit',cache:'no-store',headers:{Accept:'application/json',Authorization:'Basic '+btoa(credentials)},signal:AbortSignal.timeout(10000)});}catch{return error('The shop could not be reached securely.',502);}
+ if(!r.ok)return error(r.status===401||r.status===403?'WooCommerce did not accept the key or its read permissions. Check the connection.':'The WooCommerce read endpoint is unavailable.',r.status===401||r.status===403?403:502);
+ if(!r.body||!/^application\/(?:[a-z.+-]*\+)?json(?:\s*;|$)/i.test(r.headers.get('content-type')||'')||Number(r.headers.get('content-length'))>524288)return error('Invalid WooCommerce response.',502);
+ try{let n=0;const chunks=[],reader=r.body.getReader();try{for(;;){const {value,done}=await reader.read();if(done)break;n+=value.byteLength;if(n>524288){await reader.cancel();throw Error();}chunks.push(value);}}finally{reader.releaseLock();}return result({body:JSON.parse(await new Blob(chunks).text()),pages:M.websiteTotalPages(r.headers.get('x-wp-totalpages'))});}catch{return error('The shop returned an unreadable or oversized response.',502);}
+}
+function product(v){
+ if(!v||!positive(v.id)||v.status!=='publish'||!['visible','catalog','search','hidden'].includes(v.catalog_visibility)||!['simple','variable','grouped','external'].includes(v.type))return null;
+ const name=M.websiteText(v.name,120);if(!name)return null;
+ return {id:v.id,name,type:v.type,visibility:v.catalog_visibility,stock:['instock','outofstock','onbackorder'].includes(v.stock_status)?v.stock_status:'unknown',purchasable:typeof v.purchasable==='boolean'?v.purchasable:null,price:money(v.price),onSale:typeof v.on_sale==='boolean'?v.on_sale:null,variationCount:Array.isArray(v.variations)?v.variations.length:null};
+}
+function variant(v){
+ if(!v||!positive(v.id)||v.status!=='publish')return null;
+ return {id:v.id,attributes:(Array.isArray(v.attributes)?v.attributes:[]).slice(0,8).map(a=>[M.websiteText(a.name,60),M.websiteText(a.option,80)].filter(Boolean).join(': ')).filter(Boolean),stock:['instock','outofstock','onbackorder'].includes(v.stock_status)?v.stock_status:'unknown',purchasable:typeof v.purchasable==='boolean'?v.purchasable:null,price:money(v.price)};
+}
+async function context(env,uid){
+ const stored=await env.DB.prepare('SELECT revision,body FROM workspaces WHERE user_id=?').bind(uid).first(),state=stored?JSON.parse(stored.body):{},scope=await mailScope(uid,state),home=websiteHome(env,state);
+ return {stored,state,scope,home};
+}
+export async function wooConfig(env,uid,state,identity){
+ const scope=await mailScope(uid,state);if(!scope)return null;
+ const preset=M.businessPreset(scope.profile),col=(v,f)=>/^#[0-9a-f]{6}$/i.test(v||'')?v:f;
+ return {scope:scope.key,brand:scope.brand,nonce:identity.nonce,theme:{accent:col(state.studioTheme?.accent,preset.accent),background:col(state.studioTheme?.background,preset.background),ink:col(state.studioTheme?.text,preset.ink)}};
+}
+function status(env,c,row){return {available:!!c.home&&ready(env),home:c.home||'',connected:!!(row?.encrypted&&row.home===c.home&&ready(env)),saved:!!row?.encrypted,verifiedAt:row?.home===c.home?row.verified_at:'',version:row?.version||0,workspaceRevision:c.stored?.revision??0};}
+async function stillCurrent(env,uid,c,row){const s=await context(env,uid),fresh=s.scope&&await conn(env,uid,s.scope.key);return s.scope?.key===c.scope.key&&s.home===c.home&&fresh?.version===row.version&&fresh?.encrypted===row.encrypted;}
+export async function wooAction(env,uid,data,fetcher){
+ const c=await context(env,uid),scope=c.scope?.key,action=data.get('action');
+ if(!scope||data.get('scope')!==scope)return error('Your business workspace changed. Reopen Shop intelligence.',409);
+ const row=await conn(env,uid,scope);
+ if(action==='woo_status')return result(status(env,c,row));
+ if(action==='woo_disconnect'){
+  if(data.get('confirm')!=='yes'||String(row?.version||0)!==data.get('version'))return error('Connection changed. Reload before disconnecting.',409);
+  if(row)await env.DB.prepare("UPDATE woo_connections SET encrypted='',version=version+1,verified_at='' WHERE user_id=? AND scope=? AND version=?").bind(uid,scope,row.version).run();
+  return result({disconnected:true});
+ }
+ if(!ready(env)||!c.home)return error('The administrator must enable private WooCommerce access and allow your current HTTPS website.',409);
+ if(action==='woo_connect'){
+  if(data.get('confirm')!=='yes'||data.get('workspaceRevision')!==String(c.stored.revision)||data.get('version')!==String(row?.version||0))return error('Confirm a read-only key for this exact business website. Reload if the workspace changed.',409);
+  const key=str(data.get('key'),100),secret=str(data.get('secret'),100);
+  if(!/^ck_[a-f0-9]{40}$/i.test(key)||!/^cs_[a-f0-9]{40}$/i.test(secret))return error('Enter the WooCommerce consumer key and secret.');
+  const credentials=key+':'+secret,probe=await read(env,uid,c.home,credentials,'products',{per_page:1,status:'publish',_fields:'id'},fetcher);
+  if(probe.status)return probe;
+  if(!Array.isArray(probe.data.body)||probe.data.body.some(p=>!positive(p?.id)))return error('The product endpoint did not return a valid catalogue.',502);
+  const encrypted=await seal(env,uid,scope,c.home,credentials);
+  const r=await env.DB.prepare('INSERT INTO woo_connections(user_id,scope,home,encrypted,verified_at) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM workspaces WHERE user_id=? AND revision=?) ON CONFLICT(user_id,scope) DO UPDATE SET home=excluded.home,encrypted=excluded.encrypted,verified_at=excluded.verified_at,version=woo_connections.version+1 WHERE woo_connections.version=?').bind(uid,scope,c.home,encrypted,now(),uid,c.stored.revision,row?.version||0).run();
+  return r.meta.changes===1?result({connected:true}):error('Your workspace or connection changed. No key was replaced.',409);
+ }
+ if(!row?.encrypted||row.home!==c.home||String(row.version)!==data.get('version'))return error('Connect or reopen the current business shop first.',409);
+ let key;try{key=await open(env,row);}catch{return error('Stored connection could not be unlocked. Reconnect using the correct key.',503);}
+ if(action==='woo_products'){
+  const query=str(data.get('query'),101),page=Number(data.get('page')||1),visibility=data.get('visibility')||'visible';
+  if(query.length>100||!Number.isSafeInteger(page)||page<1||page>100||!['visible','hidden','all'].includes(visibility))return error('Choose a valid search and page.');
+  const r=await read(env,uid,c.home,key,'products',{status:'publish',per_page:12,page,_fields:productFields,...(query?{search:query}:{})},fetcher);
+  if(r.status)return r;if(!Array.isArray(r.data.body))return error('Invalid shop catalogue.',502);
+  if(!await stillCurrent(env,uid,c,row))return error('Shop connection changed. Reopen the catalogue.',409);
+  return result({products:r.data.body.slice(0,12).map(product).filter(v=>v&&(visibility==='all'||v.visibility===visibility)),page,totalPages:r.data.pages,more:page<100&&(r.data.pages===null?r.data.body.length>=12:page<r.data.pages),checkedAt:now()});
+ }
+ if(action==='woo_variations'){
+  const id=Number(data.get('id')),page=Number(data.get('page')||1);
+  if(!positive(id)||!positive(page)||page>100)return error('Choose a published variable product.');
+  const parent=await read(env,uid,c.home,key,'products/'+id,{_fields:productFields},fetcher);
+  if(parent.status)return parent;const p=product(parent.data.body);
+  if(!p||p.id!==id||p.type!=='variable')return error('This product is not a published variable product.',409);
+  const r=await read(env,uid,c.home,key,'products/'+id+'/variations',{status:'publish',per_page:12,page,_fields:variationFields},fetcher);
+  if(r.status)return r;if(!Array.isArray(r.data.body))return error('Invalid variation response.',502);
+  if(!await stillCurrent(env,uid,c,row))return error('Shop connection changed. Reopen the catalogue.',409);
+  return result({product:p,variations:r.data.body.slice(0,12).map(variant).filter(Boolean),page,more:page<100&&(r.data.pages===null?r.data.body.length>=12:page<r.data.pages),checkedAt:now()});
+ }
+ if(action==='woo_sales'){
+  const end=new Date(Date.now()-86400000).toISOString().slice(0,10),start=M.offsetDate(end,-6);
+  const r=await read(env,uid,c.home,key,'reports/sales',{date_min:start,date_max:end,_fields:reportFields},fetcher);
+  if(r.status)return r;const v=Array.isArray(r.data.body)&&r.data.body.length===1?r.data.body[0]:null;
+  if(!v||money(v.total_sales)===null||money(v.net_sales)===null||count(v.total_orders)===null||count(v.total_items)===null)return error('WooCommerce did not supply complete comparable aggregate totals.',502);
+  if(!await stillCurrent(env,uid,c,row))return error('Shop connection changed. Reopen the report.',409);
+  return result({from:start,to:end,gross:money(v.total_sales),net:money(v.net_sales),orders:count(v.total_orders),items:count(v.total_items),currency:null,checkedAt:now()});
+ }
+ return error('Unsupported shop operation.',501);
+}
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export function wooShell(config,nonce){
+ if(!config)return '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shop intelligence</title><main><h1>Set up your business first</h1><a href="/">Return to Studio</a></main></html>';
+ const {theme}=config,safe=JSON.stringify(config).replace(/[<>&\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+ return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><title>Shop intelligence · '+esc(config.brand)+'</title><link rel="stylesheet" href="/assets/cloud-mail.css"></head><body style="--accent:'+esc(theme.accent)+';--body:'+esc(theme.background)+';--ink:'+esc(theme.ink)+'"><main id="mail-app"><p role="status">Opening your private shop workspace…</p></main><script nonce="'+nonce+'">window.CLOUD_WOO='+safe+'</script><script defer src="/assets/cloud-woo.js"></script></body></html>';
+}

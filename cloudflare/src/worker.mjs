@@ -11,7 +11,8 @@ import { publishingAction,publishingReady,collectScheduledMetrics } from './publ
 import { aiStatus,aiPreference,aiGenerate } from './ai.mjs';
 import {weeklyStatus,weeklyUpdate,runDexWeekly} from './dex-weekly.mjs';
 import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs';
-export const VERSION='cloud-0.15.0';
+import {wooAction,wooConfig,wooShell} from './woo.mjs';
+export const VERSION='cloud-0.16.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -82,7 +83,7 @@ async function boundedForm(req,limit=8000000){
  try{for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();throw Error('Request is too large.');}chunks.push(value);}}finally{reader.releaseLock();}
  return await new Response(new Blob(chunks),{headers:{'content-type':req.headers.get('content-type')||''}}).formData();
 }
-async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch){
+async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFetch){
  if(req.method!=='POST')return fail('Use POST.',405);
  if(req.headers.get('origin')!==new URL(req.url).origin)return fail('This request must come from your Studio.',403);
  let data;try{data=await boundedForm(req);}catch{return fail('Invalid or oversized request.',413);}
@@ -93,6 +94,7 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch){
  if(typeof action==='string'&&action.startsWith('mail_queue_')){const r=await queueAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&['mail_delivery_status','mail_delivery_config','mail_delivery_disconnect','mail_test_send','mail_test_received','mail_signup_toggle','mail_unsubscribe_link'].includes(action)){const r=await deliveryAction(env,uid,identity,data,mailFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('mail_')){const r=await mailAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
+ if(typeof action==='string'&&action.startsWith('woo_')){const r=await wooAction(env,uid,data,wooFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  switch(action){
  case 'dtrms_cloud_website_collection':case 'dtrms_cloud_product_check':case 'dtrms_business_website_ideas':case 'dtrms_business_destination_check':{const r=await websiteAction(env,uid,data,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  case 'dtrms_av_begin':case 'dtrms_av_put':case 'dtrms_av_finish':case 'dtrms_av_info':case 'dtrms_av_read':case 'dtrms_av_cleanup':{
@@ -130,7 +132,7 @@ async function shell(state,identity,uid,origin,cspNonce,env){
  const serviceStatus=await providers(env,uid);
  const logo=validMediaId(state.defaultLogoId)?'/brand-image/'+state.defaultLogoId:'';
  const splash=validMediaId(state.splashArtworkId)?'/brand-image/'+state.splashArtworkId:'';
- const config={cloudflare:true,bufferDiscovery:credentialReady(env),bufferPublishing:publishingReady(env),launchWizard:true,front:true,canConfigure:true,state,sessionUser:uid,name:identity.name,nonce:identity.nonce,version:VERSION,ajax:'/api/studio',siteHome:websiteHome(env,state),siteUrl:websiteHome(env,state),cloudWebsiteHosts:websiteHosts(env),publicShopImage:credentialReady(env)?'/website-image':'',studioUrl:origin+'/',nativeShop:false,shopReports:false,shopTracking:false,mailReports:!!state.businessProfile,mailDesk:origin+'/mail',aiReady:serviceStatus.cloudflare.ready,providers:serviceStatus,background:{},dexWeekly:await weeklyStatus(env,uid),stockReady:false,releaseCheck:false,pwaIcon:'/assets/login-mark.svg',loginUrl:origin+'/',logoutUrl:origin+'/cdn-cgi/access/logout'};
+ const config={cloudflare:true,bufferDiscovery:credentialReady(env),bufferPublishing:publishingReady(env),launchWizard:true,front:true,canConfigure:true,state,sessionUser:uid,name:identity.name,nonce:identity.nonce,version:VERSION,ajax:'/api/studio',siteHome:websiteHome(env,state),siteUrl:websiteHome(env,state),cloudWebsiteHosts:websiteHosts(env),publicShopImage:credentialReady(env)?'/website-image':'',studioUrl:origin+'/',nativeShop:false,shopReports:false,shopTracking:false,mailReports:!!state.businessProfile,mailDesk:origin+'/mail',wooDesk:origin+'/shop',aiReady:serviceStatus.cloudflare.ready,providers:serviceStatus,background:{},dexWeekly:await weeklyStatus(env,uid),stockReady:false,releaseCheck:false,pwaIcon:'/assets/login-mark.svg',loginUrl:origin+'/',logoutUrl:origin+'/cdn-cgi/access/logout'};
  if(logo)config.workspaceLogo={id:state.defaultLogoId,data:logo};
  const title=htmlEscape(state.welcome||state.businessProfile?state.brand||'Marketing Studio':'Marketing Studio');
  const css='--launch-accent:'+safeColour(state.studioTheme?.accent,'#137855')+';--launch-deep:#162333;--splash-bg:'+safeColour(state.splashBackground,'#162333');
@@ -138,18 +140,18 @@ async function shell(state,identity,uid,origin,cspNonce,env){
 }
 // Injection is available to tests via module import only; deployed fetch always
 // uses real Access verification, never an environment flag or test header.
-export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fetch,websiteFetch=fetch}={}){
+export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fetch,websiteFetch=fetch,wooFetch=fetch}={}){
  return {async scheduled(event,env){if(!event?.cron||event.cron==='37 * * * *')await collectScheduledMetrics(env,bufferFetch);if(!event?.cron||event.cron==='*/5 * * * *')await runMailQueue(env,mailFetch);if(!event?.cron||event.cron==='17 * * * *')await runDexWeekly(env);},async fetch(req,env){
   const url=new URL(req.url);
   if(url.pathname.startsWith('/mail-webhook/'))return receiveWebhook(req,env);
   if(/^\/(subscribe|confirm|unsubscribe)\//.test(url.pathname))return publicMail(req,env,mailFetch,boundedForm);
   if(url.pathname.startsWith('/assets/')||url.pathname==='/manifest.webmanifest')return env.ASSETS.fetch(req);
-  if(url.pathname!=='/'&&url.pathname!=='/mail'&&url.pathname!=='/api/studio'&&url.pathname!=='/website-image'&&!url.pathname.startsWith('/brand-image/'))return fail('Not found.',404);
+  if(url.pathname!=='/'&&url.pathname!=='/mail'&&url.pathname!=='/shop'&&url.pathname!=='/api/studio'&&url.pathname!=='/website-image'&&!url.pathname.startsWith('/brand-image/'))return fail('Not found.',404);
   const identity=await verify(req,env);
   if(!identity)return fail('Sign in through the configured Cloudflare Access application.',401);
   try{
    const {id:uid}=await user(env,identity);
-   if(url.pathname==='/api/studio')return await api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch);
+   if(url.pathname==='/api/studio')return await api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFetch);
    if(req.method!=='GET')return fail('Use GET.',405);
    if(url.pathname==='/website-image'){const r=await websiteImage(env,uid,url,websiteFetch);if(r.status)return fail(r.message,r.status);return new Response(r.image.bytes,{headers:{...headers,'Content-Type':r.image.mime,'Content-Length':String(r.image.bytes.length)}});}
    const state=await workspace(env,uid);
@@ -160,6 +162,7 @@ export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fe
     return new Response(found.media.body,{headers:{...headers,'Content-Type':found.mime}});
    }
    const cspNonce=crypto.randomUUID().replace(/-/g,'');
+   if(url.pathname==='/shop'){return new Response(wooShell(await wooConfig(env,uid,state,identity),cspNonce),{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; script-src 'self' 'nonce-"+cspNonce+"'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});}
    if(url.pathname==='/mail'){
     const scope=await mailScope(uid,state),config=scope?mailConfig(state,scope,identity):null;
     return new Response(mailShell(config,cspNonce),{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; script-src 'self' 'nonce-"+cspNonce+"'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});
