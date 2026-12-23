@@ -4798,6 +4798,22 @@ function businessTileMarkup(p){
  const selected=workspaceBusiness().id===p.id&&!!state.businessProfile;
  return '<button type="button" class="ms-business-tile" data-action="launch-business:'+e(p.id)+'" style="--biz-accent:'+p.accent+';--biz-tint:'+p.background+';--biz-ink:'+p.ink+'"><span class="ms-business-art">'+businessSvg(p)+'<span class="ms-business-orb"></span></span><span class="ms-business-info"><strong>'+e(p.title)+'</strong><small>'+e(p.sub)+'</small>'+(selected?'<span class="ms-business-current">Current setup</span>':p.id==='dtr'?'<span class="ms-business-current">Ready-made DTR setup</span>':'')+'</span><span class="ms-business-arrow" aria-hidden="true">›</span></button>';
 }
+function launchBrandMode(profile,draft){
+ if(draft?.mode)return draft.mode;
+ return state.businessProfile&&workspaceBusiness().id!==profile.id?'new':'keep';
+}
+function businessBrandStartingValues(profile,mode){
+ const preset=M.businessPreset(profile.id),fresh=!state.welcome&&!state.businessProfile,known=preset.id==='dtr';
+ if(mode==='new')return {name:known?'Dark Trooper Recordings':'',site:known?preset.website:'',source:known?preset.website:'',custom:''};
+ return {name:known&&!state.businessProfile?'Dark Trooper Recordings':fresh&&defaultBrand()==='Dark Trooper Recordings'?'':defaultBrand(),site:known&&!state.businessProfile?preset.website:state.defaultPromotionUrl||'',source:known&&!state.businessProfile?preset.website:state.sourceWebsite||'',custom:profile.label==='Custom business'?'':profile.label};
+}
+function changeLaunchBrandMode(form){
+ const profile=businessReview(),mode=form.elements.businessSetupMode.value,v=businessBrandStartingValues(profile,mode);
+ form.elements.brand.value=v.name;form.elements.site.value=v.site;form.elements.source.value=v.source;
+ if(form.elements.businessLabel)form.elements.businessLabel.value=v.custom;
+ launchLookDraft=null;launchBrandDraft={id:profile.id,mode,...v};
+ launchStatus(mode==='new'?'New business details and starter branding. Your old setup stays saved.':'Your current business name, links and artwork are retained unless you change them.');
+}
 function businessPresetReviewMarkup(p){
  return '<div class="ms-business-summary" style="--biz-accent:'+p.accent+';--biz-tint:'+p.background+';--biz-ink:'+p.ink+'"><div class="ms-business-summary-icon">'+businessSvg(p)+'</div><div><strong>'+e(p.title)+'</strong><p>'+e(p.types.slice(0,3).join(' · '))+'</p><small>'+e(p.tone)+' writing · '+e(p.theme)+' artwork</small></div><span class="ms-business-swatch" aria-hidden="true"></span></div>';
 }
@@ -5015,29 +5031,31 @@ function launchShow(step=launchProgress().step,autoRead=true){
   body='<p class="ms-business-intro">Choose your business. Studio prepares matching campaign choices, creative defaults and a starter look. Everything stays editable.</p>'+previousBusinessSetupsMarkup()+'<div class="ms-business-grid">'+M.businessPresets.map(businessTileMarkup).join('')+'</div><p class="ms-muted">Not listed? Choose Custom business. Existing campaigns and publishing connections stay unchanged.</p>';
   footer=btn('Finish later','launch-pause','text-link');
  }else if(step==='brand'){
-  const profile=businessReview(),preset=M.businessPreset(profile.id),fresh=!state.welcome&&!state.businessProfile;
+  const profile=businessReview(),preset=M.businessPreset(profile.id);
   const draft=launchBrandDraft?.id===profile.id?launchBrandDraft:null;
-  const known=preset.id==='dtr',suggestedName=draft?.name??(known?'Dark Trooper Recordings':fresh&&defaultBrand()==='Dark Trooper Recordings'?'':defaultBrand());
-  const site=draft?.site??(known?preset.website:state.defaultPromotionUrl||'');
-  body=businessPresetReviewMarkup(preset)+'<p>Check what customers should see. You can edit these details any time.</p><form id="ms-launch-brand">'+
-   (profile.id==='custom'?field('Business type (your own description)','businessLabel',draft?.custom??(profile.label==='Custom business'?'':profile.label),'text','required maxlength="100" placeholder="e.g. Garden centre"'):'')+
+  const known=preset.id==='dtr',mode=launchBrandMode(profile,draft),starting=businessBrandStartingValues(profile,mode);
+  const suggestedName=draft?.name??starting.name,site=draft?.site??starting.site;
+  const modeMarkup=state.businessProfile?'<label class="ms-field"><span>What are you setting up?</span><select name="businessSetupMode"><option value="new" '+(mode==='new'?'selected':'')+'>A separate business (new brand and look)</option><option value="keep" '+(mode==='keep'?'selected':'')+'>Update my current business (keep existing details)</option></select><small>Previous campaigns and saved business setups are kept.</small></label>':'';
+  body=businessPresetReviewMarkup(preset)+'<p>Check what customers should see. You can edit these details any time.</p><form id="ms-launch-brand">'+modeMarkup+
+   (profile.id==='custom'?field('Business type (your own description)','businessLabel',draft?.custom??starting.custom,'text','required maxlength="100" placeholder="e.g. Garden centre"'):'')+
    field('Brand name','brand',suggestedName,'text','required maxlength="120"')+
    field('Main website or shop link','site',site,'url','maxlength="300" placeholder="https://your-website.co.uk"')+
    (known?'<div class="ms-note"><strong>DTR website suggested</strong><p>Music releases, radio shows, merchandise, mentoring and education are the starting choices. Confirm the actual link for each promotion.</p></div>':'')+
    (websiteBrandMarkup()||(launchUrl(cfg.siteHome)?btn('Use this WordPress website','launch-use-site','quiet'):''))+
    '<p class="ms-muted">Used as the starting link for new posts and emails. Replace it with the product, booking or release page when needed.</p>'+
-   '<details><summary>Import content from a different WordPress site?</summary>'+field('WordPress site for imports','source',draft?.source??(known?preset.website:state.sourceWebsite||''),'url','maxlength="300" placeholder="https://your-wordpress-site.co.uk"')+'<small class="ms-muted">If left blank, Studio uses the main website as a suggestion.</small></details>'+status+'</form>';
+   '<details><summary>Import content from a different WordPress site?</summary>'+field('WordPress site for imports','source',draft?.source??starting.source,'url','maxlength="300" placeholder="https://your-wordpress-site.co.uk"')+'<small class="ms-muted">If left blank, Studio uses the main website as a suggestion.</small></details>'+status+'</form>';
   footer='<button class="ms-btn primary" type="submit" form="ms-launch-brand">Continue to appearance</button>'+launchNav(null,'business');
  }else if(step==='appearance'){
-  const profile=businessReview(),preset=M.businessPreset(profile.id),hasLogo=M.validLogoId(state.defaultLogoId),hasSplash=M.validLogoId(state.splashArtworkId),fresh=!state.welcome&&!state.businessProfile;
-  const draft=launchBrandDraft?.id===profile.id?launchBrandDraft:{id:profile.id,name:defaultBrand(),custom:profile.label,site:state.defaultPromotionUrl||'',source:state.sourceWebsite||''};
+  const profile=businessReview(),preset=M.businessPreset(profile.id),fresh=!state.welcome&&!state.businessProfile;
+  const draft=launchBrandDraft?.id===profile.id?launchBrandDraft:{id:profile.id,mode:'keep',name:defaultBrand(),custom:profile.label,site:state.defaultPromotionUrl||'',source:state.sourceWebsite||''};
   launchBrandDraft=draft;
+  const separate=draft.mode==='new',hasLogo=separate?'':M.validLogoId(state.defaultLogoId),hasSplash=separate?'':M.validLogoId(state.splashArtworkId);
   const websiteLogo=!!cfg.websiteBrand?.logo&&websiteBrandMatches(draft.site),preferWebsite=websiteLogo&&!hasLogo;
   const opts=M.mediaCatalogue(state).some(row=>row.kind==='Logo')?logoSelect('defaultLogoId',hasLogo):'<input type="hidden" name="defaultLogoId" value="">';
   body='<p>Here is your suggested look. Keep existing artwork, use the starter design, or upload your own.</p><form id="ms-launch-appearance">'+
    '<div class="ms-business-preview-pair" style="--biz-accent:'+preset.accent+';--biz-tint:'+preset.background+';--biz-splash:'+preset.splash+'"><div class="ms-business-preview-card"><small>Brand mark</small><div class="ms-business-preview-logo" data-business-logo>'+businessSvg(preset)+'<img alt="Selected logo" hidden></div><strong>'+e(draft.name)+'</strong><span data-business-logo-label>Starter design</span></div><div class="ms-business-preview-card"><small>Opening screen</small><div class="ms-business-preview-splash" data-business-splash>'+businessSvg(preset)+'<img alt="Selected splash image" hidden><b>'+e(draft.name)+'</b><small>Opening your workspace…</small></div><span data-business-splash-label>Matching starter splash</span></div></div>'+
    '<div class="ms-launch-card ms-business-look"><h3>Suggested defaults</h3><div class="ms-business-settings-preview"><span><b>Writing</b><span data-business-default="writing">'+e(preset.tone)+'</span></span><span><b>Artwork</b><span data-business-default="artwork">'+e(preset.theme)+'</span></span><span><b>Platforms</b><span data-business-default="platforms">'+e(M.businessCreationDefaults(profile).platforms.map(v=>v.replace(' post','').replace(' video','')).join(' · '))+'</span></span></div>'+
-   '<label class="ms-task"><input type="checkbox" name="applyPreset" '+(fresh||!state.studioTheme?'checked':'')+'><span>Apply these colours and creation defaults</span></label><p class="ms-muted ms-business-look-status" data-business-look-status></p><div class="ms-business-palette-preview" aria-label="Selected colours"><span><i data-business-swatch="accent"></i>Brand</span><span><i data-business-swatch="background"></i>Background</span><span><i data-business-swatch="splash"></i>Opening screen</span></div>'+businessLookControls(preset,profile)+
+   '<label class="ms-task"><input type="checkbox" name="applyPreset" '+(fresh||separate||!state.studioTheme?'checked':'')+'><span>Apply these colours and creation defaults</span></label><p class="ms-muted ms-business-look-status" data-business-look-status></p><div class="ms-business-palette-preview" aria-label="Selected colours"><span><i data-business-swatch="accent"></i>Brand</span><span><i data-business-swatch="background"></i>Background</span><span><i data-business-swatch="splash"></i>Opening screen</span></div>'+businessLookControls(preset,profile)+
    '<label class="ms-field"><span>Logo choice</span><select name="logoMode"><option value="keep" '+(hasLogo?'selected':'')+'>Keep or choose a saved logo</option>'+(websiteLogo?'<option value="website" '+(preferWebsite?'selected':'')+'>Use website logo</option>':'')+'<option value="starter" '+(!hasLogo&&!preferWebsite?'selected':'')+'>Create my starter logo</option><option value="none">No logo</option></select></label>'+
    '<details><summary>Choose an existing logo or upload my own</summary>'+opts+'<label class="ms-field"><span>Upload a new logo (optional)</span><input name="logo" type="file" accept="image/png,image/jpeg,image/webp"></label><small class="ms-muted">Starter marks are original illustrations, not official brand logos. Your upload takes priority.</small></details>'+
    '<label class="ms-field"><span>Opening splash screen</span><select name="splashMode"><option value="keep" '+(hasSplash?'selected':'')+'>Keep existing appearance</option><option value="starter" '+(!hasSplash&&!preferWebsite?'selected':'')+'>Create matching starter artwork</option><option value="logo" '+(!hasSplash&&preferWebsite?'selected':'')+'>Use the selected logo only</option></select></label>'+
@@ -5128,7 +5146,7 @@ async function launchBrandNext(f,d){
  if(modal?.launchStep!=='brand'||busy||dirty||err||mediaSaving)return;
  const profile=businessReview(),name=String(d.brand||'').trim(),site=launchUrl(d.site),source=launchUrl(d.source),custom=String(d.businessLabel||'').trim();
  if(!name||profile.id==='custom'&&!custom||String(d.site||'').trim()&&!site||String(d.source||'').trim()&&!source){launchStatus('Enter your business and brand name, and check website links. Use http or https with no login details.');return;}
- launchBrandDraft={id:profile.id,name,site,source,custom};launchShow('appearance');
+ const mode=d.businessSetupMode==='new'?'new':'keep';if(launchBrandDraft?.mode&&launchBrandDraft.mode!==mode)launchLookDraft=null;launchBrandDraft={id:profile.id,mode,name,site,source,custom};launchShow('appearance');
 }
 async function launchBrandSave(f,d){
  if(modal?.launchStep!=='appearance'||busy||dirty||err||mediaSaving||!launchBrandDraft)return;
@@ -5149,12 +5167,12 @@ async function launchBrandSave(f,d){
  }catch(ex){if(modal===ref)launchStatus(ex.message+' Your previous workspace remains unchanged. Choose Keep existing branding and try again.');return;}
  finally{mediaSaving=false;if(f.isConnected)lockMediaForm(f,false);}
  if(modal!==ref)return;
- const first=!state.businessProfile&&!state.welcome,previous=launchProgress(),oldScope=M.bufferBusinessKey(state);
+ const first=!state.businessProfile&&!state.welcome,separate=launchBrandDraft.mode==='new',previous=launchProgress(),oldScope=M.bufferBusinessKey(state);
  if(!state.businessProfile){const seeded=M.seedLegacyBusinessChoices(state);if(seeded)state.businessChoiceLibraries=seeded;}state.businessSetups=savedSetups;state.campaigns=M.snapshotLegacyCampaigns(state);campaignPicker='';campaignFilter='all';launchAccounts=null;launchMail=null;state.businessProfile=M.businessProfile({id:profile.id,label:custom});state.brand=name;state.defaultLogoId=logo;state.splashArtworkId=splash;state.defaultPromotionUrl=site;state.sourceWebsite=source;
  if(d.applyPreset){state.studioTheme=look.theme;state.creationDefaults=look.creative;state.splashBackground=look.splash;}
  else if(d.splashMode==='starter'&&!splashFile)state.splashBackground=look.splash;
  launchBusinessDraft=null;launchBrandDraft=null;launchLookDraft=null;
- const sameScope=M.bufferBusinessKey(state)===oldScope;await launchSaveStep('channels',first?{social:true,email:true,done:false,socialMode:''}:{social:previous.social,email:previous.email,done:false,socialMode:sameScope?previous.socialMode:M.savedBusinessPublishing(state)?.mode||''});
+ const sameScope=M.bufferBusinessKey(state)===oldScope;await launchSaveStep('channels',first||separate?{social:true,email:true,done:false,socialMode:''}:{social:previous.social,email:previous.email,done:false,socialMode:sameScope?previous.socialMode:M.savedBusinessPublishing(state)?.mode||''});
 }
 async function launchBufferCheck(f=null,d={},organization=''){
  if(modal?.launchStep!=='social'||publishingBusy)return;
@@ -5584,7 +5602,7 @@ root.addEventListener('invalid',ev=>{
  if(!field.closest('#ms-flow-new,#ms-flow-platforms'))return;
  for(let panel=field.closest('details');panel;panel=panel.parentElement.closest('details'))panel.open=true;
 },true);
-root.addEventListener('change',async ev=>{const t=ev.target;if(t.form?.id==='ms-launch-appearance'){if(t.name==='applyPreset'||t.name.startsWith('business'))updateBusinessLook(t.form,t.name);if(t.name==='defaultLogoId'&&t.value)t.form.elements.logoMode.value='keep';if(['logo','logoMode','defaultLogoId','splashFile','splashMode'].includes(t.name))updateBusinessPreview(t.form);return;}if(t.form?.id==='ms-splash-form'&&t.name==='themeColour'){renderSplashColour(t.form);return;}if(t.form?.id==='ms-install-icon'){t.form.querySelector('[data-icon-status]').textContent='';previewInstallIcon(t.form);return;}if(t.form?.id==='ms-settings-form'&&t.name==='defaultLogoId')brandSettingsLogo();if(t.id==='ms-campaign-picker'){
+root.addEventListener('change',async ev=>{const t=ev.target;if(t.form?.id==='ms-launch-brand'&&t.name==='businessSetupMode'){changeLaunchBrandMode(t.form);return;}if(t.form?.id==='ms-launch-appearance'){if(t.name==='applyPreset'||t.name.startsWith('business'))updateBusinessLook(t.form,t.name);if(t.name==='defaultLogoId'&&t.value)t.form.elements.logoMode.value='keep';if(['logo','logoMode','defaultLogoId','splashFile','splashMode'].includes(t.name))updateBusinessPreview(t.form);return;}if(t.form?.id==='ms-splash-form'&&t.name==='themeColour'){renderSplashColour(t.form);return;}if(t.form?.id==='ms-install-icon'){t.form.querySelector('[data-icon-status]').textContent='';previewInstallIcon(t.form);return;}if(t.form?.id==='ms-settings-form'&&t.name==='defaultLogoId')brandSettingsLogo();if(t.id==='ms-campaign-picker'){
  campaignPicker=t.value;
  const custom=campaignPicker==='custom',field=root.querySelector('#ms-campaign-custom');
  field.hidden=!custom;

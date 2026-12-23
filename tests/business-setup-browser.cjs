@@ -77,6 +77,11 @@ module.exports=async function businessSetup(browser){
  await page.getByRole('button',{name:'Guided setup',exact:true}).click();
  await dialog.getByRole('heading',{name:'Choose your business'}).waitFor();
  await dialog.locator('[data-action="launch-business:custom"]').click();
+ assert.equal(await dialog.getByLabel('What are you setting up?').inputValue(),'new');
+ assert.equal(await dialog.getByLabel('Brand name').inputValue(),'');
+ assert.equal(await dialog.getByLabel('Main website or shop link').inputValue(),'');
+ await dialog.getByLabel('What are you setting up?').selectOption('keep');
+ assert.equal(await dialog.getByLabel('Brand name').inputValue(),'The Glow Room');
  await dialog.getByLabel('Business type (your own description)').fill('Garden centre');
  await dialog.getByRole('button',{name:'Continue to appearance'}).click();await dialog.getByRole('heading',{name:'Choose your Studio appearance'}).waitFor();
  assert.equal(await dialog.getByLabel('Logo choice').inputValue(),'keep');
@@ -87,6 +92,22 @@ module.exports=async function businessSetup(browser){
  assert.deepEqual(saved.businessProfile,{id:'custom',label:'Garden centre'});
  assert.equal(saved.defaultLogoId,oldLogo);assert.equal(saved.splashArtworkId,oldSplash);assert.deepEqual(saved.studioTheme,oldTheme);
  assert.equal(saved.campaigns[0].identity.logoId,oldLogo);assert.equal(saved.campaigns[0].type,oldCampaign.type);
+ // A separate new business receives its own suggested palette, artwork and links.
+ await dialog.getByRole('checkbox',{name:/Social media/}).uncheck();await dialog.getByRole('checkbox',{name:/Email marketing/}).uncheck();await dialog.getByRole('button',{name:'Continue',exact:true}).click();
+ await dialog.getByRole('button',{name:'Finish setup'}).click();await dialog.getByRole('button',{name:'Create a campaign'}).click();
+ await open();await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More',exact:true}).click();await page.getByRole('button',{name:'Guided setup',exact:true}).click();
+ await dialog.locator('[data-action="launch-business:coffee"]').click();
+ assert.equal(await dialog.getByLabel('What are you setting up?').inputValue(),'new');
+ assert.equal(await dialog.getByLabel('Brand name').inputValue(),'');assert.equal(await dialog.locator('[name=source]').inputValue(),'');
+ await dialog.getByLabel('Brand name').fill('Different café');
+ await dialog.getByLabel('Main website or shop link').fill('https://different-cafe.example.test/');
+ await dialog.getByRole('button',{name:'Continue to appearance'}).click();
+ assert.equal(await dialog.getByLabel('Logo choice').inputValue(),'starter');
+ assert.equal(await dialog.getByLabel('Opening splash screen').inputValue(),'starter');assert.equal(await dialog.locator('[name=applyPreset]').isChecked(),true);
+ await dialog.getByRole('button',{name:'Save & continue'}).click();await dialog.getByRole('heading',{name:'How do you want to promote?'}).waitFor();
+ assert.equal(saved.brand,'Different café');assert.equal(saved.defaultPromotionUrl,'https://different-cafe.example.test/');assert.equal(saved.sourceWebsite,'');
+ assert.equal(saved.studioTheme.accent,'#9a5b30');assert.notEqual(saved.defaultLogoId,oldLogo);assert.notEqual(saved.splashArtworkId,oldSplash);
+ assert.equal(saved.campaigns[0].identity.logoId,oldLogo);assert.ok(saved.businessSetups.some(x=>x.brand==='The Glow Room'&&x.defaultLogoId===oldLogo));
  // Mike's ready-made setup remains music-specific and pre-fills his actual website.
  saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'};await open();
  await dialog.locator('[data-action="launch-business:dtr"]').click();

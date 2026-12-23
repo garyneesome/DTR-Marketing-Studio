@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.142
+Stable tag: 0.275.143
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.143: Clear new-business versus update-current-business choice, separate suggested branding and website defaults, preserved prior workspace and campaign artwork.
 0.275.142: Return to a saved business setup with its website links, logo, splash artwork, colours and creation defaults; explicitly recheck publishing channels; protect saved setup artwork during cleanup.
 0.275.141: Keep Mike’s DTR and independent recording studio campaigns, creative preferences and Dex weekly/background suggestions separate, while preserving legacy artist identities and access to older campaigns.
 0.275.140: Scoped reusable dropdown answers, current-business identity reuse and creative preference evidence, optional explicit copy of legacy answers, clearly grouped other logos.
