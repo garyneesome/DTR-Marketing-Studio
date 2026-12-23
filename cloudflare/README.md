@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.40.0
+# DTR Marketing Studio — Cloudflare preview 0.41.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -334,3 +334,6 @@ More → Help & settings → Your private account → Account & data shows the a
 
 ### Reversible account activity pause
 Account & data → Pause account activity disables public signup, pauses unsent Studio newsletters and switches off Dex weekly/monthly preparation, Buffer figures and automatic WooCommerce reporting across the signed-in owner’s businesses. The server blocks new outside-service requests while paused, including direct API calls from stale tabs; local backups, consent exports, and ordinary draft edits remain available. Unsubscribe and delivery webhook processing continue. Already-running requests can finish and posts already scheduled at Buffer must be managed there. Unlocking never re-enables signup, reporting, Dex or a queued campaign automatically; each needs separate review. It is not an account deletion or Access login revocation.
+
+### Local recovery rehearsal
+Account & data → Check a portable backup validates a downloaded .dtrstudio file on the device, including each media SHA-256 and newly generated metadata checksums. Older files still work but metadata lacks a checksum. The recovery panel reports missing references, originally omitted files and skipped drafts; it cannot attest authenticity, restore success or current customer consent. Nothing is uploaded and existing work is not changed. Follow the guided account handover checklist, including separate consent snapshots and draft exports, and rehearse an empty private test installation before enabling providers.

@@ -21,7 +21,7 @@ import {monthlyStatus,monthlyUpdate,runDexMonthly} from './dex-monthly.mjs';
 import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs';
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
 import {pilotSafe,pilotHost} from './pilot.mjs';
-export const VERSION='cloud-0.40.0';
+export const VERSION='cloud-0.41.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -224,7 +224,7 @@ export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fe
     const found=await imageFor(env,uid,id);if(!found)return fail('Not found.',404);
     return new Response(found.media.body,{headers:{...headers,'Content-Type':found.mime}});
    }
-   if(url.pathname==='/account')return new Response(accountPage(state,identity,await accountSummary(env,uid,state)),{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});
+   if(url.pathname==='/account')return new Response(accountPage(state,identity,await accountSummary(env,uid,state)),{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});
    const cspNonce=crypto.randomUUID().replace(/-/g,'');
    if(url.pathname==='/shop'){return new Response(wooShell(await wooConfig(env,uid,state,identity),cspNonce),{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; script-src 'self' 'nonce-"+cspNonce+"'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});}
    if(url.pathname==='/mail'){

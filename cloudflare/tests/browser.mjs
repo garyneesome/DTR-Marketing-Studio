@@ -755,6 +755,18 @@ try{
  await target.getByText('Account unlocked',{exact:true}).waitFor();
  assert.equal(app.sqlite.prepare('SELECT paused FROM studio_account_activity').get().paused,0);
  assert.equal(app.mailCalls.length,mailBeforeMonthly);
+
+ const recoveryPosts=[];target.on('request',req=>{if(req.method()==='POST')recoveryPosts.push(req.url());});
+ await target.getByLabel('Portable backup file').setInputFiles({name:'verified.dtrstudio',mimeType:'application/octet-stream',buffer:portableBytes});
+ await target.getByRole('button',{name:'Check backup file',exact:true}).click();
+ await target.getByText('Metadata checksum verified',{exact:true}).waitFor();
+ assert.match(await target.locator('#recovery-result').innerText(),/Backup (integrity checked|checked)/);
+ assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ const corrupted=Buffer.from(portableBytes);corrupted[corrupted.length-1]^=1;
+ await target.getByLabel('Portable backup file').setInputFiles({name:'damaged.dtrstudio',mimeType:'application/octet-stream',buffer:corrupted});
+ await target.getByRole('button',{name:'Check backup file',exact:true}).click();
+ await target.getByText(/Backup could not be verified/).waitFor();
+ assert.deepEqual(recoveryPosts,[]);
  assert.deepEqual(errors,[]);
  console.log('Cloudflare mobile setup, encrypted Buffer discovery, real API saves, R2 artwork, Dex drafts, simulated image and Story scheduling, receipt persistence, reload and owner isolation passed.');
 }catch(error){console.error(error);throw error;}finally{await browser.close();await app.close();}

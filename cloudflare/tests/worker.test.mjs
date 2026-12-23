@@ -1242,3 +1242,18 @@ test('account-wide pause stops upcoming activity and unlock never restarts it or
  assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM mail_connections WHERE user_id=? AND signup_enabled=1').get(sa.user).n,0);
  assert.equal(h.mailCalls.length,0);assert.equal(h.bufferCalls.length,0);h.sqlite.close();
 });
+
+test('portable backup local rehearsal checks metadata, media bytes, omissions and older files without restoring',async()=>{
+ const {default:T}=await import('../src/cloud-transfer.js');
+ const media=new Blob([Buffer.from(png.split(',')[1],'base64')],{type:'image/png'}),id=await T.hash(media);
+ const state={brand:'Recovery Cafe',campaigns:[{name:'Menu',drafts:[{imageId:id,text:'Fixture'}]}],defaultLogoId:id,migrationSummary:{missing:1,missingAV:0,skipped:2}};
+ const files=[{id,mime:'image/png',kind:'image',bytes:media.size}],pack=await T.create(state,files,[media]);
+ const checks=await T.reviewBackup(pack);assert.equal(checks.metadataChecked,true);assert.equal(checks.files,1);assert.equal(checks.missingRefs,0);assert.equal(checks.omitted,1);assert.equal(checks.skipped,2);
+ const missing=await T.create({...state,defaultLogoId:'a'.repeat(64)},files,[media]);assert.equal((await T.reviewBackup(missing)).missingRefs,1);
+ const badMedia=new Blob([pack.slice(0,pack.size-1),Uint8Array.of(7)]);await assert.rejects(T.reviewBackup(badMedia),/match/);
+ const prefix=new DataView(await pack.slice(0,12).arrayBuffer()),n=prefix.getUint32(8,true);
+ const header=JSON.parse(await pack.slice(12,12+n).text());
+ function repack(h){const bytes=new TextEncoder().encode(JSON.stringify(h)),pre=new Uint8Array(12);pre.set(new TextEncoder().encode('DTRFILE1'));new DataView(pre.buffer).setUint32(8,bytes.length,true);return new Blob([pre,bytes,pack.slice(12+n)]);}
+ const modified=repack({...header,workspace:{...header.workspace,brand:'Altered Cafe'}});await assert.rejects(T.reviewBackup(modified),/checksum/);
+ const legacy={...header};delete legacy.checksums;assert.equal((await T.reviewBackup(repack(legacy))).metadataChecked,false);
+});
