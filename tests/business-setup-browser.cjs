@@ -207,7 +207,6 @@ module.exports=async function businessSetup(browser){
  assert.equal(await dialog.locator('[name=name]').inputValue(),'');
  assert.equal(await dialog.locator('[name=date]').inputValue(),'');
  assert.equal(await dialog.getByRole('button',{name:'Create campaign & draft posts'}).isDisabled(),true);
-  if(preset.id==='music'){assert.equal(ideas[0].type,'Recording session');assert.ok(!/darktrooperrecordings|drum & bass/i.test(await dialog.locator('[name=genre]').inputValue()));}
  await dialog.locator('[name=name]').fill('Cinnamon coffee cake');
  await dialog.locator('[name=date]').fill(M.offsetDate(M.today(),3));
  await dialog.locator('[name=type]').selectOption('Local event');
@@ -437,6 +436,7 @@ module.exports=async function businessSetup(browser){
   for(const k of ['type','genre','audience','goal'])assert.equal(await dialog.locator('[name='+k+']').inputValue(),ideas[0][k],preset.id+' '+k);
   assert.equal(await dialog.locator('[name=name]').inputValue(),'');
   assert.equal(await dialog.getByRole('button',{name:'Create campaign & draft posts'}).isDisabled(),true);
+  if(preset.id==='music'){assert.equal(ideas[0].type,'Recording session');assert.ok(!/darktrooperrecordings|drum & bass/i.test(await dialog.locator('[name=genre]').inputValue()));}
   await dialog.locator('[name=name]').fill('Fixture promotion '+preset.id);
   await dialog.locator('[name=date]').fill(M.offsetDate(M.today(),3));
   await dialog.getByLabel('Real promotion details (optional)').fill('Accurate fictional details for testing only.');

@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.171
+Stable tag: 0.275.172
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.172: Correct the independent studio assertion scope in the full eleven-business browser regression; no runtime workflow changes.
 
 0.275.171: Update the independent recording studio setup browser test for the booking-oriented website label, and verify its campaign defaults and example do not inherit music-label wording.
 
