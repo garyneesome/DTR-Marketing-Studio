@@ -450,6 +450,9 @@ try{
  // Optional image generation requires its own opt-in. Use a valid browser-created
  // fixture image and the actual mobile design editor, never a live AI account.
  app.env.STUDIO_ENABLE_WORKERS_AI_ARTWORK='yes';
+ Object.assign(app.env,{STUDIO_ENABLE_TAVILY:'yes',STUDIO_TAVILY_FREE_CONFIRMED:'yes',STUDIO_TAVILY_KEY:'fixture-tavily-key',STUDIO_ENABLE_PEXELS:'yes',STUDIO_PEXELS_FREE_CONFIRMED:'yes',STUDIO_PEXELS_KEY:'fixture-pexels-key'});
+ await page.route('https://images.pexels.com/**',route=>route.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aQ2UAAAAASUVORK5CYII=','base64')}));
+
  const imageFixture=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=128;c.height=128;const x=c.getContext('2d');x.fillStyle='#283c52';x.fillRect(0,0,128,128);x.fillStyle='#97bb63';x.fillRect(35,35,58,58);return c.toDataURL('image/jpeg').split(',')[1];});
  const imageCalls=[];app.env.AI={async run(model,input){imageCalls.push({model,input});return {image:imageFixture};}};
  await page.goto(app.origin);
@@ -459,6 +462,11 @@ try{
  await page.getByRole('button',{name:'Enable optional AI artwork'}).click();
  await page.locator('[data-confirm-yes]').click();
  await page.getByRole('button',{name:'Turn off AI artwork'}).waitFor();
+ await page.getByRole('button',{name:'Enable Tavily public research',exact:true}).click();await page.locator('[data-confirm-yes]').click();
+ await page.getByRole('button',{name:'Turn off Tavily public research',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Enable Pexels stock photos',exact:true}).click();await page.locator('[data-confirm-yes]').click();
+ await page.getByRole('button',{name:'Turn off Pexels stock photos',exact:true}).waitFor();
+
  assert.equal(imageCalls.length,0);
  await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Campaigns'}).click();
  const campaignId=await page.evaluate(()=>window.DTRMS.state.campaigns.find(c=>c.name==='Spring planting fixture').id);
@@ -467,6 +475,15 @@ try{
  await page.locator('[data-action="step:artwork"]').click();
  await page.getByRole('button',{name:'Create a promotional graphic'}).click();
  await page.locator('#ms-art-form [name=brief]').fill('Garden foliage, painterly green and gold shapes');
+ await page.getByText('Find a free stock photo',{exact:true}).click();
+ await page.getByLabel('Photo theme',{exact:true}).fill('garden plants');
+ await page.getByRole('button',{name:'Find stock photos',exact:true}).click();
+ await page.getByText('Photo by Fixture photographer on Pexels',{exact:true}).waitFor();
+ app.sqlite.prepare('UPDATE discovery_attempts SET at=0').run();
+ await page.getByRole('button',{name:'Use photo as background',exact:true}).click();await page.locator('[data-confirm-yes]').click();
+ await page.getByText(/Stock background selected/).waitFor();
+ assert.equal(app.sqlite.prepare('SELECT COUNT(*) n FROM stock_photo_sources').get().n,1);
+
  const storedBeforeArtwork=app.r2.size;
  await page.getByRole('button',{name:'Generate AI background'}).click();
  await page.getByRole('heading',{name:'Your AI artwork is ready'}).waitFor();

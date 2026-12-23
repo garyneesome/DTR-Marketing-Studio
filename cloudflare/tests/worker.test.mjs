@@ -443,6 +443,34 @@ test('external AI engines need separate free-plan and owner opt-ins; fallback is
  assert.equal(h.mailCalls.length,0);assert.equal(h.bufferCalls.length,0);h.sqlite.close();
 });
 
+test('public research and stock photo discovery require separate opt-ins, filter results, and import only reviewed scoped photos',async()=>{
+ const {mailScope}=await import('../src/mail.mjs'),h=await harness(),a=await token('discovery-owner'),b=await token('discovery-other');
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const state={revision:0,brand:'Garden centre',businessProfile:{id:'retail',label:'Local shops'},campaigns:[]};
+ for(const [jwt,s] of [[a,sa],[b,sb]])assert.equal((await post(jwt,'dtrms_save',{nonce:s.nonce,state:JSON.stringify(state)})).status,200);
+ const send=(action,data={})=>post(a,action,{nonce:sa.nonce,...data}),pref=(provider,confirm='yes')=>send('cloud_discovery_preference',{provider,enabled:'yes',confirm});
+ assert.equal((await send('dtrms_research',{query:'garden channel'})).status,409);
+ Object.assign(h.env,{STUDIO_ENABLE_TAVILY:'yes',STUDIO_TAVILY_KEY:'fixture-tavily-key',STUDIO_ENABLE_PEXELS:'yes',STUDIO_PEXELS_KEY:'fixture-pexels-key'});
+ assert.equal((await pref('tavily')).status,409);assert.equal(h.discoveryCalls.length,0);
+ Object.assign(h.env,{STUDIO_TAVILY_FREE_CONFIRMED:'yes',STUDIO_PEXELS_FREE_CONFIRMED:'yes'});
+ assert.equal((await pref('tavily','no')).status,409);assert.equal((await pref('tavily')).status,200);assert.equal((await pref('pexels')).status,200);
+ assert.equal((await send('dtrms_research',{query:'Find private@example.test',scope:'all'})).status,400);assert.equal(h.discoveryCalls.length,0);
+ const web=(await(await send('dtrms_research',{query:'garden channel',scope:'youtube'})).json()).data;
+ assert.equal(web.results.length,1);assert.doesNotMatch(JSON.stringify(web),/private@example/);assert.equal(h.discoveryCalls[0].body.search_depth,'basic');assert.equal(h.discoveryCalls[0].body.auto_parameters,false);
+ assert.equal((await post(b,'dtrms_research',{nonce:sb.nonce,query:'garden channel'})).status,409);
+ const photos=(await(await send('dtrms_stock_photo_search',{query:'garden plants'})).json()).data.results;assert.equal(photos.length,1);assert.equal(photos[0].creator,'Fixture photographer');assert.equal(photos[0].download,undefined);
+ assert.equal((await send('dtrms_stock_photo_import',{id:'999',confirm:'yes'})).status,409);assert.equal((await send('dtrms_stock_photo_import',{id:'321',confirm:'no'})).status,409);
+ h.sqlite.prepare('UPDATE discovery_attempts SET at=0').run();
+ const imported=(await(await send('dtrms_stock_photo_import',{id:'321',confirm:'yes'})).json()).data;assert.match(imported.id,/^[a-f0-9]{64}$/);assert.equal(imported.source.provider,'Pexels');assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM stock_photo_sources').get().n,1);
+ assert.equal((await post(b,'dtrms_media_read',{nonce:sb.nonce,id:imported.id})).status,404);
+ assert.ok(h.discoveryCalls.every(c=>!c.url.includes('fixture-pexels-key')&&!c.url.includes('fixture-tavily-key')));
+ const scope=(await mailScope(sa.user,state)).key;assert.equal(h.sqlite.prepare('SELECT scope FROM stock_photo_sources').get().scope,scope);
+ const changed={...state,revision:1,brand:'Different shop'};assert.equal((await send('dtrms_save',{state:JSON.stringify(changed)})).status,200);
+ assert.equal((await send('dtrms_stock_photo_import',{id:'321',confirm:'yes'})).status,409);
+ assert.equal(h.mailCalls.length,0);assert.equal(h.bufferCalls.length,0);h.sqlite.close();
+});
+
 test('Dex weekly preparation is opt-in, scoped, review-only, background refreshed and skip-safe',async()=>{
  const h=await harness(),a=await token('weekly-owner'),b=await token('weekly-other');
  const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);

@@ -11,13 +11,14 @@ import { receiveWebhook,webhookSettings } from './mail-webhook.mjs';
 import { avAction } from './av.mjs';
 import { publishingAction,publishingReady,collectScheduledMetrics } from './publishing.mjs';
 import { aiStatus,aiPreference,aiGenerate } from './ai.mjs';
+import {discoveryStatus,discoveryPreference,discoveryAction} from './discovery.mjs';
 import {artworkStatus,artworkPreference,artworkGenerate} from './ai-artwork.mjs';
 import {weeklyStatus,weeklyUpdate,runDexWeekly} from './dex-weekly.mjs';
 import {monthlyStatus,monthlyUpdate,runDexMonthly} from './dex-monthly.mjs';
 import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs';
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
 import {pilotSafe,pilotHost} from './pilot.mjs';
-export const VERSION='cloud-0.33.0';
+export const VERSION='cloud-0.34.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -25,7 +26,7 @@ const fail=(message,status=400)=>json(false,{message},status);
 const enc=new TextEncoder();
 const defaults=()=>({revision:0,campaigns:[],welcome:false,brand:'My business'});
 const unavailable=()=>({configured:false,ready:false,reason:'not_enabled'});
-const providers=async(env,uid)=>({...Object.fromEntries(['tavily','pollinations_image'].map(k=>[k,unavailable()])),gemini:await aiStatus(env,uid,'gemini'),groq:await aiStatus(env,uid,'groq'),cloudflare:await aiStatus(env,uid),cloudflare_image:await artworkStatus(env,uid)});
+const providers=async(env,uid)=>({...Object.fromEntries(['pollinations_image'].map(k=>[k,unavailable()])),tavily:await discoveryStatus(env,uid,'tavily'),pexels:await discoveryStatus(env,uid,'pexels'),gemini:await aiStatus(env,uid,'gemini'),groq:await aiStatus(env,uid,'groq'),cloudflare:await aiStatus(env,uid),cloudflare_image:await artworkStatus(env,uid)});
 const htmlEscape=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeJSON=x=>JSON.stringify(x).replace(/[<>&\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
 const isObj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -100,7 +101,7 @@ async function boundedForm(req,limit=8000000){
  try{for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();throw Error('Request is too large.');}chunks.push(value);}}finally{reader.releaseLock();}
  return await new Response(new Blob(chunks),{headers:{'content-type':req.headers.get('content-type')||''}}).formData();
 }
-async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFetch,aiFetch){
+async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFetch,aiFetch,discoveryFetch){
  if(req.method!=='POST')return fail('Use POST.',405);
  if(req.headers.get('origin')!==new URL(req.url).origin)return fail('This request must come from your Studio.',403);
  let data;try{data=await boundedForm(req);}catch{return fail('Invalid or oversized request.',413);}
@@ -113,6 +114,8 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFe
  if(typeof action==='string'&&action.startsWith('mail_')){const r=await mailAction(env,uid,data,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('woo_')){const r=await wooAction(env,uid,data,wooFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  switch(action){
+ case 'cloud_discovery_preference':{const r=await discoveryPreference(env,uid,data);return r.status?fail(r.message,r.status):ok({providers:await providers(env,uid)});}
+ case 'dtrms_research':case 'dtrms_stock_photo_search':case 'dtrms_stock_photo_import':{const r=await discoveryAction(env,uid,data,discoveryFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  case 'dtrms_cloud_woo_weekly':{const r=await wooWeekly(env,uid,data,wooFetch,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  case 'dtrms_cloud_website_collection':case 'dtrms_cloud_product_check':case 'dtrms_business_website_ideas':case 'dtrms_business_destination_check':{const r=await websiteAction(env,uid,data,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  case 'dtrms_av_begin':case 'dtrms_av_put':case 'dtrms_av_finish':case 'dtrms_av_info':case 'dtrms_av_read':case 'dtrms_av_cleanup':{
@@ -180,7 +183,7 @@ async function shell(state,identity,uid,origin,cspNonce,env){
 }
 // Injection is available to tests via module import only; deployed fetch always
 // uses real Access verification, never an environment flag or test header.
-export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fetch,websiteFetch=fetch,wooFetch=fetch,aiFetch=fetch}={}){
+export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fetch,websiteFetch=fetch,wooFetch=fetch,aiFetch=fetch,discoveryFetch=fetch}={}){
  return {async scheduled(event,env){if(env.STUDIO_PILOT==='yes')return;if(!event?.cron||event.cron==='37 * * * *')await collectScheduledMetrics(env,bufferFetch);if(!event?.cron||event.cron==='*/5 * * * *')await runMailQueue(env,mailFetch);if(!event?.cron||event.cron==='17 * * * *'){await runDexWeekly(env);await runDexMonthly(env);}if(!event?.cron||event.cron==='47 * * * *')await runWooReports(env,wooFetch,websiteFetch);},async fetch(req,env){
   const url=new URL(req.url);
   if(env.STUDIO_PILOT==='yes'){
@@ -196,7 +199,7 @@ export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fe
   if(!identity)return fail('Sign in through the configured Cloudflare Access application.',401);
   try{
    const {id:uid}=await user(env,identity);
-   if(url.pathname==='/api/studio')return await api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFetch,aiFetch);
+   if(url.pathname==='/api/studio')return await api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFetch,aiFetch,discoveryFetch);
    if(req.method!=='GET')return fail('Use GET.',405);
    if(url.pathname==='/website-image'){const r=await websiteImage(env,uid,url,websiteFetch);if(r.status)return fail(r.message,r.status);return new Response(r.image.bytes,{headers:{...headers,'Content-Type':r.image.mime,'Content-Length':String(r.image.bytes.length)}});}
    const state=await workspace(env,uid);
