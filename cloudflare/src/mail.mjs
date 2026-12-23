@@ -19,8 +19,10 @@ function sourcesFor(state){
 const draftRow=(r)=>({...JSON.parse(r.body),id:r.id,revision:r.revision,updatedAt:r.updated_at});
 export async function mailStatus(env,uid,state){
  const scope=await mailScope(uid,state);if(!scope)return {signups:false,sending:false,identityMatches:false,deliveryCheck:'no-draft',queueState:'none'};
- const row=await env.DB.prepare('SELECT id FROM mail_drafts WHERE user_id=? AND scope=? LIMIT 1').bind(uid,scope.key).first();
- return {emailBrand:scope.brand,identityMatches:true,signups:false,sending:false,deliveryCheck:row?'not-tested':'no-draft',queueState:'none'};
+ const draft=await env.DB.prepare('SELECT id,revision FROM mail_drafts WHERE user_id=? AND scope=? ORDER BY updated_at DESC LIMIT 1').bind(uid,scope.key).first();
+ const conn=await env.DB.prepare('SELECT version,verified,signup_enabled FROM mail_connections WHERE user_id=? AND scope=?').bind(uid,scope.key).first();
+ const test=conn&&draft?await env.DB.prepare('SELECT state FROM mail_tests WHERE user_id=? AND scope=? AND draft_id=? AND draft_revision=? AND config_version=?').bind(uid,scope.key,draft.id,draft.revision,conn.version).first():null;
+ return {emailBrand:scope.brand,identityMatches:true,signups:env.STUDIO_ENABLE_EMAIL_DELIVERY==='yes'&&conn?.signup_enabled===1,sending:false,deliveryCheck:test?.state==='received'?'receipt-confirmed':test?.state==='accepted'?'accepted':test?.state==='uncertain'?'uncertain':test?.state==='rejected'?'rejected':draft?'not-tested':'no-draft',queueState:'none'};
 }
 export async function mailWeekly(env,uid,state){
  const scope=await mailScope(uid,state);if(!scope)return error('Select a business first.',409);

@@ -31,6 +31,6 @@ export async function authenticate(request,env,fetcher=fetch){
   const jwk=match(await keys(issuer,fetcher))||match(await keys(issuer,fetcher,true));if(!jwk)return null;
   const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
   if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,b64(parts[2]),enc.encode(parts[0]+'.'+parts[1])))return null;
-  return {subject:await digest(enc.encode(issuer+'\n'+claims.sub)),name:claims.email.split('@')[0].slice(0,80),nonce:await digest(enc.encode('studio-csrf-v1\n'+token))};
+  return {subject:await digest(enc.encode(issuer+'\n'+claims.sub)),name:claims.email.split('@')[0].slice(0,80),email:claims.email,nonce:await digest(enc.encode('studio-csrf-v1\n'+token))};
  }catch{return null;}
 }

@@ -149,6 +149,26 @@ try{
  await page.getByRole('button',{name:'Unsubscribe',exact:true}).click();
  await page.getByText('unsubscribed',{exact:true}).waitFor();
  assert.equal(app.sqlite.prepare('SELECT status FROM mail_subscribers').get().status,'unsubscribed');
+ app.env.STUDIO_ENABLE_EMAIL_DELIVERY='yes';
+ await page.goto(app.origin+'/mail');
+ await page.locator('[data-action="delivery"]').click();
+ await page.getByLabel('Verified sender email',{exact:true}).fill('mail@fixture.example.test');
+ await page.getByLabel('Resend API key',{exact:true}).fill('re_fixture_key_123456');
+ await page.getByRole('checkbox',{name:/verified this sending domain/}).check();
+ await page.getByRole('button',{name:'Save connection'}).click();
+ await page.getByText(/Saved sender: mail@fixture.example.test/).waitFor();
+ await page.locator('[data-action="home"]').click();
+ await page.locator('[data-action="drafts"]').click();
+ await page.getByRole('button',{name:'Open email'}).click();
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Send private test'}).click();
+ await page.getByRole('button',{name:'Mark received'}).waitFor();
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Mark received'}).click();
+ await page.getByText(/You confirmed it arrived/).waitFor();
+ assert.equal(app.mailCalls.length,1);
+ assert.equal(app.mailCalls[0].payload.to[0],'studio-owner@example.test');
+
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 
 

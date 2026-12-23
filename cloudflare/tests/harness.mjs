@@ -12,8 +12,8 @@ export async function token(subject='owner',changes={}){
  const sig=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',keys.privateKey,Buffer.from(unsigned));return unsigned+'.'+Buffer.from(sig).toString('base64url');
 }
 export async function harness(){
- const sqlite=new DatabaseSync(':memory:');sqlite.exec(await readFile(new URL('../migrations/0001_workspace.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0002_buffer.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0003_buffer_receipts.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0004_metrics.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0005_av.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0006_mail.sql',import.meta.url),'utf8'));
- const r2=new Map(),bufferCalls=[],bufferPosts=new Map(),behavior={unknown:false,rejected:false,uploadFailure:false,metricsUnavailable:false};
+ const sqlite=new DatabaseSync(':memory:');sqlite.exec(await readFile(new URL('../migrations/0001_workspace.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0002_buffer.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0003_buffer_receipts.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0004_metrics.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0005_av.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0006_mail.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0007_mail_delivery.sql',import.meta.url),'utf8'));
+ const r2=new Map(),bufferCalls=[],bufferPosts=new Map(),mailCalls=[],behavior={unknown:false,rejected:false,uploadFailure:false,metricsUnavailable:false};
  const env={ACCESS_TEAM_DOMAIN:team,ACCESS_AUD:aud,STUDIO_CREDENTIAL_KEY:'11'.repeat(32),
  DB:{prepare(sql){const stmt=sqlite.prepare(sql);return {bind(...args){return {async first(){return stmt.get(...args)||null},async all(){return {results:stmt.all(...args)}},async run(){const r=stmt.run(...args);return {meta:{changes:Number(r.changes)}}}}}}}},
  MEDIA:{async put(k,bytes,options){r2.set(k,{bytes:Buffer.from(bytes),mime:options?.httpMetadata?.contentType||''});},async get(k,options){const r=r2.get(k);if(!r)return null;const range=options?.range,b=range?r.bytes.subarray(range.offset,range.offset+range.length):r.bytes;return {body:new Uint8Array(b),size:r.bytes.length,arrayBuffer:async()=>Uint8Array.from(b).buffer};},async delete(keys){for(const k of Array.isArray(keys)?keys:[keys])r2.delete(k);}},
@@ -39,8 +39,14 @@ export async function harness(){
   if(query.includes('channels(input:')&&query.includes('fixture-org'))return Response.json({data:{channels:[{id:'fixture-fb',name:'Fixture Facebook',service:'facebook',type:'page',hasActiveMemberDevice:false,metadata:null},{id:'fixture-ig',name:'Fixture Instagram',service:'instagram',type:'business',hasActiveMemberDevice:true,metadata:{defaultToReminders:false}},{id:'fixture-tt',name:'Fixture TikTok',service:'tiktok',type:'business',hasActiveMemberDevice:true,metadata:{defaultToReminders:false}}]}});
   throw Error('Unexpected Buffer query');
  };
- const worker=createWorker({bufferFetch,verify:(r,e)=>authenticate(r,e,async url=>{if(url!==team+'/cdn-cgi/access/certs')throw Error('Unexpected JWKS request');return Response.json({keys:[jwk]});})});
- return {env,worker,sqlite,r2,bufferCalls,bufferPosts,behavior};
+ const mailFetch=async(url,init)=>{
+  if(url==='https://challenges.cloudflare.com/turnstile/v0/siteverify')return Response.json({success:init.body.get('response')==='fixture-turnstile-token',hostname:'studio.example.test'});
+  if(url!=='https://api.resend.com/emails'||init.method!=='POST'||init.redirect!=='error')throw Error('Unexpected mail request');
+  if(init.headers.Authorization!=='Bearer re_fixture_key_123456')return Response.json({message:'fixture rejection'},{status:401});
+  const payload=JSON.parse(init.body);mailCalls.push({payload,key:init.headers['Idempotency-Key']});return Response.json({id:'fixture-email-'+mailCalls.length});
+ };
+ const worker=createWorker({bufferFetch,mailFetch,verify:(r,e)=>authenticate(r,e,async url=>{if(url!==team+'/cdn-cgi/access/certs')throw Error('Unexpected JWKS request');return Response.json({keys:[jwk]});})});
+ return {env,worker,sqlite,r2,bufferCalls,bufferPosts,mailCalls,behavior};
 }
 export async function server(){
  const h=await harness();

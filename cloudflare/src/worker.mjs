@@ -3,9 +3,10 @@ import { parseImage,mediaKey,validMediaId,toData } from './media.mjs';
 import { bufferAction,credentialReady } from './buffer.mjs';
 import { mailAction,mailScope,mailConfig,mailStatus,mailWeekly } from './mail.mjs';
 import { mailShell } from './mail-ui.mjs';
+import { deliveryAction,publicMail } from './mail-delivery.mjs';
 import { avAction } from './av.mjs';
 import { publishingAction,publishingReady,collectScheduledMetrics } from './publishing.mjs';
-export const VERSION='cloud-0.6.0';
+export const VERSION='cloud-0.7.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -68,21 +69,22 @@ async function imageFor(env,uid,id){
  const media=await env.MEDIA.get(mediaKey(uid,id));if(!media||media.size!==row.bytes)return null;
  return {media,mime:row.mime};
 }
-async function boundedForm(req){
- const length=Number(req.headers.get('content-length')||0),limit=8000000;
+async function boundedForm(req,limit=8000000){
+ const length=Number(req.headers.get('content-length')||0);
  if(length>limit)throw Error('Request is too large.');
  let total=0;const chunks=[],reader=req.body?.getReader();
  if(!reader)throw Error('Missing request body.');
  try{for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();throw Error('Request is too large.');}chunks.push(value);}}finally{reader.releaseLock();}
  return await new Response(new Blob(chunks),{headers:{'content-type':req.headers.get('content-type')||''}}).formData();
 }
-async function api(req,env,uid,identity,bufferFetch){
+async function api(req,env,uid,identity,bufferFetch,mailFetch){
  if(req.method!=='POST')return fail('Use POST.',405);
  if(req.headers.get('origin')!==new URL(req.url).origin)return fail('This request must come from your Studio.',403);
  let data;try{data=await boundedForm(req);}catch{return fail('Invalid or oversized request.',413);}
  const action=data.get('action');
  if(action==='dtrms_session')return ok({user:uid,nonce:identity.nonce,version:VERSION,revision:(await workspace(env,uid)).revision});
  if(data.get('nonce')!==identity.nonce)return fail('Your Cloudflare Access session changed. Sign in again and check your session.',401);
+ if(typeof action==='string'&&['mail_delivery_status','mail_delivery_config','mail_delivery_disconnect','mail_test_send','mail_test_received','mail_signup_toggle','mail_unsubscribe_link'].includes(action)){const r=await deliveryAction(env,uid,identity,data,mailFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('mail_')){const r=await mailAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  switch(action){
  case 'dtrms_av_begin':case 'dtrms_av_put':case 'dtrms_av_finish':case 'dtrms_av_info':case 'dtrms_av_read':case 'dtrms_av_cleanup':{
@@ -124,16 +126,17 @@ function shell(state,identity,uid,origin,cspNonce,env){
 }
 // Injection is available to tests via module import only; deployed fetch always
 // uses real Access verification, never an environment flag or test header.
-export function createWorker({verify=authenticate,bufferFetch=fetch}={}){
+export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fetch}={}){
  return {async scheduled(_event,env){await collectScheduledMetrics(env,bufferFetch);},async fetch(req,env){
   const url=new URL(req.url);
+  if(/^\/(subscribe|confirm|unsubscribe)\//.test(url.pathname))return publicMail(req,env,mailFetch,boundedForm);
   if(url.pathname.startsWith('/assets/')||url.pathname==='/manifest.webmanifest')return env.ASSETS.fetch(req);
   if(url.pathname!=='/'&&url.pathname!=='/mail'&&url.pathname!=='/api/studio'&&!url.pathname.startsWith('/brand-image/'))return fail('Not found.',404);
   const identity=await verify(req,env);
   if(!identity)return fail('Sign in through the configured Cloudflare Access application.',401);
   try{
    const {id:uid}=await user(env,identity);
-   if(url.pathname==='/api/studio')return await api(req,env,uid,identity,bufferFetch);
+   if(url.pathname==='/api/studio')return await api(req,env,uid,identity,bufferFetch,mailFetch);
    if(req.method!=='GET')return fail('Use GET.',405);
    const state=await workspace(env,uid);
    if(url.pathname.startsWith('/brand-image/')){

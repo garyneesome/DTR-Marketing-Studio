@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.6.0
+# DTR Marketing Studio — Cloudflare preview 0.7.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -22,8 +22,9 @@ rewritten. The WordPress plugin and live website are not modified by this projec
 - Phone-first UI, themed navigation and basic standalone manifest.
 - Business-scoped Email marketing desk: tailored topics, saved social content
   reuse including optional artwork, private drafts, preview, and explicit
-  consent-recorded contacts with unsubscribe suppression. No live sending or
-  public signup yet; preview links are labelled placeholders. A business switch
+  consent-recorded contacts with unsubscribe suppression. Private provider tests and double-opt-in public signup are opt-in;
+  subscriber campaign delivery is not yet available. Preview links are
+  labelled placeholders until individual recipient sends are implemented. A business switch
   cannot transfer a list or save a stale draft into another business.
 - Secure Buffer account connection, encrypted with an installation-specific
   AES-256-GCM secret and authenticated owner binding. Verify orgs/channels and
@@ -41,7 +42,7 @@ rewritten. The WordPress plugin and live website are not modified by this projec
   Zero/missing metrics are not assumed to be measured; timestamps are retained.
 
 This is a **development preview**, not a production-ready substitute for the
-WordPress edition. No live email delivery, AI generation, background
+WordPress edition. No subscriber campaign delivery, AI generation, background
 automation, WooCommerce or website import integrations have been enabled. The
 API returns an explicit unavailable response for unsupported actions; no
 provider keys except the explicitly verified Buffer connection are
@@ -98,7 +99,24 @@ actual D1 and R2 bindings and signed Access tokens.
    lease limits each owner to three posts per UTC day. Disconnecting or
    replacing a Buffer key stops collection until the user explicitly opts in
    again. Check the saved timestamp and actual provider figures.
-9. Monitor Workers, D1 and R2 usage. Configure spending controls before enabling
+9. For email testing, obtain a Resend **sending-only** key restricted to the
+   intended verified sender domain. Leave `STUDIO_ENABLE_EMAIL_DELIVERY=no`
+   until ready, then enable it on a designated test installation. Use the
+   existing credential encryption secret. In Email marketing → Email delivery,
+   connect the sender for that business and send a private test to the signed-in
+   Access account email. Confirm receipt only if it actually arrives.
+10. For public double opt-in signup, map a dedicated HTTPS hostname to this
+   Worker and set its exact origin (no trailing slash) as
+   `STUDIO_MAIL_PUBLIC_ORIGIN`. Leave the private Studio hostname protected by
+   Access. Allow unauthenticated traffic only to `/subscribe/*`, `/confirm/*`,
+   and `/unsubscribe/*` on the public hostname. Create a Turnstile widget for
+   that hostname, configure `STUDIO_TURNSTILE_SITE_KEY`, and store the server
+   token as a Worker secret `STUDIO_TURNSTILE_SECRET`. Test real opt-in and
+   unsubscribe on your own test email address before circulating a link.
+   Email sending is capped at 20 attempts per business and 80 attempts across
+   the installation per UTC day. An API acceptance is not an inbox receipt.
+   No bulk campaign queue exists yet.
+11. Monitor Workers, D1 and R2 usage. Configure spending controls before enabling
    metered integrations. Do not enable public registration or customer data
    imports until production readiness and export/deletion have been reviewed.
 
@@ -113,12 +131,14 @@ See [Access JWT verification](https://developers.cloudflare.com/cloudflare-one/a
    persistence, data export and quota administration.
 2. Extend video publishing to reminder-only accounts and deeper statistics,
    provider AI quotas and manual approval.
-3. Public verified signup, real unsubscribe/subscribe links, provider delivery,
+3. Approved subscriber campaign queue with personalised links,
    queues/limits, bounce suppression and verified test delivery.
 4. Dex scheduled automation, performance tracking, optional WordPress/WooCommerce
    companion connector, verified non-WordPress business destinations.
 5. Migration tools, PWA install/splash polish, storage lifecycle, account
    administration and comprehensive production security/load tests.
+
+See [Resend private email API](https://resend.com/features/email-api), [sending-only credentials](https://resend.com/docs/dashboard/api-keys/permissions), and [Turnstile](https://developers.cloudflare.com/turnstile/).
 
 See Buffer’s [media upload guide](https://developers.buffer.com/guides/hosting-media.html) and [scheduling guide](https://developers.buffer.com/guides/posts-and-scheduling.html).
 

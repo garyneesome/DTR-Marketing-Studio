@@ -1,0 +1,150 @@
+import { digest } from './auth.mjs';
+import { mailScope } from './mail.mjs';
+const enc=new TextEncoder(),dec=new TextDecoder(),now=()=>new Date().toISOString();
+const str=(v,n=200)=>typeof v==='string'?v.trim().slice(0,n):'';
+const email=v=>{const s=str(v,254).toLowerCase();return /^[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+$/.test(s)?s:'';};
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+const hash=v=>digest(enc.encode(v));
+const b64=a=>{let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s);};
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const result=data=>({data}),error=(message,status=400)=>({message,status});
+const keyReady=e=>/^[a-f0-9]{64}$/i.test(e.STUDIO_CREDENTIAL_KEY||'');
+export const mailEnabled=e=>e.STUDIO_ENABLE_EMAIL_DELIVERY==='yes'&&keyReady(e);
+function origin(env){try{const u=new URL(env.STUDIO_MAIL_PUBLIC_ORIGIN);return u.protocol==='https:'&&u.origin===env.STUDIO_MAIL_PUBLIC_ORIGIN?u.origin:'';}catch{return '';}}
+const publicReady=env=>mailEnabled(env)&&!!origin(env)&&!!env.STUDIO_TURNSTILE_SITE_KEY&&!!env.STUDIO_TURNSTILE_SECRET;
+const shaKey=(uid,scope)=>enc.encode('studio-mail-resend-v1:'+uid+':'+scope);
+async function cipher(env){return crypto.subtle.importKey('raw',Uint8Array.from(env.STUDIO_CREDENTIAL_KEY.match(/../g),x=>parseInt(x,16)),'AES-GCM',false,['encrypt','decrypt']);}
+async function seal(env,uid,scope,key){const iv=crypto.getRandomValues(new Uint8Array(12)),ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:shaKey(uid,scope)},await cipher(env),enc.encode(key));return 'v1.'+b64(iv)+'.'+b64(new Uint8Array(ct));}
+async function openKey(env,row){const p=row.encrypted_key.split('.');if(p.length!==3||p[0]!=='v1')throw Error();return dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(p[1]),additionalData:shaKey(row.user_id,row.scope)},await cipher(env),unb64(p[2])));}
+const connection=(env,uid,scope)=>env.DB.prepare('SELECT * FROM mail_connections WHERE user_id=? AND scope=?').bind(uid,scope).first();
+const draftFor=(env,uid,scope,id)=>env.DB.prepare('SELECT * FROM mail_drafts WHERE user_id=? AND scope=? AND id=?').bind(uid,scope,id).first();
+async function quota(env,uid,scope){
+ const day=now().slice(0,10);
+ for(const [bucket,limit] of [['scope:'+uid+':'+scope,20],['installation',80]]){
+  const r=await env.DB.prepare('INSERT INTO mail_send_usage(bucket,day,attempts) VALUES(?,?,1) ON CONFLICT(bucket,day) DO UPDATE SET attempts=attempts+1 WHERE attempts<?').bind(bucket,day,limit).run();
+  if(r.meta.changes!==1)return false;
+ }return true;
+}
+async function resend(env,row,payload,idempotency,fetcher){
+ const key=await openKey(env,row);
+ if(!await quota(env,row.user_id,row.scope))return {state:'rejected',message:'Studio daily email limit reached.'};
+ try{
+  const res=await fetcher('https://api.resend.com/emails',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':idempotency},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
+  if(!res.ok)return {state:res.status===429||[400,401,403,422].includes(res.status)?'rejected':'uncertain',message:'Email provider did not accept or confirm this request.'};
+  const j=await res.json();return typeof j.id==='string'&&j.id.length<=150?{state:'accepted',id:j.id}:{state:'uncertain'};
+ }catch{return {state:'uncertain'};}
+}
+const from=row=>row.brand.replace(/[<>\r\n"]/g,' ').slice(0,120)+' <'+row.sender+'>';
+export async function renderMail(env,uid,draft,row,{test=false,unsubscribe='',subscribe=''}={}){
+ const v=JSON.parse(draft.body),subject=(test?'[Private test] ':'')+v.subject,attachments=[];
+ let image='';
+ if(v.imageId){
+  const media=await env.DB.prepare('SELECT mime,bytes FROM private_media WHERE user_id=? AND id=?').bind(uid,v.imageId).first(),file=media&&await env.MEDIA.get('studio/'+uid+'/'+v.imageId);
+  if(!file||file.size!==media.bytes||media.bytes>5500000)throw Error('Image unavailable');
+  attachments.push({filename:'newsletter.'+({'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[media.mime]),content_id:'studio-artwork',content:b64(new Uint8Array(await file.arrayBuffer()))});
+  image='<img src="cid:studio-artwork" alt="Newsletter artwork" style="max-width:100%;height:auto;display:block;margin:12px 0">';
+ }
+ const footer=test?'PRIVATE TEST · No subscriber has received this email. Subscription actions in this test are not live.':'You subscribed to '+row.brand+'.';
+ const links=test?'':(unsubscribe?'<p><a href="'+esc(unsubscribe)+'">Unsubscribe</a>'+(subscribe?' · <a href="'+esc(subscribe)+'">Subscribe</a>':'')+'</p>':'');
+ return {from:from(row),subject,text:v.body+(v.link?'\n\n'+v.cta+': '+v.link:'')+'\n\n'+footer+(unsubscribe?'\nUnsubscribe: '+unsubscribe:'')+(subscribe?'\nSubscribe: '+subscribe:''),html:'<main style="font:16px/1.5 Arial;color:#172333;max-width:600px;margin:auto"><h1>'+esc(v.subject)+'</h1>'+image+'<p>'+esc(v.body).replace(/\n/g,'<br>')+'</p>'+(v.link?'<p><a href="'+esc(v.link)+'">'+esc(v.cta||'Find out more')+'</a></p>':'')+'<hr><small>'+esc(footer)+'</small>'+links+'</main>',...(attachments.length?{attachments}:{})};
+}
+export async function deliveryAction(env,uid,identity,data,fetcher){
+ try{
+  const stored=await env.DB.prepare('SELECT body FROM workspaces WHERE user_id=?').bind(uid).first(),scope=await mailScope(uid,stored?JSON.parse(stored.body):null);
+  if(!scope||data.get('scope')!==scope.key)return error('The business workspace changed. Reopen Email marketing.',409);
+  const action=data.get('action'),row=await connection(env,uid,scope.key);
+  if(action==='mail_delivery_status'){
+   const draft=await draftFor(env,uid,scope.key,str(data.get('id'),36));
+   const t=row&&draft?await env.DB.prepare('SELECT state,created_at FROM mail_tests WHERE user_id=? AND scope=? AND draft_id=? AND draft_revision=? AND config_version=?').bind(uid,scope.key,draft.id,draft.revision,row.version).first():null;
+   return result({available:mailEnabled(env),publicAvailable:publicReady(env),connected:!!row?.encrypted_key,sender:row?.sender||'',verified:row?.verified===1,signupEnabled:row?.signup_enabled===1&&publicReady(env),signupLink:row?.signup_enabled===1&&publicReady(env)?origin(env)+'/subscribe/'+row.slug:'',testState:t?.state||'none',testAt:t?.created_at||'',recipient:identity.email||''});
+  }
+  if(action==='mail_delivery_disconnect'){if(data.get('confirm')!=='yes')return error('Confirm that you want to disconnect email delivery.');await env.DB.prepare("UPDATE mail_connections SET encrypted_key='',verified=0,signup_enabled=0,version=version+1 WHERE user_id=? AND scope=?").bind(uid,scope.key).run();return result({saved:true});}
+  if(!mailEnabled(env))return error('Email delivery has not been enabled by the Cloudflare administrator.',409);
+  if(action==='mail_delivery_config'){
+   const sender=email(data.get('sender')),key=str(data.get('key'),512);
+   if(!sender||!/^re_[A-Za-z0-9_-]{8,500}$/.test(key)||data.get('confirm')!=='yes')return error('Enter a verified sender address and a Resend sending-only key.');
+   const encrypted=await seal(env,uid,scope.key,key);
+   await env.DB.prepare('INSERT INTO mail_connections(user_id,scope,slug,brand,sender,encrypted_key) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,scope) DO UPDATE SET brand=excluded.brand,sender=excluded.sender,encrypted_key=excluded.encrypted_key,version=mail_connections.version+1,verified=0,signup_enabled=0').bind(uid,scope.key,row?.slug||random(),scope.brand,sender,encrypted).run();
+   return result({saved:true});
+  }
+  if(!row?.encrypted_key)return error('Connect your email provider first.',409);
+  if(action==='mail_test_send'){
+   const to=email(identity.email),id=str(data.get('id'),36),rev=Number(data.get('revision')),draft=await draftFor(env,uid,scope.key,id);
+   if(!to||!draft||draft.revision!==rev||data.get('confirm')!=='yes')return error('Save and review your exact draft, then confirm your private test.',409);
+   const payload={...await renderMail(env,uid,draft,row,{test:true}),to:[to]};
+   const claim=await env.DB.prepare("INSERT OR IGNORE INTO mail_tests(user_id,scope,draft_id,draft_revision,config_version,state,created_at) VALUES(?,?,?,?,?,'pending',?)").bind(uid,scope.key,id,rev,row.version,now()).run();
+   if(claim.meta.changes!==1)return error('A test for this exact saved version already exists. Check the inbox and test record first.',409);
+   let outcome;try{outcome=await resend(env,row,payload,'studio-test-'+await hash(JSON.stringify([uid,scope.key,id,rev,row.version])),fetcher);}catch{outcome={state:'uncertain'};}
+   await env.DB.prepare('UPDATE mail_tests SET state=?,provider_id=? WHERE user_id=? AND scope=? AND draft_id=? AND draft_revision=? AND config_version=?').bind(outcome.state,outcome.id||'',uid,scope.key,id,rev,row.version).run();
+   return result({state:outcome.state});
+  }
+  if(action==='mail_test_received'){
+   if(data.get('confirm')!=='yes')return error('Confirm that the test arrived in your inbox.');
+   const id=str(data.get('id'),36),rev=Number(data.get('revision')),draft=await draftFor(env,uid,scope.key,id);if(!draft||draft.revision!==rev)return error('Review the current draft.',409);
+   const r=await env.DB.prepare("UPDATE mail_tests SET state='received' WHERE user_id=? AND scope=? AND draft_id=? AND draft_revision=? AND config_version=? AND state IN ('accepted','received')").bind(uid,scope.key,id,rev,row.version).run();
+   if(r.meta.changes!==1)return error('No accepted test for this exact saved version.',409);
+   await env.DB.prepare('UPDATE mail_connections SET verified=1 WHERE user_id=? AND scope=? AND version=?').bind(uid,scope.key,row.version).run();return result({saved:true});
+  }
+  if(action==='mail_unsubscribe_link'){
+   const sub=await env.DB.prepare('SELECT id FROM mail_subscribers WHERE user_id=? AND scope=? AND id=?').bind(uid,scope.key,str(data.get('id'),36)).first();if(!sub||!origin(env))return error('Configure the public hostname and choose a contact from this business.',409);
+   return result({link:await unsubscribeLink(env,uid,scope.key,sub.id)});
+  }
+  if(action==='mail_signup_toggle'){
+   const on=data.get('mode')==='on';if(on&&(!publicReady(env)||row.verified!==1||data.get('confirm')!=='yes'))return error('Verify a private test and configure the public hostname and Turnstile first.',409);
+   await env.DB.prepare('UPDATE mail_connections SET signup_enabled=? WHERE user_id=? AND scope=? AND version=?').bind(on?1:0,uid,scope.key,row.version).run();return result({saved:true});
+  }
+  return error('Subscriber sending is not enabled in this build.',501);
+ }catch{return error('Email provider setup is unavailable. No successful send was confirmed.',503);}
+}
+export async function unsubscribeLink(env,uid,scope,subscriberId){
+ if(!origin(env))return '';
+ const token=random(),tokenHash=await hash(token);
+ await env.DB.prepare('INSERT INTO mail_unsubscribe_tokens(token_hash,user_id,scope,subscriber_id) VALUES(?,?,?,?)').bind(tokenHash,uid,scope,subscriberId).run();
+ return origin(env)+'/unsubscribe/'+token;
+}
+function publicPage(title,body,status=200,turnstile=false){
+ const script=turnstile?'<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>':'';
+ return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>'+esc(title)+'</title><style>body{font:17px/1.5 system-ui;color:#162333;background:#edf5f1;margin:0;padding:24px}main{max-width:500px;margin:auto;background:white;border-radius:18px;padding:22px}input:not([type=checkbox]),button{font:inherit;padding:12px;width:100%;box-sizing:border-box;border:1px solid #abc;border-radius:8px}button{background:#137855;color:white;border:0;font-weight:bold;margin:12px 0}label{display:block;margin:14px 0}</style>'+script+'</head><body><main><h1>'+esc(title)+'</h1>'+body+'</main></body></html>',{status,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private,no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex,nofollow','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; script-src https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src https://challenges.cloudflare.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
+}
+const generic=()=>publicPage('Check your inbox','<p>If this address is eligible, a confirmation email will arrive. You are not subscribed until you confirm it.</p>');
+export async function publicMail(req,env,fetcher,readForm){
+ const url=new URL(req.url),parts=url.pathname.split('/'),type=parts[1],token=parts[2];
+ if(url.origin!==origin(env)||parts.length!==3||!/^[a-f0-9]{64}$/.test(token||''))return publicPage('Link unavailable','<p>This link is unavailable.</p>',404);
+ const isPost=req.method==='POST';if(req.method!=='GET'&&!isPost)return publicPage('Link unavailable','<p>Unsupported request.</p>',405);
+ try{
+  if(type==='unsubscribe'){
+   const row=await env.DB.prepare('SELECT * FROM mail_unsubscribe_tokens WHERE token_hash=?').bind(await hash(token)).first();
+   if(!row)return publicPage('Link unavailable','<p>This link is unavailable.</p>',404);
+   if(!isPost)return publicPage('Unsubscribe','<p>Stop receiving marketing emails from this business.</p><form method="post"><button name="confirm" value="yes">Unsubscribe</button></form>');
+   const form=await readForm(req,32000);if(form.get('confirm')!=='yes'&&form.get('List-Unsubscribe')!=='One-Click')return publicPage('Unsubscribe','<p>Confirm your choice.</p>',400);
+   await env.DB.prepare("UPDATE mail_subscribers SET status='unsubscribed',withdrawn_at=? WHERE user_id=? AND scope=? AND id=? AND status='active'").bind(now(),row.user_id,row.scope,row.subscriber_id).run();
+   return publicPage('Unsubscribed','<p>You will no longer receive marketing emails from this business.</p>');
+  }
+  if(type==='confirm'){
+   const row=await env.DB.prepare('SELECT * FROM mail_pending WHERE token_hash=?').bind(await hash(token)).first();
+   if(!row||row.consumed||Date.parse(row.expires_at)<=Date.now()||!(await connection(env,row.user_id,row.scope))?.signup_enabled)return publicPage('Link unavailable','<p>Request a fresh signup link from the business if needed.</p>',404);
+   if(!isPost)return publicPage('Confirm subscription','<p>Confirm that you want to receive marketing emails from this business.</p><form method="post"><button name="confirm" value="yes">Confirm subscription</button></form>');
+   const form=await readForm(req,32000);if(req.headers.get('origin')!==url.origin||form.get('confirm')!=='yes')return publicPage('Confirmation required','<p>Use the confirmation button.</p>',400);
+   const r=await env.DB.prepare('UPDATE mail_pending SET consumed=1 WHERE token_hash=? AND consumed=0 AND expires_at>?').bind(row.token_hash,now()).run();
+   return r.meta.changes===1?publicPage('Subscription confirmed','<p>Thank you. You can unsubscribe at any time.</p>'):publicPage('Link unavailable','<p>This link was already used or expired.</p>',409);
+  }
+  if(type!=='subscribe'||!publicReady(env))return publicPage('Signup unavailable','<p>This signup page is not enabled.</p>',404);
+  const row=await env.DB.prepare('SELECT * FROM mail_connections WHERE slug=? AND signup_enabled=1 AND verified=1').bind(token).first();
+  if(!row)return publicPage('Signup unavailable','<p>This signup page is not enabled.</p>',404);
+  if(!isPost)return publicPage('Subscribe to '+row.brand,'<p>Receive useful updates and offers from '+esc(row.brand)+'. Confirm your email address before you join.</p><form method="post"><label>Email address<input type="email" required maxlength="254" name="email"></label><label><input type="checkbox" required name="consent" value="yes"> I agree to receive marketing emails from '+esc(row.brand)+'. I can unsubscribe at any time.</label><div class="cf-turnstile" data-sitekey="'+esc(env.STUDIO_TURNSTILE_SITE_KEY)+'"></div><button>Send confirmation link</button></form>',200,true);
+  const form=await readForm(req,32000),address=email(form.get('email')),challenge=str(form.get('cf-turnstile-response'),2048);
+  if(req.headers.get('origin')!==url.origin||!address||form.get('consent')!=='yes'||!challenge)return publicPage('Check the signup form','<p>Return to the form, consent and complete the verification.</p>',400);
+  const verified=await fetcher('https://challenges.cloudflare.com/turnstile/v0/siteverify',{method:'POST',redirect:'error',body:new URLSearchParams({secret:env.STUDIO_TURNSTILE_SECRET,response:challenge}),signal:AbortSignal.timeout(10000)});
+  const check=await verified.json();if(!verified.ok||check.success!==true||check.hostname!==url.hostname)return publicPage('Verification failed','<p>Open the signup form and try again.</p>',400);
+  const existing=await env.DB.prepare('SELECT status FROM mail_subscribers WHERE user_id=? AND scope=? AND email=?').bind(row.user_id,row.scope,address).first();if(existing?.status==='active')return generic();
+  const size=await env.DB.prepare('SELECT COUNT(*) count FROM mail_subscribers WHERE user_id=? AND scope=?').bind(row.user_id,row.scope).first();if(size.count>=5000&&!existing)return generic();
+  await env.DB.prepare('DELETE FROM mail_pending WHERE user_id=? AND scope=? AND expires_at<?').bind(row.user_id,row.scope,now()).run();
+  const confirmation=random(),tokenHash=await hash(confirmation),created=now(),expires=new Date(Date.now()+86400000).toISOString();
+  const claim=await env.DB.prepare("INSERT INTO mail_pending(user_id,scope,email,subscriber_id,token_hash,created_at,expires_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id,scope,email) DO UPDATE SET token_hash=excluded.token_hash,created_at=excluded.created_at,expires_at=excluded.expires_at,consumed=0 WHERE mail_pending.created_at<?").bind(row.user_id,row.scope,address,crypto.randomUUID(),tokenHash,created,expires,new Date(Date.now()-86400000).toISOString()).run();
+  if(claim.meta.changes!==1)return generic();
+  const link=origin(env)+'/confirm/'+confirmation;
+  try{await resend(env,row,{from:from(row),to:[address],subject:'Confirm your subscription to '+row.brand,text:'Confirm your subscription: '+link+'\nIf you did not request this, ignore this email.',html:'<p>Confirm your subscription to '+esc(row.brand)+'.</p><p><a href="'+esc(link)+'">Confirm subscription</a></p><p>If you did not request this, ignore this email.</p>'},'studio-optin-'+tokenHash,fetcher);}catch{}
+  return generic();
+ }catch{return publicPage('Request unavailable','<p>Please try later.</p>',503);}
+}
