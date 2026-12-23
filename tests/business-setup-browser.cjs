@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),crypto=require('node:crypto'),path=re
 const M=require('../assets/model.js');
 module.exports=async function businessSetup(browser){
  const origin='https://business-setup.test',page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(12000);
- let shopReports=false,shopReportFail=false,healthBuffer=false,healthMail={signups:false,sending:false},websiteBrand=null,websiteLogoData='',nativeAvailable=false,nativeRows=[],saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'},requests=[],media=new Map(),errors=[];
+ let shopReports=false,shopTracking=false,shopReportFail=false,healthBuffer=false,healthMail={signups:false,sending:false},websiteBrand=null,websiteLogoData='',nativeAvailable=false,nativeRows=[],saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'},requests=[],media=new Map(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.route(origin+'/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
  await page.route(origin+'/ajax',route=>{
@@ -21,13 +21,18 @@ module.exports=async function businessSetup(browser){
   if(action==='dtrms_pub_calendar')data={items:[],limited:false};
   if(action==='dtrms_shop_products')data={products:nativeRows,categories:[],more:false};
   if(action==='dtrms_business_website_ideas')data={site:websiteBrand,products:nativeRows};
+  if(action==='dtrms_shop_campaign_tracking'){
+   const id=p.get('campaign'),c=saved.campaigns.find(z=>z.id===id),source=p.get('source'),days=Number(p.get('days')),today=M.today(),tag='dtrms-'+'a'.repeat(32);
+   assert.ok(c);assert.ok(['all','facebook','instagram','tiktok'].includes(source));assert.ok([7,30].includes(days));
+   data={campaign:id,source,links:Object.fromEntries(['facebook','instagram','tiktok'].map(k=>[k,c.link+'?utm_source='+k+'&utm_medium=social&utm_campaign='+tag])),reason:shopReports?'':'Your role does not have WooCommerce report permission.',report:shopReports?{days,from:M.offsetDate(today,-days),to:M.offsetDate(today,-1),previousFrom:M.offsetDate(today,-2*days),previousTo:M.offsetDate(today,-days-1),paidOrders:source==='all'?5:2,previousPaidOrders:1,timezone:'Europe/London',checkedAt:new Date().toISOString()}:null};
+  }
   if(action==='dtrms_shop_performance_report'){
    const days=Number(p.get('days')),today=M.today();assert.ok([7,30].includes(days));
    data={days,from:M.offsetDate(today,-days),to:M.offsetDate(today,-1),previousFrom:M.offsetDate(today,-2*days),previousTo:M.offsetDate(today,-days-1),paidOrders:shopReportFail?null:days,previousPaidOrders:days-2,timezone:'Europe/London',checkedAt:new Date().toISOString()};
   }
   return route.fulfill({json:{success:true,data}});
  });
- const open=async()=>{await page.goto(origin+'/');await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved,websiteBrand,nativeAvailable,shopReports})=>{window.DTRMS={websiteBrand,nativeShop:nativeAvailable,shopReports,siteHome:origin+'/',siteUrl:origin+'/',front:true,launchWizard:true,canConfigure:true,sessionUser:42,ajax:origin+'/ajax',mailDesk:origin+'/mail?dtrms_mail=desk',nonce:'fixture',state:saved};},{origin,saved,websiteBrand,nativeAvailable,shopReports});for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});};
+ const open=async()=>{await page.goto(origin+'/');await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved,websiteBrand,nativeAvailable,shopReports,shopTracking})=>{window.DTRMS={websiteBrand,nativeShop:nativeAvailable,shopReports,shopTracking,siteHome:origin+'/',siteUrl:origin+'/',front:true,launchWizard:true,canConfigure:true,sessionUser:42,ajax:origin+'/ajax',mailDesk:origin+'/mail?dtrms_mail=desk',nonce:'fixture',state:saved};},{origin,saved,websiteBrand,nativeAvailable,shopReports,shopTracking});for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});};
  await open();
  let dialog=page.getByRole('dialog');
  await dialog.getByRole('heading',{name:'Choose your business'}).waitFor();
@@ -616,6 +621,27 @@ module.exports=async function businessSetup(browser){
  shopReports=false;await open();await showPerformance();
  assert.equal(await page.getByRole('button',{name:'Shop performance',exact:true}).count(),0);
  console.log('Mobile shop reports: verified seven/thirty-day counts, unavailable results, no campaign attribution and role/site separation.');
+ // Campaign-tag links are available to the business operator; reading order
+ // counts still requires their existing WooCommerce report permission.
+ shopTracking=true;shopReports=true;
+ saved.campaigns=[M.newCampaign({name:'Cream tea fixture',type:'Menu highlight',businessType:'Coffee shop',businessBrand:'Riverside Café',date:M.today(),link:origin+'/afternoon/',budget:'0'})];
+ const showTracking=async()=>{await open();await showPerformance();await page.getByRole('button',{name:'Record campaign results',exact:true}).click();await page.getByRole('button',{name:'Track shop orders',exact:true}).click();await dialog.getByRole('heading',{name:'Track shop orders'}).waitFor();};
+ const trackingStart=requests.length;
+ await showTracking();
+ await dialog.getByText('5',{exact:true}).waitFor();
+ await dialog.getByLabel('Where are you sharing?').selectOption('instagram');
+ assert.match(await dialog.getByLabel('Campaign tracking link').inputValue(),/utm_source=instagram&ut[m]_medium=social&utm_campaign=dtrms-a{32}$/);
+ await dialog.getByLabel('Platform results').selectOption('instagram');
+ await dialog.getByLabel('Reporting period').selectOption('30');
+ await dialog.getByRole('button',{name:'Check order counts'}).click();
+ await dialog.getByText('2',{exact:true}).waitFor();
+ shopReports=false;await showTracking();
+ await dialog.getByText('Your role does not have WooCommerce report permission.',{exact:true}).waitFor();
+ assert.ok(await dialog.getByLabel('Campaign tracking link').inputValue());
+ assert.ok(!requests.slice(trackingStart).includes('dtrms_save'));
+ assert.deepEqual(saved.campaigns[0].results,{});
+ console.log('Mobile campaign-tag reporting: platform-specific links and counts, no campaign changes, report capability gate.');
+
 
 
  assert.deepEqual(errors,[]);

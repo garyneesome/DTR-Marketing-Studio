@@ -140,30 +140,101 @@ final class DTRMS_Shop {
     public static function report_access() {
         return function_exists('wc_get_orders')&&DTRMS_Access::allowed()&&current_user_can('view_woocommerce_reports');
     }
-    private static function paid_count($start,$end_exclusive) {
+    private static function paid_count($start,$end_exclusive,$meta=[]) {
         try {
             // Request a single order ID only so WooCommerce exposes the total.
             // The supported CRUD query works with HPOS and legacy storage.
-            $result=wc_get_orders([
+            $args=[
                 'type'=>'shop_order','status'=>['wc-processing','wc-completed'],
                 'date_paid'=>$start->getTimestamp().'...'.($end_exclusive->getTimestamp()-1),
                 'return'=>'ids','limit'=>1,'paginate'=>true,'orderby'=>'ID','order'=>'DESC'
-            ]);
+            ];
+            if($meta)$args['meta_query']=$meta;
+            $result=wc_get_orders($args);
             $total=is_object($result)?($result->total??null):null;
             if(!(is_int($total)||is_string($total)&&preg_match('/^[0-9]+$/D',$total))||$total<0||$total>1000000000)return null;
             return (int)$total;
         }catch(Throwable $ex){return null;}
     }
-    public static function payment_summary($days,$now) {
+    public static function payment_summary($days,$now,$meta=[]) {
         if(!in_array($days,[7,30],true)||!($now instanceof DateTimeImmutable))return null;
         // Compare equal numbers of complete calendar days in the store's zone,
         // not partial today's activity, and handle daylight-saving boundaries.
         $end=$now->setTime(0,0,0);$from=$end->modify('-'.$days.' days');$before=$from->modify('-'.$days.' days');
-        $current=self::paid_count($from,$end);$previous=self::paid_count($before,$from);
+        $current=self::paid_count($from,$end,$meta);$previous=self::paid_count($before,$from,$meta);
         if($current===null||$previous===null)return null;
         return ['days'=>$days,'from'=>$from->format('Y-m-d'),'to'=>$end->modify('-1 day')->format('Y-m-d'),
             'previousFrom'=>$before->format('Y-m-d'),'previousTo'=>$from->modify('-1 day')->format('Y-m-d'),
             'paidOrders'=>$current,'previousPaidOrders'=>$previous,'timezone'=>$now->getTimezone()->getName(),'checkedAt'=>$now->format(DATE_ATOM)];
+    }
+    private static function attribution_active(){
+        return class_exists('Automattic\WooCommerce\Utilities\FeaturesUtil')
+            &&method_exists('Automattic\WooCommerce\Utilities\FeaturesUtil','feature_is_enabled')
+            &&\Automattic\WooCommerce\Utilities\FeaturesUtil::feature_is_enabled('order_attribution');
+    }
+    private static function hpos_active(){
+        return class_exists('Automattic\WooCommerce\Utilities\OrderUtil')
+            &&method_exists('Automattic\WooCommerce\Utilities\OrderUtil','custom_orders_table_usage_is_enabled')
+            &&\Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
+    }
+    public static function campaign_tag($uid,$id){
+        if((int)$uid<1||!is_string($id)||!preg_match('/^[A-Za-z0-9_-]{1,80}$/D',$id))return '';
+        // Stable across name edits, separated by site and user. The public
+        // tag has no exposed customer/account identifiers or secret token.
+        return 'dtrms-'.substr(hash('sha256',home_url('/').'|'.(int)$uid.'|'.$id),0,32);
+    }
+    public static function campaign_destination($link){
+        if(!is_string($link)||strlen($link)>800||preg_match('/[\x00-\x20\x7f\\\\]/',$link))return '';
+        $u=wp_parse_url($link);$home=wp_parse_url(home_url('/'));
+        if(!$u||!$home||($u['scheme']??'')!=='https'||($home['scheme']??'')!=='https'||strcasecmp($u['host']??'',$home['host']??'')!==0||isset($u['user'])||isset($u['pass'])||isset($u['query'])||isset($u['fragment'])||($u['port']??null)!==($home['port']??null))return '';
+        $path=$u['path']??'/';$base=rtrim($home['path']??'/','/');
+        if(!preg_match('~^/(?:[A-Za-z0-9_-]+/?)*$~D',$path)||($path!==$base&&strpos($path,$base.'/')!==0))return '';
+        if(rtrim($path,'/')===$base)return $link;
+        $id=url_to_postid($link);
+        if(!$id&&function_exists('wc_get_page_id')){
+            $shop=(int)wc_get_page_id('shop');
+            if($shop>0&&untrailingslashit(get_permalink($shop))===untrailingslashit($link))$id=$shop;
+        }
+        if(!$id)return '';
+        foreach(['cart','checkout','myaccount'] as $restricted)if(function_exists('wc_get_page_id')&&$id===(int)wc_get_page_id($restricted))return '';
+        $post=get_post($id);
+        if(!$post||$post->post_status!=='publish'||$post->post_password||!is_post_type_viewable($post->post_type))return '';
+        foreach(get_post_ancestors($post) as $ancestor){
+            $parent=get_post($ancestor);if(!$parent||$parent->post_status!=='publish'||$parent->post_password)return '';
+        }
+        return $link;
+    }
+    public static function campaign_payment_summary($uid,$id,$days,$source,$now){
+        $tag=self::campaign_tag($uid,$id);$sources=['facebook','instagram','tiktok'];
+        if(!$tag||!in_array($source,array_merge(['all'],$sources),true)||!self::hpos_active())return null;
+        $meta=['relation'=>'AND',
+            ['key'=>'_wc_order_attribution_utm_campaign','value'=>$tag,'compare'=>'='],
+            ['key'=>'_wc_order_attribution_utm_medium','value'=>'social','compare'=>'='],
+            ['key'=>'_wc_order_attribution_utm_source','value'=>$source==='all'?$sources:$source,'compare'=>$source==='all'?'IN':'=']
+        ];
+        return self::payment_summary($days,$now,$meta);
+    }
+    public static function campaign_tracking() {
+        DTRMS_Access::guard_ajax(false);check_ajax_referer('dtrms_save','nonce');nocache_headers();
+        $uid=get_current_user_id();$id=$_POST['campaign']??'';$days=$_POST['days']??'7';$source=$_POST['source']??'all';
+        $tag=self::campaign_tag($uid,$id);
+        if(!$tag||!is_string($days)||!in_array($days,['7','30'],true)||!is_string($source)||!in_array($source,['all','facebook','instagram','tiktok'],true))wp_send_json_error(['message'=>'Choose a saved campaign and reporting period.'],400);
+        if(!function_exists('wc_get_orders')||!DTRMS_Business_Scope::native_shop($uid,true))wp_send_json_error(['message'=>'Select the local WooCommerce website first.'],403);
+        $matching=array_values(array_filter(DTRMS_Business_Scope::current_campaigns($uid),static function($row)use($id){return ($row['id']??null)===$id;}));
+        if(count($matching)!==1)wp_send_json_error(['message'=>'This campaign is not in the current business workspace.'],404);
+        $destination=self::campaign_destination($matching[0]['link']??'');
+        if(!$destination)wp_send_json_error(['message'=>'Use a published local shop or page link without existing tracking tags, private parameters or account/checkout links.'],400);
+        if(!self::attribution_active())wp_send_json_error(['message'=>'WooCommerce Order Attribution is not enabled. Review the shop settings and consent setup before using tracking links.'],409);
+        $links=[];
+        foreach(['facebook','instagram','tiktok'] as $platform)$links[$platform]=add_query_arg(['utm_source'=>$platform,'utm_medium'=>'social','utm_campaign'=>$tag],$destination);
+        $report=null;$reason='';
+        if(!self::report_access())$reason='Your role does not have WooCommerce report permission. You can still copy a campaign link.';
+        elseif(!self::hpos_active())$reason='Campaign order counts require WooCommerce high-performance order storage. No storage settings have been changed.';
+        else{
+            $report=self::campaign_payment_summary($uid,$id,(int)$days,$source,current_datetime());
+            if(!$report)$reason='WooCommerce could not confirm the tagged order counts. No value has been assumed.';
+        }
+        wp_send_json_success(['campaign'=>$id,'source'=>$source,'links'=>$links,'report'=>$report,'reason'=>$reason]);
     }
     public static function performance_report() {
         DTRMS_Access::guard_ajax(false);

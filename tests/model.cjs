@@ -1348,3 +1348,16 @@ console.log('Ten sector-specific free-first plans, exact spending ceilings and D
  for(const invalid of [{paidOrders:null},{paidOrders:'9'},{previousPaidOrders:-1},{previousTo:'2026-10-19'},{to:'2026-10-26'},{checkedAt:'bad'},{days:30}])assert.equal(M.shopPerformanceSummary({...row,...invalid},7),null);
 }
 console.log('Shop-wide order totals, equal periods, zero and unknown validation passed');
+
+{
+ const c={id:'track-fixture',link:'https://fixture-shop.test/product/tea/'},tag='dtrms-'+'a'.repeat(32);
+ const links=Object.fromEntries(['facebook','instagram','tiktok'].map(p=>[p,c.link+'?utm_source='+p+'&utm_medium=social&utm_campaign='+tag]));
+ const row={campaign:c.id,source:'all',links,reason:'Your role does not have WooCommerce report permission.',report:null};
+ const verified=M.shopCampaignTrackingInfo(row,c,'https://fixture-shop.test/',7,'all');
+ assert.ok(verified);assert.equal(verified.links.instagram,links.instagram);assert.equal(verified.report,null);
+ assert.equal(M.shopCampaignTrackingInfo({...row,campaign:'another'},c,'https://fixture-shop.test/',7,'all'),null);
+ assert.equal(M.shopCampaignTrackingInfo({...row,links:{...links,tiktok:links.tiktok.replace(tag,'dtrms-'+'b'.repeat(32))}},c,'https://fixture-shop.test/',7,'all'),null);
+ assert.equal(M.shopCampaignTrackingInfo({...row,links:{...links,facebook:links.facebook+'&token=private'}},c,'https://fixture-shop.test/',7,'all'),null);
+ assert.equal(M.shopCampaignTrackingInfo(row,c,'https://another-business.test/',7,'all'),null);
+}
+console.log('Campaign tracking link scope, tags, platform and unavailable report validation passed');

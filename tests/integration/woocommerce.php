@@ -247,6 +247,32 @@ try{
     $fresh=DTRMS_Shop::payment_summary(7,$now);
     dtrms_wc_check($fresh['paidOrders']===$baseline['paidOrders']+2&&$fresh['previousPaidOrders']===$baseline['previousPaidOrders']+1,'Actual paid-date or current status filtering incorrect');
     dtrms_wc_check(array_keys($fresh)===['days','from','to','previousFrom','previousTo','paidOrders','previousPaidOrders','timezone','checkedAt'],'Unexpected private fields in aggregate output');
+    // Actual HPOS metadata filtering must never count whole-shop or email
+    // orders as campaign-linked. Stored tags emulate Woo's existing checkout
+    // attribution fields, not a live tracking script or payment.
+    $testCampaign='ci-tracking-fixture';$tag=DTRMS_Shop::campaign_tag($operator,$testCampaign);
+    dtrms_wc_check(preg_match('/^dtrms-[a-f0-9]{32}$/D',$tag)&&$tag!==DTRMS_Shop::campaign_tag($operator+1,$testCampaign),'Campaign tracking tags are not isolated');
+    dtrms_wc_check(DTRMS_Shop::campaign_destination(home_url('/'))===home_url('/')&&DTRMS_Shop::campaign_destination('https://external.test/')===''&&DTRMS_Shop::campaign_destination(home_url('/').'?token=private')==='','Unsafe tracking destination accepted');
+    foreach($fixtureOrders as $i=>$fixture){
+        $platform=['facebook','instagram','tiktok','facebook','facebook','facebook'][$i];
+        $fixture->update_meta_data('_wc_order_attribution_utm_campaign',$tag);
+        $fixture->update_meta_data('_wc_order_attribution_utm_medium','social');
+        $fixture->update_meta_data('_wc_order_attribution_utm_source',$platform);
+        $fixture->save();
+    }
+    $unrelated=wc_create_order();$fixtureOrders[]=$unrelated;
+    $unrelated->set_status('completed');$unrelated->set_date_paid($now->modify('-2 days')->getTimestamp());
+    $unrelated->update_meta_data('_wc_order_attribution_utm_campaign',$tag);
+    $unrelated->update_meta_data('_wc_order_attribution_utm_medium','email');
+    $unrelated->update_meta_data('_wc_order_attribution_utm_source','facebook');
+    $unrelated->save();
+    $tagged=DTRMS_Shop::campaign_payment_summary($operator,$testCampaign,7,'all',$now);
+    dtrms_wc_check($tagged&&$tagged['paidOrders']===2&&$tagged['previousPaidOrders']===1,'HPOS tag/medium filters counted an unrelated or non-paid order');
+    $facebook=DTRMS_Shop::campaign_payment_summary($operator,$testCampaign,7,'facebook',$now);
+    dtrms_wc_check($facebook&&$facebook['paidOrders']===1&&$facebook['previousPaidOrders']===0,'HPOS platform filtering incorrect');
+    $missing=DTRMS_Shop::campaign_payment_summary($operator,'unrelated-campaign',7,'all',$now);
+    dtrms_wc_check($missing&&$missing['paidOrders']===0&&$missing['previousPaidOrders']===0,'Another campaign inherited tracked orders');
+
     update_user_meta($operator,DTR_Marketing_Studio::META,['businessProfile'=>['id'=>'online'],'brand'=>'Foreign shop','sourceWebsite'=>'https://different-store.test/']);
     dtrms_wc_check(!DTRMS_Business_Scope::native_shop($operator,true),'External business could read local shop reports');
     update_user_meta($operator,DTR_Marketing_Studio::META,[]);
