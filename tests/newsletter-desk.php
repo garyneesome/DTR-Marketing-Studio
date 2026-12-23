@@ -159,10 +159,11 @@ if(isset($argv[1])){
     if(in_array($argv[1],['promotion','replace','stale','reuse','save-failed'],true)){
         $GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=['subject'=>$argv[1]==='stale'?'Saved in another tab':'Earlier plain draft','body'=>'Keep this copy.','url'=>'','topic'=>'music'];
     }
-    if(in_array($argv[1],['business-compose','business-idea','business-setup'],true)){
+    if(in_array($argv[1],['business-compose','business-idea','business-setup','business-mismatch'],true)){
         $GLOBALS['test_meta']['workspace']=['brand'=>'Riverside Café','businessProfile'=>['id'=>'coffee','label'=>'Coffee shop'],'defaultPromotionUrl'=>'https://desk.test/menu/'];
         if($argv[1]!=='business-setup')$GLOBALS['opts'][DTRMS_Newsletter::BRAND]=['name'=>'Riverside Café','type'=>'coffee'];
         $_GET=['mail_step'=>$argv[1]==='business-setup'?'setup':'compose'];
+        if($argv[1]==='business-mismatch')$GLOBALS['test_meta']['workspace']['businessProfile']=['id'=>'restaurant'];
         if($argv[1]==='business-idea'){
             $GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=['subject'=>'Earlier cafe email','body'=>'Keep until explicitly replaced.','url'=>'','topic'=>'business_updates'];
             $_POST=json_decode($argv[2],true);
@@ -294,6 +295,53 @@ $workspace['campaigns']=[['id'=>'cafe','name'=>'Cafe menu','type'=>'Menu highlig
 must(count(DTRMS_Newsletter::sources($workspace))===1&&DTRMS_Newsletter::plan_copy($workspace,'cafe','batch')['topic']==='business_offers','Wrong promotion source or consent topic');
 must(!DTRMS_Newsletter::plan_copy($workspace,'wrong','batch'),'Wrong business reused');
 echo "Business email identity, topic isolation, starter copy and preview checks passed.\n";
+// The saved list's sector as well as its name is binding. Artist aliases do
+// not hide their own studio's content; other businesses never enter the list.
+must(!invoke('workspace_can_send',['brand'=>'Riverside Café','businessProfile'=>['id'=>'restaurant']]),'Same name but wrong industry authorised');
+$alias=$workspace['campaigns'][0];$alias['businessBrand']='Riverside Café';$alias['identity']['name']='Chef alias';
+$foreign=$alias;$foreign['businessType']='Restaurant';$foreign['id']='wrong-industry';
+$foreign['drafts'][0]['text']='Do not include this restaurant promotion';
+$workspace['campaigns']=[$alias,$foreign];
+must(count(DTRMS_Newsletter::sources($workspace))===1&&DTRMS_Newsletter::plan_copy($workspace,'cafe','batch'),'Own brand alias not recognised');
+must(DTRMS_Newsletter::plan_copy($workspace,'wrong-industry','batch')===null,'Mismatched industry entered same-name list');
+$wrongWorkspace=['brand'=>'Riverside Café','businessProfile'=>['id'=>'restaurant'],'campaigns'=>$workspace['campaigns']];
+must(!DTRMS_Newsletter::sources($wrongWorkspace)&&DTRMS_Newsletter::weekly_digest($wrongWorkspace,'2026-12-23')===null,'Foreign workspace leaked email sources');
+$draft=['subject'=>'Fixture promotion','body'=>'Verified menu update','topic'=>'business_offers','url'=>'https://desk.test/menu/'];
+must(strpos(invoke('preview',$draft),'MENU FAVOURITES AND SPECIALS')!==false,'Sector email heading missing');
+must(strpos(invoke('default_welcome')['body'],'café news and menu updates')!==false,'Sector welcome not configured');
+must(strpos(invoke('topics')['business_offers'],'menu favourites')!==false,'Sector signup examples missing');
+$prior=$GLOBALS['opts'];
+foreach([
+ ['hair','Appointments','business_events','salon'],
+ ['coffee','Seasonal special','business_offers','café'],
+ ['property','Lettings promotion','business_offers','property'],
+ ['retail','New arrivals','business_offers','shop'],
+ ['online','Product guide','business_tips','store'],
+ ['restaurant','Takeaway promotion','business_offers','restaurant'],
+ ['pub','Live music','business_events','venue'],
+ ['services','Availability','business_events','service'],
+ ['music','Other','business_events','studio'],
+ ['custom','Announcement','business_updates','business']
+] as $row){
+ [$sector,$type,$topic,$term]=$row;
+ $GLOBALS['opts'][DTRMS_Newsletter::BRAND]=['name'=>'Fixture business','type'=>$sector];
+ $labels=invoke('topics');
+ must(array_keys($labels)===array_keys(DTRMS_Newsletter::BUSINESS_TOPICS),'Consent category IDs changed for '.$sector);
+ must(stripos(implode(' ',$labels),$term)!==false,'Sector interests missing for '.$sector);
+ must(invoke('campaign_topic',$type)===$topic,'Incorrect marketing topic for '.$sector);
+ must(stripos(invoke('default_welcome')['body'],'subscription is confirmed')!==false,'No confirmation welcome for '.$sector);
+ must(strpos(invoke('subscriber_html','Welcome','Fixture','business_updates','','Preferences','Note',true),'Unsubscribe')!==false,'Welcome footer missing for '.$sector);
+}
+$GLOBALS['opts'][DTRMS_Newsletter::BRAND]=['name'=>'Local brand','type'=>'custom','label'=>'Garden centre'];
+must(!invoke('workspace_can_send',['brand'=>'Local brand','businessProfile'=>['id'=>'custom','label'=>'Dog grooming']]),'Custom industry scope leaked');
+$GLOBALS['opts']=[];
+$dtr=['brand'=>'Dark Trooper Recordings','businessProfile'=>['id'=>'dtr']];
+must(!invoke('campaign_matches_brand',$dtr,['businessType'=>'Recording studio','businessBrand'=>'Other recording studio','identity'=>['name'=>'Dark Trooper Recordings']]),'Independent studio leaked into DTR list');
+must(invoke('campaign_matches_brand',$dtr,['businessType'=>'Dark Trooper Recordings','businessBrand'=>'Dark Trooper Recordings','identity'=>['name'=>'DJ alias']]),'DTR artist aliases lost');
+must(invoke('topics')===DTRMS_Newsletter::TOPICS&&invoke('default_welcome')['body']==='Thanks for joining us. Your subscription is confirmed.','Mike’s original welcome or consent changed');
+$GLOBALS['opts']=$prior;
+echo "Sector-specific newsletter preferences, welcome, preview, and exact brand isolation passed.\n";
+
 
 $GLOBALS['test_shop']=true;
 $GLOBALS['test_meta']['workspace']=['brand'=>'Riverside Café','businessProfile'=>['id'=>'coffee'],'sourceWebsite'=>'https://foreign.example.test/'];

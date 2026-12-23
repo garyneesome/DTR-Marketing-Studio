@@ -442,6 +442,10 @@ if($mode==='seed'){
   $businessState=['brand'=>'Riverside Café','businessProfile'=>['id'=>'coffee','label'=>'Coffee shop']];
   dtrms_ci_check(DTRMS_Newsletter::identity_status($businessState)===['emailBrand'=>'Riverside Café','identityMatches'=>true],'Business mailing-list identity did not match');
   dtrms_ci_check(DTRMS_Newsletter::identity_status(['brand'=>'Different shop','businessProfile'=>['id'=>'retail']])['identityMatches']===false,'Wrong workspace authorised to send');
+  dtrms_ci_check(DTRMS_Newsletter::identity_status(['brand'=>'Riverside Café','businessProfile'=>['id'=>'retail']])['identityMatches']===false,'Same name in different sector authorised to send');
+  $businessState['campaigns']=[['id'=>'cafe-menu','name'=>'Menu feature','businessType'=>'Coffee shop','businessBrand'=>'Riverside Café','identity'=>['name'=>'Chef alias'],'type'=>'Menu highlight','link'=>'https://example.org/menu','drafts'=>[['kind'=>'Facebook post','text'=>'Verified menu update','approved'=>true]]],['id'=>'other','name'=>'Other sector','businessType'=>'Restaurant','businessBrand'=>'Riverside Café','type'=>'Menu launch','drafts'=>[['kind'=>'Facebook post','text'=>'Do not import','approved'=>true]]]];
+  dtrms_ci_check(count($sectorSources=DTRMS_Newsletter::sources($businessState))===1&&reset($sectorSources)['body']==='Verified menu update','Newsletter source brand alias or cross-industry isolation failed');
+
   dtrms_ci_check(!DTRMS_Newsletter::request($businessAddress,'Fixture','music','signup')&&count($mailbox)===0,'Old music consent entered new list');
   dtrms_ci_check(DTRMS_Newsletter::request($businessAddress,'Fixture','business_offers','signup'),'New business opt-in failed');
   $record=$wpdb->get_row($wpdb->prepare('SELECT topics,wording,status FROM '.DTRMS_Newsletter::table().' WHERE email=%s',$businessAddress));

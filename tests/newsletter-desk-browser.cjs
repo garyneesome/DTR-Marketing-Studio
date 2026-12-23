@@ -32,7 +32,7 @@ module.exports = async function newsletterDesk(browser) {
     assert.deepEqual(welcomeResult.scheduled,[]);
     assert.match(runWelcome('welcome-stale',welcomeSave),/saved wording or this preview changed/);
     assert.match(runWelcome('welcome-save',{...welcomeSave,welcome_body:'Edited after preview'}),/saved wording or this preview changed/);
-    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'delivery-with-draft', 'compose', 'theme', 'compose-weekly', 'business-compose', 'business-setup', 'weekly', 'weekly-empty', 'promotion', 'shop-search', 'preview-waiting', 'preview-received', 'preview-rejected', 'preview-hostname', 'preview-missing-image', 'preview-uncertain'].map(key =>
+    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'delivery-with-draft', 'compose', 'theme', 'compose-weekly', 'business-compose', 'business-setup', 'business-mismatch', 'weekly', 'weekly-empty', 'promotion', 'shop-search', 'preview-waiting', 'preview-received', 'preview-rejected', 'preview-hostname', 'preview-missing-image', 'preview-uncertain'].map(key =>
         [key, execFileSync(process.env.DTRMS_PHP || 'php', ['tests/newsletter-desk.php', key], { encoding: 'utf8' })]));
     for (const width of [320, 1024]) {
         const page = await browser.newPage({ viewport: { width, height: 800 } });
@@ -138,6 +138,7 @@ module.exports = async function newsletterDesk(browser) {
         await page.goto('https://desk.test/?dtrms_mail=desk&mail_step=setup&preview_fixture=business-setup');
         assert.equal(await page.getByRole('button',{name:'Use this business for email'}).count(),1);
         await page.goto('https://desk.test/?dtrms_mail=desk&mail_step=compose&preview_fixture=business-compose');
+        assert.match(await page.locator('select[name=topic]').textContent(),/menu favourites and specials/i);
         await page.getByText('Ideas for Riverside Café',{exact:true}).click();
         await page.getByRole('textbox',{name:'Real promotion title'}).fill('Cinnamon cake');
         await page.getByRole('textbox',{name:'Accurate details'}).fill('Freshly baked cinnamon cake.');
@@ -148,6 +149,9 @@ module.exports = async function newsletterDesk(browser) {
         assert.equal(await page.getByRole('button',{name:/test|queue/i}).count(),0);
         assert.equal(savePosts+mockMail+queuePosts,0);
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        await page.goto('https://desk.test/?dtrms_mail=desk&mail_step=compose&preview_fixture=business-mismatch');
+        await page.getByText(/Return to the workspace for/).waitFor();
+        assert.equal(await page.getByRole('textbox',{name:'Subject line'}).count(),0);
         await page.goto('https://desk.test/?dtrms_mail=desk&mail_step=compose');
         const starter=page.locator('details[data-dm-starter]');
         const subject=page.getByRole('textbox',{name:'Subject line'});

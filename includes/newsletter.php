@@ -26,7 +26,33 @@ final class DTRMS_Newsletter {
     }
     private static function business_mail(){return self::brand()['type']!=='dtr';}
     private static function brand_name(){return self::brand()['name'];}
-    private static function topics(){return self::business_mail()?self::BUSINESS_TOPICS:self::TOPICS;}
+    // Keep the existing consent categories and stored topic keys. Examples merely
+    // explain those categories; changing a business never migrates subscriptions.
+    private static function sector_email(){
+        $rows=[
+            'hair'=>['Salon news','Treatments and haircare products','Appointments and consultations','Haircare advice','Thank you for joining us. Look out for the salon updates you have chosen, and manage your preferences whenever you like.'],
+            'coffee'=>['Café news','Menu favourites and specials','Café events and visits','Coffee and baking tips','Thank you for joining us. We look forward to sharing the café news and menu updates you have chosen. You can update your interests at any time.'],
+            'property'=>['Agency and local property news','Listings and property services','Viewings and open houses','Buying, selling and letting guides','Thank you for subscribing. We’ll share property news and guidance based on your selected interests. You can change those interests whenever you like.'],
+            'retail'=>['Shop news','Collections and product offers','Shop visits and events','Gift and product guides','Thank you for supporting our shop. We’ll share the product news and updates you have chosen.'],
+            'online'=>['Store news and stock updates','Products and collections','Launch events','Product guides and care tips','Thank you for joining our store updates. We’ll share news about the interests you selected, and you can change them whenever you like.'],
+            'restaurant'=>['Restaurant news','Menus and dining offers','Reservations and events','Food and dining guides','Thank you for joining us. We look forward to sharing the dining updates you requested. You can update your preferences any time.'],
+            'pub'=>['Venue news','Food and drink offers','Quiz nights and confirmed events','Venue and food guides','Thank you for joining us. Look out for the venue updates you have chosen, and manage your preferences whenever you like.'],
+            'services'=>['Business and service news','Services and offers','Appointments and consultations','Customer advice and guides','Thank you for subscribing. We’ll share service updates and helpful information according to your chosen interests.'],
+            'music'=>['Studio and release news','Recording and mixing services','Studio sessions and events','Production and recording tips','Thank you for joining our studio updates. We’ll share the recording, production and music news you have chosen.'],
+            'custom'=>['Business news','Products and services','Events and appointments','Helpful customer guides','Thank you for joining us. We’ll share updates about the interests you selected.']
+        ];
+        return $rows[self::brand()['type']]??$rows['custom'];
+    }
+    private static function email_accent(){
+        $colours=['dtr'=>'#a2f481','music'=>'#a2f481','hair'=>'#f8afca','coffee'=>'#ffd0a4','property'=>'#a8d9ff','retail'=>'#ffb7a5','online'=>'#c5b9ff','restaurant'=>'#d7e8a4','pub'=>'#ffd27e','services'=>'#9de7e5','custom'=>'#b5d7f0'];
+        return $colours[self::brand()['type']]??$colours['custom'];
+    }
+    private static function topics(){
+        if(!self::business_mail())return self::TOPICS;
+        $topics=self::BUSINESS_TOPICS;$examples=self::sector_email();$i=0;
+        foreach($topics as $key=>$label)$topics[$key]=$label.' (e.g. '.lcfirst($examples[$i++]).')';
+        return $topics;
+    }
     private static function consent($checkout=false){
         if(!self::business_mail())return $checkout?self::CHECKOUT_CONSENT:self::CONSENT;
         return $checkout?'Email me '.self::brand_name().' news about its products, services, offers, events and helpful tips. I can unsubscribe at any time.':'I agree to receive marketing emails from '.self::brand_name().' about my selected topics. I can unsubscribe at any time.';
@@ -39,7 +65,9 @@ final class DTRMS_Newsletter {
         if(!is_array($profile)||!in_array($profile['id']??'', ['hair','coffee','property','retail','online','restaurant','pub','services','custom','music'],true)||!is_string($name)||trim($name)==='')return null;
         $name=wp_html_excerpt(sanitize_text_field($name),120);
         if(!$name||strcasecmp($name,'Dark Trooper Recordings')===0)return null;
-        return ['name'=>$name,'type'=>$profile['id']];
+        $brand=['name'=>$name,'type'=>$profile['id']];
+        if($profile['id']==='custom')$brand['label']=wp_html_excerpt(sanitize_text_field(is_string($profile['label']??null)?$profile['label']:'Custom business'),100)?:'Custom business';
+        return $brand;
     }
     private static function can_brand(){
         global $wpdb;
@@ -51,20 +79,48 @@ final class DTRMS_Newsletter {
     }
     private static function workspace_can_send($state){
         $profile=self::workspace_brand($state);
-        if(!self::business_mail())return !$profile;
-        return $profile&&strcasecmp($profile['name'],self::brand_name())===0;
+        if(!self::business_mail()){
+            $id=$state['businessProfile']['id']??'';
+            return !$id||($id==='dtr'&&(empty($state['brand'])||strcasecmp(trim($state['brand']),self::brand_name())===0));
+        }
+        $brand=self::brand();
+        return $profile&&$profile['type']===$brand['type']&&strcasecmp($profile['name'],$brand['name'])===0
+            &&(empty($brand['label'])||strcasecmp($profile['label']??'',$brand['label'])===0);
     }
     public static function identity_status($state){
         return ['emailBrand'=>self::brand_name(),'identityMatches'=>(bool)self::workspace_can_send($state)];
     }
     private static function campaign_matches_brand($state,$c){
+        if(!is_array($c)||!self::workspace_can_send($state))return false;
         $type=$c['businessType']??'';
-        if(!self::business_mail())return !self::workspace_brand($state)&&(!$type||in_array($type,['Dark Trooper Recordings','Recording studio'],true));
-        $name=$c['identity']['name']??$state['brand']??'';
-        return is_string($name)&&strcasecmp(trim($name),self::brand_name())===0&&$type!==''&&$type!=='Dark Trooper Recordings';
+        $identity=$c['businessBrand']??$c['identity']['name']??'';
+        if(!self::business_mail()){
+            // Untyped legacy DTR campaigns still work. An explicitly separate
+            // recording studio, however, is never a DTR subscriber source.
+            if($type&&!in_array($type,['dtr','Dark Trooper Recordings'],true))return false;
+            if(!empty($c['businessBrand'])&&strcasecmp($c['businessBrand'],self::brand_name())!==0)return false;
+            if(!empty($state['businessProfile']))return DTRMS_Business_Scope::campaign($state,$c);
+            return true;
+        }
+        return $type!==''&&is_string($identity)&&trim($identity)!==''&&strcasecmp(trim($identity),self::brand_name())===0
+            &&DTRMS_Business_Scope::campaign($state,$c);
     }
     private static function campaign_topic($type){
         if(self::business_mail()){
+            // Explicit sector types take precedence over ambiguous words like
+            // "launch", "service" or "event". Never expand a recipient's topics.
+            $specific=[
+                'hair'=>['Before & after'=>'business_offers','Appointments'=>'business_events','Salon service'=>'business_offers'],
+                'coffee'=>['Seasonal special'=>'business_offers','Menu highlight'=>'business_offers','Local event'=>'business_events'],
+                'property'=>['Lettings promotion'=>'business_offers','Valuation service'=>'business_offers','Market update'=>'business_tips','Property listing'=>'business_offers','Open house'=>'business_events'],
+                'retail'=>['New arrivals'=>'business_offers','Seasonal collection'=>'business_offers','Shop event'=>'business_events'],
+                'online'=>['Restock'=>'business_offers','Collection launch'=>'business_offers','Product guide'=>'business_tips'],
+                'restaurant'=>['Takeaway promotion'=>'business_offers','Seasonal menu'=>'business_offers','Menu launch'=>'business_offers'],
+                'pub'=>['Live music'=>'business_events','Quiz night'=>'business_events','Food special'=>'business_offers'],
+                'services'=>['Availability'=>'business_events','Customer story'=>'business_tips'],
+                'music'=>['Music release'=>'business_updates','Radio show'=>'business_events','Other'=>'business_events']
+            ];
+            if(isset($specific[self::brand()['type']][$type]))return $specific[self::brand()['type']][$type];
             if(preg_match('/event|show|quiz|open house|appointments|viewing|availability/i',$type))return 'business_events';
             if(preg_match('/guide|education|course|mentor|tip|market update|customer story/i',$type))return 'business_tips';
             if(preg_match('/product|offer|sale|merch|shop|service|menu|dish|restock|listing|collection/i',$type))return 'business_offers';
@@ -314,10 +370,10 @@ final class DTRMS_Newsletter {
         return '_dtrms_newsletter_test_'.get_current_blog_id();
     }
     private static function preview_signature($draft,$to){
-        return hash_hmac('sha256',wp_json_encode([$draft,strtolower($to)]),wp_salt('auth'));
+        return hash_hmac('sha256',wp_json_encode(self::business_mail()?[$draft,strtolower($to),self::brand_key()]:[$draft,strtolower($to)]),wp_salt('auth'));
     }
     private static function preview_request_signature($uid,$draft,$to){
-        return hash_hmac('sha256',wp_json_encode(['newsletter-preview',get_current_blog_id(),$uid,$draft,$to]),wp_salt('nonce'));
+        return hash_hmac('sha256',wp_json_encode(self::business_mail()?['newsletter-preview',get_current_blog_id(),$uid,$draft,$to,self::brand_key()]:['newsletter-preview',get_current_blog_id(),$uid,$draft,$to]),wp_salt('nonce'));
     }
     private static function preview_recipient($to){
         return is_email($to)
@@ -700,7 +756,7 @@ final class DTRMS_Newsletter {
         self::request($order->get_billing_email(),$order->get_billing_first_name(),implode(',',array_keys(self::topics())),'checkout-block');
     }
     private static function default_welcome(){
-        return ['subject'=>'Welcome to '.self::brand_name(),'body'=>'Thanks for joining us. Your subscription is confirmed.'];
+        return ['subject'=>'Welcome to '.self::brand_name(),'body'=>self::business_mail()?('Your subscription is confirmed.'."\n\n".self::sector_email()[4]):'Thanks for joining us. Your subscription is confirmed.'];
     }
     private static function welcome_copy($subject,$body){
         if(!is_string($subject)||!is_string($body))return null;
@@ -762,7 +818,7 @@ final class DTRMS_Newsletter {
     }
     private static function subscription_footer($manage=''){
         // The signup link is public and independent of the recipient; forwarding never forwards the reader’s signup identity.
-        $style=' style="color:#a2f481;text-decoration:underline;display:inline-block;padding:8px 0"';
+        $style=' style="color:'.self::email_accent().';text-decoration:underline;display:inline-block;padding:8px 0"';
         $subscribe=get_option('dtrms_mail_enabled')?'<a'.$style.' href="'.esc_url(self::url('subscribe')).'">Subscribe</a>':'<span>Subscribe (signup is off)</span>';
         $unsubscribe=$manage?'<a'.$style.' href="'.esc_url(add_query_arg('view','unsubscribe',$manage)).'">Unsubscribe</a>':'<span>Unsubscribe (preview only)</span>';
         $preferences=$manage?'<span aria-hidden="true"> · </span><a'.$style.' href="'.esc_url($manage).'">Email preferences</a>':'';
@@ -771,9 +827,9 @@ final class DTRMS_Newsletter {
     private static function subscriber_html($subject,$intro,$topics,$url,$action,$note,$welcome=false){
         $chosen=array_intersect_key(self::topics(),array_flip(explode(',',$topics)));
         $list=$chosen?'<p style="color:#d6e5da">Your interests<br><strong>'.esc_html(implode(' · ',$chosen)).'</strong></p>':'';
-        $style=' style="display:inline-block;background:#a2f481;color:#101914;padding:14px 20px;border-radius:10px;font-weight:bold;text-decoration:none"';
+        $style=' style="display:inline-block;background:'.self::email_accent().';color:#101914;padding:14px 20px;border-radius:10px;font-weight:bold;text-decoration:none"';
         $button=$url?'<a'.$style.' href="'.esc_url($url).'">'.esc_html($action).'</a>':'<span'.$style.'>'.esc_html($action).'</span>';
-        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#101914;max-width:580px;margin:auto;color:white;font:17px/1.6 Arial,sans-serif"><tr><td style="border-top:5px solid #a2f481;padding:26px"><strong style="color:#a2f481">'.esc_html(strtoupper(self::brand_name())).'</strong><h2 style="color:white;line-height:1.2">'.esc_html($subject).'</h2><p>'.nl2br(esc_html($intro),false).'</p>'.$list.'<p>'.$button.'</p><p style="font-size:14px;color:#c1d0c5">'.esc_html($note).'</p>'.($welcome?self::subscription_footer($url):'').'</td></tr></table>';
+        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#101914;max-width:580px;margin:auto;color:white;font:17px/1.6 Arial,sans-serif"><tr><td style="border-top:5px solid '.self::email_accent().';padding:26px"><strong style="color:'.self::email_accent().'">'.esc_html(strtoupper(self::brand_name())).'</strong><h2 style="color:white;line-height:1.2">'.esc_html($subject).'</h2><p>'.nl2br(esc_html($intro),false).'</p>'.$list.'<p>'.$button.'</p><p style="font-size:14px;color:#c1d0c5">'.esc_html($note).'</p>'.($welcome?self::subscription_footer($url):'').'</td></tr></table>';
     }
     private static function subscriber_mail($email,$subject,$intro,$topics,$url,$action,$note,$welcome=false){
         $html=self::subscriber_html($subject,$intro,$topics,$url,$action,$note,$welcome);
@@ -1091,10 +1147,14 @@ final class DTRMS_Newsletter {
             'business_events'=>['EVENTS & APPOINTMENTS','View details','#80e5ee'],
             'business_tips'=>['TIPS & GUIDES','Read more','#b8acff']
         ];
+        if(self::business_mail()){
+            $sector=self::sector_email();$i=0;
+            foreach(array_keys(self::BUSINESS_TOPICS) as $topic)$themes[$topic][0]=strtoupper($sector[$i++]);
+        }
         list($label,$action,$colour)=$themes[$draft['topic']??'music']??$themes['music'];
         $stories='';
         if(!empty($draft['sections'])){
-            $label=self::business_mail()?'BUSINESS ROUNDUP':'DTR ROUNDUP';$colour='#a2f481';
+            $label=self::business_mail()?'BUSINESS ROUNDUP':'DTR ROUNDUP';$colour=self::email_accent();
             foreach($draft['sections'] as $section){
                 list($title,$cta,$accent)=$themes[$section['topic']];
                 $stories.='<div style="border-top:2px solid '.$accent.';margin-top:24px;padding:18px 0"><small style="color:'.$accent.'">'.esc_html($title).'</small><h3>'.esc_html($section['subject']).'</h3><p>'.nl2br(esc_html($section['body'])).'</p>'.self::card($section);
@@ -1103,7 +1163,7 @@ final class DTRMS_Newsletter {
             }
         }
         $button=$url?'<p style="margin:24px 0"><a style="display:inline-block;background:'.$colour.';color:#111;padding:14px 22px;border-radius:8px;text-decoration:none;font-weight:bold" href="'.esc_url($url).'">'.esc_html($draft['product']['action']??$action).'</a></p>':'';
-        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:auto;background:#111c16;color:#fff;font:17px/1.6 Arial,sans-serif"><tr><td style="padding:24px;border-top:5px solid '.$colour.'"><b style="color:#a2f481">'.esc_html(strtoupper(self::brand_name())).'</b><p style="font-size:13px;letter-spacing:2px;color:'.$colour.'">'.$label.'</p><h2 style="color:white;line-height:1.2">'.esc_html($draft['subject']).'</h2>'.($above?$picture:'').'<p>'.nl2br(esc_html($draft['body'])).'</p>'.($above?'':$picture).self::card($draft).$button.$stories.self::subscription_footer($manage).'</td></tr></table>';
+        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:auto;background:#111c16;color:#fff;font:17px/1.6 Arial,sans-serif"><tr><td style="padding:24px;border-top:5px solid '.$colour.'"><b style="color:'.self::email_accent().'">'.esc_html(strtoupper(self::brand_name())).'</b><p style="font-size:13px;letter-spacing:2px;color:'.$colour.'">'.$label.'</p><h2 style="color:white;line-height:1.2">'.esc_html($draft['subject']).'</h2>'.($above?$picture:'').'<p>'.nl2br(esc_html($draft['body'])).'</p>'.($above?'':$picture).self::card($draft).$button.$stories.self::subscription_footer($manage).'</td></tr></table>';
     }
     // Read-only suggestions. A visit never changes the saved draft or queue.
     static function monthly($workspace,$today){
@@ -1112,6 +1172,7 @@ final class DTRMS_Newsletter {
         $end=$next->modify('first day of next month')->format('Y-m-d');
         $available=[];
         foreach((array)($workspace['campaigns']??[]) as $campaign){
+            if(!self::campaign_matches_brand($workspace,$campaign))continue;
             foreach((array)($campaign['drafts']??[]) as $post){
                 $day=$post['packageDate']??'';
                 if(!is_string($day)||!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$day)||$day<$today||$day>=$end)continue;
@@ -1152,6 +1213,7 @@ final class DTRMS_Newsletter {
         $rows=[];
         $types=['Facebook post'=>0,'Instagram post'=>1];
         foreach((array)($workspace['campaigns']??[]) as $campaign){
+            if(!self::campaign_matches_brand($workspace,$campaign))continue;
             $cid=$campaign['id']??'';
             if(!is_string($cid)||!preg_match('/^[A-Za-z0-9_-]{1,80}$/D',$cid))continue;
             $campaignDay=$campaign['date']??'';
@@ -1552,8 +1614,8 @@ final class DTRMS_Newsletter {
         if($post){
             check_admin_referer('dtr-mail-desk');
             $task=self::field('task');
+            if(in_array($task,['queue','blank','search','generate','reuse','announce','business_idea','save','save_later','test','receipt'],true)&&!self::workspace_can_send($workspace))wp_die('This workspace does not match the mailing-list business. Return to its business setup before preparing or sending email. Your saved draft is unchanged.');
             if($admin&&in_array($task,['queue','pause','resume','cancel'],true)){
-                if($task==='queue'&&!self::workspace_can_send($workspace))wp_die('This workspace does not match the mailing-list business. No newsletter was queued.');
                 $start=time();
                 if($task==='queue'){
                     if(self::field('approve')!=='yes')wp_die('Confirm the subscriber count first.');
@@ -1729,6 +1791,9 @@ final class DTRMS_Newsletter {
             if(!$admin)wp_die('Administrator access required.',403);
             self::page('Email marketing',$out.self::setup_screen($step,$nonce,$on,$limits,$draft,$workspace));
         }
+        if(in_array($step,['compose','preview'],true)&&!self::workspace_can_send($workspace)){
+            self::page('Email marketing',$out.'<p>Return to the workspace for <strong>'.esc_html(self::brand_name()).'</strong> to prepare or review its email draft. No draft has been changed.</p><p><a href="'.esc_url(DTR_Marketing_Studio::studio_url()).'">Return to Studio</a></p>');
+        }
         if($step==='preview'&&empty($draft['subject']))$step='compose';
         if($step==='compose'){
             $replacement=$copy&&!empty($draft['subject']);
@@ -1742,7 +1807,7 @@ final class DTRMS_Newsletter {
                     $draft['url']=esc_url_raw($default,['http','https']);
             }
             $starter='';
-            $shop=self::shop_available();
+            $shop=self::workspace_can_send($workspace)&&self::shop_available();
             if(!$copy&&($sources||$monthly||$weekly||$shop||!empty($workspace['businessProfile']))){
                 $starter='<details class="dm-start" data-dm-starter'.($task==='search'||!empty($workspace['businessProfile'])&&empty($draft['subject'])?' open':'').'><summary>Start with Dex <small>Optional</small></summary><p>Pick a starting point below. You can edit the draft before saving.</p>';
                 $starter.=self::business_idea_fields($nonce,$workspace);

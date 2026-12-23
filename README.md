@@ -1,8 +1,8 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent and local businesses. Version 0.275.145 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
+Private, guided WordPress marketing workspace for independent and local businesses. Version 0.275.146 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
 
-## Current quick start (0.275.145)
+## Current quick start (0.275.146)
 
 Current handover documents: [User guide](USER-GUIDE.md), [Administrator guide](ADMIN-GUIDE.md) and [Release acceptance checklist](RELEASE-CHECKLIST.md). The in-app Help centre remains the role-specific source of guidance.
 
@@ -10,6 +10,7 @@ Current handover documents: [User guide](USER-GUIDE.md), [Administrator guide](A
 2. Assign the Marketing Studio Manager role to the intended user. Open the Studio link over HTTPS; shared provider configuration stays administrator-only.
 3. Open Guided setup and select your business type. Confirm business details, review the separate appearance screen, use the current WordPress website’s detected business name, published links and logo if it belongs to this business, or choose starter/uploaded branding, and review publishing/email connections. Dark Trooper Recordings has a dedicated ready-made preset. In Today, choose Create & publish. Select a campaign and platforms, check the suggested day and promotion timing, then prepare posts. Group name and audience are optional.
    Dex tailors factual prompts and customer actions to the business and promotion type. Confirm real appointments, stock, prices, event details and public links; Studio does not infer availability from the promotion date.
+   Email marketing uses one consent-bound mailing list per WordPress site. It adapts the interest examples and default welcome to that business. Return to the matching workspace before editing or sending email; never reuse a list for another business.
 4. Review and approve each post's caption, artwork and finished video where applicable. Save for later or resume from Today.
 5. Publish from an approved post: use a saved phone handover, a manual reminder, or optional Buffer scheduling. Verify the actual destination account before recording publication. Never resend an uncertain attempt.
 6. On a phone, tap **Dex** in the bottom bar for marketing plans, website or shop imports and the optional Email marketing shortcut. Use **More** for help and account settings.
