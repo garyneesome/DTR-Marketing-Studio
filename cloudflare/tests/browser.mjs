@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import { chromium } from 'playwright';
 import { server,token } from './harness.mjs';
 const app=await server(),browser=await chromium.launch({headless:true});
@@ -437,7 +438,7 @@ try{
  await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More'}).click();
  await page.locator('[data-action="nav:settings"]').click();
  await page.getByRole('heading',{name:'Home-screen icon & launch colour'}).waitFor();
- await page.getByLabel('Home-screen icon',{exact:true}).selectOption('upload');
+ await page.locator('#ms-cloud-install select[name=mode]').selectOption('upload');
  await page.locator('#ms-cloud-install [name=artwork]').setInputFiles({name:'fixture-icon.jpg',mimeType:'image/jpeg',buffer:Buffer.from(imageFixture,'base64')});
  await page.locator('#ms-cloud-install [name=colour]').fill('#c3d6ab');
  await page.getByRole('button',{name:'Save home-screen branding'}).click();
@@ -463,6 +464,23 @@ try{
  await page.getByRole('navigation',{name:'Mobile navigation'}).waitFor();
  const second=await browser.newContext({extraHTTPHeaders:{'cf-access-jwt-assertion':await token('another-owner')}});
  const other=await second.newPage();await other.goto(app.origin);await other.getByRole('heading',{name:'Choose your business'}).waitFor();assert.equal(await other.evaluate(()=>window.DTRMS.state.campaigns.length),0);
+ // A clean owner imports a WordPress JSON workspace through the first-run wizard.
+ const legacyBytes=Buffer.from(imageFixture,'base64'),legacyId=createHash('sha256').update(legacyBytes).digest('hex');
+ const legacy={brand:'Migrated Hair Studio',businessProfile:{id:'hair'},defaultLogoId:legacyId,revision:9,campaigns:[{id:'old-campaign',name:'Salon appointment week',date:'2027-03-01',businessType:'Hair & beauty',businessBrand:'Migrated Hair Studio',drafts:[{id:'old-post',kind:'Facebook post',text:'Book your next appointment.',approved:true,packageDate:'2027-03-01',imageId:legacyId}]}]};
+ await other.getByRole('button',{name:'Import a Studio backup'}).click();
+ await other.locator('#ms-migration-file').setInputFiles({name:'studio-backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(legacy))});
+ await other.getByRole('button',{name:'Review backup'}).click();
+ await other.getByRole('heading',{name:'Review your import'}).waitFor();
+ await other.getByText('1 campaigns · 1 editable social drafts',{exact:true}).waitFor();
+ await other.locator('#ms-migration-images').setInputFiles({name:'original.jpg',mimeType:'image/jpeg',buffer:legacyBytes});
+ await other.getByRole('button',{name:'Match selected artwork'}).click();
+ await other.getByText('1 of 1 images matched.',{exact:true}).waitFor();
+ await other.locator('#ms-migration-confirm').check();
+ await other.getByRole('button',{name:'Import into new workspace'}).click();
+ await other.getByRole('heading',{name:'How do you want to promote?'}).waitFor();
+ assert.equal(await other.evaluate(()=>window.DTRMS.state.brand),'Migrated Hair Studio');
+ const migratedDraft=await other.evaluate(()=>window.DTRMS.state.campaigns[0].drafts[0]);assert.equal(migratedDraft.approved,false);assert.equal(migratedDraft.packageDate,undefined);assert.equal(migratedDraft.imageId,legacyId);
+ assert.equal(app.sqlite.prepare("SELECT COUNT(*) AS count FROM workspaces").get().count,2);
  assert.deepEqual(errors,[]);
  console.log('Cloudflare mobile setup, encrypted Buffer discovery, real API saves, R2 artwork, Dex drafts, simulated image and Story scheduling, receipt persistence, reload and owner isolation passed.');
 }catch(error){console.error(error);throw error;}finally{await browser.close();await app.close();}

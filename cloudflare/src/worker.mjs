@@ -1,4 +1,5 @@
 import M from '../../assets/model.js';
+import {prepareMigration} from './migration.mjs';
 import { authenticate } from './auth.mjs';
 import { parseImage,mediaKey,validMediaId,toData } from './media.mjs';
 import { bufferAction,credentialReady } from './buffer.mjs';
@@ -14,7 +15,7 @@ import {artworkStatus,artworkPreference,artworkGenerate} from './ai-artwork.mjs'
 import {weeklyStatus,weeklyUpdate,runDexWeekly} from './dex-weekly.mjs';
 import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs';
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
-export const VERSION='cloud-0.20.0';
+export const VERSION='cloud-0.21.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -121,6 +122,14 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFe
  case 'dtrms_cloud_website_collection':case 'dtrms_cloud_product_check':case 'dtrms_business_website_ideas':case 'dtrms_business_destination_check':{const r=await websiteAction(env,uid,data,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  case 'dtrms_av_begin':case 'dtrms_av_put':case 'dtrms_av_finish':case 'dtrms_av_info':case 'dtrms_av_read':case 'dtrms_av_cleanup':{
   const result=await avAction(env,uid,action,data);return result.status?fail(result.message,result.status):ok(result.data);
+ }
+ case 'cloud_migration_preview':case 'cloud_migration_apply':{
+  const current=await workspace(env,uid);
+  if(current.revision!==0||current.campaigns?.length||current.businessProfile)return fail('Import into a new, unconfigured Studio workspace. Existing data will not be overwritten.',409);
+  const plan=await prepareMigration(env,uid,data.get('backup'),imageFor);if(plan.status)return fail(plan.message,plan.status);
+  if(action==='cloud_migration_preview')return ok({summary:plan.summary,review:plan.review});
+  if(data.get('review')!==plan.review||data.get('confirm')!=='yes')return fail('Review this exact backup and confirm the import first.',400);
+  return save(env,uid,JSON.stringify(plan.state));
  }
  case 'dtrms_save':return save(env,uid,data.get('state'));
  case 'dtrms_media_store':return mediaStore(env,uid,data.get('image'));

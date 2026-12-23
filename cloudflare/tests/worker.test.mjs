@@ -695,3 +695,27 @@ test('private business install manifest, icons, splash contrast and network-only
  assert.equal((await get(a,manifest.icons[1].src)).status,404);assert.doesNotMatch(JSON.stringify(await(await get(a,'/manifest.webmanifest')).json()),/app-icon/);
  h.sqlite.close();
 });
+
+test('reviewed draft-only migration matches private images, resets publishing state, and never overwrites a workspace',async()=>{
+ const h=await harness(),a=await token('migration-owner'),b=await token('migration-other');
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const req=(action,fields={})=>post(a,action,{nonce:sa.nonce,...fields});
+ const privateImg=(await(await post(b,'dtrms_media_store',{nonce:sb.nonce,image:png})).json()).data.id;
+ const backup={brand:'Migration Salon',businessProfile:{id:'hair'},revision:123,defaultLogoId:privateImg,providerCredentials:{buffer:'SECRET'},bufferBusinessAccounts:[{key:'private key'}],mailSubscribers:[{email:'subscriber@example.test'}],campaigns:[{id:'old-campaign',name:'Salon launch',date:'2027-02-10',businessType:'Hair & beauty',businessBrand:'Migration Salon',nativeProductId:123,identity:{name:'Migration Salon',logoId:privateImg},drafts:[{id:'old-draft',kind:'Facebook post',text:'Open for appointments',approved:true,packageDate:'2027-02-10',manualPublishedOn:'2026-12-23',imageId:privateImg,videoId:'b'.repeat(64),bufferPostId:'existing-receipt'},{kind:'Creator outreach',contactId:'old-contact',text:'Private outreach'}],contacts:[{email:'contact@example.test'}],results:{clicks:99}}]};
+ const raw=JSON.stringify(backup);
+ const preview=(await(await req('cloud_migration_preview',{backup:raw})).json()).data;assert.equal(preview.summary.campaigns,1);assert.equal(preview.summary.drafts,1);assert.equal(preview.summary.previouslyActive,1);assert.equal(preview.summary.matched,0);assert.equal(preview.summary.missing.length,1);assert.equal(preview.summary.skipped,1);assert.equal(preview.summary.audioVideo,1);
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM workspaces').get().n,0);
+ assert.equal((await req('cloud_migration_apply',{backup:raw,review:preview.review,confirm:'no'})).status,400);
+ assert.equal((await req('cloud_migration_apply',{backup:JSON.stringify({...backup,brand:'Different'}),review:preview.review,confirm:'yes'})).status,400);
+ const stored=(await(await req('dtrms_media_store',{image:png})).json()).data.id;assert.equal(stored,privateImg);
+ const again=(await(await req('cloud_migration_preview',{backup:raw})).json()).data;assert.equal(again.summary.matched,1);
+ assert.equal((await req('cloud_migration_apply',{backup:raw,review:again.review,confirm:'yes'})).status,200);
+ const state=JSON.parse(h.sqlite.prepare('SELECT body FROM workspaces WHERE user_id=?').get(sa.user).body),c=state.campaigns[0],d=c.drafts[0];
+ assert.equal(state.defaultLogoId,privateImg);assert.equal(c.identity.logoId,privateImg);assert.equal(d.imageId,privateImg);assert.notEqual(c.id,'old-campaign');assert.notEqual(d.id,'old-draft');assert.equal(d.approved,false);assert.equal(d.videoApproved,false);assert.equal(d.packageDate,undefined);assert.equal(d.manualPublishedOn,undefined);assert.equal(d.videoId,undefined);assert.equal(c.nativeProductId,undefined);assert.equal(c.contacts.length,0);assert.deepEqual(c.results,{});assert.equal(d.text,'Open for appointments');
+ assert.doesNotMatch(JSON.stringify(state),/SECRET|private key|subscriber@example|contact@example|existing-receipt|Private outreach/);
+ assert.equal((await req('cloud_migration_apply',{backup:raw,review:again.review,confirm:'yes'})).status,409);
+ assert.equal((await req('cloud_migration_preview',{backup:raw})).status,409);
+ assert.equal(h.bufferCalls.length,0);assert.equal(h.mailCalls.length,0);
+ h.sqlite.close();
+});

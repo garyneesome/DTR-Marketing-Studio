@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.20.0
+# DTR Marketing Studio — Cloudflare preview 0.21.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -212,3 +212,7 @@ The installation administrator must enable STUDIO_ENABLE_AUTO_WOO_REPORTS=yes in
 Open the authenticated Studio and choose More → Install on my phone. The current business has an Access-protected manifest with 192 and 512 pixel maskable PNG icons; the wizard prepares icons from the business logo where storage permits. Help & settings allows a separate uploaded icon or the built-in Studio icon, and a device launch colour. Use the Studio splash settings for the in-app opening artwork and background. Business-specific icons and manifest requests require a valid owner session; they are never public or cached by the service worker. A network-only worker provides a generic offline screen, not offline editing or private data storage. Native platform install prompts and icon refresh depend on the browser/OS; removing and reinstalling a shortcut may be needed after changes. The Cloudflare Access app must cover the manifest and icon paths as well as the entire private Studio. Browser tests simulate this authorization; verify on a real phone after deploying a dedicated test installation.
 
 Manifest reference: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest and https://web.dev/articles/add-manifest.
+
+## Guided migration of an existing WordPress Studio
+
+Export the existing workspace JSON under Backup & support in WordPress. In a **new, unconfigured** Cloudflare workspace select Import a Studio backup before choosing a business. Review the detected brand, sector, saved campaigns and editable social copy, then optionally select the original image files. Only exact SHA-256 matches to the source reference are linked; missing images remain empty rather than pointing to another workspace. Confirm the import to create a fresh workspace revision. Existing Cloudflare workspaces cannot be overwritten. Campaign identities, selected business settings, public links, graphic settings and text drafts are retained; all social drafts are unapproved and dates/receipts for scheduled posts are not transferred. Check external publishing history and reconnect accounts manually. Contact records, subscriber lists, credentials, analytics, queue state and audio/video are not moved by this first migration workflow. The WordPress server is never changed. A complete media/consent-preserving portable backup is future work.
