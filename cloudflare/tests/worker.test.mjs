@@ -719,3 +719,29 @@ test('reviewed draft-only migration matches private images, resets publishing st
  assert.equal(h.bufferCalls.length,0);assert.equal(h.mailCalls.length,0);
  h.sqlite.close();
 });
+
+test('portable backup includes exact images and AV, rejects tampering, and restores unapproved drafts to a fresh owner',async()=>{
+ const h=await harness(),a=await token('portable-source'),b=await token('portable-target'),{default:AV}=await import('../../assets/av.js'),{default:T}=await import('../src/cloud-transfer.js');
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const req=(jwt,session,action,fields={})=>post(jwt,action,{nonce:session.nonce,...fields});
+ const adapter=(jwt,session)=>async(action,data)=>{const r=await req(jwt,session,action,data),j=await r.json();if(!j.success)throw Error(j.data.message);return j.data;};
+ const source=adapter(a,sa),target=adapter(b,sb);
+ const imageId=(await source('dtrms_media_store',{image:png})).id;
+ const wav=new Blob([Uint8Array.from([82,73,70,70,36,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,1,0,64,31,0,0,128,62,0,0,2,0,16,0,100,97,116,97,0,0,0,0])],{type:'audio/wav'});
+ const audioId=await AV.store(source,wav,'audio');
+ const backup={revision:0,brand:'Portable Studio',businessProfile:{id:'music'},defaultLogoId:imageId,providerCredentials:{secret:'do-not-copy'},campaigns:[{id:'one',name:'Test video',date:'2027-03-01',drafts:[{id:'video',kind:'TikTok video',text:'Preview the recording',videoCaption:'Preview the recording',audioId,imageId,approved:true,videoApproved:true,packageDate:'2027-03-01'}],contacts:[{email:'private@test.example'}]}],mediaFavourites:[{id:audioId,kind:'Music track',name:'Track'}]};
+ await source('dtrms_save',{state:JSON.stringify(backup)});
+ const plan=await source('cloud_backup_prepare',{});assert.equal(plan.files.length,2);assert.equal(plan.summary.avMatched,1);assert.equal(plan.summary.matched,1);assert.doesNotMatch(JSON.stringify(plan.state),/do-not-copy|private@test.example/);
+ assert.equal(plan.state.campaigns[0].drafts[0].approved,false);
+ const blobs=[];for(const f of plan.files)blobs.push(f.kind==='image'?new Blob([Buffer.from(png.split(',')[1],'base64')],{type:f.mime}):await AV.load(source,f.id));
+ const pack=await T.create(plan.state,plan.files,blobs),parsed=await T.parse(pack);assert.equal(parsed.media.length,2);
+ await assert.rejects(T.parse(pack.slice(0,pack.size-1)),/lengths/);
+ const tampered=new Blob([pack.slice(0,pack.size-1),Uint8Array.of(3)]);const bad=await T.parse(tampered);await assert.rejects(T.verify(bad.media.at(-1),bad.media.at(-1).blob),/match/);
+ const preview=await target('cloud_migration_preview',{backup:parsed.raw,mode:'portable'});assert.equal(preview.summary.matched,0);assert.equal(preview.summary.avMatched,0);
+ for(const f of parsed.media){await T.verify(f,f.blob);if(f.kind==='image')await target('dtrms_media_store',{image:png});else await AV.store(target,f.blob,f.kind);}
+ const reviewed=await target('cloud_migration_preview',{backup:parsed.raw,mode:'portable'});assert.equal(reviewed.summary.matched,1);assert.equal(reviewed.summary.avMatched,1);
+ await target('cloud_migration_apply',{backup:parsed.raw,mode:'portable',review:reviewed.review,confirm:'yes'});
+ const state=JSON.parse(h.sqlite.prepare('SELECT body FROM workspaces WHERE user_id=?').get(sb.user).body),d=state.campaigns[0].drafts[0];assert.equal(d.audioId,audioId);assert.equal(d.imageId,imageId);assert.equal(d.approved,false);assert.equal(d.videoApproved,false);assert.equal(d.packageDate,undefined);assert.equal(state.mediaFavourites[0].id,audioId);
+ assert.equal(h.bufferCalls.length,0);assert.equal(h.mailCalls.length,0);h.sqlite.close();
+});

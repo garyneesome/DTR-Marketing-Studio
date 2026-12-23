@@ -462,6 +462,17 @@ try{
  await context.setOffline(false);
  await page.getByRole('link',{name:'Try again'}).click();
  await page.getByRole('navigation',{name:'Mobile navigation'}).waitFor();
+ // Download the portable binary package using the real settings UI.
+ await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More'}).click();
+ await page.locator('[data-action="nav:settings"]').click();
+ await page.locator('.ms-support-tools summary').click();
+ await page.getByRole('button',{name:'Portable backup with media'}).click();
+ await page.getByRole('button',{name:'Download portable backup'}).waitFor();
+ const downloadWait=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Download portable backup'}).click();
+ const download=await downloadWait;assert.match(download.suggestedFilename(),/\.dtrstudio$/);
+ const portableBytes=await (await import('node:fs/promises')).readFile(await download.path());
+ assert.equal(portableBytes.subarray(0,8).toString(),'DTRFILE1');
  const second=await browser.newContext({extraHTTPHeaders:{'cf-access-jwt-assertion':await token('another-owner')}});
  const other=await second.newPage();await other.goto(app.origin);await other.getByRole('heading',{name:'Choose your business'}).waitFor();assert.equal(await other.evaluate(()=>window.DTRMS.state.campaigns.length),0);
  // A clean owner imports a WordPress JSON workspace through the first-run wizard.
@@ -481,6 +492,23 @@ try{
  assert.equal(await other.evaluate(()=>window.DTRMS.state.brand),'Migrated Hair Studio');
  const migratedDraft=await other.evaluate(()=>window.DTRMS.state.campaigns[0].drafts[0]);assert.equal(migratedDraft.approved,false);assert.equal(migratedDraft.packageDate,undefined);assert.equal(migratedDraft.imageId,legacyId);
  assert.equal(app.sqlite.prepare("SELECT COUNT(*) AS count FROM workspaces").get().count,2);
+ // Restore the downloaded package into a separate clean owner with original media.
+ const third=await browser.newContext({viewport:{width:390,height:844},extraHTTPHeaders:{'cf-access-jwt-assertion':await token('portable-owner')}});
+ const target=await third.newPage();await target.goto(app.origin);
+ await target.getByRole('button',{name:'Import a Studio backup'}).click();
+ await target.locator('#ms-migration-file').setInputFiles({name:'studio.dtrstudio',mimeType:'application/octet-stream',buffer:portableBytes});
+ await target.getByRole('button',{name:'Review backup'}).click();
+ await target.getByRole('heading',{name:'Review your import'}).waitFor();
+ await target.getByRole('button',{name:'Restore included media'}).click();
+ await target.getByText(/original media files restored/).waitFor();
+ await target.locator('#ms-migration-confirm').check();
+ await target.getByRole('button',{name:'Import into new workspace'}).click();
+ await target.getByRole('heading',{name:'How do you want to promote?'}).waitFor();
+ const restored=await target.evaluate(()=>window.DTRMS.state);assert.equal(restored.brand,'Fixture Garden Centre');
+ assert.ok(restored.defaultLogoId);assert.ok(restored.splashArtworkId);
+ assert.ok(restored.campaigns.some(c=>c.drafts.some(d=>d.videoId&&d.videoApproved===false)));
+ assert.ok(restored.campaigns.every(c=>c.drafts.every(d=>!d.approved&&!d.packageDate)));
+ assert.equal(app.sqlite.prepare("SELECT COUNT(*) AS count FROM workspaces").get().count,3);
  assert.deepEqual(errors,[]);
  console.log('Cloudflare mobile setup, encrypted Buffer discovery, real API saves, R2 artwork, Dex drafts, simulated image and Story scheduling, receipt persistence, reload and owner isolation passed.');
 }catch(error){console.error(error);throw error;}finally{await browser.close();await app.close();}

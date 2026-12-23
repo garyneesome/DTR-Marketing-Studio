@@ -15,7 +15,7 @@ import {artworkStatus,artworkPreference,artworkGenerate} from './ai-artwork.mjs'
 import {weeklyStatus,weeklyUpdate,runDexWeekly} from './dex-weekly.mjs';
 import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs';
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
-export const VERSION='cloud-0.21.0';
+export const VERSION='cloud-0.22.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -123,10 +123,19 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFe
  case 'dtrms_av_begin':case 'dtrms_av_put':case 'dtrms_av_finish':case 'dtrms_av_info':case 'dtrms_av_read':case 'dtrms_av_cleanup':{
   const result=await avAction(env,uid,action,data);return result.status?fail(result.message,result.status):ok(result.data);
  }
+ case 'cloud_backup_prepare':{
+  const current=await workspace(env,uid);if(current.revision===0)return fail('Save your workspace before exporting a portable backup.',409);
+  const plan=await prepareMigration(env,uid,JSON.stringify(current),imageFor,{includeAV:true});if(plan.status)return fail(plan.message,plan.status);
+  // Metadata and exact owner-scoped file IDs only; the browser downloads bytes in bounded individual transfers.
+  const sum=plan.files.reduce((n,f)=>n+f.bytes,0);
+  if(sum>100000000)return fail('Portable backups support up to 100 MB of media. Download larger media separately.',413);
+  if(enc.encode(JSON.stringify(plan.state)).length>1500000)return fail('Workspace backup exceeds the editable metadata limit.',413);
+  return ok({state:plan.state,summary:plan.summary,files:plan.files,revision:current.revision});
+ }
  case 'cloud_migration_preview':case 'cloud_migration_apply':{
   const current=await workspace(env,uid);
   if(current.revision!==0||current.campaigns?.length||current.businessProfile)return fail('Import into a new, unconfigured Studio workspace. Existing data will not be overwritten.',409);
-  const plan=await prepareMigration(env,uid,data.get('backup'),imageFor);if(plan.status)return fail(plan.message,plan.status);
+  const plan=await prepareMigration(env,uid,data.get('backup'),imageFor,{includeAV:data.get('mode')==='portable'});if(plan.status)return fail(plan.message,plan.status);
   if(action==='cloud_migration_preview')return ok({summary:plan.summary,review:plan.review});
   if(data.get('review')!==plan.review||data.get('confirm')!=='yes')return fail('Review this exact backup and confirm the import first.',400);
   return save(env,uid,JSON.stringify(plan.state));
@@ -170,7 +179,7 @@ async function shell(state,identity,uid,origin,cspNonce,env){
  const title=htmlEscape(state.welcome||state.businessProfile?state.brand||'Marketing Studio':'Marketing Studio');
  const accent=safeColour(state.studioTheme?.accent,'#137855'),bg=safeColour(state.splashBackground,accent);
  const css='--launch-accent:'+accent+';--launch-deep:#162333;--splash-bg:'+bg+';--splash-ink:'+splashInk(bg);
- return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="'+safeColour(state.studioTheme?.accent,'#137855')+'"><title>'+title+'</title><link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><link rel="apple-touch-icon" href="'+htmlEscape(appIcon)+'"><link rel="stylesheet" href="/assets/studio.css"></head><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"><div class="ms-launch" style="'+css+'"><img class="'+(splash?'ms-launch-art':logo?'ms-launch-brand':'')+'" src="'+(splash||logo||'/assets/login-mark.svg')+'" alt=""><h1>'+title+'</h1><p role="status">Opening your private Cloudflare workspace…</p><div class="ms-launch-line" aria-hidden="true"></div></div></div><noscript>Enable JavaScript to open Studio.</noscript></main><script nonce="'+cspNonce+'">window.DTRMS='+safeJSON(config)+'</script>'+['model','artwork','av','music','training','studio'].map(n=>'<script defer src="/assets/'+n+'.js"></script>').join('')+'</body></html>';
+ return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="'+safeColour(state.studioTheme?.accent,'#137855')+'"><title>'+title+'</title><link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><link rel="apple-touch-icon" href="'+htmlEscape(appIcon)+'"><link rel="stylesheet" href="/assets/studio.css"></head><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"><div class="ms-launch" style="'+css+'"><img class="'+(splash?'ms-launch-art':logo?'ms-launch-brand':'')+'" src="'+(splash||logo||'/assets/login-mark.svg')+'" alt=""><h1>'+title+'</h1><p role="status">Opening your private Cloudflare workspace…</p><div class="ms-launch-line" aria-hidden="true"></div></div></div><noscript>Enable JavaScript to open Studio.</noscript></main><script nonce="'+cspNonce+'">window.DTRMS='+safeJSON(config)+'</script>'+['model','artwork','av','music','training','cloud-transfer','studio'].map(n=>'<script defer src="/assets/'+n+'.js"></script>').join('')+'</body></html>';
 }
 // Injection is available to tests via module import only; deployed fetch always
 // uses real Access verification, never an environment flag or test header.
