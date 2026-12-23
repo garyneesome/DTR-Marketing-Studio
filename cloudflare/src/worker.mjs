@@ -8,6 +8,7 @@ import {cleanupPreview,cleanupArtwork} from './media-cleanup.mjs';
 import { bufferAction,credentialReady } from './buffer.mjs';
 import { mailAction,mailScope,mailConfig,mailStatus,mailWeekly } from './mail.mjs';
 import { mailShell } from './mail-ui.mjs';
+import {checkoutAction,receiveCheckout} from './mail-checkout.mjs';
 import { deliveryAction,publicMail } from './mail-delivery.mjs';
 import {welcomeAction,runWelcome} from './mail-welcome.mjs';
 import { queueAction,runMailQueue,queueSummary } from './mail-queue.mjs';
@@ -23,7 +24,7 @@ import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
 import {pilotSafe,pilotHost} from './pilot.mjs';
 import {pilotReadiness,pilotReadinessPage} from './pilot-readiness.mjs';
-export const VERSION='cloud-0.45.0';
+export const VERSION='cloud-0.46.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -115,6 +116,7 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFe
  if(data.get('nonce')!==identity.nonce)return fail('Your Cloudflare Access session changed. Sign in again and check your session.',401);
  if(action==='cloud_account_activity'){const r=await changeAccountActivity(env,uid,data);return r.status?fail(r.message,r.status):new Response(null,{status:303,headers:{...headers,Location:'/account'}});}
  if(await accountPaused(env,uid)&&!allowedWhilePaused(action,data))return fail('This account is paused. Open Account & data to unlock activity. Saved work has not been lost.',409);
+ if(typeof action==='string'&&action.startsWith('mail_checkout_')){const r=await checkoutAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('mail_welcome_')){const r=await welcomeAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('mail_webhook_')){const r=await webhookSettings(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('mail_queue_')){const r=await queueAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
@@ -199,8 +201,9 @@ export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fe
   const url=new URL(req.url);
   if(env.STUDIO_PILOT==='yes'){
    if(!pilotSafe(env)||!pilotHost(env.STUDIO_PILOT_HOST)||url.hostname!==env.STUDIO_PILOT_HOST||url.protocol!=='https:')return fail('Pilot configuration is not ready.',503);
-   if(/^\/(mail-webhook|mail-forward-webhook|subscribe|confirm|unsubscribe)\//.test(url.pathname))return fail('Public endpoints are disabled in the private pilot.',404);
+   if(/^\/(mail-webhook|mail-forward-webhook|checkout-signup|subscribe|confirm|unsubscribe)\//.test(url.pathname))return fail('Public endpoints are disabled in the private pilot.',404);
   }
+  if(url.pathname.startsWith('/checkout-signup/'))return receiveCheckout(req,env,mailFetch);
   if(url.pathname.startsWith('/mail-forward-webhook/'))return receiveForwardWebhook(req,env);
   if(url.pathname.startsWith('/mail-webhook/'))return receiveWebhook(req,env);
   if(/^\/(subscribe|confirm|unsubscribe)\//.test(url.pathname))return publicMail(req,env,mailFetch,boundedForm);

@@ -3,7 +3,7 @@
 
 Reference: WordPress business setup branch `feature/business-setup-wizard`,
 version 0.275.174, commit `a2abc61ff00f84e61a851bdfe9a4af2b00cb95e9`.
-Cloudflare reference: `feature/cloudflare-studio`, 0.45.0
+Cloudflare reference: `feature/cloudflare-studio`, 0.46.0
 (current development branch).
 
 **Conclusion: substantial functional parity, not a complete one-to-one port.**
@@ -13,7 +13,7 @@ not been deployed. Automated browser/Worker tests use test fixtures. Live
 delivery, physical phones, runtime limits, real provider accounts and WordPress
 companion installation still need real-world validation.
 
-| Area | WordPress 0.275.174 | Cloudflare 0.45.0 | Assessment |
+| Area | WordPress 0.275.174 | Cloudflare 0.46.0 | Assessment |
 |---|---|---|---|
 | Business wizard | 11 presets, separate Mike/DTR and independent studio, custom questions | Shared business model, tailored dropdowns/defaults, branding and guided screens | Core implemented |
 | Mobile/PWA | Large themed tiles, icon, splash, colours, cache, guided publishing | Shared interface, private business icons/splash, offline protection, temporary memory caching | Core implemented; physical phone tests outstanding |
@@ -28,7 +28,7 @@ companion installation still need real-world validation.
 | Social attribution | Campaign tracking links, Woo attributed orders; weekly comparison | Social tagged URLs, authenticated companion aggregate counts and background reports | Core implemented; real attribution installation needs test |
 | Email editor | Guided drafts, social reuse/art, product emails, roundups, interests | Guided editor, product cards, monthly and personalised newsletters, images above/below, private drafts | Core implemented |
 | Email sending | WordPress wp_mail/FluentSMTP, hourly/day limits, tests and queue | Resend + Forward Email option, scoped encryption, private tests, consent queue, suppression, bounded daily attempts | Partial: native WP mail/hours replaced by provider API; Forward Email real domain/webhook approval outstanding |
-| Email signup | Native forms, classic/block checkout opt-in, footer/popup, account preferences | Public double opt-in by interest; optional companion thank-you invitation, public footer and Elementor shortcode | Partial: direct checkout opt-in, native My Account self-service, popup/automated Elementor footer integration absent |
+| Email signup | Native forms, classic/block checkout opt-in, footer/popup, account preferences | Public double opt-in by interest; companion classic/block checkout opt-in, thank-you invitation, footer and Elementor shortcode | Partial: native My Account self-service, popup/automated Elementor footer integration absent; actual checkout tests pending |
 | Welcome automation | Editable business-specific welcome email automatically after confirmation | Editable reviewed welcome after new confirmed signup, scoped queue, receipt, opt-out and provider limits | Core implemented; real email test outstanding |
 | Consent, unsubscribes | Local records, unsubscribe/preferences recovery, exports | Isolated lists, suppression, unsubscribe and interests, private consent export and legacy reconciliation | Partial: self-requested preference-link recovery absent; old WordPress links require manual reconciliation |
 | Email results | Mailer acceptance, failed/skipped, opt-in image loads and visits, Woo attributed sales | Resend signed delivery/open/click/bounce/complaint events; Forward Email signed bounce only; historical aggregate import | Partial: email-tagged Woo paid orders implemented; independent website visit metrics absent |
@@ -38,7 +38,7 @@ companion installation still need real-world validation.
 
 ## Remaining development priorities
 1. Self-requested preference links and independent website visit metrics.
-2. Website connection parity: direct consent-safe checkout opt-in and guided native
+2. Website connection parity: guided native
    footer/account integration via the optional WordPress companion; verified logo suggestion.
 3. In-app Pexels footage picker; optional FLUX.2/Pollinations with free-credit safety
    checks and guided provider configuration.

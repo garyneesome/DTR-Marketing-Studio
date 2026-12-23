@@ -29,7 +29,28 @@ class WP_Error { public $code; function __construct($code,$message,$data) { $thi
 class FixtureResponse { public $data; public $headers=array(); function __construct($data){$this->data=$data;} function header($name,$value){$this->headers[$name]=$value;} }
 function rest_ensure_response($data){return new FixtureResponse($data);}
 class FixtureRequest { private $params; function __construct($params){$this->params=$params;}function get_param($key){return $this->params[$key]??null;} }
-function wc_get_order($id) { return $id ? new class { function has_status($statuses) { return in_array($GLOBALS['orderstatus'],$statuses,true); } } : false; }
+function home_url($path,$scheme) { return 'https://cafe.example.test/'; }
+function esc_attr($v) { return htmlspecialchars($v,ENT_QUOTES); }
+function woocommerce_form_field($key,$args,$value) { $GLOBALS['classic_field']=array($key,$args,$value); }
+function woocommerce_register_additional_checkout_field($args) {$GLOBALS['block_field']=$args;}
+function is_email($v) { return filter_var($v,FILTER_VALIDATE_EMAIL); }
+function wp_json_encode($v) {return json_encode($v);}
+function wp_safe_remote_post($url,$args) {$GLOBALS['checkout_posts'][]=array($url,$args);return array('response'=>array('code'=>202));}
+function is_wp_error($v) {return $v instanceof WP_Error;}
+function wp_remote_retrieve_response_code($v) {return $v['response']['code'];}
+function wp_next_scheduled($hook,$args) {return false;}
+function wp_schedule_single_event($time,$hook,$args) {$GLOBALS['scheduled'][]=array($hook,$args);return true;}
+class FixtureOrder {
+ public $meta=array();
+ function has_status($statuses) {return in_array($GLOBALS['orderstatus'],$statuses,true);}
+ function is_paid(){return $this->has_status(array('processing','completed'));}
+ function get_date_paid(){return new DateTimeImmutable();}
+ function update_meta_data($key,$value){$this->meta[$key]=$value;}
+ function get_meta($key){return $this->meta[$key]??'';}
+ function save(){}
+ function get_billing_email(){return 'fixture-reader@example.test';}
+}
+function wc_get_order($id) {if(!$id)return false; return $GLOBALS['fixture_order']??new FixtureOrder();}
 function add_shortcode($tag,$cb) { $GLOBALS['shortcode'] = $tag; }
 function check($value,$message) { if (!$value) throw new RuntimeException($message); }
 function render($method,...$args) { ob_start(); DTR_Cloud_Signup::$method(...$args); return ob_get_clean(); }
@@ -76,4 +97,22 @@ check(!isset($snapshot['records'][0]['name'])&&!isset($snapshot['records'][0]['p
 check(DTR_Cloud_Signup::optout_archive(array(array('email'=>'active@example.test','status'=>'active','withdrawn'=>0)),'Fixture business','coffee','https://cafe.example.test/',1700000010)===null,'reject active records');
 check(DTR_Cloud_Signup::optout_archive(array(array('email'=>'pending@example.test','status'=>'pending','withdrawn'=>1700000000)),'Fixture business','coffee','https://cafe.example.test/',1700000010)['records'][0]['status']==='unsubscribed','retain legacy withdrawal despite pending resubscription');
 check(DTR_Cloud_Signup::optout_archive(array(),'Fixture business','coffee','https://cafe.example.test/',1700000010)['records']===array(),'empty snapshot permitted');
+$pair=array('format'=>'dtr-checkout-v1','site'=>home_url('/','https'),'brand'=>'Fixture Cafe','signup'=>$link,'key'=>str_repeat('a',64));
+check(DTR_Cloud_Signup::valid_pair($pair,$link)===$pair,'exact site pairing');
+check(DTR_Cloud_Signup::valid_pair(array_merge($pair,array('site'=>'https://other.example.test/')),$link)===null,'reject mismatched site');
+$settings=DTR_Cloud_Signup::sanitize($input);$settings=DTR_Cloud_Signup::sanitize(array_merge($input,array('pair_code'=>json_encode($pair),'direct'=>'1')));
+check($settings['direct'],'explicit direct checkout setup');
+render('classic_checkbox',null);check($classic_field[1]['required']===false&&$classic_field[2]===0,'classic checkbox optional and unchecked');
+DTR_Cloud_Signup::block_checkbox();check($block_field['required']===false&&$block_field['location']==='order','block checkbox order only');
+$fixture_order=new FixtureOrder();$orderstatus='processing';$checkout_posts=array();$scheduled=array();
+$_POST=array();DTR_Cloud_Signup::classic_save($fixture_order,array());DTR_Cloud_Signup::queue_checkout(1);check(count($scheduled)===0,'unchecked checkout does not queue');
+$_POST=array('dtr_cloud_newsletter_consent'=>'1','dtr_cloud_pair_stamp'=>hash('sha256',$pair['key']));DTR_Cloud_Signup::classic_save($fixture_order,array());
+$orderstatus='pending';DTR_Cloud_Signup::queue_checkout(1);check(count($scheduled)===0,'unpaid checkout does not queue');
+$orderstatus='processing';DTR_Cloud_Signup::queue_checkout(1);check(count($scheduled)===1,'paid consent queues');
+DTR_Cloud_Signup::send_checkout(...$scheduled[0][1]);check(count($checkout_posts)===1,'signed confirmation submitted once');
+$req=$checkout_posts[0];$body=json_decode($req[1]['body'],true);
+check(array_keys($body)===array('site','email','consent')&&$body['consent']==='yes'&&strpos($req[0],'/checkout-signup/')!==false,'no order details in signed request');
+check(hash_hmac('sha256',$req[1]['headers']['X-Studio-Timestamp'].'.'.$req[1]['body'],$pair['key'])===$req[1]['headers']['X-Studio-Signature'],'exact body HMAC');
+DTR_Cloud_Signup::send_checkout(...$scheduled[0][1]);check(count($checkout_posts)===1,'no repeated attempt');
+$fixture_order=new FixtureOrder();$fixture_order->update_meta_data('_wc_other/'.$block_field['id'],'1');DTR_Cloud_Signup::queue_checkout(2);check(count($scheduled)===2,'block order-specific consent queues');
 echo "WordPress companion contract fixtures passed.\n";

@@ -438,6 +438,23 @@ try{
  await page.getByText('1 matching paid orders',{exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.match(app.mailCalls.at(-1).payload.text,/utm_medium=email/);
+ // Pair this fictional shop before continuing. No contact data or provider call.
+ app.env.STUDIO_ENABLE_CHECKOUT_SIGNUP='yes';
+ const callsBeforePair=app.mailCalls.length;
+ await page.goto(app.origin+'/mail');
+ await page.getByRole('button',{name:/Checkout signup/}).click();
+ await page.getByRole('button',{name:'Generate pairing code',exact:true}).waitFor();
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Generate pairing code',exact:true}).click();
+ await page.getByLabel('Private pairing code (copy now)',{exact:true}).waitFor();
+ const paired=JSON.parse(await page.getByLabel('Private pairing code (copy now)',{exact:true}).inputValue());
+ assert.equal(paired.site,'https://gardencentre.example.test/');assert.match(paired.key,/^[a-f0-9]{64}$/);
+ assert.equal(app.mailCalls.length,callsBeforePair);
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Disable checkout signup',exact:true}).click();
+ await page.getByRole('button',{name:'Generate pairing code',exact:true}).waitFor();
+ assert.equal(app.sqlite.prepare('SELECT enabled FROM mail_checkout_settings').get().enabled,0);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.goto(app.origin+'/shop');
 
  // Opt in explicitly, trigger the Worker cron once and use the saved report

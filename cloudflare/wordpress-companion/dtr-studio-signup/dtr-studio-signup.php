@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: DTR Studio Newsletter Signup
- * Description: Connect the Cloudflare Marketing Studio newsletter form to a WordPress website and WooCommerce order confirmation, without importing customer details.
- * Version: 0.6.0
+ * Description: Connect the Cloudflare Marketing Studio newsletter form to a WordPress website and WooCommerce order confirmation, with optional confirmed checkout consent.
+ * Version: 0.7.0
  * Requires PHP: 7.4
  * Requires at least: 6.4
  * Text Domain: dtr-studio-signup
@@ -22,6 +22,13 @@ final class DTR_Cloud_Signup {
         add_action('rest_api_init', array(__CLASS__, 'report_route'));
         add_action('admin_init', array(__CLASS__, 'register'));
         add_action('init', array(__CLASS__, 'shortcode'));
+        add_action('woocommerce_after_checkout_billing_form', array(__CLASS__, 'classic_checkbox'));
+        add_action('woocommerce_checkout_create_order', array(__CLASS__, 'classic_save'), 10, 2);
+        add_action('woocommerce_init', array(__CLASS__, 'block_checkbox'));
+        add_action('woocommerce_payment_complete', array(__CLASS__, 'queue_checkout'));
+        add_action('woocommerce_order_status_processing', array(__CLASS__, 'queue_checkout'));
+        add_action('woocommerce_order_status_completed', array(__CLASS__, 'queue_checkout'));
+        add_action('dtr_cloud_checkout_submit', array(__CLASS__, 'send_checkout'), 10, 2);
         add_action('woocommerce_thankyou', array(__CLASS__, 'thankyou'), 30);
         add_action('wp_footer', array(__CLASS__, 'footer'), 5);
         add_action('before_woocommerce_init', array(__CLASS__, 'compatibility'));
@@ -53,7 +60,9 @@ final class DTR_Cloud_Signup {
             'checkout' => !empty($v['checkout']),
             'footer' => !empty($v['footer']),
             'confirmed' => !empty($v['confirmed']),
-            'reports' => !empty($v['reports'])
+            'reports' => !empty($v['reports']),
+            'pair' => self::valid_pair($v['pair'] ?? null, self::valid_link($v['link'] ?? '')),
+            'direct' => !empty($v['direct'])
         );
     }
 
@@ -69,6 +78,12 @@ final class DTR_Cloud_Signup {
         $previous = self::settings();
         // A new destination is stored disabled until the administrator has
         // opened the saved form and explicitly confirmed the matching business.
+        $pair = $previous['link'] === $link ? $previous['pair'] : null;
+        $code = is_string($input['pair_code'] ?? null) ? trim($input['pair_code']) : '';
+        if ($code !== '') {
+            $pair = self::valid_pair(json_decode($code,true),$link);
+            if (!$pair) add_settings_error(self::OPTION,'pair_invalid','Checkout code did not match the saved signup link and this HTTPS site.');
+        }
         $confirmed = $link !== '' && $link === $previous['link'] && ($input['confirmed'] ?? '') === '1';
         if ($link && !$confirmed) add_settings_error(self::OPTION, 'verify', 'Open the signup form, check the business name, then tick the confirmation to display links.', 'warning');
         return array(
@@ -76,7 +91,8 @@ final class DTR_Cloud_Signup {
             'checkout' => $confirmed && ($input['checkout'] ?? '') === '1',
             'footer' => $confirmed && ($input['footer'] ?? '') === '1',
             'confirmed' => $confirmed,
-            'reports' => ($input['reports'] ?? '') === '1'
+            'reports' => ($input['reports'] ?? '') === '1',
+            'pair' => $pair, 'direct' => $confirmed && $pair && ($input['direct'] ?? '') === '1'
         );
     }
 
@@ -93,7 +109,7 @@ final class DTR_Cloud_Signup {
         $checkout_title = $checkout > 0 ? get_the_title($checkout) : '';
         ?>
         <div class="wrap"><h1>Connect your newsletter</h1>
-        <p>Three simple steps. No customer records, checkout fields, API keys or emails are copied into this plugin.</p>
+        <p>Start with the signup link. Direct checkout signup is optional and sends only the consenting customer’s email address to the paired Studio.</p>
         <?php settings_errors(self::OPTION); ?>
         <form action="options.php" method="post">
         <?php settings_fields(self::OPTION); ?>
@@ -107,10 +123,16 @@ final class DTR_Cloud_Signup {
         <p><label><input type="checkbox" name="<?php echo esc_attr(self::OPTION); ?>[checkout]" value="1" <?php checked($v['checkout']); ?>> Invite customers to sign up after placing a successful WooCommerce order</label></p>
         <p><label><input type="checkbox" name="<?php echo esc_attr(self::OPTION); ?>[footer]" value="1" <?php checked($v['footer']); ?>> Show a small newsletter invitation at the bottom of public pages (skip checkout)</label></p>
         <p>For a designed Elementor footer, leave automatic footer off and place <code>[dtr_cloud_newsletter]</code> in a Shortcode widget instead. No existing templates are modified.</p>
-        <h2>3. Optional campaign reports</h2>
+        <h2>3. Optional direct checkout signup</h2>
+        <p>In Studio, choose Email marketing → Checkout signup. Generate a private pairing code for this website. Paste it below, review the business identity and enable the optional unchecked box. No email is sent unless a paid order has explicitly opted in; subscription still requires email confirmation.</p>
+        <p><label>Private pairing code<br><textarea name="<?php echo esc_attr(self::OPTION); ?>[pair_code]" rows="3" class="large-text" maxlength="1800" autocomplete="off" placeholder="Paste a new code only"></textarea></label></p>
+        <?php if ($v['pair']) : ?><p>Paired business: <strong><?php echo esc_html($v['pair']['brand']); ?></strong></p><?php endif; ?>
+        <p><label><input type="checkbox" name="<?php echo esc_attr(self::OPTION); ?>[direct]" value="1" <?php checked($v['direct']); ?>> Enable the optional newsletter box at checkout. I have checked the business, privacy notice and consent wording.</label></p>
+        <p>Classic checkout and the WooCommerce Checkout Block (where additional checkout fields are available). Unsupported checkout layouts retain the after-order invitation. Never require the newsletter box to place an order.</p>
+        <h2>4. Optional campaign reports</h2>
         <p><label><input type="checkbox" name="<?php echo esc_attr(self::OPTION); ?>[reports]" value="1" <?php checked($v['reports']); ?>> Allow authorised WooCommerce reporting accounts to read aggregate Studio campaign order counts</label></p>
         <p>Requires WooCommerce Order Attribution and high-performance order storage. The endpoint returns counts only, not order IDs, values, emails or other customer details. Keep it off until your consent and shop settings have been reviewed. It works independently of newsletter signup.</p>
-        <h2>4. Make it your own</h2>
+        <h2>5. Make it your own</h2>
         <p><label for="dtr-cloud-label">Link wording</label><br><input id="dtr-cloud-label" name="<?php echo esc_attr(self::OPTION); ?>[label]" class="regular-text" maxlength="100" value="<?php echo esc_attr($v['label']); ?>"></p>
         <?php submit_button('Save newsletter setup'); ?>
         </form>
@@ -214,6 +236,59 @@ final class DTR_Cloud_Signup {
         nocache_headers();header('Content-Disposition: attachment; filename="dtr-wordpress-optouts.json"');wp_send_json($archive);
     }
 
+    public static function valid_pair($value,$link) {
+        if (!is_array($value) || !$link || ($value['format'] ?? '') !== 'dtr-checkout-v1' || ($value['signup'] ?? '') !== $link || !function_exists('home_url')) return null;
+        $site=home_url('/','https');
+        $brand=$value['brand']??'';$key=$value['key']??'';
+        if (($value['site']??'')!==$site || !is_string($brand)||trim($brand)===''||strlen($brand)>480||!is_string($key)||!preg_match('/^[a-f0-9]{64}$/D',$key)) return null;
+        return array('format'=>'dtr-checkout-v1','site'=>$site,'brand'=>sanitize_text_field($brand),'signup'=>$link,'key'=>$key);
+    }
+    private static function direct_pair() {
+        $v=self::settings();return $v['confirmed']&&$v['direct']&&$v['pair']?$v['pair']:null;
+    }
+    private static function consent_label($p) {return 'I would like marketing emails from '.$p['brand'].' (optional). I can unsubscribe at any time. Please confirm by email.';}
+    public static function classic_checkbox($checkout) {
+        $p=self::direct_pair();if (!$p||!function_exists('woocommerce_form_field')) return;
+        woocommerce_form_field('dtr_cloud_newsletter_consent',array('type'=>'checkbox','required'=>false,'label'=>self::consent_label($p)),0);
+        echo '<input type="hidden" name="dtr_cloud_pair_stamp" value="'.esc_attr(hash('sha256',$p['key'])).'">';
+    }
+    public static function classic_save($order,$data) {
+        $p=self::direct_pair();if (!$p||!is_object($order)||!method_exists($order,'update_meta_data'))return;
+        // WooCommerce validates the checkout request; never infer consent from
+        // account creation or a billing email. Bind consent to the exact pairing.
+        $value=$_POST['dtr_cloud_newsletter_consent']??'';
+        $order->update_meta_data('_dtr_cloud_newsletter_pair', $value==='1'&&($_POST['dtr_cloud_pair_stamp']??'')===hash('sha256',$p['key'])?hash('sha256',$p['key']):'');
+    }
+    public static function block_checkbox() {
+        $p=self::direct_pair();if(!$p||!function_exists('woocommerce_register_additional_checkout_field'))return;
+        woocommerce_register_additional_checkout_field(array('id'=>self::block_id($p),'label'=>self::consent_label($p),'location'=>'order','type'=>'checkbox','required'=>false));
+    }
+    private static function block_id($p) {return 'dtr-cloud/newsletter-'.substr(hash('sha256',$p['key']),0,24);}
+    private static function opted($order,$p) {
+        if ($order->get_meta('_dtr_cloud_newsletter_pair')===hash('sha256',$p['key']))return true;
+        $v=$order->get_meta('_wc_other/'.self::block_id($p));
+        return $v==='1'||$v===true||$v===1;
+    }
+    public static function queue_checkout($id) {
+        $p=self::direct_pair();if(!$p||!function_exists('wc_get_order'))return;
+        $order=wc_get_order($id);
+        if(!$order||!method_exists($order,'is_paid')||!$order->is_paid()||!$order->get_date_paid()||!$order->has_status(array('processing','completed'))||!self::opted($order,$p)||$order->get_meta('_dtr_cloud_newsletter_attempt'))return;
+        $args=array((int)$id,hash('sha256',$p['key']));
+        if (!wp_next_scheduled('dtr_cloud_checkout_submit',$args))wp_schedule_single_event(time()+10,'dtr_cloud_checkout_submit',$args);
+    }
+    public static function send_checkout($id,$stamp) {
+        $p=self::direct_pair();if(!$p||!hash_equals(hash('sha256',$p['key']),(string)$stamp)||!function_exists('wc_get_order'))return;
+        $order=wc_get_order($id);
+        if(!$order||!$order->is_paid()||!$order->has_status(array('processing','completed'))||!self::opted($order,$p)||$order->get_meta('_dtr_cloud_newsletter_attempt'))return;
+        $paid=$order->get_date_paid();if(!$paid||time()-$paid->getTimestamp()>86400)return;
+        $email=$order->get_billing_email();if(!is_email($email))return;
+        $body=wp_json_encode(array('site'=>$p['site'],'email'=>$email,'consent'=>'yes'));
+        $time=(string)time();$url=str_replace('/subscribe/','/checkout-signup/',$p['signup']);
+        // Mark before submitting; ambiguous/failed attempts never automatically retry.
+        $order->update_meta_data('_dtr_cloud_newsletter_attempt','attempted');$order->save();
+        $response=wp_safe_remote_post($url,array('timeout'=>10,'redirection'=>0,'headers'=>array('Content-Type'=>'application/json','X-Studio-Timestamp'=>$time,'X-Studio-Signature'=>hash_hmac('sha256',$time.'.'.$body,$p['key'])),'body'=>$body));
+        $order->update_meta_data('_dtr_cloud_newsletter_attempt',!is_wp_error($response)&&(int)wp_remote_retrieve_response_code($response)===202?'submitted':'not_confirmed');$order->save();
+    }
     public static function report_route() {
         register_rest_route('wc/v3', '/dtr-studio-attribution', array(
             'methods' => 'GET', 'permission_callback' => array(__CLASS__, 'report_permission'),

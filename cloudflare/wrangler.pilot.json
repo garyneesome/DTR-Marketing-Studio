@@ -25,7 +25,7 @@
       "/subscribe/*",
       "/confirm/*",
       "/unsubscribe/*",
-      "/mail-webhook/*", "/mail-forward-webhook/*"
+      "/mail-webhook/*", "/mail-forward-webhook/*", "/checkout-signup/*"
     ]
   },
   "vars": {
@@ -47,7 +47,7 @@
     "ACCESS_AUD": "",
     "STUDIO_ENABLE_BUFFER_PUBLISHING": "no",
     "STUDIO_ENABLE_AUTO_METRICS": "no",
-    "STUDIO_ENABLE_EMAIL_DELIVERY": "no",
+    "STUDIO_ENABLE_EMAIL_DELIVERY": "no", "STUDIO_ENABLE_CHECKOUT_SIGNUP": "no",
     "STUDIO_ENABLE_FORWARD_EMAIL": "no",
     "STUDIO_ENABLE_FORWARD_EMAIL_NEWSLETTERS": "no",
     "STUDIO_ENABLE_NEWSLETTERS": "no",

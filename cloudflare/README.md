@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.45.0
+# DTR Marketing Studio — Cloudflare preview 0.46.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -345,3 +345,6 @@ Email marketing → Welcome email: edit the business-specific introduction and a
 
 ### Newsletter shop attribution
 On newsletter approval, optionally tag eligible untagged same-shop HTTPS links (CTA, product cards and standalone URL lines) with one campaign-specific email tag. Saved drafts stay unchanged; no subscriber identifier is included. Scheduled emails → Shop orders reports 7/30 complete shop-local dates after an accepted send. Enable the optional companion 0.6.0 aggregate report and WooCommerce order attribution; the daily Dex report can include up to two recent tracked newsletters, separately from social orders. Review website consent before enabling; no new cookies or customer-level retrieval.
+
+### Direct WooCommerce checkout opt-in
+Set STUDIO_ENABLE_CHECKOUT_SIGNUP=yes only after the exact shop and verified public signup are configured. Email marketing → Checkout signup creates a revocable private pairing code for companion 0.7.0. In WordPress, save and confirm the public signup link, paste the code and enable the optional unchecked newsletter checkbox. Classic and supported Checkout Blocks use order-specific consent (no account default); an asynchronous WordPress event submits only the email/site/affirmative consent from a paid order, with a timestamped HMAC. The existing confirmation flow, suppressions and provider limits still apply. Never enables signup automatically, never imports order details; no retries on uncertain submission. Pause signup/sender/shop or rotate the key to revoke. Review site consent/privacy before real activation. Actual WordPress/Cloudflare testing remains required.
