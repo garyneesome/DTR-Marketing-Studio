@@ -211,6 +211,25 @@ try{
 
 
 
+
+ // Optional AI uses a simulated binding, with an explicit mobile opt-in.
+ const aiCalls=[];app.env.STUDIO_ENABLE_WORKERS_AI='yes';
+ app.env.AI={async run(model,input){aiCalls.push({model,input});return {response:'Discover spring planting at our garden centre.'};}};
+ await page.goto(app.origin);
+ await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More'}).click();
+ await page.getByRole('button',{name:'AI configuration',exact:true}).click();
+ await page.getByRole('heading',{name:'Optional AI writing'}).waitFor();
+ assert.equal(aiCalls.length,0);
+ await page.getByRole('button',{name:'Enable optional AI writing'}).click();
+ await page.locator('[data-confirm-yes]').click();
+ await page.getByRole('button',{name:'Turn off AI writing'}).waitFor();
+ const suggestion=await page.evaluate(async()=>{const r=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action:'dtrms_ai',nonce:window.DTRMS.nonce,context:JSON.stringify({action:'instagram_post',provider:'cloudflare',name:'Spring planting fixture',businessType:'Garden centre'})})});return (await r.json()).data;});
+ assert.equal(suggestion.text,'Discover spring planting at our garden centre.');
+ assert.equal(aiCalls.length,1);
+ await page.getByRole('button',{name:'Turn off AI writing'}).click();
+ await page.getByRole('button',{name:'Enable optional AI writing'}).waitFor();
+ assert.equal(aiCalls.length,1);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  const second=await browser.newContext({extraHTTPHeaders:{'cf-access-jwt-assertion':await token('another-owner')}});
  const other=await second.newPage();await other.goto(app.origin);await other.getByRole('heading',{name:'Choose your business'}).waitFor();assert.equal(await other.evaluate(()=>window.DTRMS.state.campaigns.length),0);
  assert.deepEqual(errors,[]);

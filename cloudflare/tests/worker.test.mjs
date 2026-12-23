@@ -332,3 +332,35 @@ test('signed Resend events verify reporting, suppress hard bounces and protect o
  assert.doesNotMatch(h.sqlite.prepare('SELECT encrypted_secret FROM mail_webhooks').get().encrypted_secret,/whsec_/);
  h.sqlite.close();
 });
+
+test('native AI is optional, owner-isolated, bounded, validated and never sends private workspace data',async()=>{
+ const h=await harness(),a=await token('ai-owner'),b=await token('ai-other'),calls=[];
+ let response='Book a garden design consultation this spring.';
+ h.env.AI={async run(model,input){calls.push({model,input});if(response instanceof Error)throw response;return {response};}};
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const req=(jwt,session,action,data={})=>post(jwt,action,{nonce:session.nonce,...data});
+ const ctx={provider:'cloudflare',action:'instagram_post',name:'Spring planting',businessType:'Garden centre',date:'2027-03-01',postDetail:'Book by email private@example.test',contacts:[{email:'subscriber@example.test'}],link:'https://secret.example.test/',secret:'private-key',notes:'private notes'};
+ const gen=(jwt=a,session=sa,fields=ctx)=>req(jwt,session,'dtrms_ai',{context:JSON.stringify(fields)});
+ assert.equal((await gen()).status,501);
+ h.env.STUDIO_ENABLE_WORKERS_AI='yes';
+ assert.equal((await gen()).status,429);assert.equal(calls.length,0);
+ assert.equal((await req(a,sa,'cloud_ai_preference',{enabled:'yes'})).status,200);
+ assert.equal((await gen(b,sb)).status,429);
+ assert.equal((await gen(a,sa,{...ctx,action:'unknown'})).status,400);
+ const rs=await Promise.all([gen(),gen()]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,429]);
+ const result=(await rs.find(r=>r.status===200).json()).data;assert.equal(result.text,response);assert.equal(result.provider,'cloudflare');
+ assert.equal(calls.length,1);assert.equal(calls[0].input.max_tokens,650);
+ const input=JSON.stringify(calls[0]);assert.match(input,/Garden centre/);assert.match(input,/2027-03-01/);assert.doesNotMatch(input,/private@example|subscriber@example|private-key|private notes|secret.example/);
+ const age=()=>h.sqlite.prepare('UPDATE ai_attempts SET at=0').run();
+ age();response='{"intent":"delete","platforms":[]}';assert.equal((await gen(a,sa,{provider:'cloudflare',action:'marketing_route',request:'Help me promote'})).status,502);
+ age();response='{"intent":"create","platforms":["Instagram post"]}';assert.equal((await gen(a,sa,{provider:'cloudflare',action:'marketing_route',request:'Help with an Instagram post'})).status,200);
+ age();response=new Error('provider secret');const error=await gen();assert.equal(error.status,503);assert.doesNotMatch(await error.text(),/provider secret/);
+ age();response='A useful garden consultation caption.';assert.equal((await gen()).status,200);age();assert.equal((await gen()).status,200);age();assert.equal((await gen()).status,429);assert.equal(calls.length,6);
+ await req(b,sb,'cloud_ai_preference',{enabled:'yes'});assert.equal((await gen(b,sb)).status,200);
+ const status=(await(await req(a,sa,'dtrms_provider_status')).json()).data.providers.cloudflare;assert.equal(status.used,6);assert.equal(status.ready,false);
+ h.sqlite.prepare('UPDATE ai_attempts SET day=?').run('2026-01-01');age();
+ await req(a,sa,'cloud_ai_preference',{enabled:'no'});assert.equal((await gen()).status,429);
+ assert.equal(h.bufferCalls.length,0);assert.equal(h.mailCalls.length,0);
+ h.sqlite.close();
+});
