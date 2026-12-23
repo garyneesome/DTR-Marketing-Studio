@@ -1474,3 +1474,18 @@ console.log('Destination picker prioritises campaign-relevant pages, supports pl
  assert.equal(M.setupHealthRows(external,{website:M.setupWebsiteTargets(external,home,[]).map(r=>({...r,status:'manual'}))}).find(r=>r.id==='website').badge,'Manual check needed');
 }
 console.log('Setup health verifies exact saved local links, flags changed destinations and does not check external sites');
+
+{
+ const state={brand:'Fixture Café',businessProfile:{id:'coffee'},launchSetup:{done:true,email:true,social:false},campaigns:[{id:'archived',businessType:'Dark Trooper Recordings',businessBrand:'Dark Trooper Recordings'}]};
+ assert.equal(M.firstBusinessStart(state,true).mode,'email');
+ assert.equal(M.firstBusinessStart(state,false).mode,'setup');
+ assert.equal(M.firstBusinessStart({...state,launchSetup:{social:true,email:true}},true).mode,'social');
+ assert.equal(M.firstBusinessStart({...state,launchSetup:{}},true).mode,'social');
+ assert.equal(M.firstBusinessStart({...state,campaigns:[{id:'active',businessType:'Coffee shop',businessBrand:'Fixture Café'}]},true),null);
+ for(const preset of M.businessPresets){
+  const profile={id:preset.id,label:preset.title};
+  assert.equal(M.firstBusinessStart({businessProfile:profile,launchSetup:{email:true},campaigns:[]},true).mode,'email');
+  assert.equal(M.firstBusinessStart({businessProfile:profile,launchSetup:{social:true},campaigns:[]},true).steps.length,3);
+ }
+}
+console.log('First-use channel guidance follows explicit email/social choices and ignores archived business campaigns');

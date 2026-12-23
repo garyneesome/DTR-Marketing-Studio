@@ -792,6 +792,27 @@ module.exports=async function businessSetup(browser){
  assert.equal(await dialog.getByText(/4 recorded website visits/).count(),1);
  assert.ok(!requests.slice(trackingStart).includes('dtrms_save'));
  console.log('Email weekly report: aggregate list activity, cumulative mailer handoffs, visits caveat and no sends.');
+ // A business that chose email only must not be pushed into the social
+ // editor. Archived campaigns for another brand do not hide first-use help.
+ saved={revision:0,welcome:true,launchSetup:{done:true,social:false,email:true},businessProfile:{id:'coffee',label:'Coffee shop'},brand:'Riverside Café',sourceWebsite:origin+'/',defaultPromotionUrl:origin+'/menu/',campaigns:[M.newCampaign({name:'Archived music',businessType:'Dark Trooper Recordings',businessBrand:'Dark Trooper Recordings',date:M.today()})]};
+ await open();
+ const first=page.locator('.ms-phone-home');
+ await first.getByRole('heading',{name:'Start your first newsletter'}).waitFor();
+ const emailEntry=first.getByRole('link',{name:'Write your first email',exact:true});
+ assert.match(await emailEntry.getAttribute('href'),/mail_step=compose/);
+ assert.equal(await first.getByRole('button',{name:'Get campaign ideas'}).count(),0);
+ await page.getByRole('button',{name:'Try a practice campaign',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Check my setup',exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Quick Create',exact:true}).count(),0);
+ assert.equal(await page.getByRole('button',{name:'Create & publish',exact:true}).count(),0);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ saved.launchSetup={...saved.launchSetup,social:true,email:false};
+ await open();
+ await first.getByRole('heading',{name:'What should we promote first?'}).waitFor();
+ await first.getByRole('button',{name:'Get campaign ideas',exact:true}).waitFor();
+ assert.equal(await first.getByRole('link',{name:'Write your first email',exact:true}).count(),0);
+ console.log('First-use channel guidance: email-only and social workspaces, practice option, earlier business isolation.');
+
 
 
 

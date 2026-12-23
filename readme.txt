@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.163
+Stable tag: 0.275.164
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.164: First-use guidance follows the selected email-only or social promotion channels and current business, offers three simple next steps, readiness checks and practice, and keeps archived campaigns and urgent publishing work accessible.
 
 0.275.163: Setup health automatically checks the selected business’s saved local promotion and import destinations against current WordPress publication metadata. Reports unavailable or manual external checks clearly, without editing defaults, performing remote requests or claiming booking availability.
 

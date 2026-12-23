@@ -2372,3 +2372,6 @@ video.ms-pub-preview{width:min(100%,300px);height:auto;background:#111}.ms-music
 #dtrms-app .ms-weekly-results-tile{margin-block:12px;display:grid;grid-template-columns:minmax(0,1fr)}
 #dtrms-app .ms-weekly-source{min-width:0;overflow-wrap:anywhere}
 #dtrms-app .ms-weekly-source .ms-campaign-row{gap:8px;flex-wrap:wrap}
+
+#dtrms-app .ms-first-steps{display:grid;gap:6px;padding-inline-start:23px;margin:10px 0 14px;font-size:.9rem;line-height:1.35;text-wrap:pretty}
+#dtrms-app .ms-first-steps li{padding-inline-start:2px}
