@@ -12,24 +12,34 @@ export async function token(subject='owner',changes={}){
  const sig=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',keys.privateKey,Buffer.from(unsigned));return unsigned+'.'+Buffer.from(sig).toString('base64url');
 }
 export async function harness(){
- const sqlite=new DatabaseSync(':memory:');sqlite.exec(await readFile(new URL('../migrations/0001_workspace.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0002_buffer.sql',import.meta.url),'utf8'));
- const r2=new Map(),bufferCalls=[];
+ const sqlite=new DatabaseSync(':memory:');sqlite.exec(await readFile(new URL('../migrations/0001_workspace.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0002_buffer.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0003_buffer_receipts.sql',import.meta.url),'utf8'));
+ const r2=new Map(),bufferCalls=[],bufferPosts=new Map(),behavior={unknown:false,rejected:false,uploadFailure:false};
  const env={ACCESS_TEAM_DOMAIN:team,ACCESS_AUD:aud,STUDIO_CREDENTIAL_KEY:'11'.repeat(32),
- DB:{prepare(sql){const stmt=sqlite.prepare(sql);return {bind(...args){return {async first(){return stmt.get(...args)||null},async run(){const r=stmt.run(...args);return {meta:{changes:Number(r.changes)}}}}}}}},
+ DB:{prepare(sql){const stmt=sqlite.prepare(sql);return {bind(...args){return {async first(){return stmt.get(...args)||null},async all(){return {results:stmt.all(...args)}},async run(){const r=stmt.run(...args);return {meta:{changes:Number(r.changes)}}}}}}}},
  MEDIA:{async put(k,bytes,options){r2.set(k,{bytes:Buffer.from(bytes),mime:options.httpMetadata.contentType});},async get(k){const r=r2.get(k);return r?{body:new Uint8Array(r.bytes),size:r.bytes.length,arrayBuffer:async()=>Uint8Array.from(r.bytes).buffer}:null;}},
  ASSETS:{async fetch(req){const url=new URL(req.url);try{const contents=await readFile(new URL('../dist'+url.pathname,import.meta.url));return new Response(contents,{headers:{'content-type':url.pathname.endsWith('.js')?'application/javascript':url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'application/json'}});}catch{return new Response('Not found',{status:404})}}}
  };
  const bufferFetch=async(url,init)=>{
-  if(url!=='https://api.buffer.com'||init.method!=='POST'||init.redirect!=='error')throw Error('Unexpected provider request');
+  if(init.method!=='POST'||init.redirect!=='error')throw Error('Unexpected provider request');
+  if(url==='https://uploads.buffer.com/uploads'){bufferCalls.push({query:'upload',key:init.headers.Authorization});if(behavior.uploadFailure)return Response.json({error:'fixture failure'},{status:403});return Response.json({id:'fixture-asset-'+bufferCalls.length,status:'ready',type:'image'},{status:201});}
+  if(url!=='https://api.buffer.com')throw Error('Unexpected provider request');
   const query=JSON.parse(init.body).query,key=init.headers.Authorization;bufferCalls.push({query,key});
-  if(query.includes('mutation'))throw Error('No fixture may send');
+  if(query.includes('mutation')){
+   if(env.STUDIO_ENABLE_BUFFER_PUBLISHING!=='yes')throw Error('Publishing fixture not enabled');
+   const input=JSON.parse(init.body).variables.input;
+   if(behavior.rejected)return Response.json({data:{createPost:{message:'Fixture rejected'}}});
+   const post={id:'fixture-post-'+(bufferPosts.size+1),channelId:input.channelId,text:input.text,dueAt:input.dueAt||'2027-01-01T12:00:00Z',status:'scheduled',assets:[{id:input.assets[0].image.id}],schedulingType:'automatic'};
+   bufferPosts.set(post.id,post);if(behavior.unknown)throw Error('Fixture response lost after creation');
+   return Response.json({data:{createPost:{post}}});
+  }
+  if(query.includes('post(input:')){const match=query.match(/id: "([^"]+)"/);return Response.json({data:{post:bufferPosts.get(match?.[1])||null}});}
   if(key!=='Bearer fixture-buffer-alice'&&key!=='Bearer fixture-buffer-bob')return Response.json({error:'Invalid key'},{status:401});
   if(query.includes('account { organizations'))return Response.json({data:{account:{organizations:[{id:'fixture-org',name:'Fixture workspace'}]}}});
   if(query.includes('channels(input:')&&query.includes('fixture-org'))return Response.json({data:{channels:[{id:'fixture-fb',name:'Fixture Facebook',service:'facebook',type:'page',hasActiveMemberDevice:false,metadata:null},{id:'fixture-ig',name:'Fixture Instagram',service:'instagram',type:'business',hasActiveMemberDevice:true,metadata:{defaultToReminders:false}}]}});
   throw Error('Unexpected Buffer query');
  };
  const worker=createWorker({bufferFetch,verify:(r,e)=>authenticate(r,e,async url=>{if(url!==team+'/cdn-cgi/access/certs')throw Error('Unexpected JWKS request');return Response.json({keys:[jwk]});})});
- return {env,worker,sqlite,r2,bufferCalls};
+ return {env,worker,sqlite,r2,bufferCalls,bufferPosts,behavior};
 }
 export async function server(){
  const h=await harness();

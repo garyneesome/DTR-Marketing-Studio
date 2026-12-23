@@ -1,7 +1,8 @@
 import { authenticate } from './auth.mjs';
 import { parseImage,mediaKey,validMediaId,toData } from './media.mjs';
 import { bufferAction,credentialReady } from './buffer.mjs';
-export const VERSION='cloud-0.2.0';
+import { publishingAction,publishingReady } from './publishing.mjs';
+export const VERSION='cloud-0.3.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -44,7 +45,7 @@ async function save(env,uid,raw){
   return fail('A newer version exists. Export your current changes, then reload this page.',409);
  }
  // The conditional update/insert is atomic even when two tabs save together.
- const result=await env.DB.prepare('INSERT INTO workspaces(user_id,revision,body) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision,body=excluded.body,updated_at=CURRENT_TIMESTAMP WHERE workspaces.revision=?').bind(uid,next.revision,body,requested).run();
+ let result;try{result=await env.DB.prepare('INSERT INTO workspaces(user_id,revision,body) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision,body=excluded.body,updated_at=CURRENT_TIMESTAMP WHERE workspaces.revision=?').bind(uid,next.revision,body,requested).run();}catch(ex){if(String(ex?.message).includes('STUDIO_BUFFER_CLAIM'))return fail('A Buffer attempt already exists for this draft. Check the publishing calendar before using your phone.',409);throw ex;}
  return result.meta.changes===1?ok({revision:next.revision}):fail('Another tab saved first. Export your changes and reload.',409);
 }
 async function mediaStore(env,uid,data){
@@ -86,7 +87,11 @@ async function api(req,env,uid,identity,bufferFetch){
   const found=await imageFor(env,uid,data.get('id'));if(!found)return fail('Saved artwork not found in this workspace.',404);
   return ok({data:toData(await found.media.arrayBuffer(),found.mime)});
  }
- case 'dtrms_pub_calendar':return ok({items:[],limited:false,bufferConfigured:false});
+ case 'dtrms_pub_calendar':case 'dtrms_pub_receipt':case 'dtrms_pub_schedule':
+ case 'dtrms_pub_preview':case 'dtrms_pub_refresh':case 'dtrms_pub_resolve':{
+  const result=await publishingAction(env,uid,action,data,bufferFetch);
+  return result.status?json(false,{message:result.message,retrySafe:result.retrySafe===true},result.status):ok(result.data);
+ }
  case 'dtrms_pub_settings':
  case 'dtrms_pub_orgs':
  case 'dtrms_pub_channels':{
@@ -103,7 +108,7 @@ async function api(req,env,uid,identity,bufferFetch){
 function shell(state,identity,uid,origin,cspNonce,env){
  const logo=validMediaId(state.defaultLogoId)?'/brand-image/'+state.defaultLogoId:'';
  const splash=validMediaId(state.splashArtworkId)?'/brand-image/'+state.splashArtworkId:'';
- const config={cloudflare:true,bufferDiscovery:credentialReady(env),launchWizard:true,front:true,canConfigure:true,state,sessionUser:uid,name:identity.name,nonce:identity.nonce,version:VERSION,ajax:'/api/studio',siteHome:'',siteUrl:'',studioUrl:origin+'/',nativeShop:false,shopReports:false,shopTracking:false,mailReports:false,mailDesk:'',aiReady:false,providers:providers(),background:{},dexWeekly:{enabled:false},stockReady:false,releaseCheck:false,pwaIcon:'/assets/login-mark.svg',loginUrl:origin+'/',logoutUrl:origin+'/cdn-cgi/access/logout'};
+ const config={cloudflare:true,bufferDiscovery:credentialReady(env),bufferPublishing:publishingReady(env),launchWizard:true,front:true,canConfigure:true,state,sessionUser:uid,name:identity.name,nonce:identity.nonce,version:VERSION,ajax:'/api/studio',siteHome:'',siteUrl:'',studioUrl:origin+'/',nativeShop:false,shopReports:false,shopTracking:false,mailReports:false,mailDesk:'',aiReady:false,providers:providers(),background:{},dexWeekly:{enabled:false},stockReady:false,releaseCheck:false,pwaIcon:'/assets/login-mark.svg',loginUrl:origin+'/',logoutUrl:origin+'/cdn-cgi/access/logout'};
  if(logo)config.workspaceLogo={id:state.defaultLogoId,data:logo};
  const title=htmlEscape(state.welcome||state.businessProfile?state.brand||'Marketing Studio':'Marketing Studio');
  const css='--launch-accent:'+safeColour(state.studioTheme?.accent,'#137855')+';--launch-deep:#162333;--splash-bg:'+safeColour(state.splashBackground,'#162333');

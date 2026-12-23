@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.2.0
+# DTR Marketing Studio — Cloudflare preview 0.3.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -16,16 +16,21 @@ rewritten. The WordPress plugin and live website are not modified by this projec
 - Dex local starter ideas and draft generation; manual copy/share workflows,
   campaign planning, manual results and practice tools from the shared client.
 - Phone-first UI, themed navigation and basic standalone manifest.
-- Read-only Buffer account connection, encrypted with an installation-specific
+- Secure Buffer account connection, encrypted with an installation-specific
   AES-256-GCM secret and authenticated owner binding. Verify orgs/channels and
-  remember explicit selections per business; no scheduling enabled.
-- 30 Buffer discovery attempts per signed-in account per UTC day; no polling.
+  remember explicit selections per business.
+- Optional Facebook Page and Instagram business image-post scheduling: now,
+  future date or queue. Explicit review, private image upload, atomic D1 draft
+  claim across channels, saved provider receipts, manual status refresh and
+  recovery. A lost response locks the draft instead of resending it. No real
+  sends in CI. The deployment flag is off by default.
+- 30 Buffer API requests per signed-in account per UTC day; no polling.
 
 This is a **development preview**, not a production-ready substitute for the
-WordPress edition. No real email, AI generation, Buffer scheduling, background
+WordPress edition. No real email, AI generation, video/Story scheduling, background
 automation, WooCommerce or website import integrations have been enabled. The
 API returns an explicit unavailable response for unsupported actions; no
-provider keys except the explicitly verified read-only Buffer connection are
+provider keys except the explicitly verified Buffer connection are
 accepted or saved. Some inherited settings still link to
 future functionality. Existing WordPress data is not automatically migrated.
 
@@ -38,7 +43,7 @@ node --test cloudflare/tests/worker.test.mjs
 node tests/model.cjs
 ```
 Browser CI exercises the actual UI and Worker handler using Node SQLite and R2
-fixtures (including simulated Buffer read queries), and separately validates Wrangler's deploy bundle. No credentials,
+fixtures (including simulated Buffer account reads, image upload, mutation, ambiguous response and receipt recovery), and separately validates Wrangler's deploy bundle. No credentials,
 real provider calls, or live sends are used. The production runtime requires
 actual D1 and R2 bindings and signed Access tokens.
 
@@ -67,7 +72,13 @@ actual D1 and R2 bindings and signed Access tokens.
    Then `npx wrangler deploy --dry-run`; deploy only after reviewing the project
    and Access policy. Check the actual Access login, two approved test identities,
    setup, save/reload, logo/splash persistence and mobile layout.
-7. Monitor Workers, D1 and R2 usage. Configure spending controls before enabling
+7. Leave `STUDIO_ENABLE_BUFFER_PUBLISHING` at `no` for first access and setup
+   testing. When authorised to rehearse publishing, create a test Buffer key with
+   account/channel read, post read/write and asset upload permissions, enable the
+   flag, and use only a designated test social account. Use fresh, fictional
+   campaigns; verify receipt state, duplicate protection and queue delivery before
+   using real campaigns. Do not enable it on an existing live installation.
+8. Monitor Workers, D1 and R2 usage. Configure spending controls before enabling
    metered integrations. Do not enable public registration or customer data
    imports until production readiness and export/deletion have been reviewed.
 
@@ -80,14 +91,16 @@ See [Access JWT verification](https://developers.cloudflare.com/cloudflare-one/a
 
 1. Cloudflare runtime rehearsal with dedicated D1/R2, account sign-in and
    persistence, data export and quota administration.
-2. Extend secure provider credential storage and implement Buffer publishing with idempotent
-   receipts and duplicate prevention, AI quotas and manual approval.
+2. Extend approved publishing to Stories/videos, slot discovery and metrics,
+   provider AI quotas and manual approval.
 3. Email composition, opt-in/out, per-business mailing lists, provider delivery,
    queues/limits, bounce suppression and verified test delivery.
 4. Dex scheduled automation, performance tracking, optional WordPress/WooCommerce
    companion connector, verified non-WordPress business destinations.
 5. Migration tools, PWA install/splash polish, storage lifecycle, account
    administration and comprehensive production security/load tests.
+
+See Buffer’s [media upload guide](https://developers.buffer.com/guides/hosting-media.html) and [scheduling guide](https://developers.buffer.com/guides/posts-and-scheduling.html).
 
 The preview does not create Cloudflare resources, grant permissions or deploy
 automatically from GitHub.

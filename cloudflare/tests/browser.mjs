@@ -52,8 +52,40 @@ try{
  await page.getByRole('navigation',{name:'Mobile navigation'}).waitFor();
  assert.equal(await page.evaluate(()=>window.DTRMS.state.campaigns[0].name),'Spring planting fixture');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ // A deliberately enabled test installation: no real Buffer calls. Reuse the
+ // exact saved business/account setup and prepare two already-reviewed drafts.
+ app.env.STUDIO_ENABLE_BUFFER_PUBLISHING='yes';
+ const seeded=await page.evaluate(async()=>{
+  const s=window.DTRMS.state,M=window.DTRMSModel,c=s.campaigns[0];
+  c.drafts=[
+   {id:'instagram-fixture',kind:'Instagram post',text:'Explore our spring plants.',approved:true,packageDate:M.offsetDate(M.today(),3),batchId:'test-batch',batchLabel:'Spring planting'},
+   {id:'facebook-fixture',kind:'Facebook post',text:'Visit our garden centre.',approved:true,packageDate:M.offsetDate(M.today(),3),batchId:'test-batch',batchLabel:'Spring planting'}
+  ];
+  s.businessPublishingSettings=M.rememberBusinessPublishing(s,'buffer',{instagram:'Schedule through Buffer',facebook:'Schedule through Buffer'});
+  const r=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action:'dtrms_save',nonce:window.DTRMS.nonce,state:JSON.stringify(s)})});return r.status;
+ });
+ assert.equal(seeded,200);
+ await page.reload();
+ await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).click();
+ await page.locator('.ms-phone-library [data-action="studio-filter:ready"]').click();
+ await page.locator('[data-phone-thumb="instagram-fixture"]').click();
+ await dialog.locator('[data-action^="preferred-publish:"]').click();
+ await dialog.getByRole('heading',{name:'Review and schedule your post'}).waitFor();
+ await dialog.getByRole('radio',{name:'Publish now',exact:true}).check();
+ await dialog.getByRole('checkbox',{name:/approve this exact caption/}).check();
+ await dialog.getByRole('button',{name:'Send to Buffer',exact:true}).click();
+ await dialog.getByRole('heading',{name:'Sent to Buffer',exact:true}).waitFor();
+ await dialog.getByRole('button',{name:'Continue to Facebook post',exact:true}).waitFor();
+ assert.equal(app.bufferPosts.size,1);
+ assert.equal(app.sqlite.prepare('SELECT COUNT(*) AS count FROM buffer_receipts').get().count,1);
+ await page.reload();
+ await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).click();
+ await page.locator('.ms-phone-library [data-action="studio-filter:ready"]').click();
+ assert.equal(await page.locator('[data-phone-thumb="instagram-fixture"]').count(),0);
+ assert.equal(await page.locator('[data-phone-thumb="facebook-fixture"]').count(),1);
+
  const second=await browser.newContext({extraHTTPHeaders:{'cf-access-jwt-assertion':await token('another-owner')}});
  const other=await second.newPage();await other.goto(app.origin);await other.getByRole('heading',{name:'Choose your business'}).waitFor();assert.equal(await other.evaluate(()=>window.DTRMS.state.campaigns.length),0);
  assert.deepEqual(errors,[]);
- console.log('Cloudflare mobile setup, encrypted Buffer discovery, real API saves, R2 artwork, Dex drafts, reload and owner isolation passed.');
+ console.log('Cloudflare mobile setup, encrypted Buffer discovery, real API saves, R2 artwork, Dex drafts, simulated scheduling, receipt persistence, reload and owner isolation passed.');
 }catch(error){console.error(error);throw error;}finally{await browser.close();await app.close();}
