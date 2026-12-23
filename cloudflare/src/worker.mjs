@@ -1,3 +1,4 @@
+import {retirementFor,retirementBlockedIdentity,retirementAllows,retirementAction} from './account-retirement.mjs';
 import M from '../../assets/model.js';
 import {accountSummary,accountPage,consentExport} from './account.mjs';
 import {accountPaused,changeAccountActivity,allowedWhilePaused} from './account-activity.mjs';
@@ -26,7 +27,7 @@ import {websiteAction,websiteHosts,websiteHome,websiteImage,websiteBrandAction} 
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
 import {pilotSafe,pilotHost} from './pilot.mjs';
 import {pilotReadiness,pilotReadinessPage} from './pilot-readiness.mjs';
-export const VERSION='cloud-0.55.0';
+export const VERSION='cloud-0.56.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -116,6 +117,8 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFe
  const action=data.get('action');
  if(action==='dtrms_session')return ok({user:uid,nonce:identity.nonce,version:VERSION,revision:(await workspace(env,uid)).revision});
  if(data.get('nonce')!==identity.nonce)return fail('Your Cloudflare Access session changed. Sign in again and check your session.',401);
+ if(action==='cloud_account_retirement'){const r=await retirementAction(env,uid,identity,data);return r.status?fail(r.message,r.status):new Response(null,{status:303,headers:{...headers,Location:'/account'}});}
+ if(await retirementFor(env,uid)&&!retirementAllows(action))return fail('Account retirement requested. Cancel the request before editing or unlocking.',409);
  if(action==='cloud_account_activity'){const r=await changeAccountActivity(env,uid,data);return r.status?fail(r.message,r.status):new Response(null,{status:303,headers:{...headers,Location:'/account'}});}
  if(await accountPaused(env,uid)&&!allowedWhilePaused(action,data))return fail('This account is paused. Open Account & data to unlock activity. Saved work has not been lost.',409);
  if(typeof action==='string'&&action.startsWith('mail_checkout_')){const r=await checkoutAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
@@ -225,6 +228,7 @@ export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fe
     const checks=await pilotReadiness(env,url.origin);
     return new Response(pilotReadinessPage(checks,VERSION),{status:checks.every(c=>c.ok)?200:503,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"}});
    }
+   if(await retirementBlockedIdentity(env,identity.subject))return fail('This account is sealed or retired. Contact the installation administrator.',403);
    const {id:uid}=await user(env,identity);
    if(url.pathname==='/api/studio')return await api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFetch,aiFetch,discoveryFetch);
    if(req.method!=='GET')return fail('Use GET.',405);

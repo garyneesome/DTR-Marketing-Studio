@@ -1683,3 +1683,59 @@ test('fresh Cloudflare consent recovery keeps verified topic evidence, holds sen
  assert.equal((await(await send('mail_migration_status')).json()).data.blocked,true);
  assert.equal(h.mailCalls.length,0);assert.equal(h.bufferCalls.length,0);h.sqlite.close();
 });
+
+test('account retirement is owner-requested, reversible before offline seal, and purges only the sealed account',async()=>{
+ const {execFileSync}=await import('node:child_process'),h=await harness(),a=await token('retire-owner'),b=await token('retire-other');
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const send=(action,fields={})=>post(a,action,{nonce:sa.nonce,...fields});
+ const state={revision:0,brand:'Retire Cafe',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[]};
+ for(const [jwt,session] of [[a,sa],[b,sb]])assert.equal((await post(jwt,'dtrms_save',{nonce:session.nonce,state:JSON.stringify(state)})).status,200);
+ const request=(fields={})=>send('cloud_account_retirement',{mode:'request',email:'retire-owner@example.test',accountVersion:'1',confirm:'yes',...fields});
+ assert.equal((await request()).status,409);
+ assert.equal((await send('cloud_account_activity',{mode:'pause',accountVersion:'0',confirm:'yes'})).status,303);
+ assert.equal((await request({email:'other@example.test'})).status,409);
+ assert.equal((await request()).status,303);
+ const first=h.sqlite.prepare('SELECT * FROM studio_retirement_requests WHERE user_id=?').get(sa.user);
+ assert.equal(first.state,'requested');
+ assert.equal((await send('cloud_account_activity',{mode:'unlock',accountVersion:'1',confirm:'yes'})).status,409);
+ assert.equal((await send('dtrms_save',{state:JSON.stringify({...state,revision:1,brand:'Changed'})})).status,409);
+ assert.equal((await post(b,'cloud_account_retirement',{nonce:sb.nonce,mode:'cancel',reference:first.reference,email:'retire-other@example.test',accountVersion:'0',confirm:'yes'})).status,409);
+ const retirementPage=await h.worker.fetch(new Request(origin+'/account',{headers:{'cf-access-jwt-assertion':a}}),h.env);assert.equal(retirementPage.status,200);const retirementHTML=await retirementPage.text();assert.match(retirementHTML,/Retirement requested/);assert.match(retirementHTML,new RegExp(first.reference));assert.doesNotMatch(retirementHTML,/Unlock account activity/);
+ assert.equal((await request({mode:'cancel',reference:first.reference})).status,303);
+ assert.equal(h.sqlite.prepare('SELECT paused FROM studio_account_activity WHERE user_id=?').get(sa.user).paused,1);
+ assert.equal((await request()).status,303);
+ const row=h.sqlite.prepare('SELECT * FROM studio_retirement_requests WHERE user_id=?').get(sa.user);
+ const script=new URL('../retirement-plan.mjs',import.meta.url);
+ const generate=(mode,flags=[])=>execFileSync(process.execPath,[script.pathname,mode,row.reference,...flags],{encoding:'utf8'});
+ assert.match(generate('inspect'),/studio-av/);
+ const seal=generate('seal',['--reviewed','--access-revoked']);
+ assert.throws(()=>h.sqlite.exec(seal),/STUDIO_RETIREMENT_REVIEW/);
+ // Fixture simulates 24h elapsed without changing immutable production rows.
+ h.sqlite.prepare('DELETE FROM studio_retirement_requests WHERE user_id=?').run(sa.user);
+ h.sqlite.prepare("INSERT INTO studio_retirement_requests(user_id,subject,reference,state,requested_at) VALUES(?,?,?,'requested',?)").run(sa.user,row.subject,row.reference,new Date(Date.now()-25*3600000).toISOString());
+ const {mailScope}=await import('../src/mail.mjs'),scope=(await mailScope(sa.user,state)).key;
+ h.sqlite.prepare("INSERT INTO mail_subscribers(user_id,scope,id,email,consent_source,consent_at,status) VALUES(?,?,?,?,?,?,'active')").run(sa.user,scope,crypto.randomUUID(),'reader@example.test','Fixture consent',new Date().toISOString());
+ h.sqlite.prepare("INSERT INTO private_media(user_id,id,mime,bytes) VALUES(?,?,?,?)").run(sa.user,'a'.repeat(64),'image/png',12);
+ h.sqlite.prepare("INSERT INTO stock_photo_sources(user_id,scope,image_id,photo_id,creator,page) VALUES(?,?,?,?,?,?)").run(sa.user,scope,'a'.repeat(64),1,'Fixture','https://example.test');
+ h.sqlite.prepare("INSERT INTO mail_send_usage(bucket,day,attempts) VALUES(?,?,?)").run('scope:'+sa.user+':'+scope,'2026-12-23',2);
+ h.sqlite.prepare("INSERT INTO mail_send_usage(bucket,day,attempts) VALUES(?,?,?)").run('installation','2026-12-23',4);
+ h.sqlite.exec(seal);
+ assert.equal((await send('dtrms_session')).status,403);
+ assert.throws(()=>h.sqlite.prepare('DELETE FROM studio_retirement_requests WHERE user_id=?').run(sa.user),/STUDIO_RETIREMENT_SEALED/);
+ // The administrator independently verifies the exact R2 prefixes in a
+ // real installation. This fixture has no objects and no real service access.
+ h.sqlite.exec(generate('finalize',['--reviewed','--access-revoked','--media-empty']));
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM studio_users WHERE id=?').get(sa.user).n,0);
+ for(const t of h.sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table'").all()){
+  if(t.name==='studio_retirement_requests'||!h.sqlite.prepare('PRAGMA table_info('+t.name+')').all().some(x=>x.name==='user_id'))continue;
+  assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM '+t.name+' WHERE user_id=?').get(sa.user).n,0,t.name);
+  const purgeSQL=h.sqlite.prepare("SELECT sql FROM sqlite_master WHERE name='studio_retirement_purge'").get().sql;assert.ok(purgeSQL.includes('DELETE FROM '+t.name+' WHERE user_id=NEW.user_id'),t.name);
+ }
+ assert.equal(h.sqlite.prepare("SELECT COUNT(*) n FROM mail_send_usage WHERE bucket='installation'").get().n,1);
+ assert.equal(h.sqlite.prepare('SELECT state FROM studio_retirement_requests WHERE reference=?').get(row.reference).state,'retired');
+ assert.equal((await send('dtrms_session')).status,403);
+ assert.equal((await post(b,'dtrms_session')).status,200);
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM workspaces WHERE user_id=?').get(sb.user).n,1);
+ h.sqlite.close();
+});

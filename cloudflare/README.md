@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.55.0
+# DTR Marketing Studio — Cloudflare preview 0.56.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -379,3 +379,15 @@ When the administrator enables `STUDIO_ALLOW_OWNER_AI_KEYS=yes` and the specific
 
 ### Cloudflare-to-Cloudflare consent recovery
 In the original private Studio, switch to the matching business and download a fresh consent register in Account & data. In the destination, choose Recover a consent register. Review the original installation, same-business name, existing records, eligible recorded consent and suppressions. Only a fresh (30-minute) register with source identity is accepted; older recordkeeping exports cannot be used. Active evidence and exact recognised topics are preserved on initial recovery, never overwriting existing records; opt-outs take priority. Pending and uncertain records are excluded. Following the initial import, reconcile new withdrawals from the same original source with a fresh register; new active contacts are not re-enrolled. Sending and welcome automation stay held, with no provider credentials, old public tokens or queues restored. The explicit handover review is valid for 24 hours; keep old unsubscribe links honoured and reconcile again while they remain in use. Archive identity is operator-attested, not a cryptographic proof of consent. Keep private evidence and backups secure. No real contacts were imported or emailed during testing.
+
+
+### Administrator-led account retirement
+Account & data → Pause account activity → Request account retirement. Review and export every business first. The account stays paused and read-only for backup; the owner can cancel until sealed. A private reference is shown. No live data is erased by making a request or by applying the migration.
+
+An administrator independently verifies the request, exact installation/database/bucket, backup and consent/opt-out retention requirements, revokes the Access membership, reviews any external Buffer schedules and sender credentials, and waits at least 24 hours. Generate **read-only SQL**, review it, and run it only in the intended D1 database:
+`node cloudflare/retirement-plan.mjs inspect REQUEST_REFERENCE`.
+It lists the exact account ID and both private object prefixes, not content or credentials. If all prerequisites are satisfied, generate the seal SQL using `seal REQUEST_REFERENCE --reviewed --access-revoked`. Verify exactly one row changed. Once sealed, login and cancellation are blocked. Review any remaining in-flight delivery records before proceeding.
+
+In the matching private R2 bucket, list **both complete exact prefixes** returned by inspect, including every paginated object and upload part. Review the list and delete only those objects after the owner-approved retirement; never delete a bucket or a broader prefix. Re-list until both exact prefixes are empty. Only then generate the finalization SQL using `finalize REQUEST_REFERENCE --reviewed --access-revoked --media-empty`. The script generates SQL only; it never connects or deletes anything itself. The operator must confirm that only the intended request and database are affected. The database trigger atomically removes live owner-scoped rows while preserving a minimal hashed Access subject, request reference and retirement timestamps to prevent accidental recreation. Installation-wide aggregate quota counters are retained. Actual R2 deletion is an independently verified operator step, not part of the SQL transaction.
+
+Provider records, external schedules, database backups, snapshots, logs and retention obligations require separate administrator review. A successful D1 purge is not proof that all backups or external records are erased; honour historical unsubscribe obligations before sealing. The retirement workflow has been exercised only with fictional fixture accounts, not a deployment.

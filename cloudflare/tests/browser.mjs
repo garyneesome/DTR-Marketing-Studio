@@ -822,6 +822,17 @@ try{
  await target.getByText('Account paused',{exact:true}).waitFor();
  assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  const activityRow=app.sqlite.prepare('SELECT paused,version FROM studio_account_activity').get();assert.equal(activityRow.paused,1);
+ await target.getByLabel('Type your signed-in email',{exact:true}).fill('portable-owner@example.test');
+ await target.getByRole('checkbox',{name:/I want to request administrator-led retirement/}).check();
+ await target.getByRole('button',{name:'Request account retirement',exact:true}).click();
+ await target.getByText('Retirement requested',{exact:true}).waitFor();
+ assert.equal(await target.getByRole('button',{name:'Unlock account activity',exact:true}).count(),0);
+ await target.getByLabel('Type your signed-in email',{exact:true}).fill('portable-owner@example.test');
+ await target.getByRole('checkbox',{name:/Cancel this retirement request/}).check();
+ await target.getByRole('button',{name:'Cancel retirement request',exact:true}).click();
+ await target.getByText('Account paused',{exact:true}).waitFor();
+ assert.equal(app.sqlite.prepare('SELECT COUNT(*) n FROM studio_retirement_requests').get().n,0);
+
  await target.getByRole('checkbox',{name:/I understand that I must review and restart/}).check();
  await target.getByRole('button',{name:'Unlock account activity',exact:true}).click();
  await target.getByText('Account unlocked',{exact:true}).waitFor();
