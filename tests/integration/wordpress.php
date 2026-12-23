@@ -195,6 +195,7 @@ function dtrms_ci_saved_businesses($original,$other){
  wp_set_current_user($other);
  dtrms_ci_ajax('media_read',['id'=>$logo],false);dtrms_ci_ajax('media_read',['id'=>$splash],false);
  dtrms_ci_check(get_user_meta($other,DTR_Marketing_Studio::META,true)==='','Another manager received the saved business setup');
+ dtrms_ci_check(dtrms_ci_ajax('session')['revision']===0,'Other manager received an incorrect revision');
  wp_set_current_user($owner);
  // Simulate the confirmed restoration of only the saved brand settings.
  $state['brand']=$previous['brand'];$state['businessProfile']=$previous['profile'];
@@ -203,6 +204,11 @@ function dtrms_ci_saved_businesses($original,$other){
  $actual=get_user_meta($owner,DTR_Marketing_Studio::META,true);
  dtrms_ci_check($actual['campaigns']===$drafts&&$actual['defaultLogoId']===$logo&&$actual['splashArtworkId']===$splash,'Restoring the saved setup changed campaign drafts or artwork references');
  dtrms_ci_check(dtrms_ci_ajax('pub_calendar',['revision'=>'2'])['items']===[],'Saving a business setup created a publishing record');
+ $session=dtrms_ci_ajax('session');
+ dtrms_ci_check($session['revision']===2&&(int)$session['user']===$owner&&!isset($session['state'])&&!isset($session['brand']),'Session revision leaked workspace data or was incorrect');
+ $state['brand']='Stale café tab';
+ dtrms_ci_ajax('save',['state'=>wp_json_encode($state)],false);
+ dtrms_ci_check(get_user_meta($owner,DTR_Marketing_Studio::META,true)===$actual,'Stale tab replaced newer workspace');
  wp_set_current_user($original);
  echo "Saved business setups: actual WordPress save, manager isolation and artwork cleanup passed\n";
 }

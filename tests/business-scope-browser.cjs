@@ -12,10 +12,11 @@ module.exports=async function businessScope(browser){
   assert.ok(!a?.includes('send')&&a!=='dtrms_pub_schedule'&&a!=='dtrms_ai');
   let data={};
   if(a==='dtrms_save'){saved=JSON.parse(p.get('state'));saved.revision++;data={revision:saved.revision};}
+  if(a==='dtrms_session')data={user:31,nonce:'fixture',version:'0.275.168',revision:saved.revision};
   if(a==='dtrms_pub_calendar')data={items:[],limited:false};
   return route.fulfill({json:{success:true,data}});
  });
- const open=async(path='/')=>{await page.goto(origin+path);await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved})=>{window.DTRMS={front:true,launchWizard:true,canConfigure:true,sessionUser:31,ajax:origin+'/ajax',nonce:'fixture',state:saved};},{origin,saved});for(const n of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+n+'.js')});};
+ const open=async(path='/',checkVersion=false)=>{await page.goto(origin+path);await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved,checkVersion})=>{window.DTRMS={...(checkVersion?{version:'0.275.168'}:{}),front:true,launchWizard:true,canConfigure:true,sessionUser:31,ajax:origin+'/ajax',nonce:'fixture',state:saved};},{origin,saved,checkVersion});for(const n of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+n+'.js')});};
  const nav=page.getByRole('navigation',{name:'Mobile navigation'}),dialog=page.getByRole('dialog');
  await open();
  const deck=page.getByRole('region',{name:'Recent campaigns'});
@@ -101,6 +102,28 @@ module.exports=async function businessScope(browser){
  assert.equal(saved.launchSetup.done,false);assert.equal(saved.launchSetup.social,true);assert.equal(saved.launchSetup.email,false);
  assert.equal(saved.businessSetups[0].brand,'Riverside Café');assert.equal(saved.businessSetups[0].splashArtworkId,cafeLook.splashArtworkId);
  assert.deepEqual(saved.campaigns,cafeLook.campaigns);
+ // Open a tab with an earlier business, then simulate a save on another device.
+ saved={...cafeLook,revision:10};
+ const firstSession=page.waitForResponse(r=>r.url()===origin+'/ajax'&&new URLSearchParams(r.request().postData()).get('action')==='dtrms_session');
+ await open('/',true);await firstSession;
+ await page.waitForTimeout(150);
+ await nav.getByRole('button',{name:'More',exact:true}).waitFor();
+ saved={...saved,revision:11,brand:'Dark Trooper Recordings',businessProfile:{id:'dtr'}};
+ await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
+ const stale=page.locator('.ms-shell > [data-connection]');
+ await stale.getByText(/Studio was changed in another tab or device/).waitFor();
+ const savesBefore=requests.filter(a=>a==='dtrms_save').length;
+ await nav.getByRole('button',{name:'More',exact:true}).click();
+ await page.locator('.ms-confirm-dialog').getByText(/Open the latest saved workspace before continuing/).waitFor();
+ await page.locator('.ms-confirm-dialog [data-confirm-yes]').click();
+ await stale.getByRole('button',{name:'Open latest workspace'}).click();
+ await page.locator('.ms-confirm-dialog').getByText(/Discard any edits in this tab/).waitFor();
+ await page.locator('.ms-confirm-dialog [data-confirm-no]').click();
+ await stale.getByRole('button',{name:'Open latest workspace'}).waitFor();
+ assert.equal(requests.filter(a=>a==='dtrms_save').length,savesBefore);
+ assert.equal(saved.brand,'Dark Trooper Recordings');
+ await open('/',true);
+ assert.equal(await page.locator('.ms-shell > [data-connection]').isVisible(),false);
  assert.deepEqual(errors,[]);
  console.log('Business scope: active campaigns first, older campaigns available, explicit brand warning, legacy branding preserved without changes to drafts.');
  await page.close();
