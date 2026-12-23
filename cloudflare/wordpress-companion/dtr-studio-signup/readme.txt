@@ -1,7 +1,7 @@
 === DTR Studio Newsletter Signup ===
 Requires at least: 6.4
 Requires PHP: 7.4
-Stable tag: 0.2.0
+Stable tag: 0.3.0
 
 This optional companion adds a public Cloudflare Marketing Studio newsletter signup link to your website. Install separately from the original Marketing Studio plugin. In Settings > Studio newsletter paste the exact signup URL, preview the correct business, confirm it and choose placement.
 
@@ -14,3 +14,5 @@ Nothing is inserted into the payment form. There is no automatic subscription, o
 Both placements start disabled. Disable the plugin or clear the link to remove invitations. Clear page caches after changing placement. Test on a staging copy, including mobile, guest order confirmation and your chosen Elementor/Blocks templates. Custom order templates that omit the thank-you hook need a shortcode added manually; exact live template compatibility is not assumed.
 
 Optional campaign reports: enable the separate reporting checkbox in Settings > Studio newsletter. WooCommerce Order Attribution and HPOS must already be enabled. The HTTPS read-only WC REST route requires an authenticated account with view_woocommerce_reports; it returns only exact tag counts for two complete 7- or 30-day periods. No customer data or order values are exposed. This does not install tracking cookies or change WooCommerce attribution/privacy options.
+
+Optional migration: with the original Marketing Studio installed, an authorised site administrator can download their own saved matching-business email draft and image in Settings > Studio newsletter. Import into the current business in Cloudflare Email marketing. No subscriber data, mail credentials, queue approval or recipient history is included.

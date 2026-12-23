@@ -1,3 +1,4 @@
+import {mailTransfer} from './mail-transfer.mjs';
 import {storeImage} from './media.mjs';
 import {newsletterProducts,checkPublicProduct,websiteHome} from './website.mjs';
 import {parseSections,parseTopics,topicList} from './mail-topics.mjs';
@@ -92,6 +93,7 @@ export async function mailAction(env,uid,data,websiteFetch=fetch){
   if(data.get('scope')!==scope.key)return error('Your business workspace has changed. Reload Email marketing before saving.',409);
   const action=data.get('action');
   if(typeof action==='string'&&action.startsWith('mail_migration_'))return await mailMigration(env,uid,scope,data);
+  if(typeof action==='string'&&action.startsWith('mail_transfer_'))return await mailTransfer(env,uid,scope,data);
   if(action==='mail_dex_sources')return await dexSources(env,uid,state,data);
   if(action==='mail_products'){
    const r=await newsletterProducts(env,uid,state,websiteFetch);
@@ -122,6 +124,9 @@ export async function mailAction(env,uid,data,websiteFetch=fetch){
    if(!subject||!body||linkRaw&&!link||image&&!mediaId(image)||!Number.isSafeInteger(revision)||revision<0||existingId&&!rowId(existingId))return error('Enter a subject and email message, and check your optional link and image.');
    const previous=existingId?await env.DB.prepare('SELECT * FROM mail_drafts WHERE user_id=? AND scope=? AND id=?').bind(uid,scope.key,existingId).first():null;
    if(existingId&&(!previous||previous.revision!==revision))return error('This draft changed or belongs to another business. Reload it.',409);
+   const original=previous&&JSON.parse(previous.body);
+   if(original?.importedReview&&(original.sections?.length?sections.length!==original.sections.length:!M.businessPreset(scope.profile).topics.includes(data.get('interest'))))return error('Choose an appropriate current subscriber interest for the imported email. Personalised sections must each keep a reviewed interest.',409);
+
    if(image&&previous&&JSON.parse(previous.body).imageId===image){}else if(image&&!allSources(state).some(s=>s.imageId===image)&&!await env.DB.prepare('SELECT image_id FROM mail_artwork WHERE user_id=? AND scope=? AND image_id=?').bind(uid,scope.key,image).first())return error('Choose artwork from this business’s saved content or upload it explicitly.',409);
    if(image&&!await env.DB.prepare('SELECT id FROM private_media WHERE user_id=? AND id=?').bind(uid,image).first())return error('Saved artwork is missing. Select another image.',409);
    const products=[];

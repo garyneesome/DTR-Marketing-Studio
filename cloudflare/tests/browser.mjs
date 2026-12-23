@@ -680,6 +680,21 @@ try{
  await target.getByRole('heading',{name:'Artwork cleanup complete',exact:true}).waitFor();
  assert.equal(app.sqlite.prepare('SELECT COUNT(*) n FROM private_media WHERE id=?').get(unused).n,0);
  assert.equal(app.sqlite.prepare("SELECT state FROM media_cleanup_claims WHERE image_id=?").get(unused).state,'deleted');
+ await target.goto(app.origin+'/mail');
+ await target.getByRole('button',{name:/Saved drafts/}).click();
+ await target.getByRole('button',{name:'Import newsletter draft',exact:true}).click();
+ const draftFile=JSON.stringify({format:'dtr-wordpress-newsletter-v1',brand:'Fixture Garden Centre',profile:'custom',subject:'Imported fixture email',body:'A private imported newsletter.',link:'',topic:'business_offers',personalised:false,sections:[],image:null});
+ await target.locator('#transfer-preview [name=archive]').setInputFiles({name:'newsletter.json',mimeType:'application/json',buffer:Buffer.from(draftFile)});
+ await target.getByRole('button',{name:'Review draft file',exact:true}).click();
+ await target.getByRole('heading',{name:'Review imported email',exact:true}).waitFor();
+ await target.locator('#transfer-apply [name=confirm]').check();
+ await target.getByRole('button',{name:'Import review-only draft',exact:true}).click();
+ await target.getByRole('heading',{name:'Write your email',exact:true}).waitFor();
+ await target.locator('select[name=interest]').selectOption({index:1});
+ await target.getByRole('button',{name:'Save & preview',exact:true}).click();
+ await target.getByRole('heading',{name:'Your saved email',exact:true}).waitFor();
+ assert.equal(app.mailCalls.length,mailBeforeMonthly);
+
  assert.deepEqual(errors,[]);
  console.log('Cloudflare mobile setup, encrypted Buffer discovery, real API saves, R2 artwork, Dex drafts, simulated image and Story scheduling, receipt persistence, reload and owner isolation passed.');
 }catch(error){console.error(error);throw error;}finally{await browser.close();await app.close();}

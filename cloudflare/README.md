@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.35.0
+# DTR Marketing Studio — Cloudflare preview 0.36.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -315,3 +315,10 @@ Promotional graphic and social artwork editors offer Find a free stock photo. Se
 Settings → Media library → Storage and cleanup → Clear unused artwork opens a private inventory with image count, bytes, protected count, recently touched files and eligible candidates. Preview/download individual files and explicitly select up to ten before confirming permanent removal. Existing files without a known age get a full day of grace from this migration. Reuse/reupload resets the grace period. A conservative all-business reference scan covers saved workspace JSON (including presets, logos, splash screens and favourites), mail drafts/campaigns, publishing receipts, Dex snapshots and saved reusable newsletter/stock art. These library references are intentionally protected even if not currently attached to a campaign. No scheduled deletion.
 
 The review is checked again, and each deletion is atomically claimed in D1 with a fresh reference/age check. Database guards reject late saves that reference deleting/removed files; uploading the same bytes is blocked while removal is in flight. R2 deletion must be observed absent before corresponding metadata is removed and the claim marked deleted. Reupload of completed deletions restores the asset and clears its tombstone only after R2 succeeds. Uncertain cross-storage operations stay quarantined for administrator review rather than retrying a possible late delete. No real cleanup is performed by test fixtures.
+
+
+## Transfer newsletter drafts between installations
+
+WordPress companion 0.3.0 adds an administrator-only export of the current owner's saved original Marketing Studio newsletter when the original plugin is present and its mailing-list identity matches. The JSON contains the draft text, links, original topic labels/codes, personalised sections and owner-validated image bytes where present. It excludes all subscribers, recipient history, credentials, queue state, price snapshots and send approvals.
+
+Cloudflare Email marketing → Saved drafts → Import newsletter draft accepts that export or an individual Cloudflare email backup from the same exact named business/profile. Preview subject, preserved topic labels, sections and image before confirming. An identical file is deduplicated; no existing draft is overwritten. The imported draft is private and blocked from inbox tests and scheduling until the owner reviews its content, selects the appropriate current subscriber interest(s), and explicitly saves. Personalised sections retain separate boundaries and need separate current interests; old consent codes are never silently remapped. Unpersonalised roundups and old product links are retained as text for review. Oversized or unsupported files must be corrected first. The saved draft download is a portable content backup, not a send-history or subscriber backup. Use the separate CSV consent reconciliation workflow for subscriber records, and keep legacy unsubscribe links operational during handover. Actual WordPress export/install still requires staging validation.

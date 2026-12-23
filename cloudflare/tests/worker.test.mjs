@@ -272,6 +272,37 @@ test('newsletter product cards and uploaded artwork stay business-scoped and ren
  assert.equal(h.mailCalls.length,0);h.sqlite.close();
 });
 
+test('WordPress and Cloudflare draft transfers preserve private content and image without inheriting audience or approval',async()=>{
+ const {mailScope}=await import('../src/mail.mjs'),h=await harness(),a=await token('draft-transfer-owner'),b=await token('draft-transfer-other');
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const state={revision:0,brand:'Transfer Cafe',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[]};
+ assert.equal((await post(a,'dtrms_save',{nonce:sa.nonce,state:JSON.stringify(state)})).status,200);
+ const otherState={...state,brand:'Other cafe'};assert.equal((await post(b,'dtrms_save',{nonce:sb.nonce,state:JSON.stringify(otherState)})).status,200);
+ const scope=(await mailScope(sa.user,state)).key,otherScope=(await mailScope(sb.user,otherState)).key,send=(action,data={})=>post(a,action,{nonce:sa.nonce,scope,...data});
+ const original={format:'dtr-wordpress-newsletter-v1',brand:state.brand,profile:'coffee',subject:'Breakfast newsletter',body:'Explore breakfast.',link:'https://cafe.example.test/menu',topic:'business_offers',personalised:false,sections:[],image:{data:png,alt:'Cafe breakfast photo',position:'below'}};
+ const archive=JSON.stringify(original);
+ assert.equal((await post(b,'mail_transfer_preview',{nonce:sb.nonce,scope:otherScope,archive})).status,400);
+ const p=(await(await send('mail_transfer_preview',{archive})).json()).data;assert.equal(p.hasImage,true);assert.equal(p.originalTopic,'business_offers');assert.equal(h.r2.size,0);
+ assert.equal((await send('mail_transfer_apply',{archive,review:p.review,confirm:'no'})).status,409);
+ const r=await send('mail_transfer_apply',{archive,review:p.review,confirm:'yes'});assert.equal(r.status,200);
+ const imported=(await r.json()).data.id;
+ assert.equal((await send('mail_transfer_apply',{archive,review:p.review,confirm:'yes'})).status,409);assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM mail_drafts').get().n,1);
+ const row=JSON.parse(h.sqlite.prepare('SELECT body FROM mail_drafts WHERE id=?').get(imported).body);assert.equal(row.importedReview,true);assert.equal(row.interest,'');assert.equal(row.imagePosition,'below');assert.equal(row.imageAlt,'Cafe breakfast photo');assert.ok(row.imageId);assert.equal(h.sqlite.prepare('SELECT body FROM mail_imported_drafts').get().body,'{}');
+ assert.equal((await send('mail_queue_review',{id:imported})).status,409);
+ const fields={id:imported,revision:'1',subject:row.subject,body:row.body,link:row.link,imageId:row.imageId,imagePosition:'below',imageAlt:row.imageAlt};
+ assert.equal((await send('mail_save_draft',fields)).status,409);
+ const saved=(await(await send('mail_save_draft',{...fields,interest:'Breakfast and brunch'})).json()).data.draft;assert.equal(saved.importedReview,undefined);
+ const exported=(await(await send('mail_transfer_export',{id:imported})).json()).data.archive;assert.equal(exported.format,'dtr-cloud-email-draft-v1');assert.equal(exported.image.data,png);assert.equal(exported.topic,'Breakfast and brunch');assert.equal(exported.image.position,'below');
+ const personal=JSON.stringify({...original,subject:'Personalised',image:null,link:'',personalised:true,sections:[{title:'Cake',text:'Cake news',link:'',topic:'business_offers'},{title:'Events',text:'Cafe events',link:'',topic:'business_events'}]});
+ const pv=(await(await send('mail_transfer_preview',{archive:personal})).json()).data;
+ const pid=(await(await send('mail_transfer_apply',{archive:personal,review:pv.review,confirm:'yes'})).json()).data.id;
+ const pd=JSON.parse(h.sqlite.prepare('SELECT body FROM mail_drafts WHERE id=?').get(pid).body);assert.equal(pd.sections.length,2);assert.equal(pd.sections[0].interest,'');assert.equal(pd.sections[0].originalTopic,'business_offers');
+ assert.equal((await send('mail_save_draft',{id:pid,revision:'1',subject:pd.subject,body:pd.body,interest:'Coffee and cake'})).status,409);
+ assert.equal((await send('mail_save_draft',{id:pid,revision:'1',subject:pd.subject,body:pd.body,sections:JSON.stringify(pd.sections.map((s,i)=>({title:s.title,text:s.text,interest:i?'Café events':'Coffee and cake'})))})).status,200);
+ assert.equal(h.mailCalls.length,0);assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM mail_subscribers').get().n,0);h.sqlite.close();
+});
+
 test('private Resend test, double opt-in and one-click unsubscribe are scoped and gated',async()=>{
  const {mailScope}=await import('../src/mail.mjs'),h=await harness(),a=await token('mail-test-owner'),b=await token('other-mail-owner');
  h.env.STUDIO_ENABLE_EMAIL_DELIVERY='yes';h.env.STUDIO_MAIL_PUBLIC_ORIGIN=origin;h.env.STUDIO_TURNSTILE_SITE_KEY='fixture-public-site-key';h.env.STUDIO_TURNSTILE_SECRET='fixture-turnstile-secret';

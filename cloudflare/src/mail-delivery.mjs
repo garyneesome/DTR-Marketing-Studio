@@ -87,6 +87,7 @@ export async function deliveryAction(env,uid,identity,data,fetcher){
   if(action==='mail_test_send'){
    const to=email(identity.email),id=str(data.get('id'),36),rev=Number(data.get('revision')),draft=await draftFor(env,uid,scope.key,id);
    if(!to||!draft||draft.revision!==rev||data.get('confirm')!=='yes')return error('Save and review your exact draft, then confirm your private test.',409);
+   if(JSON.parse(draft.body).importedReview)return error('Review the imported draft, select the current subscriber interests and save before testing.',409);
    const sendRef=await hash(JSON.stringify([uid,scope.key,id,rev,row.version]));
    const payload={...await renderMail(env,uid,draft,row,{test:true}),to:[to],tags:[{name:'studio_scope',value:scope.key},{name:'studio_ref',value:sendRef}]};
    const claim=await env.DB.prepare("INSERT OR IGNORE INTO mail_tests(user_id,scope,draft_id,draft_revision,config_version,state,created_at,recipient,send_ref) VALUES(?,?,?,?,?,'pending',?,?,?)").bind(uid,scope.key,id,rev,row.version,now(),to,sendRef).run();

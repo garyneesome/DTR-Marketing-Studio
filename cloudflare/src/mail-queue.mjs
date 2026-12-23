@@ -33,7 +33,7 @@ export async function queueAction(env,uid,data){
   if(action==='mail_queue_list')return result({campaigns:await queueSummary(env,uid,scope.key),available:queueEnabled(env)});
   if(action==='mail_queue_review'||action==='mail_queue_approve'){
    if(!uuid(id))return error('Select a saved newsletter.');
-   const p=await review(env,uid,scope,id);if(!p)return error('Saved newsletter not found.',404);
+   const p=await review(env,uid,scope,id);if(!p)return error('Saved newsletter not found.',404);if(p.body.importedReview)return error('Review the imported draft, select current subscriber interests and save before scheduling.',409);
    if(action==='mail_queue_review')return result({available:queueEnabled(env),ready:p.ready,migrationBlocked:p.migrationBlocked,hookReady:p.hookReady,subject:p.body.subject,interest:p.interest,personalised:!!p.body.sections?.length,count:p.count,audienceRevision:p.audienceRevision,draftRevision:p.draft.revision,configVersion:p.conn?.version||0,testReceived:p.testReceived,senderVerified:p.conn?.verified===1,signupEnabled:p.conn?.signup_enabled===1,existing:p.existing||null});
    if(p.count>100)return error('Select an interest with 100 or fewer active subscribers for this preview.',409);
    if(p.migrationBlocked)return error('Subscriber migration is paused. Reconcile the old list before enabling newsletters.',409);

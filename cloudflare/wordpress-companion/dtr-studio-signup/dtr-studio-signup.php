@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Studio Newsletter Signup
  * Description: Connect the Cloudflare Marketing Studio newsletter form to a WordPress website and WooCommerce order confirmation, without importing customer details.
- * Version: 0.2.0
+ * Version: 0.3.0
  * Requires PHP: 7.4
  * Requires at least: 6.4
  * Text Domain: dtr-studio-signup
@@ -16,6 +16,7 @@ final class DTR_Cloud_Signup {
 
     public static function boot() {
         add_action('admin_menu', array(__CLASS__, 'menu'));
+        add_action('admin_post_dtr_cloud_export_draft', array(__CLASS__, 'export_draft'));
         add_action('rest_api_init', array(__CLASS__, 'report_route'));
         add_action('admin_init', array(__CLASS__, 'register'));
         add_action('init', array(__CLASS__, 'shortcode'));
@@ -110,8 +111,41 @@ final class DTR_Cloud_Signup {
         <h2>4. Make it your own</h2>
         <p><label for="dtr-cloud-label">Link wording</label><br><input id="dtr-cloud-label" name="<?php echo esc_attr(self::OPTION); ?>[label]" class="regular-text" maxlength="100" value="<?php echo esc_attr($v['label']); ?>"></p>
         <?php submit_button('Save newsletter setup'); ?>
-        </form><p>Customers choose their own interests and confirm by email on the Studio signup page. A purchase does not subscribe anybody. Test the footer and an order on staging before enabling on a live store.</p></div>
+        </form>
+        <h2>Move an existing WordPress newsletter draft</h2>
+        <p>Download your own saved Marketing Studio email and artwork as a private review-only JSON file. Subscriber lists are exported separately in the original newsletter desk. No recipients, approval history, delivery keys or queue entries are included.</p>
+        <?php if (class_exists('DTRMS_Newsletter') && class_exists('DTR_Marketing_Studio')) : ?>
+        <p><a class="button" href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=dtr_cloud_export_draft'),'dtr-cloud-export-draft')); ?>">Download saved WordPress email</a></p>
+        <?php else : ?><p>No original Marketing Studio newsletter plugin detected.</p><?php endif; ?>
+        <p>Customers choose their own interests and confirm by email on the Studio signup page. A purchase does not subscribe anybody. Test the footer and an order on staging before enabling on a live store.</p></div>
         <?php
+    }
+
+    public static function legacy_archive($draft, $brand, $profile, $image = null) {
+        if (!is_array($draft) || empty($draft['subject']) || empty($draft['body'])) return null;
+        $parts = array();
+        foreach (is_array($draft['sections'] ?? null) ? $draft['sections'] : array() as $part) {
+            if (!is_array($part)) continue;
+            $parts[] = array('title'=>(string)($part['subject']??''),'text'=>(string)($part['body']??''),'link'=>(string)($part['url']??''),'topic'=>(string)($part['topic']??''));
+        }
+        return array('format'=>'dtr-wordpress-newsletter-v1','brand'=>$brand,'profile'=>$profile,
+            'subject'=>(string)$draft['subject'],'body'=>(string)$draft['body'],'link'=>(string)($draft['url']??''),'topic'=>(string)($draft['topic']??''),
+            'personalised'=>!empty($draft['personalised']),'sections'=>$parts,
+            'image'=>$image&&is_string($image['payload']??null)&&in_array($image['mime']??'',array('image/png','image/jpeg'),true)?array('data'=>'data:'.$image['mime'].';base64,'.$image['payload'],'alt'=>(string)($draft['image']['alt']??''),'position'=>($draft['image']['position']??'')==='below'?'below':'above'):null);
+    }
+
+    public static function export_draft() {
+        if (!current_user_can('manage_options') || !class_exists('DTRMS_Newsletter') || !class_exists('DTR_Marketing_Studio') || !class_exists('DTRMS_Media') || !class_exists('DTRMS_Access') || !DTRMS_Access::allowed()) wp_die('Newsletter export is unavailable.', '', array('response'=>403));
+        check_admin_referer('dtr-cloud-export-draft');
+        $uid=get_current_user_id();$workspace=get_user_meta($uid,DTR_Marketing_Studio::META,true);
+        $identity=DTRMS_Newsletter::identity_status(is_array($workspace)?$workspace:array());
+        if (empty($identity['identityMatches']) || empty($identity['emailBrand'])) wp_die('Return to the matching mailing-list business before exporting.', '', array('response'=>409));
+        $draft=get_user_meta($uid,'_dtrms_newsletter_draft_'.get_current_blog_id(),true);
+        $id=$draft['image']['id']??'';$image=$id&&preg_match('/^[a-f0-9]{64}$/D',$id)?DTRMS_Media::read_for($uid,$id):null;
+        if ($id&&!$image) wp_die('The original artwork is missing. Review the draft before exporting.', '', array('response'=>409));
+        $archive=self::legacy_archive($draft,$identity['emailBrand'],$workspace['businessProfile']['id']??'dtr',$image);
+        if (!$archive) wp_die('No saved email is available.');
+        nocache_headers();header('Content-Disposition: attachment; filename="dtr-wordpress-newsletter.json"');wp_send_json($archive);
     }
 
     public static function report_route() {
