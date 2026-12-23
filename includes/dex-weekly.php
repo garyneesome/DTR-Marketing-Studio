@@ -150,11 +150,7 @@ final class DTRMS_Dex_Weekly {
  }
  private static function caption_copy($campaign,$name,$date){
   $type=$campaign['type'];
-  if(!DTRMS_Business_Scope::music($campaign)){
-   $link=self::caption_link($campaign['link']??null);
-   $lead='Discover '.$name.'.';
-   return ['Facebook'=>$lead.($link!==''?"\n\nFind out more: ".$link:"\n\nGet in touch to find out more."),'Instagram'=>$lead."\n\nFind out more via our profile.",'Story'=>$name."\nFind out more",'TikTok'=>$lead."\n\nLearn more about the business."];
-  }
+  $sector=DTRMS_Business_Scope::sector_copy($campaign,$name);if($sector)return $sector;
   $specific=[
    'Music release'=>[$name.' lands on '.$date.'.','Release details:','Save the release date.','Save this for release day.'],
    'Radio show'=>['Tune in for '.$name.' on '.$date.'.','Where to tune in:','Save the date and share it with someone who’ll tune in.','Save this for the next show.'],
@@ -182,7 +178,7 @@ final class DTRMS_Dex_Weekly {
   $kinds=self::KINDS+array_intersect_key(['Story'=>self::STORY,'TikTok'=>self::TIKTOK],array_filter($formats));
   $eligible=['Music release','Radio show','Event','Podcast'];
   foreach(DTRMS_Business_Scope::current_campaigns($uid) as $c){
-   if(!is_array($c)||!empty($c['nativeProductId'])||!is_string($c['id']??null)||!preg_match('/^[a-zA-Z0-9_-]{1,80}$/D',$c['id'])||isset($seen[$c['id']])||!is_string($c['name']??null)||!self::valid_day($c['date']??null)||!is_string($c['type']??null)||DTRMS_Business_Scope::music($c)&&!in_array($c['type'],$eligible,true)||$c['date']<$day||$c['date']>=$end)continue;
+   if(!is_array($c)||!empty($c['nativeProductId'])||!is_string($c['id']??null)||!preg_match('/^[a-zA-Z0-9_-]{1,80}$/D',$c['id'])||isset($seen[$c['id']])||!is_string($c['name']??null)||!self::valid_day($c['date']??null)||!is_string($c['type']??null)||DTRMS_Business_Scope::music($c)&&!DTRMS_Business_Scope::sector_guidance($c)&&!in_array($c['type'],$eligible,true)||$c['date']<$day||$c['date']>=$end)continue;
    $seen[$c['id']]=true;
    $name=sanitize_text_field($c['name']);if($name==='')continue;
    $already=[];foreach((array)($c['drafts']??[]) as $d){if(is_array($d)&&empty($d['contactId'])&&is_string($d['kind']??null))$already[$d['kind']]=true;}

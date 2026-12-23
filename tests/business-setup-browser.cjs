@@ -188,6 +188,10 @@ module.exports=async function businessSetup(browser){
  assert.equal(await dialog.getByRole('button',{name:'Create campaign & draft posts'}).isDisabled(),true);
  await dialog.locator('[name=name]').fill('Cinnamon coffee cake');
  await dialog.locator('[name=date]').fill(M.offsetDate(M.today(),3));
+ await dialog.locator('[name=type]').selectOption('Local event');
+ assert.match(await dialog.locator('[data-sector-campaign-guide]').textContent(),/booking requirements/);
+ await dialog.locator('[name=type]').selectOption('Menu highlight');
+ assert.match(await dialog.locator('[data-sector-campaign-guide]').textContent(),/actual drink or dish/);
  await dialog.getByLabel('Real promotion details (optional)').fill('Freshly baked cinnamon cake.');
  await dialog.getByRole('button',{name:'Create campaign & draft posts'}).click();
  await dialog.getByRole('heading',{name:'Your campaign is ready'}).waitFor();
@@ -195,7 +199,7 @@ module.exports=async function businessSetup(browser){
  assert.equal(saved.campaigns[0].businessType,'Coffee shop');
  assert.ok(saved.campaigns[0].drafts.length>=2);
  assert.ok(saved.campaigns[0].drafts.every(d=>!d.approved&&!/listening to|independentmusic|for fans of/i.test(d.text)));
- assert.ok(saved.campaigns[0].drafts.every(d=>d.text.includes('Freshly baked cinnamon cake.')));
+ assert.ok(saved.campaigns[0].drafts.every(d=>d.text.includes('Freshly baked cinnamon cake.')&&d.text.includes(d.kind==='Facebook post'?'Menu and café details: '+origin+'/menu/':'Ask us about the menu or visiting.')));
  await dialog.getByRole('button',{name:'View campaign'}).click();
  await page.getByText('Planning, research and outreach',{exact:true}).click();
  await page.locator('.ms-campaign-tools[open] [data-action="step:research"]').click();

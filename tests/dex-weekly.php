@@ -319,3 +319,28 @@ expect_week(array_column(DTRMS_Dex::read(7)['items'],'id')===['indigo-release','
 DTRMS_Dex_Weekly::run(7);
 expect_week(array_column(DTRMS_Dex_Weekly::read(7)['items'],'id')===['indigo-release','legacy-indie'],'Weekly independent studio suggestions contained another brand');
 echo "Separate music business campaign filtering passed\n";
+
+// Both unattended planners use the same saved-sector public actions and do not
+// claim availability or assume a social account's bio has been configured.
+foreach ([
+ ['Hair & beauty','Appointments','Enquire about an appointment.'],
+ ['Coffee shop','Menu highlight','Ask us about the menu or visiting.'],
+ ['Property & real estate','Valuation service','Enquire about a valuation.'],
+ ['Local shops','New arrivals','Ask us about the range.'],
+ ['Online shop','Restock','Ask us about the product.'],
+ ['Restaurant','Takeaway promotion','Enquire about takeaway orders.'],
+ ['Pub & bar','Quiz night','Ask us about the event.'],
+ ['Local services','Service promotion','Enquire about this service.'],
+ ['Garden centre','Announcement','Get in touch to find out more.'],
+ ['Recording studio','Other','Enquire about a studio session.']
+] as $fixture){
+ [$sector,$type,$action]=$fixture;
+ $campaign=['businessType'=>$sector,'type'=>$type,'link'=>'https://example.test/details/'];
+ $copy=DTRMS_Business_Scope::sector_copy($campaign,'Test promotion');
+ expect_week(strpos($copy['Facebook'],$campaign['link'])!==false,'Missing verified Facebook link for '.$sector);
+ foreach(['Instagram','Story','TikTok'] as $platform)expect_week(strpos($copy[$platform],$action)!==false&&strpos($copy[$platform],'https://')===false,'Incorrect social action for '.$sector);
+ $campaign['link']='https://user:pass@example.test/private';
+ expect_week(strpos(DTRMS_Business_Scope::sector_copy($campaign,'Test promotion')['Facebook'],$action)!==false,'Private URL not replaced by enquiry for '.$sector);
+}
+expect_week(DTRMS_Business_Scope::sector_copy(['businessType'=>'Dark Trooper Recordings','type'=>'Music release'],'Test')===null,'DTR music copy changed');
+echo "All industry-specific background caption actions passed\n";

@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.144
+Stable tag: 0.275.145
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.145: Dex suggests sector- and campaign-type-specific verification prompts, public actions, video shot ideas and Facebook destination labels in interactive and background drafts. No invented booking or stock information; original DTR release wording retained.
 0.275.144: Expanded sector-specific campaign, research, deliverable, task, artwork brief, experiment, video and reporting suggestions; tailored artwork layouts and writing styles; original DTR choices preserved.
 0.275.143: Clear new-business versus update-current-business choice, separate suggested branding and website defaults, preserved prior workspace and campaign artwork.
 0.275.142: Return to a saved business setup with its website links, logo, splash artwork, colours and creation defaults; explicitly recheck publishing channels; protect saved setup artwork during cleanup.

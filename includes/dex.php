@@ -43,12 +43,12 @@ final class DTRMS_Dex {
   $rows=[];
   foreach(DTRMS_Business_Scope::current_campaigns($uid) as $c){
    if(!is_array($c)||!empty($c['nativeProductId'])||!is_string($c['name']??null)||!is_string($c['id']??null)||!self::valid_day($c['date']??null)||!is_string($c['type']??null))continue;
-   if(DTRMS_Business_Scope::music($c)&&!in_array($c['type'],['Music release','Radio show','Event','Podcast'],true)||$c['date']<$day||$c['date']>=$next)continue;
+   if(DTRMS_Business_Scope::music($c)&&!DTRMS_Business_Scope::sector_guidance($c)&&!in_array($c['type'],['Music release','Radio show','Event','Podcast'],true)||$c['date']<$day||$c['date']>=$next)continue;
    $name=sanitize_text_field($c['name']);
    if(!$name||!preg_match('/^[a-zA-Z0-9_-]{1,80}$/D',$c['id']))continue;
-   if(!DTRMS_Business_Scope::music($c)){
-    $copy='Discover '.$name.'.';
-    $rows[]=['id'=>$c['id'],'name'=>$name,'date'=>$c['date'],'type'=>$c['type'],'social'=>['Instagram'=>$copy."\n\nFind out more via our profile.",'Story'=>$name."\nFind out more",'TikTok'=>$copy."\nLearn more about our business."],'copy'=>$copy."\n\nGet in touch to find out more."];
+   $sector=DTRMS_Business_Scope::sector_copy($c,$name);
+   if($sector){
+    $rows[]=['id'=>$c['id'],'name'=>$name,'date'=>$c['date'],'type'=>$c['type'],'social'=>['Instagram'=>$sector['Instagram'],'Story'=>$sector['Story'],'TikTok'=>$sector['TikTok']],'copy'=>$sector['Facebook']];
     continue;
    }
    $hook=['Radio show'=>'Tune in for ','Music release'=>'Get ready to hear ','Event'=>'Join us for ','Podcast'=>'Listen out for '][$c['type']];

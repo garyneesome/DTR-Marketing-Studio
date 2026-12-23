@@ -1191,3 +1191,36 @@ console.log('Saved business setup snapshots preserve appearance, links and artwo
  assert.equal(M.instagramOptions({businessType:'Coffee shop',type:'Menu highlight',name:'Breakfast'}).postTheme,'Warm café');
 }
 console.log('Every alternative business has distinct secondary dropdowns, creative layouts and suggested tone choices');
+
+// Sector-specific calls to action follow the campaign type; never infer live
+// inventory, booking status or a social profile link from a campaign date.
+{
+ const day='2026-12-23',url='https://example.test/verified/';
+ for(const preset of M.businessPresets)for(const type of preset.types){
+  const c={businessType:preset.title,name:'Fixture promotion',date:'2026-12-26',type,link:url};
+  const guide=M.businessCampaignGuidance(c);
+  if(!guide){assert.ok(preset.id==='dtr'||preset.id==='music');continue;}
+  assert.ok(guide.check&&guide.visual&&guide.action&&guide.linkLabel);
+  const drafts=M.marketingCampaignDrafts(c,'Fixture business',['Facebook post','Instagram post','TikTok video','Instagram / Facebook Story'],M.businessCreationDefaults({id:preset.id}),day);
+  assert.ok(drafts.length>=4);
+  for(const d of drafts){
+   const text=d.kind==='TikTok video'?d.videoCaption:d.text;
+   assert.ok(text.includes('Fixture promotion'),preset.id+' '+type);
+   assert.ok(text.includes(d.kind==='Facebook post'?guide.linkLabel+': '+url:guide.action),preset.id+' '+type+' '+d.kind);
+   assert.equal(text.includes(url),d.kind==='Facebook post');
+   assert.ok(!/available now|coming 26\/12|link in our bio/i.test(text));
+   assert.equal(d.approved,false);
+   assert.equal(M.captionIssue(text,d.post.postPhase),'');
+  }
+  assert.equal(M.promotionCTA('Facebook post',{postLink:'javascript:alert(1)'},c),guide.action);
+  const fb=drafts.find(d=>d.kind==='Facebook post');
+  const cross=M.crossCaption(c,fb,'Instagram post',{postLink:url});
+  assert.ok(cross.includes(guide.action)&&!cross.includes(url));
+  assert.ok(M.marketingCampaignPlan(c,['Facebook post'],{},day).some(r=>r.label==='Main promotion'));
+ }
+ assert.equal(M.businessCampaignGuidance({businessType:'Property & real estate',type:'Valuation service'}).action,'Enquire about a valuation.');
+ assert.equal(M.businessCampaignGuidance({businessType:'Hair & beauty',type:'Appointments'}).action,'Enquire about an appointment.');
+ assert.equal(M.businessCampaignGuidance({businessType:'Recording studio',type:'Other'}).action,'Enquire about a studio session.');
+ assert.equal(M.businessCampaignGuidance({businessType:'Dark Trooper Recordings',type:'Mentoring'}),null);
+}
+console.log('Sector campaign planning, honest public CTAs, safe destinations and new video captions passed');

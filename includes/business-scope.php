@@ -5,6 +5,42 @@ final class DTRMS_Business_Scope {
     private static function state($uid){$state=get_user_meta($uid,DTR_Marketing_Studio::META,true);return is_array($state)?$state:[];}
     private static function profile($state){$profile=$state['businessProfile']??null;return is_array($profile)&&is_string($profile['id']??null)?$profile:null;}
     public static function music($campaign){return empty($campaign['businessType'])||in_array($campaign['businessType'],['music','dtr','Recording studio','Dark Trooper Recordings'],true);}
+    // Same public enquiry actions as the browser planner, derived only from
+    // the saved campaign sector/type; no inferred availability or private notes.
+    public static function sector_guidance($campaign){
+        $type=$campaign['businessType']??'';
+        if(!is_string($type)||$type===''||in_array($type,['dtr','Dark Trooper Recordings'],true))return null;
+        $labels=['Recording studio'=>'music','Hair & beauty'=>'hair','Coffee shop'=>'coffee','Property & real estate'=>'property','Local shops'=>'retail','Online shop'=>'online','Restaurant'=>'restaurant','Pub & bar'=>'pub','Local services'=>'services'];
+        $id=$labels[$type]??$type;$promotion=$campaign['type']??'';
+        if($id==='music'&&!in_array($promotion,['Other','Education course','Mentoring'],true))return null;
+        $choices=[
+         'music'=>[['Education course|Mentoring','Course or session details','Ask us about learning or mentoring.'],['','Studio booking details','Enquire about a studio session.']],
+         'hair'=>[['New product','Product details','Ask us about the product.'],['Before & after','Salon service details','Ask us about this service.'],['','Appointment and service details','Enquire about an appointment.']],
+         'coffee'=>[['Local event','Event details','Ask us about the event.'],['','Menu and café details','Ask us about the menu or visiting.']],
+         'property'=>[['Valuation service','Valuation details','Enquire about a valuation.'],['Market update','Property market details','Ask us about the local property market.'],['','Property and viewing details','Enquire about a viewing.']],
+         'retail'=>[['Shop event','Shop event details','Ask us about visiting the event.'],['','Shop and product details','Ask us about the range.']],
+         'online'=>[['Product guide','Product guide','Ask us about the product.'],['','Product details','Ask us about the product.']],
+         'restaurant'=>[['Takeaway promotion','Takeaway menu','Enquire about takeaway orders.'],['Menu launch|Dish highlight|Seasonal menu','Menu details','Ask us about the menu or table bookings.'],['','Dining and reservation details','Enquire about a table.']],
+         'pub'=>[['Pub event|Live music|Quiz night','Event details','Ask us about the event.'],['','Food and venue details','Ask us about visiting or booking.']],
+         'services'=>[['Availability','Availability and enquiry details','Enquire about an appointment.'],['','Service and enquiry details','Enquire about this service.']],
+         'custom'=>[['','Further details','Get in touch to find out more.']],
+        ];
+        foreach($choices[$id]??$choices['custom'] as $row){
+            if($row[0]===''||in_array($promotion,explode('|',$row[0]),true))return ['linkLabel'=>$row[1],'action'=>$row[2]];
+        }
+        return null;
+    }
+    public static function sector_copy($campaign,$name){
+        $g=self::sector_guidance($campaign);
+        if(!$g)return null;
+        $link=$campaign['link']??null;
+        if(!is_string($link)||strlen($link)>1000||preg_match('/[\x00-\x20\x7f\\\\]/',$link)||!filter_var($link,FILTER_VALIDATE_URL))$link='';
+        $url=$link!==''?wp_parse_url($link):null;
+        if(!$url||!in_array(strtolower($url['scheme']??''),['http','https'],true)||empty($url['host'])||isset($url['user'])||isset($url['pass']))$link='';
+        $lead='Discover '.$name.'.';
+        $public=$lead."\n\n".$g['action'];
+        return ['Facebook'=>$link!==''?$lead."\n\n".$g['linkLabel'].': '.$link:$public,'Instagram'=>$public,'Story'=>$name."\n".$g['action'],'TikTok'=>$public];
+    }
     public static function campaign($state,$campaign){
         $profile=self::profile($state);
         if(!$profile)return true;
