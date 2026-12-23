@@ -1,3 +1,4 @@
+import {accountPaused} from './account-activity.mjs';
 import M from '../../assets/model.js';
 import {messageBody,topicList} from './mail-topics.mjs';
 import { digest } from './auth.mjs';
@@ -39,8 +40,10 @@ async function quota(env,uid,scope){
  }return true;
 }
 export async function resend(env,row,payload,idempotency,fetcher){
+ if(await accountPaused(env,row.user_id))return {state:'deferred',message:'Account activity paused.'};
  const key=await openKey(env,row);
  if(!await quota(env,row.user_id,row.scope))return {state:'deferred',message:'Studio daily email limit reached.'};
+ if(await accountPaused(env,row.user_id))return {state:'deferred',message:'Account activity paused.'};
  try{
   const res=await fetcher('https://api.resend.com/emails',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':idempotency},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
   if(!res.ok)return {state:res.status===429||[400,401,403,422].includes(res.status)?'rejected':'uncertain',message:'Email provider did not accept or confirm this request.'};

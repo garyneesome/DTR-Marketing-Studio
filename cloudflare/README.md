@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.39.0
+# DTR Marketing Studio — Cloudflare preview 0.40.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -331,3 +331,6 @@ After the original subscriber import, use companion 0.5.0 → Settings → Studi
 
 ### Account and private data centre
 More → Help & settings → Your private account → Account & data shows the authenticated owner, account-wide saved campaign/media counts, saved businesses, current business newsletter counts and saved connection indicators. Data is never fetched from providers. The current-business consent-register JSON export includes subscriber consent and withdrawal evidence, suppressions and unconfirmed signup records, without API credentials, token hashes, provider IDs or queue approvals. It requires an explicit confirmation and the same active business/revision, and is a private recordkeeping export, not a restore file. For original campaign media use the existing portable backup; for individual email drafts use Email marketing. Access membership/billing and permanent account deletion remain administrator operations.
+
+### Reversible account activity pause
+Account & data → Pause account activity disables public signup, pauses unsent Studio newsletters and switches off Dex weekly/monthly preparation, Buffer figures and automatic WooCommerce reporting across the signed-in owner’s businesses. The server blocks new outside-service requests while paused, including direct API calls from stale tabs; local backups, consent exports, and ordinary draft edits remain available. Unsubscribe and delivery webhook processing continue. Already-running requests can finish and posts already scheduled at Buffer must be managed there. Unlocking never re-enables signup, reporting, Dex or a queued campaign automatically; each needs separate review. It is not an account deletion or Access login revocation.

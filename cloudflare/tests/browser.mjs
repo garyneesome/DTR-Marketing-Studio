@@ -744,6 +744,17 @@ try{
  assert.equal(registerData.brand,'Fixture Garden Centre');
  assert.ok(registerData.suppressions.some(row=>row.email==='garden-active@example.test'));
  assert.equal(app.mailCalls.length,mailBeforeMonthly);
+
+ await target.getByRole('checkbox',{name:/I understand this pauses new activity/}).check();
+ await target.getByRole('button',{name:'Pause account activity',exact:true}).click();
+ await target.getByText('Account paused',{exact:true}).waitFor();
+ assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ const activityRow=app.sqlite.prepare('SELECT paused,version FROM studio_account_activity').get();assert.equal(activityRow.paused,1);
+ await target.getByRole('checkbox',{name:/I understand that I must review and restart/}).check();
+ await target.getByRole('button',{name:'Unlock account activity',exact:true}).click();
+ await target.getByText('Account unlocked',{exact:true}).waitFor();
+ assert.equal(app.sqlite.prepare('SELECT paused FROM studio_account_activity').get().paused,0);
+ assert.equal(app.mailCalls.length,mailBeforeMonthly);
  assert.deepEqual(errors,[]);
  console.log('Cloudflare mobile setup, encrypted Buffer discovery, real API saves, R2 artwork, Dex drafts, simulated image and Story scheduling, receipt persistence, reload and owner isolation passed.');
 }catch(error){console.error(error);throw error;}finally{await browser.close();await app.close();}

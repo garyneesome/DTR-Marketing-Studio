@@ -1,5 +1,6 @@
 import M from '../../assets/model.js';
 import {accountSummary,accountPage,consentExport} from './account.mjs';
+import {accountPaused,changeAccountActivity,allowedWhilePaused} from './account-activity.mjs';
 import {prepareMigration} from './migration.mjs';
 import { authenticate } from './auth.mjs';
 import { parseImage,mediaKey,validMediaId,toData,storeImage } from './media.mjs';
@@ -20,7 +21,7 @@ import {monthlyStatus,monthlyUpdate,runDexMonthly} from './dex-monthly.mjs';
 import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs';
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
 import {pilotSafe,pilotHost} from './pilot.mjs';
-export const VERSION='cloud-0.39.0';
+export const VERSION='cloud-0.40.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -110,6 +111,8 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFe
  const action=data.get('action');
  if(action==='dtrms_session')return ok({user:uid,nonce:identity.nonce,version:VERSION,revision:(await workspace(env,uid)).revision});
  if(data.get('nonce')!==identity.nonce)return fail('Your Cloudflare Access session changed. Sign in again and check your session.',401);
+ if(action==='cloud_account_activity'){const r=await changeAccountActivity(env,uid,data);return r.status?fail(r.message,r.status):new Response(null,{status:303,headers:{...headers,Location:'/account'}});}
+ if(await accountPaused(env,uid)&&!allowedWhilePaused(action,data))return fail('This account is paused. Open Account & data to unlock activity. Saved work has not been lost.',409);
  if(typeof action==='string'&&action.startsWith('mail_webhook_')){const r=await webhookSettings(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('mail_queue_')){const r=await queueAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&['mail_delivery_status','mail_delivery_config','mail_delivery_disconnect','mail_test_send','mail_test_received','mail_signup_toggle','mail_unsubscribe_link'].includes(action)){const r=await deliveryAction(env,uid,identity,data,mailFetch);return r.status?fail(r.message,r.status):ok(r.data);}
@@ -206,7 +209,7 @@ export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fe
    const {id:uid}=await user(env,identity);
    if(url.pathname==='/api/studio')return await api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFetch,aiFetch,discoveryFetch);
    if(req.method!=='GET')return fail('Use GET.',405);
-   if(url.pathname==='/website-image'){const r=await websiteImage(env,uid,url,websiteFetch);if(r.status)return fail(r.message,r.status);return new Response(r.image.bytes,{headers:{...headers,'Content-Type':r.image.mime,'Content-Length':String(r.image.bytes.length)}});}
+   if(url.pathname==='/website-image'){if(await accountPaused(env,uid))return fail('Account activity is paused.',409);const r=await websiteImage(env,uid,url,websiteFetch);if(r.status)return fail(r.message,r.status);return new Response(r.image.bytes,{headers:{...headers,'Content-Type':r.image.mime,'Content-Length':String(r.image.bytes.length)}});}
    const state=await workspace(env,uid);
    if(url.pathname==='/manifest.webmanifest')return new Response(JSON.stringify(await manifest(env,uid,state)),{headers:{...headers,'Content-Type':'application/manifest+json; charset=utf-8','Vary':'Cookie, CF-Access-Jwt-Assertion'}});
    if(url.pathname.startsWith('/app-icon/')){

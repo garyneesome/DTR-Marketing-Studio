@@ -1189,3 +1189,56 @@ test('private account inventory and consent export exclude other owners, busines
  const empty=await post(a,'cloud_account_consent_export',{nonce:sa.nonce,scope:newer,revision:'2',confirm:'yes'});assert.equal(empty.status,200);assert.equal((await empty.json()).subscribers.length,0);
  assert.equal(h.mailCalls.length,0);assert.equal(h.bufferCalls.length,0);h.sqlite.close();
 });
+
+test('account-wide pause stops upcoming activity and unlock never restarts it or affects other owners',async()=>{
+ const {mailScope}=await import('../src/mail.mjs'),{accountPaused}=await import('../src/account-activity.mjs'),h=await harness(),a=await token('pause-owner'),b=await token('pause-other');
+ Object.assign(h.env,{STUDIO_ENABLE_EMAIL_DELIVERY:'yes',STUDIO_ENABLE_NEWSLETTERS:'yes',STUDIO_MAIL_PUBLIC_ORIGIN:origin,STUDIO_TURNSTILE_SITE_KEY:'fixture-site',STUDIO_TURNSTILE_SECRET:'fixture-secret'});
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const get=(jwt,path)=>h.worker.fetch(new Request(origin+path,{headers:jwt?{'cf-access-jwt-assertion':jwt}:{}}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const state={revision:0,brand:'Pause Cafe',businessProfile:{id:'coffee'},campaigns:[]};
+ for(const [jwt,s] of [[a,sa],[b,sb]])assert.equal((await post(jwt,'dtrms_save',{nonce:s.nonce,state:JSON.stringify(state)})).status,200);
+ const scope=(await mailScope(sa.user,state)).key,other=(await mailScope(sb.user,state)).key;
+ const send=(action,data={})=>post(a,action,{nonce:sa.nonce,scope,...data});
+ const second=(await mailScope(sa.user,{...state,brand:'Second Cafe'})).key;
+ for(const [uid,key] of [[sa.user,scope],[sa.user,second],[sb.user,other]]){
+  h.sqlite.prepare('INSERT INTO dex_weekly(user_id,scope,enabled) VALUES(?,?,1)').run(uid,key);
+  h.sqlite.prepare('INSERT INTO dex_monthly(user_id,scope,enabled) VALUES(?,?,1)').run(uid,key);
+  h.sqlite.prepare('INSERT INTO woo_report_preferences(user_id,scope,connection_version,enabled,tracking_enabled) VALUES(?,?,1,1,1)').run(uid,key);
+  h.sqlite.prepare("INSERT INTO mail_connections(user_id,scope,slug,brand,sender,encrypted_key,verified,signup_enabled) VALUES(?,?,?,?,?,?,1,1)").run(uid,key,key,'Fixture Cafe','sender@example.test','fixture-cipher');
+  h.sqlite.prepare("INSERT INTO mail_campaigns(id,user_id,scope,draft_id,draft_revision,config_version,audience_revision,expected_count,interest,body,contact_address,due_at,created_at,state) VALUES(?,?,?,?,1,1,0,0,'','{}','Fixture address',?,?,'queued')").run(crypto.randomUUID(),uid,key,crypto.randomUUID(),new Date().toISOString(),new Date().toISOString());
+ }
+ for(const uid of [sa.user,sb.user])h.sqlite.prepare('INSERT INTO buffer_metrics_settings(user_id,enabled) VALUES(?,1)').run(uid);
+ const added=(await(await send('mail_confirm_contact',{email:'optout@example.test',source:'Fixture signup',consent:'yes'})).json()).data;
+ const sub=h.sqlite.prepare("SELECT id FROM mail_subscribers WHERE email='optout@example.test'").get();
+ const unlink=(await(await send('mail_unsubscribe_link',{id:sub.id})).json()).data.link;
+ assert.equal((await send('cloud_account_activity',{mode:'pause',accountVersion:'0',confirm:'no'})).status,409);
+ assert.equal((await send('cloud_account_activity',{mode:'pause',accountVersion:'0',confirm:'yes'})).status,303);
+ assert.equal(await accountPaused(h.env,sa.user),true);assert.equal(await accountPaused(h.env,sb.user),false);
+ for(const table of ['dex_weekly','dex_monthly','woo_report_preferences','buffer_metrics_settings']){
+  assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM '+table+' WHERE user_id=? AND enabled=1').get(sa.user).n,0);
+  assert.ok(h.sqlite.prepare('SELECT COUNT(*) n FROM '+table+' WHERE user_id=? AND enabled=1').get(sb.user).n);
+ }
+ assert.equal(h.sqlite.prepare("SELECT COUNT(*) n FROM mail_campaigns WHERE user_id=? AND state='paused'").get(sa.user).n,2);
+ assert.equal(h.sqlite.prepare("SELECT COUNT(*) n FROM mail_campaigns WHERE user_id=? AND state='queued'").get(sb.user).n,1);
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM mail_connections WHERE user_id=? AND signup_enabled=1').get(sa.user).n,0);
+ assert.throws(()=>h.sqlite.prepare('UPDATE dex_weekly SET enabled=1 WHERE user_id=?').run(sa.user),/STUDIO_ACCOUNT_PAUSED/);
+ assert.throws(()=>h.sqlite.prepare("UPDATE mail_connections SET signup_enabled=1 WHERE user_id=?").run(sa.user),/STUDIO_ACCOUNT_PAUSED/);
+ assert.equal((await send('dtrms_pub_schedule')).status,409);
+ assert.equal((await send('dtrms_ai')).status,409);
+ assert.equal((await send('mail_test_send')).status,409);
+ assert.equal((await send('dtrms_dex_weekly_update',{mode:'start'})).status,409);
+ assert.equal((await send('mail_save_draft',{subject:'Keep this draft',body:'Local draft text'})).status,200);
+ assert.equal((await send('mail_home')).status,200);
+ assert.equal((await get(null,'/subscribe/'+scope)).status,404);
+ const un=await h.worker.fetch(new Request(unlink,{method:'POST',headers:{origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({confirm:'yes'})}),h.env);
+ assert.equal(un.status,200);assert.equal(h.sqlite.prepare("SELECT status FROM mail_subscribers WHERE email='optout@example.test'").get().status,'unsubscribed');
+ assert.match(await(await get(a,'/account')).text(),/Account paused/);
+ assert.equal((await send('cloud_account_activity',{mode:'unlock',accountVersion:'0',confirm:'yes'})).status,409);
+ assert.equal((await send('cloud_account_activity',{mode:'unlock',accountVersion:'1',confirm:'yes'})).status,303);
+ assert.equal(await accountPaused(h.env,sa.user),false);
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM dex_weekly WHERE user_id=? AND enabled=1').get(sa.user).n,0);
+ assert.equal(h.sqlite.prepare("SELECT COUNT(*) n FROM mail_campaigns WHERE user_id=? AND state='paused'").get(sa.user).n,2);
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM mail_connections WHERE user_id=? AND signup_enabled=1').get(sa.user).n,0);
+ assert.equal(h.mailCalls.length,0);assert.equal(h.bufferCalls.length,0);h.sqlite.close();
+});
