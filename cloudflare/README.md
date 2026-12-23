@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.47.0
+# DTR Marketing Studio — Cloudflare preview 0.48.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -351,3 +351,6 @@ Set STUDIO_ENABLE_CHECKOUT_SIGNUP=yes only after the exact shop and verified pub
 
 ### Customer preference recovery
 Share the preference form from Email delivery alongside the public signup link. Existing subscribers request a 30-minute private one-use link via their own inbox and Turnstile. The form never confirms whether an address is subscribed. Explicit consent replaces topics and invalidates pending old-consent sends; unsubscribe is always available through existing links. Unsubscribed/suppressed addresses cannot be reactivated by recovery. One attempt per hour per subscriber and common provider caps apply. Companion 0.8.0 optionally adds the link to WooCommerce My Account, newsletter invitations or an Elementor shortcode; no customer details are passed in URLs.
+
+### Guided website branding
+From the first wizard brand/website screen choose Find my website branding. It checks only the explicitly entered administrator-allowlisted HTTPS website’s public WordPress REST index and exact site logo attachment, with same-site public raster site-icon fallback, plus selected public page names. No credentials, private pages, third-party downloads or redirect following. Review name, homepage, destination and permitted logo; no workspace or R2 write until Save & continue. You can always enter your own details.

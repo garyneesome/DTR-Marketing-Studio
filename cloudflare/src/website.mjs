@@ -1,6 +1,6 @@
 import M from '../../assets/model.js';
 import {hex} from './auth.mjs';
-import {validateImageBytes} from './media.mjs';
+import {validateImageBytes,toData} from './media.mjs';
 const allow=env=>String(env.STUDIO_PUBLIC_WEBSITE_HOSTS||'').split(',').map(x=>x.trim().toLowerCase()).filter(x=>/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(x)&&M.websiteBase('https://'+x+'/')).slice(0,30);
 export const websiteHosts=allow;
 const result=data=>({data}),error=(message,status=400)=>({message,status});
@@ -144,6 +144,43 @@ export async function checkPublicProduct(env,uid,state,reference,fetcher){
  const row=publicRows(state,home,items).find(v=>v.publicProductId===id&&canonical(v.link)===canonical(reference.link));
  if(!row)return error('The shop no longer reports this exact visible product as in stock and purchasable. Review the product before continuing.',409);
  return result({product:row});
+}
+// The setup wizard may be configuring a new business, so do not read the
+// current workspace site. Only the explicitly supplied, administrator-allowed
+// HTTPS root is queried; no redirects, credentials, HTML, or arbitrary media.
+export async function websiteBrandAction(env,uid,data,fetcher){
+ const target=M.websiteTarget(data.get('site')||''),home=target?.base;
+ if(!home||target.preferredBase||!allow(env).includes(new URL(home).hostname)||sensitive.test(new URL(target.link).pathname.replace(/[-_]/g,' ')))return error('Choose an administrator-approved public HTTPS website.',409);
+ async function read(path,fields){
+  if(!await reserve(env,uid))throw Error('Daily website read limit reached.');
+  const u=new URL(path,home);u.searchParams.set('_fields',fields);
+  const r=await fetcher(u.href,{method:'GET',redirect:'error',credentials:'omit',cache:'no-store',headers:{Accept:'application/json'},signal:AbortSignal.timeout(8000)});
+  if(!r.ok)throw Error('Public WordPress identity unavailable.');
+  return readResponse(r);
+ }
+ try{
+  const v=await read('wp-json/','name,home,site_logo,site_icon_url');
+  if(!v||M.websiteBase(v.home)!==home)return error('The website did not report the exact requested homepage.',409);
+  const name=M.websiteText(v.name,120);if(!name)return error('The public website name could not be verified.',502);
+  const links=[{label:'Homepage',url:home}],seen=new Set([home.replace(/\/$/,'')]);let logo=null,logoKind='';
+  if(Number.isSafeInteger(v.site_logo)&&v.site_logo>0&&v.site_logo<1e9){
+   try{const media=await read('wp-json/wp/v2/media/'+v.site_logo,'id,status,media_type,mime_type,source_url');
+    if(media.id===v.site_logo&&['inherit','publish'].includes(media.status)&&media.media_type==='image'&&['image/png','image/jpeg','image/webp'].includes(media.mime_type)){
+     const source=imageSource(media.source_url,home);if(source){logo=await loadArtwork(env,uid,source,fetcher);if(logo.mime!==media.mime_type)logo=null;else logoKind='site logo';}
+    }
+   }catch{}
+  }
+  if(!logo){try{const source=imageSource(v.site_icon_url,home);if(source){logo=await loadArtwork(env,uid,source,fetcher);logoKind='site icon';}}catch{}}
+  try{
+   const r=await collection(env,uid,home,{kind:'Pages'},fetcher);
+   for(const row of r.data?.items||[]){
+    const url=row.link,title=row.title?.rendered,key=url?.replace(/\/$/,'');
+    if(!url||!title||seen.has(key)||!/\b(?:contact|book|menu|service|shop|products|offers|events|courses|studio|property|properties|valuations|takeaway|appointments|reservations)\b/i.test(title+' '+new URL(url).pathname.replace(/[-_]/g,' ')))continue;
+    seen.add(key);links.push({label:title,url});if(links.length===8)break;
+   }
+  }catch{}
+  return result({site:{name,home,links,logo:!!logo,logoKind},...(logo?{data:toData(logo.bytes,logo.mime)}:{})});
+ }catch{return error('Could not verify this site’s public WordPress branding. Enter the details or upload your own artwork instead.',502);}
 }
 export async function websiteAction(env,uid,data,fetcher){
  const state=await loadState(env,uid),home=homeFor(env,state),action=data.get('action');

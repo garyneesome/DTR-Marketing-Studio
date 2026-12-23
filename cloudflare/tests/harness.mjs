@@ -57,6 +57,8 @@ export async function harness(){
   if(behavior.websiteRedirect)return new Response('',{status:302,headers:{Location:'https://unapproved.example.test/'}});
   if(behavior.websiteOversize)return new Response('x'.repeat(525000),{headers:{'Content-Type':'application/json'}});
   const path=u.searchParams.get('rest_route')||u.pathname;
+  if(path==='/wp-json/')return Response.json({name:behavior.brandWrongHome?'Other business':'Fixture website name',home:behavior.brandWrongHome?'https://unapproved.example.test/':u.origin+'/',site_logo:behavior.brandIconOnly?0:21,site_icon_url:u.origin+'/wp-content/uploads/site-icon.png',private_field:'never-return'});
+  if(path==='/wp-json/wp/v2/media/21')return Response.json({id:21,status:behavior.brandPrivate?'private':'inherit',media_type:'image',mime_type:'image/png',source_url:behavior.brandWrongImage?'https://unapproved.example.test/wp-content/uploads/logo.png':u.origin+'/wp-content/uploads/logo.png'});
   if(path.startsWith('/wp-content/uploads/'))return new Response(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aV/0AAAAASUVORK5CYII=','base64'),{headers:{'Content-Type':behavior.artworkBad?'image/svg+xml':'image/png'}});
   if(path.endsWith('/products')){
    const slug=u.searchParams.get('slug'),p=Number(slug?.match(/^fixture-(\d+)$/)?.[1]||u.searchParams.get('page')||1),name=slug&&!/^fixture-\d+$/.test(slug)?slug:'Fixture product page '+p;

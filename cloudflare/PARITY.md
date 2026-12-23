@@ -3,7 +3,7 @@
 
 Reference: WordPress business setup branch `feature/business-setup-wizard`,
 version 0.275.174, commit `a2abc61ff00f84e61a851bdfe9a4af2b00cb95e9`.
-Cloudflare reference: `feature/cloudflare-studio`, 0.47.0
+Cloudflare reference: `feature/cloudflare-studio`, 0.48.0
 (current development branch).
 
 **Conclusion: substantial functional parity, not a complete one-to-one port.**
@@ -13,11 +13,11 @@ not been deployed. Automated browser/Worker tests use test fixtures. Live
 delivery, physical phones, runtime limits, real provider accounts and WordPress
 companion installation still need real-world validation.
 
-| Area | WordPress 0.275.174 | Cloudflare 0.47.0 | Assessment |
+| Area | WordPress 0.275.174 | Cloudflare 0.48.0 | Assessment |
 |---|---|---|---|
 | Business wizard | 11 presets, separate Mike/DTR and independent studio, custom questions | Shared business model, tailored dropdowns/defaults, branding and guided screens | Core implemented |
 | Mobile/PWA | Large themed tiles, icon, splash, colours, cache, guided publishing | Shared interface, private business icons/splash, offline protection, temporary memory caching | Core implemented; physical phone tests outstanding |
-| Existing brand discovery | Reads local WordPress site identity/logo | Manual/custom artwork & starter designs, public site content lookup | Partial: automatic verified site logo/identity suggestion |
+| Existing brand discovery | Reads local WordPress site identity/logo | Public WordPress identity, eligible site logo/icon and promotion-page suggestions in wizard; manual artwork/starter alternatives | Core implemented; live website verification pending |
 | Social campaigns | Saved posts, reuse, channel-specific edits, publishing, previews and training | Shared model, manual copy/share, reviewed Buffer image/story/reel/video scheduling, duplicate protection | Core implemented; real mobile share/provider and reminder-only video scenarios need rehearsal |
 | Dex | Guided campaign ideas, weekly/monthly captions and preparation, outcome reports | Weekly/month-ahead review-only plans, tailored draft preparation, newsletter handoff, shop/social/email statistics | Functionally equivalent core, not identical legacy background UI |
 | AI writing | Configurable provider keys/model selectors, free-first/fallback | Workers AI, Gemini, Groq, local guidance, opt-in caps/fallback | Partial: admin environment setup rather than full in-app key/model configuration; models differ |
@@ -39,7 +39,7 @@ companion installation still need real-world validation.
 ## Remaining development priorities
 1. Independent website visit metrics.
 2. Website connection parity: guided native
-   footer/account integration via the optional WordPress companion; verified logo suggestion.
+   footer integration via the optional WordPress companion.
 3. In-app Pexels footage picker; optional FLUX.2/Pollinations with free-credit safety
    checks and guided provider configuration.
 4. Complete fresh-consent-aware data recovery and administrator-led deletion/retention.

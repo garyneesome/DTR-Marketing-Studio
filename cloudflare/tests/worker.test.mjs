@@ -1489,3 +1489,23 @@ test('private preference recovery is generic, rate limited, one-use, topic expli
  assert.equal((await recover(orig.email)).status,200);assert.equal(h.mailCalls.length,3);
  h.sqlite.close();
 });
+
+test('setup discovers exact allowlisted public WordPress branding before workspace save',async()=>{
+ const h=await harness(),a=await token('brand-owner');
+ h.env.STUDIO_PUBLIC_WEBSITE_HOSTS='cafe.example.test,gardencentre.example.test';
+ const post=(action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':a,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post('dtrms_session')).json()).data,scan=site=>post('dtrms_cloud_website_brand',{nonce:sa.nonce,site});
+ for(const url of ['http://cafe.example.test/','https://other.example.test/','https://cafe.example.test/my-account/','https://user:pass@cafe.example.test/'])assert.equal((await scan(url)).status,409);
+ assert.equal(h.websiteCalls.length,0);
+ const r=(await(await scan('https://cafe.example.test/shop/')).json()).data;
+ assert.equal(r.site.name,'Fixture website name');assert.equal(r.site.home,'https://cafe.example.test/');assert.equal(r.site.logo,true);assert.equal(r.site.logoKind,'site logo');assert.match(r.data,/^data:image\/png;base64,/);
+ assert.ok(r.site.links.some(x=>x.label==='Menu and services'));assert.doesNotMatch(JSON.stringify(r),/private_field|Private data|Account page|Protected/);
+ assert.equal(h.r2.size,0);assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM workspaces').get().n,0);
+ h.behavior.brandWrongHome=true;assert.equal((await scan('https://cafe.example.test/')).status,409);h.behavior.brandWrongHome=false;
+ h.behavior.brandWrongImage=true;const icon=(await(await scan('https://cafe.example.test/')).json()).data;assert.equal(icon.site.logoKind,'site icon');h.behavior.brandWrongImage=false;
+ h.behavior.brandPrivate=true;const fallback=(await(await scan('https://cafe.example.test/')).json()).data;assert.equal(fallback.site.logoKind,'site icon');h.behavior.brandPrivate=false;
+ h.behavior.artworkBad=true;const unavailable=(await(await scan('https://cafe.example.test/')).json()).data;assert.equal(unavailable.site.logo,false);assert.equal(unavailable.data,undefined);h.behavior.artworkBad=false;
+ h.behavior.websiteRedirect=true;assert.equal((await scan('https://cafe.example.test/')).status,502);h.behavior.websiteRedirect=false;
+ assert.ok(h.websiteCalls.every(x=>x.method==='GET'&&x.redirect==='error'&&new URL(x.url).hostname==='cafe.example.test'));
+ assert.equal(h.r2.size,0);h.sqlite.close();
+});

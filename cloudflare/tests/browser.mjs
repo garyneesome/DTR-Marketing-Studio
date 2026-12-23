@@ -867,6 +867,28 @@ try{
  await target.getByText('Welcome settings saved.',{exact:true}).waitFor();
  assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.equal(app.mailCalls.length,mailBeforeMonthly);
+ // Discover an existing identity during the initial setup of a fresh owner.
+ const brandContext=await browser.newContext({viewport:{width:320,height:720},extraHTTPHeaders:{'cf-access-jwt-assertion':await token('brand-browser-owner')}});
+ try{
+  const bp=await brandContext.newPage();bp.on('pageerror',e=>errors.push(e.message));await bp.goto(app.origin);
+  const wizard=bp.getByRole('dialog');await wizard.getByRole('heading',{name:'Choose your business'}).waitFor();
+  await wizard.locator('[data-action="launch-business:coffee"]').click();
+  await wizard.getByLabel('Brand name',{exact:true}).fill('Unchanged until selected');
+  await wizard.getByLabel('Main website or shop link').fill('https://gardencentre.example.test/');
+  await wizard.getByRole('button',{name:'Find my website branding',exact:true}).click();
+  await wizard.getByText('Fixture website name',{exact:true}).waitFor();
+  assert.equal(await wizard.getByLabel('Brand name',{exact:true}).inputValue(),'Unchanged until selected');
+  await wizard.getByRole('button',{name:'Use website name and homepage',exact:true}).click();
+  assert.equal(await wizard.getByLabel('Brand name',{exact:true}).inputValue(),'Fixture website name');
+  await wizard.getByRole('button',{name:'Continue to appearance',exact:true}).click();
+  await wizard.getByRole('heading',{name:'Choose your Studio appearance'}).waitFor();
+  assert.equal(await wizard.locator('select[name=logoMode]').inputValue(),'website');
+  await wizard.getByRole('button',{name:'Save & continue',exact:true}).click();
+  await wizard.getByRole('heading',{name:'How do you want to promote?'}).waitFor();
+  const saved=JSON.parse(app.sqlite.prepare("SELECT w.body FROM workspaces w JOIN studio_users u ON u.id=w.user_id WHERE u.subject='brand-browser-owner'").get().body);
+  assert.equal(saved.brand,'Fixture website name');assert.ok(saved.defaultLogoId);assert.equal(saved.sourceWebsite,'https://gardencentre.example.test/');
+  assert.equal(await bp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ }finally{await brandContext.close();}
  assert.deepEqual(errors,[]);
  console.log('Cloudflare mobile setup, encrypted Buffer discovery, real API saves, R2 artwork, Dex drafts, simulated image and Story scheduling, receipt persistence, reload and owner isolation passed.');
 }catch(error){console.error(error);throw error;}finally{await browser.close();await app.close();}
