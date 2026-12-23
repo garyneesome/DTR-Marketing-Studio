@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.275.151
+ * Version: 0.275.152
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -30,7 +30,7 @@ require_once __DIR__.'/includes/publishing.php';
 require_once __DIR__.'/includes/dex.php';
 require_once __DIR__.'/includes/dex-weekly.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.275.151';
+    const VERSION = '0.275.152';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('init',['DTRMS_Newsletter','init']);
@@ -58,6 +58,7 @@ final class DTR_Marketing_Studio {
             'shop_products'=>[__CLASS__,'shop_products'],
             'public_shop_products'=>['DTRMS_Shop','public_products'],
             'shop_product_review'=>['DTRMS_Shop','review'],
+            'shop_performance_report'=>['DTRMS_Shop','performance_report'],
             'session'=>[__CLASS__,'session'],
             'launch_status'=>[__CLASS__,'launch_status'],
             'launch_website_logo'=>['DTRMS_Website_Brand','logo'],
@@ -135,7 +136,7 @@ final class DTR_Marketing_Studio {
 
     private static function configuration($front=false) {
         $state=get_user_meta(get_current_user_id(),self::META,true);
-        return ['launchWizard'=>true,'websiteBrand'=>DTRMS_Website_Brand::details(),'siteHome'=>function_exists('home_url')?home_url('/'):'','dexWeekly'=>DTRMS_Dex_Weekly::read(get_current_user_id()),'background'=>DTRMS_Dex::read(get_current_user_id()),'mailDesk'=>DTRMS_Newsletter::url(),'ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('dtrms_save'),'state'=>is_array($state)?$state:null,'name'=>wp_get_current_user()->display_name,'publicShopOrigin'=>DTRMS_Shop::PUBLIC_SHOP,'publicShopImage'=>add_query_arg(['action'=>'dtrms_public_shop_image','_wpnonce'=>wp_create_nonce('dtrms_public_shop_image')],admin_url('admin-post.php')),'nativeShop'=>function_exists('wc_get_products')&&current_user_can('edit_products'),'stockReady'=>(bool)DTRMS_Stock::ready(),'aiReady'=>DTRMS_Assistant::ready(),'providers'=>DTRMS_Providers::status(),'version'=>self::VERSION,'releaseCheck'=>true,'front'=>$front,'installIcon'=>$front&&DTRMS_Access::can_configure()?DTRMS_PWA::appearance($state['studioTheme']['accent']??null):null,'canConfigure'=>DTRMS_Access::can_configure(),'siteUrl'=>home_url('/'),'studioUrl'=>self::studio_url(),'sessionUser'=>get_current_user_id(),'loginUrl'=>DTRMS_Login::url(),'pwaWorker'=>$front?self::pwa_worker_url():'','pwaIcon'=>DTRMS_PWA::endpoint('icon-192'),'publicAppMark'=>$front?DTRMS_PWA::public_mark($state['studioTheme']['accent']??null):'','logoutUrl'=>wp_specialchars_decode(wp_logout_url(self::studio_url()),ENT_QUOTES)];
+        return ['launchWizard'=>true,'websiteBrand'=>DTRMS_Website_Brand::details(),'siteHome'=>function_exists('home_url')?home_url('/'):'','dexWeekly'=>DTRMS_Dex_Weekly::read(get_current_user_id()),'background'=>DTRMS_Dex::read(get_current_user_id()),'mailDesk'=>DTRMS_Newsletter::url(),'ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('dtrms_save'),'state'=>is_array($state)?$state:null,'name'=>wp_get_current_user()->display_name,'publicShopOrigin'=>DTRMS_Shop::PUBLIC_SHOP,'publicShopImage'=>add_query_arg(['action'=>'dtrms_public_shop_image','_wpnonce'=>wp_create_nonce('dtrms_public_shop_image')],admin_url('admin-post.php')),'nativeShop'=>function_exists('wc_get_products')&&current_user_can('edit_products'),'shopReports'=>DTRMS_Shop::report_access(),'stockReady'=>(bool)DTRMS_Stock::ready(),'aiReady'=>DTRMS_Assistant::ready(),'providers'=>DTRMS_Providers::status(),'version'=>self::VERSION,'releaseCheck'=>true,'front'=>$front,'installIcon'=>$front&&DTRMS_Access::can_configure()?DTRMS_PWA::appearance($state['studioTheme']['accent']??null):null,'canConfigure'=>DTRMS_Access::can_configure(),'siteUrl'=>home_url('/'),'studioUrl'=>self::studio_url(),'sessionUser'=>get_current_user_id(),'loginUrl'=>DTRMS_Login::url(),'pwaWorker'=>$front?self::pwa_worker_url():'','pwaIcon'=>DTRMS_PWA::endpoint('icon-192'),'publicAppMark'=>$front?DTRMS_PWA::public_mark($state['studioTheme']['accent']??null):'','logoutUrl'=>wp_specialchars_decode(wp_logout_url(self::studio_url()),ENT_QUOTES)];
     }
     public static function front_request($wp) {
         self::pwa_request($wp);

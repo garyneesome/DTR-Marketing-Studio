@@ -135,6 +135,49 @@ final class DTRMS_Shop {
         header('Content-Type: '.$image[0]);
         echo $image[1];exit;
     }
+    // The existing WooCommerce reporting permission is required; the Studio
+    // Manager role alone does not grant access to shop order statistics.
+    public static function report_access() {
+        return function_exists('wc_get_orders')&&DTRMS_Access::allowed()&&current_user_can('view_woocommerce_reports');
+    }
+    private static function paid_count($start,$end_exclusive) {
+        try {
+            // Request a single order ID only so WooCommerce exposes the total.
+            // The supported CRUD query works with HPOS and legacy storage.
+            $result=wc_get_orders([
+                'type'=>'shop_order','status'=>['wc-processing','wc-completed'],
+                'date_paid'=>$start->getTimestamp().'...'.($end_exclusive->getTimestamp()-1),
+                'return'=>'ids','limit'=>1,'paginate'=>true,'orderby'=>'ID','order'=>'DESC'
+            ]);
+            $total=is_object($result)?($result->total??null):null;
+            if(!(is_int($total)||is_string($total)&&preg_match('/^[0-9]+$/D',$total))||$total<0||$total>1000000000)return null;
+            return (int)$total;
+        }catch(Throwable $ex){return null;}
+    }
+    public static function payment_summary($days,$now) {
+        if(!in_array($days,[7,30],true)||!($now instanceof DateTimeImmutable))return null;
+        // Compare equal numbers of complete calendar days in the store's zone,
+        // not partial today's activity, and handle daylight-saving boundaries.
+        $end=$now->setTime(0,0,0);$from=$end->modify('-'.$days.' days');$before=$from->modify('-'.$days.' days');
+        $current=self::paid_count($from,$end);$previous=self::paid_count($before,$from);
+        if($current===null||$previous===null)return null;
+        return ['days'=>$days,'from'=>$from->format('Y-m-d'),'to'=>$end->modify('-1 day')->format('Y-m-d'),
+            'previousFrom'=>$before->format('Y-m-d'),'previousTo'=>$from->modify('-1 day')->format('Y-m-d'),
+            'paidOrders'=>$current,'previousPaidOrders'=>$previous,'timezone'=>$now->getTimezone()->getName(),'checkedAt'=>$now->format(DATE_ATOM)];
+    }
+    public static function performance_report() {
+        DTRMS_Access::guard_ajax(false);
+        check_ajax_referer('dtrms_save','nonce');
+        nocache_headers();
+        if(!self::report_access()||!DTRMS_Business_Scope::native_shop(get_current_user_id(),true))wp_send_json_error(['message'=>'This workspace does not have access to the local shop reports.'],403);
+        $days=$_POST['days']??'7';
+        if(!is_string($days)||!in_array($days,['7','30'],true))wp_send_json_error(['message'=>'Choose seven or thirty complete days.'],400);
+        $summary=self::payment_summary((int)$days,current_datetime());
+        if(!$summary)wp_send_json_error(['message'=>'WooCommerce could not confirm the order counts. No figures have been assumed.'],503);
+        // Return aggregates only: never order IDs, addresses, customer data,
+        // order values, or a claim that a campaign caused these orders.
+        wp_send_json_success($summary);
+    }
     public static function review() {
         check_ajax_referer('dtrms_save','nonce');
         nocache_headers();header('Cache-Control: private, no-store, max-age=0',true);

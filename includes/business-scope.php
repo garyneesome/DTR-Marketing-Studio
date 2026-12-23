@@ -77,9 +77,9 @@ final class DTRMS_Business_Scope {
         if(!preg_match('~^/(?:[a-zA-Z0-9_-]+/?)*$~D',$path))return '';
         return 'https://'.strtolower($p['host']).rtrim($path,'/').'/';
     }
-    public static function native_shop($uid){
+    public static function native_shop($uid,$require_scope=false){
         $state=self::state($uid);
-        if(!self::profile($state))return true; // retain legacy single-site Studio
+        if(!self::profile($state)&&!$require_scope)return true; // retain legacy catalogue workflow, require explicit scope for reports
         $home=self::canonical(home_url('/'));
         $source=self::canonical(!empty($state['sourceWebsite'])?$state['sourceWebsite']:($state['defaultPromotionUrl']??''));
         if(!$home||!$source||strpos($source,$home)!==0)return false;

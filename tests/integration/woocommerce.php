@@ -226,3 +226,42 @@ $update('POST', false);
 $processed();
 dtrms_wc_check(count($mail) === 1 && $row()->status === 'pending', 'Retries must not duplicate confirmation or silently alter a subscription.');
 WP_CLI::success('Checkout Blocks: optional order checkbox, explicit opt-in, and one intercepted double opt-in confirmation passed.');
+
+// Verify the actual WooCommerce paid-date query in HPOS. Whole-shop totals
+// are returned separately from campaign reports, with no customer/order rows.
+$previousWorkspace=get_user_meta($operator,DTR_Marketing_Studio::META,true);
+$fixtureOrders=[];
+try{
+    update_user_meta($operator,DTR_Marketing_Studio::META,['businessProfile'=>['id'=>'online'],'brand'=>'CI shop','sourceWebsite'=>home_url('/')]);
+    dtrms_wc_check(DTRMS_Shop::report_access()&&DTRMS_Business_Scope::native_shop($operator,true),'Authorised local WooCommerce reporting denied');
+    $now=current_datetime();
+    $baseline=DTRMS_Shop::payment_summary(7,$now);
+    dtrms_wc_check(is_array($baseline),'Actual WooCommerce order count query failed');
+    foreach([[-2,'processing'],[-3,'completed'],[-10,'completed'],[-2,'pending'],[-2,'refunded'],[0,'completed']] as [$offset,$status]){
+        $fixture=wc_create_order();$fixtureOrders[]=$fixture;
+        $fixture->set_date_created($now->modify('-20 days')->getTimestamp());
+        $fixture->set_status($status);
+        $fixture->set_date_paid($now->modify($offset.' days')->setTime(12,0,0)->getTimestamp());
+        $fixture->save();
+    }
+    $fresh=DTRMS_Shop::payment_summary(7,$now);
+    dtrms_wc_check($fresh['paidOrders']===$baseline['paidOrders']+2&&$fresh['previousPaidOrders']===$baseline['previousPaidOrders']+1,'Actual paid-date or current status filtering incorrect');
+    dtrms_wc_check(array_keys($fresh)===['days','from','to','previousFrom','previousTo','paidOrders','previousPaidOrders','timezone','checkedAt'],'Unexpected private fields in aggregate output');
+    update_user_meta($operator,DTR_Marketing_Studio::META,['businessProfile'=>['id'=>'online'],'brand'=>'Foreign shop','sourceWebsite'=>'https://different-store.test/']);
+    dtrms_wc_check(!DTRMS_Business_Scope::native_shop($operator,true),'External business could read local shop reports');
+    update_user_meta($operator,DTR_Marketing_Studio::META,[]);
+    dtrms_wc_check(!DTRMS_Business_Scope::native_shop($operator,true),'Unconfigured legacy workspace could read local shop reports');
+    $manager=wp_insert_user(['user_login'=>'ci-report-manager-'.wp_rand(10000,99999),'user_pass'=>wp_generate_password(),'role'=>DTRMS_Access::ROLE]);
+    dtrms_wc_check(!is_wp_error($manager),'Could not create least-privilege reporting fixture');
+    wp_set_current_user($manager);
+    dtrms_wc_check(!DTRMS_Shop::report_access(),'Studio Manager inherited WooCommerce report access');
+    $user=get_user_by('id',$manager);$user->add_cap('view_woocommerce_reports');
+    wp_set_current_user(0);wp_set_current_user($manager);
+    dtrms_wc_check(DTRMS_Shop::report_access(),'Explicit WooCommerce report permission not accepted');
+    wp_set_current_user($operator);if(!function_exists('wp_delete_user'))require_once ABSPATH.'wp-admin/includes/user.php';wp_delete_user($manager);
+}finally{
+    wp_set_current_user($operator);
+    foreach($fixtureOrders as $fixture)$fixture->delete(true);
+    update_user_meta($operator,DTR_Marketing_Studio::META,wp_slash($previousWorkspace));
+}
+WP_CLI::success('WooCommerce shop-wide payment summaries: HPOS actual counts, equal dates, excluded statuses, scope and report permission passed.');

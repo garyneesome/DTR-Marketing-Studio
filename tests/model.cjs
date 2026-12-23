@@ -1338,3 +1338,13 @@ console.log('Nonstandard page titles, public custom content, privacy exclusion a
  assert.equal(M.businessMarketingFocus({name:'Legacy music'}),null);
 }
 console.log('Ten sector-specific free-first plans, exact spending ceilings and DTR compatibility passed');
+
+{
+ const row={days:7,from:'2026-10-21',to:'2026-10-27',previousFrom:'2026-10-14',previousTo:'2026-10-20',paidOrders:9,previousPaidOrders:4,timezone:'Europe/London',checkedAt:'2026-10-28T17:25:00+00:00'};
+ assert.equal(M.shopPerformanceSummary(row,7).difference,5);
+ assert.match(M.shopPerformanceSummary(row,7).detail,/5 more paid orders/);
+ assert.match(M.shopPerformanceSummary({...row,paidOrders:0},7).detail,/4 fewer/);
+ assert.equal(M.shopPerformanceSummary({...row,paidOrders:0,previousPaidOrders:0},7).difference,0);
+ for(const invalid of [{paidOrders:null},{paidOrders:'9'},{previousPaidOrders:-1},{previousTo:'2026-10-19'},{to:'2026-10-26'},{checkedAt:'bad'},{days:30}])assert.equal(M.shopPerformanceSummary({...row,...invalid},7),null);
+}
+console.log('Shop-wide order totals, equal periods, zero and unknown validation passed');

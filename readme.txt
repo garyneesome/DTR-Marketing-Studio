@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.151
+Stable tag: 0.275.152
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.152: Read aggregate WooCommerce paid Processing/Completed order counts for seven or thirty complete days, compared with the previous equivalent window. Require existing WooCommerce reporting permission and the selected local website. No customer data, campaign attribution or result overwrites.
 0.275.151: Ten alternative business types receive free-first marketing actions, relevant outcome guidance and illustrative budget ceilings. Review and explicitly save a campaign budget and plan; no paid ads or sending. Original DTR and legacy music guidance unchanged.
 0.275.150: Manual weekly and monthly planning discovers relevant local website opportunities alongside existing promotions. Confirm real details and dates, recheck selected sources at saving, avoid duplicate plan cards, and return to the plan. No automatic website-derived drafts or external sends.
 0.275.149: Discover nonstandard page titles, public posts and public custom content such as property listings and event pages during an explicit local website scan. Exclude restricted/private ancestors, customer-record types and non-marketing utility pages; balance page and product suggestions; secure endpoint access regression included.
