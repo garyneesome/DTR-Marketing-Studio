@@ -450,6 +450,11 @@ try{
  app.env.STUDIO_ENABLE_CHECKOUT_SIGNUP='yes';
  const callsBeforePair=app.mailCalls.length;
  await page.goto(app.origin+'/mail');
+ await page.getByRole('button',{name:/^Website signup/}).click();
+ await page.getByRole('heading',{name:'Connect your website',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Copy signup link',exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.getByRole('button',{name:'Email home',exact:true}).click();
  await page.getByRole('button',{name:/Checkout signup/}).click();
  await page.getByRole('button',{name:'Generate pairing code',exact:true}).waitFor();
  page.once('dialog',d=>d.accept());

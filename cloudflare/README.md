@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.52.0
+# DTR Marketing Studio — Cloudflare preview 0.53.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -367,3 +367,7 @@ Installation administrators may set STUDIO_ALLOW_OWNER_AI_KEYS=yes and the desir
 
 ### Optional website response counts (companion 0.9.0)
 After reviewing the site's privacy and caching setup, enable **Count tagged public campaign page requests** in WordPress → Settings → Studio newsletter. Open a social campaign order report or a tagged sent newsletter's Shop orders screen, then choose **Check website visits**. The existing read-only shop key must have reporting permission. Collection and order attribution are independently enabled. No recipient IDs, cookies, IPs or individual request records are stored by this feature; it records only day, exact campaign tag, channel and count. Logged-in, checkout, cart, account, preview, feed and search pages are excluded. Cached pages may bypass WordPress; reloads and automated scanners may count. These are observed requests, not unique visitors. Daily cardinality and count caps protect the site; scheduled cleanup removes counts older than 60 days. Incomplete collection periods show unknown, not zero. No live shop has been tested.
+
+
+### Guided website signup (companion 0.10.0)
+Open Email marketing → Website signup. Copy the exact business signup link, install the optional WordPress companion, save and confirm the link. Settings → Studio newsletter detects Elementor Theme Builder and inspects up to 20 editable published footer candidates for an existing Studio shortcode or a possible newsletter form. Choose automatic placement immediately after an Elementor-rendered footer, standard WordPress footer placement, or manual shortcode placement. No template data is modified. Conditional footers and theme compatibility must be previewed on actual desktop and mobile pages; use manual placement if the theme does not fire the Elementor footer hook. The read-only template inventory is local to the WordPress admin. No live Elementor installation was tested.

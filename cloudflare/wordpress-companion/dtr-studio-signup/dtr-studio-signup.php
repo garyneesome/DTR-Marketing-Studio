@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Studio Newsletter Signup
  * Description: Connect the Cloudflare Marketing Studio newsletter form to a WordPress website and WooCommerce order confirmation, with optional confirmed checkout consent.
- * Version: 0.9.0
+ * Version: 0.10.0
  * Requires PHP: 7.4
  * Requires at least: 6.4
  * Text Domain: dtr-studio-signup
@@ -35,6 +35,7 @@ final class DTR_Cloud_Signup {
         add_action('woocommerce_thankyou', array(__CLASS__, 'thankyou'), 30);
         add_action('woocommerce_account_dashboard', array(__CLASS__, 'account_preferences'));
         add_action('wp_footer', array(__CLASS__, 'footer'), 5);
+        add_action('elementor/theme/after_do_footer', array(__CLASS__, 'elementor_footer'), 10);
         add_action('before_woocommerce_init', array(__CLASS__, 'compatibility'));
     }
 
@@ -63,6 +64,7 @@ final class DTR_Cloud_Signup {
             'label' => sanitize_text_field($v['label'] ?? 'Join our newsletter'),
             'checkout' => !empty($v['checkout']),
             'footer' => !empty($v['footer']),
+            'elementor_footer' => !empty($v['elementor_footer']),
             'confirmed' => !empty($v['confirmed']),
             'reports' => !empty($v['reports']),
             'visits' => !empty($v['visits']),
@@ -96,7 +98,8 @@ final class DTR_Cloud_Signup {
         return array(
             'link' => $link, 'label' => $label !== '' ? wp_html_excerpt($label, 100, '') : 'Join our newsletter',
             'checkout' => $confirmed && ($input['checkout'] ?? '') === '1',
-            'footer' => $confirmed && ($input['footer'] ?? '') === '1',
+            'footer' => $confirmed && (($input['footer_mode'] ?? '') === 'standard' || !isset($input['footer_mode']) && ($input['footer'] ?? '') === '1'),
+            'elementor_footer' => $confirmed && ($input['footer_mode'] ?? '') === 'elementor' && self::elementor_available(),
             'confirmed' => $confirmed,
             'reports' => ($input['reports'] ?? '') === '1',
             'visits' => ($input['visits'] ?? '') === '1',
@@ -112,11 +115,48 @@ final class DTR_Cloud_Signup {
     public static function menu() {
         add_options_page('Studio newsletter signup', 'Studio newsletter', 'manage_options', self::PAGE, array(__CLASS__, 'screen'));
     }
+    public static function elementor_available() {
+        return function_exists('elementor_theme_do_location') && post_type_exists('elementor_library');
+    }
+
+    // Limit inspection to editable, published footer templates. A template is
+    // a candidate, not proof that its display conditions match every page.
+    public static function inspect_footer_data($data) {
+        if (!is_string($data) || strlen($data)>1000000) return array('studio'=>false,'newsletter'=>false,'inspected'=>false);
+        $decoded=json_decode($data,true,64);
+        if (!is_array($decoded)) return array('studio'=>false,'newsletter'=>false,'inspected'=>false);
+        $studio=false;$newsletter=false;$count=0;$stack=$decoded;
+        while ($stack && $count<2000) {
+            $node=array_pop($stack);$count++;
+            if (!is_array($node)) continue;
+            if (is_string($node['settings']['shortcode']??null) && preg_match('/\[dtr_cloud_newsletter(?:\s[^\]]*)?\]/i',$node['settings']['shortcode'])) $studio=true;
+            if (($node['widgetType']??'')==='form') {
+                $settings=$node['settings']??array();
+                foreach (array('form_name','button_text','form_id') as $key) if (is_string($settings[$key]??null) && preg_match('/newsletter|subscribe|mailing list/i',$settings[$key])) $newsletter=true;
+            }
+            if (is_array($node['elements']??null)) foreach ($node['elements'] as $child) {$stack[]=$child;if (count($stack)>2000)return array('studio'=>$studio,'newsletter'=>$newsletter,'inspected'=>false);}
+        }
+        return array('studio'=>$studio,'newsletter'=>$newsletter,'inspected'=>!$stack);
+    }
+    public static function footer_candidates() {
+        if (!self::elementor_available() || !current_user_can('manage_options')) return array();
+        $ids=get_posts(array('post_type'=>'elementor_library','post_status'=>'publish','posts_per_page'=>20,'fields'=>'ids','no_found_rows'=>true,'meta_key'=>'_elementor_template_type','meta_value'=>'footer','orderby'=>'ID','order'=>'DESC'));
+        $rows=array();
+        foreach ($ids as $id) {
+            if (!current_user_can('edit_post',$id)) continue;
+            $info=self::inspect_footer_data(get_post_meta($id,'_elementor_data',true));
+            $rows[]=array_merge($info,array('id'=>(int)$id,'title'=>get_the_title($id)));
+        }
+        return $rows;
+    }
+
     public static function screen() {
         if (!current_user_can('manage_options')) return;
         $v = self::settings();
         $checkout = function_exists('wc_get_page_id') ? (int) wc_get_page_id('checkout') : 0;
         $checkout_title = $checkout > 0 ? get_the_title($checkout) : '';
+        $elementor=self::elementor_available();$footers=self::footer_candidates();
+        $review_footer=empty($footers);foreach($footers as $item) if (!$item['inspected']||$item['studio']||$item['newsletter']) $review_footer=true;
         ?>
         <div class="wrap"><h1>Connect your newsletter</h1>
         <p>Start with the signup link. Direct checkout signup is optional and sends only the consenting customer’s email address to the paired Studio.</p>
@@ -131,8 +171,18 @@ final class DTR_Cloud_Signup {
         <h2>2. Choose where customers see it</h2>
         <p><?php echo $checkout_title ? 'WooCommerce checkout detected: <strong>' . esc_html($checkout_title) . '</strong>.' : 'No WooCommerce checkout page detected. Use the website options instead.'; ?></p>
         <p><label><input type="checkbox" name="<?php echo esc_attr(self::OPTION); ?>[checkout]" value="1" <?php checked($v['checkout']); ?>> Invite customers to sign up after placing a successful WooCommerce order</label></p>
-        <p><label><input type="checkbox" name="<?php echo esc_attr(self::OPTION); ?>[footer]" value="1" <?php checked($v['footer']); ?>> Show a small newsletter invitation at the bottom of public pages (skip checkout)</label></p>
-        <p>For a designed Elementor footer, leave automatic footer off and place <code>[dtr_cloud_newsletter]</code> in a Shortcode widget instead. No existing templates are modified.</p>
+        <fieldset style="background:#fff;border:1px solid #c3c4c7;padding:16px;max-width:720px"><legend><strong>Website footer setup</strong></legend>
+        <?php if ($elementor) : ?>
+        <p><strong>Elementor Theme Builder detected.</strong> <?php echo count($footers) ? esc_html(count($footers).' editable published footer template(s) found.') : 'No editable published footer template was found. Check Theme Builder display conditions.'; ?></p>
+        <?php if ($footers) : ?><ul><?php foreach ($footers as $item) : ?>
+        <li><strong><?php echo esc_html($item['title'] ?: 'Untitled footer'); ?></strong> · <?php echo !$item['inspected'] ? 'Review manually' : ($item['studio'] ? 'Studio shortcode found' : ($item['newsletter'] ? 'Possible existing newsletter form — review first' : 'No Studio shortcode detected')); ?> <a href="<?php echo esc_url(admin_url('post.php?post='.$item['id'].'&action=elementor')); ?>">Open in Elementor</a></li>
+        <?php endforeach; ?></ul><?php endif; ?>
+        <p><strong>Suggested option:</strong> <?php echo $review_footer ? 'Manual placement. Review the possible existing signup or the template conditions first.' : 'Automatic Elementor footer placement. Preview the result before going live.'; ?></p><p>Templates may have different display conditions. Review the actual website footer before enabling an automatic invitation.</p>
+        <p><label><input type="radio" name="<?php echo esc_attr(self::OPTION); ?>[footer_mode]" value="elementor" <?php checked($v['elementor_footer']); ?>> Automatically show the invitation immediately after an Elementor-rendered footer (no template edits)</label></p>
+        <?php else : ?><p>Elementor Theme Builder was not detected. Use the standard website footer or manual shortcode.</p><?php endif; ?>
+        <p><label><input type="radio" name="<?php echo esc_attr(self::OPTION); ?>[footer_mode]" value="standard" <?php checked($v['footer']&&!$v['elementor_footer']); ?>> Show a small invitation at the bottom of public pages</label></p>
+        <p><label><input type="radio" name="<?php echo esc_attr(self::OPTION); ?>[footer_mode]" value="manual" <?php checked(!$v['footer']&&!$v['elementor_footer'] || !$elementor&&$v['elementor_footer']); ?>> Manual placement / no automatic invitation</label></p>
+        <p>For a designed footer, choose manual placement and paste <code>[dtr_cloud_newsletter]</code> into an Elementor Shortcode widget. Existing templates are never edited automatically. The same Studio invitation is shown only once per page where possible. Preview desktop and mobile pages, then disable the option if the layout does not fit.</p></fieldset>
         <p><label><input type="checkbox" name="<?php echo esc_attr(self::OPTION); ?>[preferences]" value="1" <?php checked($v['preferences']); ?>> Offer customers a Manage email preferences link in My Account and in the newsletter invitation.</label></p>
         <p>For Elementor use <code>[dtr_cloud_preferences]</code> separately if you prefer. No customer email is sent to Studio until the customer enters it and asks for a private link.</p>
         <h2>3. Optional direct checkout signup</h2>
@@ -448,8 +498,12 @@ final class DTR_Cloud_Signup {
         // No customer details are read, and no order data is passed to Studio.
         echo self::once();
     }
+    public static function elementor_footer() {
+        if (!self::settings()['elementor_footer'] || !self::elementor_available() || is_admin() || is_feed() || is_404() || is_preview() || (function_exists('is_checkout') && is_checkout()) || (function_exists('is_order_received_page') && is_order_received_page())) return;
+        echo self::once();
+    }
     public static function footer() {
-        if (!self::settings()['footer'] || is_admin() || is_feed() || is_404() || (function_exists('is_checkout') && is_checkout()) || (function_exists('is_order_received_page') && is_order_received_page())) return;
+        if (!self::settings()['footer'] || self::settings()['elementor_footer'] || is_admin() || is_feed() || is_404() || (function_exists('is_checkout') && is_checkout()) || (function_exists('is_order_received_page') && is_order_received_page())) return;
         echo self::once();
     }
 }

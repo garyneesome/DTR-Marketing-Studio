@@ -20,7 +20,12 @@ function is_checkout() { return $GLOBALS['checkout']; }
 function is_order_received_page() { return $GLOBALS['received']; }
 function is_ssl() { return true; }
 function is_user_logged_in() { return $GLOBALS['logged_in'] ?? false; }
-function current_user_can($cap) { return $cap==='view_woocommerce_reports' && ($GLOBALS['can_report'] ?? false); }
+function current_user_can($cap,...$args) { return $cap==='view_woocommerce_reports' ? ($GLOBALS['can_report'] ?? false) : ($cap==='manage_options' ? ($GLOBALS['manage_options']??false) : ($cap==='edit_post' && ($args[0]??0)===101)); }
+function elementor_theme_do_location($name){return true;}
+function post_type_exists($name){return $name==='elementor_library' && ($GLOBALS['elementor_active']??false);}
+function get_posts($args){$GLOBALS['footer_query']=$args;return array(101,102);}
+function get_post_meta($id,$key,$single){return json_encode(array(array('elements'=>array(array('widgetType'=>'shortcode','settings'=>array('shortcode'=>'[dtr_cloud_newsletter]'))))));}
+function get_the_title($id){return 'Fixture footer';}
 function current_datetime() { return new DateTimeImmutable('2026-12-23 15:00:00',new DateTimeZone('Europe/London')); }
 function wc_get_orders($args) { $GLOBALS['query_args'][]=$args; return (object)array('total'=>2,'orders'=>array(1234)); }
 class WooFeatures { static function feature_is_enabled($name) { return $name==='order_attribution'; } }
@@ -146,4 +151,22 @@ $logged_in=false;$_SERVER['REQUEST_METHOD']='GET';$_GET=array('utm_campaign'=>$t
 $wpdb->queries=array();DTR_Cloud_Signup::record_visit();
 check(count($wpdb->queries)===1&&strpos(json_encode($wpdb->queries),'private@example.test')===false&&strpos(json_encode($wpdb->queries),'ON DUPLICATE KEY UPDATE')!==false,'aggregate only, atomic increment');
 $settings['visits']=false;DTR_Cloud_Signup::record_visit();check(count($wpdb->queries)===1,'disabled collection');
+$elementor_active=true;$manage_options=true;$logged_in=true;
+$footers=DTR_Cloud_Signup::footer_candidates();
+check(count($footers)===1&&$footers[0]['id']===101&&$footers[0]['studio']&&$footer_query['post_status']==='publish'&&$footer_query['meta_value']==='footer','only editable published footer detected');
+check(DTR_Cloud_Signup::inspect_footer_data(json_encode(array(array('widgetType'=>'form','settings'=>array('form_name'=>'Newsletter signup')))))['newsletter'],'detect possible existing signup');
+check(!DTR_Cloud_Signup::inspect_footer_data('{broken')['inspected'],'invalid template never claimed inspected');
+$settings=DTR_Cloud_Signup::sanitize($input);
+$settings=DTR_Cloud_Signup::sanitize(array_merge($input,array('footer_mode'=>'elementor')));
+check($settings['elementor_footer']&&!$settings['footer'],'exclusive automatic placement');
+reset_view();check(render('footer')==='','standard hook disabled in elementor mode');
+check(strpos(render('elementor_footer'),$link)!==false&&render('elementor_footer')==='','automatic invitation on rendered Elementor footer once');
+reset_view();check(strpos(DTR_Cloud_Signup::shortcode_html(),$link)!==false&&render('elementor_footer')==='','existing shortcode suppresses automatic invitation');
+reset_view();$checkout=true;check(render('elementor_footer')==='','exclude checkout');$checkout=false;
+$settings=DTR_Cloud_Signup::sanitize(array_merge($input,array('footer_mode'=>'manual')));
+reset_view();check(render('elementor_footer')===''&&render('footer')==='','manual mode disables automated placement');
+$elementor_active=false;$settings=DTR_Cloud_Signup::sanitize(array_merge($input,array('footer_mode'=>'elementor')));
+check(!$settings['elementor_footer'],'unavailable Elementor cannot enable placement');
+$manage_options=false;
+check(DTR_Cloud_Signup::footer_candidates()===array(),'no template inventory without admin permission');
 echo "WordPress companion contract fixtures passed.\n";

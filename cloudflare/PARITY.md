@@ -3,7 +3,7 @@
 
 Reference: WordPress business setup branch `feature/business-setup-wizard`,
 version 0.275.174, commit `a2abc61ff00f84e61a851bdfe9a4af2b00cb95e9`.
-Cloudflare reference: `feature/cloudflare-studio`, 0.52.0
+Cloudflare reference: `feature/cloudflare-studio`, 0.53.0
 (current development branch).
 
 **Conclusion: substantial functional parity, not a complete one-to-one port.**
@@ -13,7 +13,7 @@ not been deployed. Automated browser/Worker tests use test fixtures. Live
 delivery, physical phones, runtime limits, real provider accounts and WordPress
 companion installation still need real-world validation.
 
-| Area | WordPress 0.275.174 | Cloudflare 0.52.0 | Assessment |
+| Area | WordPress 0.275.174 | Cloudflare 0.53.0 | Assessment |
 |---|---|---|---|
 | Business wizard | 11 presets, separate Mike/DTR and independent studio, custom questions | Shared business model, tailored dropdowns/defaults, branding and guided screens | Core implemented |
 | Mobile/PWA | Large themed tiles, icon, splash, colours, cache, guided publishing | Shared interface, private business icons/splash, offline protection, temporary memory caching | Core implemented; physical phone tests outstanding |
@@ -28,7 +28,7 @@ companion installation still need real-world validation.
 | Social attribution | Campaign tracking links, Woo attributed orders; weekly comparison | Social tagged URLs, authenticated companion aggregate counts and background reports | Core implemented; real attribution installation needs test |
 | Email editor | Guided drafts, social reuse/art, product emails, roundups, interests | Guided editor, product cards, monthly and personalised newsletters, images above/below, private drafts | Core implemented |
 | Email sending | WordPress wp_mail/FluentSMTP, hourly/day limits, tests and queue | Resend + Forward Email option, scoped encryption, private tests, consent queue, suppression, bounded daily attempts | Partial: native WP mail/hours replaced by provider API; Forward Email real domain/webhook approval outstanding |
-| Email signup | Native forms, classic/block checkout opt-in, footer/popup, account preferences | Public double opt-in by interest; companion classic/block checkout opt-in, thank-you invitation, footer and Elementor shortcode | Partial: My Account/shortcode preference recovery implemented; popup/automated Elementor footer integration absent; actual checkout tests pending |
+| Email signup | Native forms, classic/block checkout opt-in, footer/popup, account preferences | Public double opt-in by interest; companion classic/block checkout opt-in, thank-you invitation, footer and Elementor shortcode | Partial: My Account/shortcode preference recovery implemented; guided Elementor footer inspection, manual editor links and optional automatic post-footer placement implemented; popup absent; actual checkout tests pending |
 | Welcome automation | Editable business-specific welcome email automatically after confirmation | Editable reviewed welcome after new confirmed signup, scoped queue, receipt, opt-out and provider limits | Core implemented; real email test outstanding |
 | Consent, unsubscribes | Local records, unsubscribe/preferences recovery, exports | Isolated lists, suppression, unsubscribe and interests, private consent export and legacy reconciliation | Partial: self-requested preferences recovery implemented; old WordPress links require manual reconciliation |
 | Email results | Mailer acceptance, failed/skipped, opt-in image loads and visits, Woo attributed sales | Resend signed delivery/open/click/bounce/complaint events; Forward Email signed bounce only; historical aggregate import | Partial: email-tagged Woo paid orders implemented; optional companion aggregate tagged page requests, distinct from provider events; caching and scanners limit accuracy |
@@ -38,8 +38,7 @@ companion installation still need real-world validation.
 
 ## Remaining development priorities
 1. Validate the optional aggregate website request counts on an actual WordPress shop and its caching setup.
-2. Website connection parity: guided native
-   footer integration via the optional WordPress companion.
+2. Rehearse guided Elementor footer placement on a staging website and consider optional popup parity.
 3. Guided personal discovery/artwork provider configuration (optional).
 4. Complete fresh-consent-aware data recovery and administrator-led deletion/retention.
 5. Test a dedicated private Cloudflare installation, two identities, mobile
