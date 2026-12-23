@@ -26,7 +26,7 @@ import {websiteAction,websiteHosts,websiteHome,websiteImage,websiteBrandAction} 
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
 import {pilotSafe,pilotHost} from './pilot.mjs';
 import {pilotReadiness,pilotReadinessPage} from './pilot-readiness.mjs';
-export const VERSION='cloud-0.54.0';
+export const VERSION='cloud-0.55.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -126,7 +126,7 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFe
  if(typeof action==='string'&&action.startsWith('mail_')){const r=await mailAction(env,uid,data,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('woo_')){const r=await wooAction(env,uid,data,wooFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  switch(action){
- case 'cloud_account_consent_export':{const r=await consentExport(env,uid,await workspace(env,uid),data);return r.status?fail(r.message,r.status):new Response(r.body,{headers:{...headers,'Content-Type':'application/json; charset=utf-8','Content-Disposition':'attachment; filename="studio-consent-register.json"'}});}
+ case 'cloud_account_consent_export':{const r=await consentExport(env,uid,await workspace(env,uid),data,new URL(req.url).origin);return r.status?fail(r.message,r.status):new Response(r.body,{headers:{...headers,'Content-Type':'application/json; charset=utf-8','Content-Disposition':'attachment; filename="studio-consent-register.json"'}});}
  case 'cloud_discovery_preference':{const r=await discoveryPreference(env,uid,data);return r.status?fail(r.message,r.status):ok({providers:await providers(env,uid)});}
  case 'dtrms_stock_video_import':{const r=await discoveryAction(env,uid,data,discoveryFetch);return r.status?fail(r.message,r.status):new Response(r.data.clip,{headers:{...headers,'Content-Type':'video/mp4','Content-Length':String(r.data.clip.length)}});}
  case 'dtrms_stock_search':case 'dtrms_research':case 'dtrms_stock_photo_search':case 'dtrms_stock_photo_import':{const r=await discoveryAction(env,uid,data,discoveryFetch);return r.status?fail(r.message,r.status):ok(r.data);}

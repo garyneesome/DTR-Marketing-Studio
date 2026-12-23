@@ -908,6 +908,22 @@ try{
   const saved=JSON.parse(app.sqlite.prepare('SELECT body FROM workspaces WHERE user_id=?').get(brandOwner).body);
   assert.equal(saved.brand,'Fixture website name');assert.ok(saved.defaultLogoId);assert.equal(saved.sourceWebsite,'https://gardencentre.example.test/');
   assert.equal(await bp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await bp.goto(app.origin+'/account');
+  await bp.getByRole('link',{name:'Recover a consent register',exact:true}).click();
+  await bp.getByRole('heading',{name:'Recover consent for Fixture website name',exact:true}).waitFor();
+  const freshRegister={format:'dtr-cloud-consent-register-v1',brand:'Fixture website name',profile:'coffee',sourceInstallation:'https://old-studio.example.test',sourceList:'a'.repeat(64),exportedAt:new Date().toISOString(),subscribers:[{email:'fictional-reader@example.test',name:'Reader',status:'active',interest:'',topics:[],consentSource:'Fixture recorded consent',consentAt:new Date(Date.now()-10000).toISOString(),withdrawnAt:''}],suppressions:[],pending:[]};
+  await bp.locator('input[name=archive]').setInputFiles({name:'fixture-consent.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(freshRegister))});
+  await bp.getByLabel('Confirm original business name',{exact:true}).fill('Fixture website name');
+  await bp.getByRole('checkbox',{name:/original consent register for this exact business/}).check();
+  await bp.getByRole('button',{name:'Review consent register',exact:true}).click();
+  await bp.getByText('1 eligible new consent records',{exact:true}).waitFor();
+  const beforeRestoreCalls=app.mailCalls.length;
+  await bp.getByRole('checkbox',{name:/verified the original same-business evidence/}).check();
+  await bp.getByRole('button',{name:'Recover reviewed records',exact:true}).click();
+  await bp.getByText(/Original installation:.*Sending held/).waitFor();
+  assert.equal(app.mailCalls.length,beforeRestoreCalls);
+  assert.equal(await bp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+
  }finally{await brandContext.close();}
  // Guided personal writing key: save privately, verify metadata rather
  // than generate, then remove it. Uses the existing original owner fixture.

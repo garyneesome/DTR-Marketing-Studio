@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.54.0
+# DTR Marketing Studio — Cloudflare preview 0.55.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -375,3 +375,7 @@ Open Email marketing → Website signup. Copy the exact business signup link, in
 
 ### Personal research, stock and artwork keys
 When the administrator enables `STUDIO_ALLOW_OWNER_AI_KEYS=yes` and the specific provider feature, a signed-in owner can optionally save a dedicated free-tier Tavily or Pexels key, or a dedicated Quest-only Pollinations key with no paid balance. Keys use the existing encrypted owner vault and are excluded from portable backups. A Tavily check uses one fixed public basic search; Pexels checks one curated result. Both count against the shared Studio discovery allowance. Pollinations checks the free model catalog without generating an image, and checks again before actual generation. Verification does not enable the feature or verify account billing. Save/replace/remove disables the relevant provider and an unverified personal credential never silently falls back to a shared credential. No real providers were called in the fixture tests.
+
+
+### Cloudflare-to-Cloudflare consent recovery
+In the original private Studio, switch to the matching business and download a fresh consent register in Account & data. In the destination, choose Recover a consent register. Review the original installation, same-business name, existing records, eligible recorded consent and suppressions. Only a fresh (30-minute) register with source identity is accepted; older recordkeeping exports cannot be used. Active evidence and exact recognised topics are preserved on initial recovery, never overwriting existing records; opt-outs take priority. Pending and uncertain records are excluded. Following the initial import, reconcile new withdrawals from the same original source with a fresh register; new active contacts are not re-enrolled. Sending and welcome automation stay held, with no provider credentials, old public tokens or queues restored. The explicit handover review is valid for 24 hours; keep old unsubscribe links honoured and reconcile again while they remain in use. Archive identity is operator-attested, not a cryptographic proof of consent. Keep private evidence and backups secure. No real contacts were imported or emailed during testing.
