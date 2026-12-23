@@ -208,6 +208,7 @@ try{
  await page.locator('[data-action="home"]').click();
  await page.locator('[data-action="delivery"]').click();
  await page.getByRole('button',{name:'Copy signup link'}).waitFor();
+ assert.equal(await page.getByRole('link',{name:'Download WordPress signup companion'}).getAttribute('href'),'/assets/dtr-studio-signup.zip');
  const publicSignup=await page.getByLabel('Share this signup link',{exact:true}).inputValue();
  const publicForm=await app.worker.fetch(new Request(publicSignup),app.env);
  assert.equal(publicForm.status,200);

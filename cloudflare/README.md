@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.27.0
+# DTR Marketing Studio — Cloudflare preview 0.28.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -265,3 +265,8 @@ that recipient rather than sending stale copy. Opt-outs and suppressions still
 block delivery. Existing single-interest drafts remain supported. No sending
 without a verified sender, accepted private inbox test, and explicit queue
 approval; all integration testing uses fixtures.
+
+
+## Optional WordPress signup companion
+
+Email delivery → Public signup → Download WordPress signup companion provides a separate installable ZIP, built from `cloudflare/wordpress-companion/dtr-studio-signup`. Install only on staging first. Under WordPress Settings → Studio newsletter, paste the public signup link, save, preview the saved form, confirm that the business matches and select placement. The companion detects the configured WooCommerce checkout page; it uses the WooCommerce thank-you hook after successful orders, not the payment form. Ordinary block order confirmation templates with the Additional Information block also call this hook. Custom templates may require the shortcode instead. For Elementor, add `[dtr_cloud_newsletter]` in a Shortcode widget; optional automatic page-bottom placement uses the theme's footer hook and skips checkout. No template changes, customer data, order parameters, email prefills, API keys, cookies or automatic subscriptions are involved. The public Studio page handles all consent and email confirmation. Disable or clear the destination to remove invitations, and purge cached pages. A changed destination requires new confirmation. See [WooCommerce block hook limitations](https://developer.woocommerce.com/docs/block-development/reference/hooks/hook-alternatives/), [WordPress Settings API](https://developer.wordpress.org/plugins/settings/using-settings-api/) and [Elementor theme footer locations](https://developers.elementor.com/docs/themes/displaying-locations/).
