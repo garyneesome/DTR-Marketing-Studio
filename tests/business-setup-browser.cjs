@@ -671,6 +671,31 @@ module.exports=async function businessSetup(browser){
  assert.ok(!requests.slice(trackingStart).includes('dtrms_save'));
  assert.equal(saved.campaigns[0].drafts[0].approved,false);
  console.log('One-tap shop order tracking: correct saved destination, link-only request, caption update and undo without saving.');
+ // Instagram and TikTok use the actual profile/link field. Never append
+ // a clickable-looking URL to a caption or change the social account.
+ for(const [kind,platform,id] of [['Instagram post','instagram','cream-ig'],['TikTok video','tiktok','cream-tiktok']]){
+  saved.campaigns[0].drafts=[{id,kind,text:originalCaption,videoCaption:kind==='TikTok video'?originalCaption:undefined,approved:false,post:{postLink:originalLink,postPhase:'Launch day / available now'}}];
+  await open();
+  await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).click();
+  await page.locator('[data-phone-thumb="'+id+'"]').click();
+  await page.getByRole('button',{name:'Review this draft',exact:true}).click();
+  const edit=page.locator('#ms-draft-form'),section=edit.locator('[data-facebook-tags]'),link=edit.locator('[name=postLink]'),caption=edit.locator('[name='+(platform==='tiktok'?'videoCaption':'text')+']');
+  await section.locator('summary').click();
+  await section.getByRole('button',{name:'Track shop orders from this post'}).click();
+  await section.getByText(/Tracking link ready/).waitFor();
+  const verified=originalLink+'?utm_source='+platform+'&utm_medium=social&utm_campaign=dtrms-'+'a'.repeat(32);
+  assert.equal(await link.inputValue(),verified);
+  assert.equal(await caption.inputValue(),originalCaption);
+  assert.equal(await section.getByRole('button',{name:'Copy profile link'}).isVisible(),true);
+  assert.equal(await section.getByRole('button',{name:'Add campaign tags'}).count(),0);
+  await section.getByRole('button',{name:'Undo tags'}).click();
+  assert.equal(await link.inputValue(),originalLink);
+  assert.equal(await caption.inputValue(),originalCaption);
+  assert.equal(await section.getByRole('button',{name:'Copy profile link'}).count(),0);
+  assert.ok(!requests.slice(trackingStart).includes('dtrms_save'));
+ }
+ console.log('Instagram and TikTok verified profile links with unchanged captions, undo, and no publishing.');
+
 
 
 

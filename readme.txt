@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.155
+Stable tag: 0.275.156
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.156: Extend verified shop order tracking to editable Instagram and TikTok drafts. Copy the correct platform profile or supported link-field URL, retain the caption, allow undo, and verify already-tagged destinations. No automatic account updates or publishing.
 
 0.275.155: Strip Studio shop tracking tags on cross-platform reuse and companion drafts, explain how to use the correct platform link, and reject mismatched tags in reused captions. Existing posts and unrelated URL parameters are untouched.
 
