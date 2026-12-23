@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Marketing Studio
  * Description: Private guided campaign planning and promotion workspace.
- * Version: 0.275.159
+ * Version: 0.275.160
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: DTR Studio
@@ -30,7 +30,7 @@ require_once __DIR__.'/includes/publishing.php';
 require_once __DIR__.'/includes/dex.php';
 require_once __DIR__.'/includes/dex-weekly.php';
 final class DTR_Marketing_Studio {
-    const VERSION = '0.275.159';
+    const VERSION = '0.275.160';
     const META = '_dtr_marketing_studio_v1';
     public static function init() {
         add_action('init',['DTRMS_Newsletter','init']);
@@ -66,6 +66,7 @@ final class DTR_Marketing_Studio {
             'launch_status'=>[__CLASS__,'launch_status'],
             'launch_website_logo'=>['DTRMS_Website_Brand','logo'],
             'business_website_ideas'=>['DTRMS_Website_Brand','promotion_ideas'],
+            'business_destination_check'=>['DTRMS_Website_Brand','destination_check'],
             'release_status'=>['DTRMS_Updates','status'],
             'diagnostics'=>[__CLASS__,'diagnostics'],
             'install_icon_save'=>[__CLASS__,'save_install_icon'],

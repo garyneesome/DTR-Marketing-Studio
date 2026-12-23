@@ -21,6 +21,9 @@ module.exports=async function businessSetup(browser){
   if(action==='dtrms_pub_calendar')data={items:[],limited:false};
   if(action==='dtrms_shop_products')data={products:nativeRows,categories:[],more:false};
   if(action==='dtrms_business_website_ideas')data={site:websiteBrand,products:nativeRows};
+  if(action==='dtrms_business_destination_check'){
+   const link=p.get('link');assert.ok(link.startsWith(origin+'/'));data={status:link.endsWith('/afternoon/')?'published':'unavailable'};
+  }
   if(action==='dtrms_shop_campaign_tracking'){
    const id=p.get('campaign'),c=saved.campaigns.find(z=>z.id===id),source=p.get('source'),days=Number(p.get('days')),today=M.today(),tag='dtrms-'+'a'.repeat(32);
    assert.ok(c);assert.ok(['all','facebook','instagram','tiktok'].includes(source));assert.ok([7,30].includes(days));trackingModes.push(p.get('mode')||'report');
@@ -661,6 +664,18 @@ module.exports=async function businessSetup(browser){
  await tags.locator('summary').click();
  const track=tags.getByRole('button',{name:'Track shop orders from this post'});
  assert.ok((await track.boundingBox()).height>=44);
+ const check=editor.getByRole('button',{name:'Check website link',exact:true});
+ await check.click();
+ await editor.getByText(/WordPress confirms this page is published/).waitFor();
+ await draftLink.fill(origin+'/different/');
+ await check.click();
+ await editor.getByText(/could not confirm a public marketing page/).waitFor();
+ const destReads=requests.filter(a=>a==='dtrms_business_destination_check').length;
+ await draftLink.fill('https://other-business.test/');
+ await check.click();
+ await editor.getByText(/cannot be checked locally/).waitFor();
+ assert.equal(requests.filter(a=>a==='dtrms_business_destination_check').length,destReads);
+ await draftLink.fill(originalLink);
  const before=trackingModes.length;
  await draftLink.fill(origin+'/different/');
  await track.click();

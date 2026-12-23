@@ -1434,3 +1434,15 @@ console.log('Email weekly report validates date ranges, queue counts and unavail
  assert.deepEqual(M.weeklyBusinessScope({...state,businessProfile:null},records).records,records);
 }
 console.log('Weekly reporting scope filters both campaigns and Buffer receipts for the active business');
+
+{
+ const home='https://fixture-shop.test/',link=home+'book/';
+ assert.equal(M.localDestinationForCheck(link,home),link);
+ assert.equal(M.localDestinationForCheck(home+'?page_id=17',home),home+'?page_id=17');
+ assert.equal(M.localDestinationForCheck(link+'?utm_source=facebook&utm_medium=social&utm_campaign=dtrms-'+'a'.repeat(32),home),link);
+ for(const bad of ['https://other.test/book/',home+'?token=private',link+'#calendar',home+'?page_id=17&other=1',home+'a/../private?private=1'])assert.equal(M.localDestinationForCheck(bad,home),'');
+ assert.match(M.destinationCheckMessage({status:'published'}),/Still check the actual booking/);
+ assert.match(M.destinationCheckMessage({status:'product-review'}),/could not confirm/);
+ assert.equal(M.destinationCheckMessage({status:'forged'}),'');
+}
+console.log('Local destination checks accept only exact safe local addresses and distinguish real publication from availability');

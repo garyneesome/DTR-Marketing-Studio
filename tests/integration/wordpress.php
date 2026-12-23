@@ -809,8 +809,16 @@ if($mode==='seed'){
              dtrms_ci_check($scopeScan['site']['home']===home_url('/')&&is_array($scopeScan['products']),'Selected local site was not discovered');
              $pageTitles=array_column($scopeScan['site']['pages'],'title');
              dtrms_ci_check(in_array('CI Afternoon cream teas',$pageTitles,true)&&!in_array('CI Private menu',$pageTitles,true)&&!in_array('CI Locked menu',$pageTitles,true),'Public scan missed an eligible page or leaked restricted content');
+             $publicURL=get_permalink($publicScanIds[0]);$privateURL=get_permalink($publicScanIds[1]);$lockedURL=get_permalink($publicScanIds[2]);
+             dtrms_ci_check(dtrms_ci_ajax('business_destination_check',['link'=>$publicURL])===['status'=>'published'],'Public page publication metadata not confirmed');
+             dtrms_ci_check(DTRMS_Website_Brand::destination_status($privateURL)==='unavailable'&&DTRMS_Website_Brand::destination_status($lockedURL)==='unavailable','Restricted destination exposed');
+             dtrms_ci_check(DTRMS_Website_Brand::destination_status('https://external-coffee.test/')==='unsupported'&&DTRMS_Website_Brand::destination_status(home_url('/').'?token=private')==='unsupported','External or private query was treated as a local destination');
+             wp_update_post(['ID'=>$publicScanIds[0],'post_status'=>'draft']);
+             dtrms_ci_check(DTRMS_Website_Brand::destination_status($publicURL)==='unavailable','Unpublished destination was still confirmed');
+
              update_user_meta($siteOwner,DTR_Marketing_Studio::META,['businessProfile'=>['id'=>'coffee'],'brand'=>'Foreign café','sourceWebsite'=>'https://external-coffee.test/']);
              dtrms_ci_ajax('business_website_ideas',[],false);
+             dtrms_ci_ajax('business_destination_check',['link'=>home_url('/')],false);
          }finally{foreach($publicScanIds as $pageId)wp_delete_post($pageId,true);update_user_meta($siteOwner,DTR_Marketing_Studio::META,wp_slash($priorWorkspace));}
 
      }finally{

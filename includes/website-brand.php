@@ -101,6 +101,48 @@ final class DTRMS_Website_Brand {
         }
         wp_send_json_success(['site'=>$site,'products'=>$products]);
     }
+    // Verify local WordPress publication metadata only. Never fetch a URL,
+    // follow a redirect, disclose private post details or claim a live booking.
+    public static function destination_status($link){
+        if(!self::local_url($link)||!is_string($link)||strlen($link)>300||preg_match('/[\x00-\x20\x7f\\\\]/',$link))return 'unsupported';
+        $u=wp_parse_url($link);$home=wp_parse_url(home_url('/'));$path=$u['path']??'/';$root=rtrim($home['path']??'/','/');
+        if(($u['scheme']??'')!=='https'||isset($u['fragment'])||!preg_match('~^/(?:[A-Za-z0-9_-]+/?)*$~D',$path))return 'unsupported';
+        $query=$u['query']??'';$id=0;$homePage=false;
+        if($query!==''){
+            // WordPress's default plain permalinks, not private query parameters.
+            if(rtrim($path,'/')!==$root||!preg_match('/^(page_id|p)=([1-9][0-9]{0,14})$/D',$query,$m))return 'unsupported';
+            $id=(int)$m[2];
+        }elseif(rtrim($path,'/')===$root){
+            if(get_option('show_on_front')!=='page')return 'home';
+            $id=(int)get_option('page_on_front');$homePage=true;
+        }else{
+            $id=(int)url_to_postid($link);
+            if(!$id&&function_exists('wc_get_page_id')){
+                $shop=(int)wc_get_page_id('shop');
+                if($shop>0&&untrailingslashit(get_permalink($shop))===untrailingslashit($link))$id=$shop;
+            }
+        }
+        if(!$id)return 'unavailable';
+        foreach(['cart','checkout','myaccount'] as $bad)if(function_exists('wc_get_page_id')&&$id===(int)wc_get_page_id($bad))return 'unavailable';
+        $post=get_post($id);
+        if(!$post||$post->post_status!=='publish'||$post->post_password||!is_post_type_viewable($post->post_type))return 'unavailable';
+        if(!in_array($post->post_type,['page','post','product'],true)&&preg_match('/(?:attachment|order|customer|subscriber|member|account|cart|payment|invoice|booking|appointment|reservation|ticket|private|user|form|template|revision|comment|media|log)/i',$post->post_type))return 'unavailable';
+        if(preg_match('/(?:^|[\s_\/-])(?:cart|checkout|account|login|register|password|thank[- ]you|unsubscribe|admin|dashboard|members?[- ]only|private)(?:$|[\s_\/-])/i',$post->post_name??''))return 'unavailable';
+        foreach(get_post_ancestors($post) as $ancestor){$parent=get_post($ancestor);if(!$parent||$parent->post_status!=='publish'||$parent->post_password)return 'unavailable';}
+        if(!$homePage&&untrailingslashit((string)get_permalink($id))!==untrailingslashit($link))return 'unavailable';
+        if($post->post_type==='product'&&function_exists('wc_get_product')){
+            $product=wc_get_product($id);
+            return $product&&DTRMS_Shop::promotion_ready($product)?'product':'product-review';
+        }
+        return $homePage?'home':'published';
+    }
+    public static function destination_check(){
+        DTRMS_Access::guard_ajax(false);check_ajax_referer('dtrms_save','nonce');nocache_headers();
+        if(!DTRMS_Business_Scope::native_shop(get_current_user_id(),true))wp_send_json_error(['message'=>'Choose this local WordPress website in your business setup first.'],403);
+        $link=isset($_POST['link'])&&is_string($_POST['link'])?wp_unslash($_POST['link']):'';
+        $status=self::destination_status($link);
+        wp_send_json_success(['status'=>$status]);
+    }
     public static function logo() {
         DTRMS_Access::guard_ajax(false);
         check_ajax_referer('dtrms_save','nonce');

@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.159
+Stable tag: 0.275.160
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.160: Optional one-tap local website destination checks in social editors. Verify published WordPress pages, reject restricted or changed addresses, and distinguish sellable products from stock requiring review. No remote fetch, bookings or approval changes.
 
 0.275.159: One guided weekly results screen combines separate social, campaign shop, newsletter and manually recorded business outcome summaries. Refresh available local reports and open details; unavailable sources stay distinct. Scope weekly Buffer figures and refreshes to the selected business while retaining outstanding publishing work.
 
