@@ -25,7 +25,7 @@ import {websiteAction,websiteHosts,websiteHome,websiteImage,websiteBrandAction} 
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
 import {pilotSafe,pilotHost} from './pilot.mjs';
 import {pilotReadiness,pilotReadinessPage} from './pilot-readiness.mjs';
-export const VERSION='cloud-0.48.0';
+export const VERSION='cloud-0.49.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -127,7 +127,8 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFe
  switch(action){
  case 'cloud_account_consent_export':{const r=await consentExport(env,uid,await workspace(env,uid),data);return r.status?fail(r.message,r.status):new Response(r.body,{headers:{...headers,'Content-Type':'application/json; charset=utf-8','Content-Disposition':'attachment; filename="studio-consent-register.json"'}});}
  case 'cloud_discovery_preference':{const r=await discoveryPreference(env,uid,data);return r.status?fail(r.message,r.status):ok({providers:await providers(env,uid)});}
- case 'dtrms_research':case 'dtrms_stock_photo_search':case 'dtrms_stock_photo_import':{const r=await discoveryAction(env,uid,data,discoveryFetch);return r.status?fail(r.message,r.status):ok(r.data);}
+ case 'dtrms_stock_video_import':{const r=await discoveryAction(env,uid,data,discoveryFetch);return r.status?fail(r.message,r.status):new Response(r.data.clip,{headers:{...headers,'Content-Type':'video/mp4','Content-Length':String(r.data.clip.length)}});}
+ case 'dtrms_stock_search':case 'dtrms_research':case 'dtrms_stock_photo_search':case 'dtrms_stock_photo_import':{const r=await discoveryAction(env,uid,data,discoveryFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  case 'dtrms_cloud_woo_weekly':{const r=await wooWeekly(env,uid,data,wooFetch,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  case 'dtrms_cloud_website_brand':{const r=await websiteBrandAction(env,uid,data,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  case 'dtrms_cloud_website_collection':case 'dtrms_cloud_product_check':case 'dtrms_business_website_ideas':case 'dtrms_business_destination_check':{const r=await websiteAction(env,uid,data,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
@@ -189,7 +190,7 @@ async function shell(state,identity,uid,origin,cspNonce,env){
  const serviceStatus=await providers(env,uid),branding=installBranding(state),appIcon=branding.mode!=='built-in'&&branding.large?iconPath(512,branding.large):iconPath(512,'');
  const logo=validMediaId(state.defaultLogoId)?'/brand-image/'+state.defaultLogoId:'';
  const splash=validMediaId(state.splashArtworkId)?'/brand-image/'+state.splashArtworkId:'';
- const config={cloudflare:true,pilot:env.STUDIO_PILOT==='yes',bufferDiscovery:credentialReady(env),bufferPublishing:publishingReady(env),launchWizard:true,front:true,canConfigure:true,state,sessionUser:uid,name:identity.name,nonce:identity.nonce,version:VERSION,ajax:'/api/studio',siteHome:websiteHome(env,state),siteUrl:websiteHome(env,state),cloudWebsiteHosts:websiteHosts(env),publicShopImage:credentialReady(env)?'/website-image':'',studioUrl:origin+'/',nativeShop:false,shopReports:false,shopTracking:false,mailReports:!!state.businessProfile,mailDesk:origin+'/mail',wooDesk:origin+'/shop',aiReady:['gemini','groq','cloudflare'].some(p=>serviceStatus[p]?.ready),providers:serviceStatus,background:{},dexWeekly:await weeklyStatus(env,uid),stockReady:false,releaseCheck:false,pwaIcon:appIcon,pwaWorker:'/studio-worker.js',loginUrl:origin+'/',logoutUrl:origin+'/cdn-cgi/access/logout'};
+ const config={cloudflare:true,pilot:env.STUDIO_PILOT==='yes',bufferDiscovery:credentialReady(env),bufferPublishing:publishingReady(env),launchWizard:true,front:true,canConfigure:true,state,sessionUser:uid,name:identity.name,nonce:identity.nonce,version:VERSION,ajax:'/api/studio',siteHome:websiteHome(env,state),siteUrl:websiteHome(env,state),cloudWebsiteHosts:websiteHosts(env),publicShopImage:credentialReady(env)?'/website-image':'',studioUrl:origin+'/',nativeShop:false,shopReports:false,shopTracking:false,mailReports:!!state.businessProfile,mailDesk:origin+'/mail',wooDesk:origin+'/shop',aiReady:['gemini','groq','cloudflare'].some(p=>serviceStatus[p]?.ready),providers:serviceStatus,background:{},dexWeekly:await weeklyStatus(env,uid),stockReady:!!serviceStatus.pexels?.ready,releaseCheck:false,pwaIcon:appIcon,pwaWorker:'/studio-worker.js',loginUrl:origin+'/',logoutUrl:origin+'/cdn-cgi/access/logout'};
  if(logo)config.workspaceLogo={id:state.defaultLogoId,data:logo};
  const title=htmlEscape(state.welcome||state.businessProfile?state.brand||'Marketing Studio':'Marketing Studio');
  const accent=safeColour(state.studioTheme?.accent,'#137855'),bg=safeColour(state.splashBackground,accent);

@@ -1,4 +1,5 @@
 import {mailScope} from './mail.mjs';
+import {headerOK} from './av.mjs';
 import {storeImage,validateImageBytes,toData} from './media.mjs';
 const result=data=>({data}),error=(message,status=400)=>({message,status});
 const providers=['tavily','pexels'],days=()=>new Date().toISOString().slice(0,10);
@@ -44,6 +45,22 @@ function photo(row){
  if(!page||!thumb||!image||!new URL(page).pathname.replace(/\/$/,'').endsWith('-'+row.id))return null;
  return {id:row.id,page,creator:clean(row.photographer,100)||'Pexels contributor',title:clean(row.alt,120)||'Stock photo',image:thumb,download:image};
 }
+function stockVideo(row){
+ const id=row?.id;if(!Number.isSafeInteger(id)||id<1||!Number.isFinite(row.duration)||row.duration<1||row.duration>60)return null;
+ const page=publicURL(row.url,['www.pexels.com','pexels.com'],'/video/'),image=publicURL(row.image,['images.pexels.com','static-videos.pexels.com'],'/videos/'+id+'/');
+ if(!page||!new URL(page).pathname.replace(/\/$/,'').endsWith('-'+id))return null;
+ // Only known Pexels-hosted direct MP4 files. Never fetch Vimeo/HLS, external
+ // arbitrary URLs, redirects, or large HD/4K variants on the user's behalf.
+ const files=(Array.isArray(row.video_files)?row.video_files:[]).slice(0,40).map(f=>{
+  const url=publicURL(f.link,['videos.pexels.com','video.pexels.com'],'/video-files/'+id+'/');
+  const width=Number(f.width),height=Number(f.height);
+  if(!url||!new URL(url).pathname.toLowerCase().endsWith('.mp4')||f.file_type!=='video/mp4'||!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<160||height<160||width>1080||height>1920||width*height>1200000)return null;
+  return {url,width,height};
+ }).filter(Boolean).sort((a,b)=>Number(b.height>b.width)-Number(a.height>a.width)||a.width*a.height-b.width*b.height);
+ if(!files.length)return null;
+ const {url,width,height}=files[0];
+ return {id,page,creator:clean(row.user?.name,100)||'Pexels contributor',duration:row.duration,image,width,height,download:url};
+}
 export async function discoveryAction(env,uid,data,fetcher=fetch){
  const action=data.get('action'),p=action==='dtrms_research'?'tavily':'pexels',scope=await scopeFor(env,uid);
  if(!scope)return error('Complete your current business setup first.',409);
@@ -60,6 +77,37 @@ export async function discoveryAction(env,uid,data,fetcher=fetch){
    if((await scopeFor(env,uid))?.key!==scope.key)return error('Business changed. Reopen the search.',409);
    return result({results});
   }catch{return error('Public search is unavailable. No retry was made; use the free browser links.',502);}
+ }
+ if(action==='dtrms_stock_search'){
+  const query=typeof data.get('query')==='string'?data.get('query').trim():'';
+  if(!query||query.length>100||!/^[\p{L}\p{N} ,&-]+$/u.test(query)||sensitive(query))return error('Enter a short public footage theme.');
+  if(!await reserve(env,uid,p))return error('Studio stock search allowance reached or search is busy.',429);
+  try{
+   const body=await json(await pexels(env,'videos/search?'+new URLSearchParams({query,orientation:'portrait',size:'small',per_page:'8'}),fetcher));
+   const videos=(Array.isArray(body.videos)?body.videos:[]).slice(0,8).map(stockVideo).filter(Boolean);
+   if((await scopeFor(env,uid))?.key!==scope.key||(await prefs(env,uid))?.pexels!==1)return error('Business or Pexels setting changed. Reopen the footage picker.',409);
+   await env.DB.prepare('DELETE FROM stock_video_choices WHERE user_id=? AND expires_at<?').bind(uid,Date.now()).run();
+   for(const v of videos)await env.DB.prepare('INSERT OR REPLACE INTO stock_video_choices(user_id,scope,video_id,page,creator,expires_at) VALUES(?,?,?,?,?,?)').bind(uid,scope.key,v.id,v.page,v.creator,Date.now()+30*60000).run();
+   return result({results:videos.map(({download,...v})=>({...v,importable:true}))});
+  }catch{return error('Stock footage search unavailable. Browse Pexels directly instead.',502);}
+ }
+ if(action==='dtrms_stock_video_import'){
+  const id=Number(data.get('id')),max=Number(data.get('maxBytes'));
+  if(!Number.isSafeInteger(id)||id<=0||!Number.isSafeInteger(max)||max<12||max>16000000||data.get('confirm')!=='yes')return error('Choose a recent clip and confirm usage rights.',409);
+  const choice=await env.DB.prepare('SELECT * FROM stock_video_choices WHERE user_id=? AND scope=? AND video_id=? AND expires_at>?').bind(uid,scope.key,id,Date.now()).first();
+  if(!choice)return error('Find this footage again in the current business.',409);
+  if(!await reserve(env,uid,p))return error('Studio stock allowance reached or import is busy. Wait a few seconds and retry.',429);
+  try{
+   const meta=stockVideo(await json(await pexels(env,'videos/videos/'+id,fetcher)));
+   if(!meta||meta.id!==id||meta.page!==choice.page||meta.creator!==choice.creator)throw Error('Source changed');
+   const response=await fetcher(meta.download,{method:'GET',redirect:'error',credentials:'omit',headers:{Accept:'video/mp4'},signal:AbortSignal.timeout(18000)});
+   if((response.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()!=='video/mp4')throw Error('Invalid file');
+   const bytes=await readBytes(response,max);if(!headerOK('video/mp4',bytes))throw Error('Invalid MP4');
+   if((await scopeFor(env,uid))?.key!==scope.key||(await prefs(env,uid))?.pexels!==1)return error('Business or Pexels setting changed. Reopen the footage picker.',409);
+   // Transfer only to the signed-in requester. Existing in-browser clip
+   // validation and save-to-private-library workflow handles the actual file.
+   return result({clip:bytes});
+  }catch{return error('The stock clip could not be imported within the file limit. Open the original and upload a smaller permitted MP4 instead.',502);}
  }
  if(action==='dtrms_stock_photo_search'){
   const query=typeof data.get('query')==='string'?data.get('query').trim():'';

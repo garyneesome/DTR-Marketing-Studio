@@ -1509,3 +1509,38 @@ test('setup discovers exact allowlisted public WordPress branding before workspa
  assert.ok(h.websiteCalls.every(x=>x.method==='GET'&&x.redirect==='error'&&new URL(x.url).hostname==='cafe.example.test'));
  assert.equal(h.r2.size,0);h.sqlite.close();
 });
+
+test('Pexels footage is explicit, business scoped, bounded and transferred only after reviewed selection',async()=>{
+ const h=await harness(),a=await token('footage-owner'),b=await token('footage-other');
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data,state={revision:0,brand:'Footage Cafe',businessProfile:{id:'coffee'},campaigns:[]};
+ for(const [jwt,s] of [[a,sa],[b,sb]])assert.equal((await post(jwt,'dtrms_save',{nonce:s.nonce,state:JSON.stringify(state)})).status,200);
+ const send=(action,data={})=>post(a,action,{nonce:sa.nonce,...data}),search=query=>send('dtrms_stock_search',{query}),choice={id:'456',maxBytes:'1000000',confirm:'yes'};
+ assert.equal((await search('Garden')).status,409);assert.equal(h.discoveryCalls.length,0);
+ Object.assign(h.env,{STUDIO_ENABLE_PEXELS:'yes',STUDIO_PEXELS_FREE_CONFIRMED:'yes',STUDIO_PEXELS_KEY:'fixture-pexels-key'});
+ for(const [jwt,s] of [[a,sa],[b,sb]])assert.equal((await post(jwt,'cloud_discovery_preference',{nonce:s.nonce,provider:'pexels',enabled:'yes',confirm:'yes'})).status,200);
+ assert.equal((await search('private@example.test')).status,400);
+ assert.equal((await send('dtrms_stock_video_import',choice)).status,409);
+ const result=(await(await search('Garden')).json()).data;assert.equal(result.results.length,1);
+ assert.equal(result.results[0].creator,'Fixture filmmaker');assert.equal(result.results[0].importable,true);
+ assert.equal(result.results[0].download,undefined);assert.equal(h.discoveryCalls.length,1);assert.equal(h.r2.size,0);
+ assert.equal((await post(b,'dtrms_stock_video_import',{...choice,nonce:sb.nonce})).status,409);
+ assert.equal((await send('dtrms_stock_video_import',{...choice,confirm:'no'})).status,409);
+ assert.equal((await send('dtrms_stock_video_import',{...choice,maxBytes:'17000000'})).status,409);
+ h.sqlite.prepare('UPDATE discovery_attempts SET at=at-6000').run();
+ const clip=await send('dtrms_stock_video_import',choice);assert.equal(clip.status,200);assert.equal(clip.headers.get('content-type'),'video/mp4');
+ assert.equal(Buffer.from(await clip.arrayBuffer()).subarray(4,8).toString(),'ftyp');
+ assert.equal(h.r2.size,0);assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM av_media').get().n,0);
+ assert.match(h.discoveryCalls.at(-2).url,/\/v1\/videos\/videos\/456$/);
+ assert.match(h.discoveryCalls.at(-1).url,/videos.pexels.com\/video-files\/456/);
+ h.sqlite.prepare('UPDATE discovery_attempts SET at=at-6000').run();h.behavior.videoChanged=true;
+ assert.equal((await send('dtrms_stock_video_import',choice)).status,502);h.behavior.videoChanged=false;
+ h.sqlite.prepare('UPDATE discovery_attempts SET at=at-6000').run();
+ assert.equal((await send('dtrms_stock_video_import',{...choice,maxBytes:'12'})).status,502);
+ h.sqlite.prepare('UPDATE discovery_attempts SET at=at-6000').run();h.behavior.videoBad=true;
+ assert.equal((await send('dtrms_stock_video_import',choice)).status,502);h.behavior.videoBad=false;
+ assert.ok(h.discoveryCalls.every(c=>!c.url.includes('fixture-pexels-key')&&!c.url.includes('evil.example.com')));
+ assert.equal((await send('cloud_discovery_preference',{provider:'pexels',enabled:'no'})).status,200);
+ assert.equal((await send('dtrms_stock_video_import',choice)).status,409);
+ h.sqlite.close();
+});

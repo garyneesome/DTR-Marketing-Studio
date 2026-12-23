@@ -517,8 +517,8 @@ try{
  await page.getByRole('button',{name:'Turn off AI artwork'}).waitFor();
  await page.getByRole('button',{name:'Enable Tavily public research',exact:true}).click();await page.locator('[data-confirm-yes]').click();
  await page.getByRole('button',{name:'Turn off Tavily public research',exact:true}).waitFor();
- await page.getByRole('button',{name:'Enable Pexels stock photos',exact:true}).click();await page.locator('[data-confirm-yes]').click();
- await page.getByRole('button',{name:'Turn off Pexels stock photos',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Enable Pexels stock photos and videos',exact:true}).click();await page.locator('[data-confirm-yes]').click();
+ await page.getByRole('button',{name:'Turn off Pexels stock photos and videos',exact:true}).waitFor();
 
  assert.equal(imageCalls.length,0);
  await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Campaigns'}).click();
@@ -537,6 +537,15 @@ try{
  await page.getByText(/Stock background selected/).waitFor();
  assert.equal(app.sqlite.prepare('SELECT COUNT(*) n FROM stock_photo_sources').get().n,1);
 
+ // Exercise the browser-to-Worker stock media response without writing a
+ // draft or relying on an external codec in the fictional transport fixture.
+ app.sqlite.prepare('UPDATE discovery_attempts SET at=0').run();
+ const stockVideo=await page.evaluate(async()=>{const session=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action:'dtrms_session'})});const {data}=await session.json();const r=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action:'dtrms_stock_search',query:'Garden plants',nonce:data.nonce})});return (await r.json()).data.results;});
+ assert.equal(stockVideo[0].creator,'Fixture filmmaker');assert.equal(stockVideo[0].download,undefined);
+ app.sqlite.prepare('UPDATE discovery_attempts SET at=0').run();
+ const r2BeforeStock=app.r2.size;
+ const videoTransport=await page.evaluate(async()=>{const session=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action:'dtrms_session'})});const {data}=await session.json();const r=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action:'dtrms_stock_video_import',id:'456',confirm:'yes',maxBytes:'1000000',nonce:data.nonce})});const bytes=new Uint8Array(await r.arrayBuffer());return {status:r.status,type:r.headers.get('content-type'),magic:String.fromCharCode(...bytes.slice(4,8))};});
+ assert.deepEqual(videoTransport,{status:200,type:'video/mp4',magic:'ftyp'});assert.equal(app.r2.size,r2BeforeStock);
  const storedBeforeArtwork=app.r2.size;
  await page.getByRole('button',{name:'Generate AI background'}).click();
  await page.getByRole('heading',{name:'Your AI artwork is ready'}).waitFor();
@@ -885,7 +894,8 @@ try{
   assert.equal(await wizard.locator('select[name=logoMode]').inputValue(),'website');
   await wizard.getByRole('button',{name:'Save & continue',exact:true}).click();
   await wizard.getByRole('heading',{name:'How do you want to promote?'}).waitFor();
-  const saved=JSON.parse(app.sqlite.prepare("SELECT w.body FROM workspaces w JOIN studio_users u ON u.id=w.user_id WHERE u.subject='brand-browser-owner'").get().body);
+  const brandOwner=await bp.evaluate(async()=>{const r=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action:'dtrms_session'})});return (await r.json()).data.user;});
+  const saved=JSON.parse(app.sqlite.prepare('SELECT body FROM workspaces WHERE user_id=?').get(brandOwner).body);
   assert.equal(saved.brand,'Fixture website name');assert.ok(saved.defaultLogoId);assert.equal(saved.sourceWebsite,'https://gardencentre.example.test/');
   assert.equal(await bp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  }finally{await brandContext.close();}

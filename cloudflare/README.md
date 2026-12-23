@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.48.0
+# DTR Marketing Studio — Cloudflare preview 0.49.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -303,7 +303,7 @@ Enable `STUDIO_ENABLE_TAVILY=yes` and `STUDIO_TAVILY_FREE_CONFIRMED=yes` only on
 
 The existing research workflow searches public sources via one bounded basic Tavily request (no raw content, generated answer, images or automatic parameter escalation). It only returns titles, public links and short excerpts with obvious contact data omitted; private queries are rejected. Results remain leads to review, not confirmed facts or consent to contact anyone. No background searches, crawling or outreach.
 
-Promotional graphic and social artwork editors offer Find a free stock photo. Search a theme, review the original, check source attribution and commercial permissions, then explicitly import one image into private artwork. Import requires a recent result belonging to the current owner/business, fetches exact photo metadata and a bounded image from permitted Pexels hosts, verifies image bytes and records photographer and original page. It avoids downloading arbitrary URLs. [Pexels API](https://www.pexels.com/api/documentation/) and [license](https://www.pexels.com/license/) explain credit and rights requirements. Use illustrations only, never pretend a stock photo depicts an actual product, client or endorsed service. No automatic artwork approval or publication. Existing external browser stock-footage downloads still work; the in-app integration here is photos, not video search.
+Promotional graphic and social artwork editors offer Find a free stock photo. Search a theme, review the original, check source attribution and commercial permissions, then explicitly import one image into private artwork. Import requires a recent result belonging to the current owner/business, fetches exact photo metadata and a bounded image from permitted Pexels hosts, verifies image bytes and records photographer and original page. It avoids downloading arbitrary URLs. [Pexels API](https://www.pexels.com/api/documentation/) and [license](https://www.pexels.com/license/) explain credit and rights requirements. Use illustrations only, never pretend a stock photo depicts an actual product, client or endorsed service. No automatic artwork approval or publication. Existing external browser stock-footage downloads still work; the video designer also offers in-app short portrait MP4 discovery and reviewed import.
 
 
 ## Review unused private artwork
@@ -354,3 +354,6 @@ Share the preference form from Email delivery alongside the public signup link. 
 
 ### Guided website branding
 From the first wizard brand/website screen choose Find my website branding. It checks only the explicitly entered administrator-allowlisted HTTPS website’s public WordPress REST index and exact site logo attachment, with same-site public raster site-icon fallback, plus selected public page names. No credentials, private pages, third-party downloads or redirect following. Review name, homepage, destination and permitted logo; no workspace or R2 write until Save & continue. You can always enter your own details.
+
+### Pexels footage
+In the video designer choose Find free stock footage, select a theme and search using the verified optional Pexels free-plan connection. Original source and creator are shown. Choose a recent clip after checking rights; Studio rechecks the exact video and downloads only a bounded supported Pexels-hosted MP4 to the signed-in browser. A shared photo/video allowance limits calls; unsupported variants fall back to manual original-site download. The existing browser decoder and footage limits verify the clip before it becomes draft media; it is stored privately only on save, and never published automatically. See [Pexels API](https://www.pexels.com/api/documentation/) and [licence](https://www.pexels.com/license/).
