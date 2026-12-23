@@ -1318,3 +1318,51 @@ test('Forward Email dedicated alias, signed bounce gate, scoped campaign and no 
  assert.equal((await(await send('mail_queue_list')).json()).data.campaigns[0].bounced,1);
  h.sqlite.close();
 });
+
+test('welcome automation is reviewed, new confirmed signup only, scoped and never retried',async()=>{
+ const {mailScope}=await import('../src/mail.mjs'),h=await harness(),a=await token('welcome-owner');
+ Object.assign(h.env,{STUDIO_ENABLE_EMAIL_DELIVERY:'yes',STUDIO_ENABLE_NEWSLETTERS:'yes',STUDIO_MAIL_PUBLIC_ORIGIN:origin,STUDIO_TURNSTILE_SITE_KEY:'fixture-site',STUDIO_TURNSTILE_SECRET:'fixture-secret'});
+ const post=(action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':a,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post('dtrms_session')).json()).data,state={revision:0,brand:'Welcome Cafe',businessProfile:{id:'coffee'},campaigns:[]};
+ assert.equal((await post('dtrms_save',{nonce:sa.nonce,state:JSON.stringify(state)})).status,200);
+ const scope=(await mailScope(sa.user,state)).key,send=(action,data={})=>post(action,{nonce:sa.nonce,scope,...data});
+ const config={subject:'Welcome to our café',body:'Thanks for joining! Look out for your selected news.',contactAddress:'Fixture address',version:'0',enabled:'yes',confirm:'yes'};
+ assert.equal((await send('mail_welcome_save',config)).status,400);
+ assert.equal((await send('mail_delivery_config',{sender:'mail@fixture.example.test',key:'re_fixture_key_123456',confirm:'yes'})).status,200);
+ const d=(await(await send('mail_save_draft',{subject:'Sender test',body:'Private fixture'})).json()).data.draft;
+ for(const op of ['mail_test_send','mail_test_received'])assert.equal((await send(op,{id:d.id,revision:'1',confirm:'yes'})).status,200);
+ assert.equal((await send('mail_signup_toggle',{mode:'on',confirm:'yes'})).status,200);
+ assert.equal((await send('mail_welcome_save',config)).status,200);
+ assert.equal((await send('mail_welcome_save',config)).status,409);
+ assert.equal((await send('mail_confirm_contact',{email:'existing@example.test',consent:'yes',source:'Fixture proof'})).status,200);
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM mail_welcome_jobs').get().n,0);
+ const link=(await(await send('mail_delivery_status')).json()).data.signupLink;
+ const publicPost=(url,fields)=>h.worker.fetch(new Request(url,{method:'POST',headers:{origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(fields)}),h.env);
+ async function signup(address){
+  assert.equal((await publicPost(link,{email:address,consent:'yes',topic:'Coffee and cake','cf-turnstile-response':'fixture-turnstile-token'})).status,200);
+  const confirm=h.mailCalls.at(-1).payload.text.match(/https:\/\/[^\s]+/)[0];
+  assert.equal((await publicPost(confirm,{confirm:'yes'})).status,200);
+  assert.equal((await publicPost(confirm,{confirm:'yes'})).status,404);
+ }
+ await signup('new-welcome@example.test');
+ assert.equal(h.sqlite.prepare('SELECT status FROM mail_welcome_jobs').get().status,'pending');
+ assert.equal(h.mailCalls.length,2);
+ await h.worker.scheduled({cron:'*/5 * * * *'},h.env);
+ assert.equal(h.mailCalls.length,3);assert.equal(h.mailCalls[2].payload.subject,config.subject);assert.deepEqual(h.mailCalls[2].payload.to,['new-welcome@example.test']);assert.match(h.mailCalls[2].payload.headers['List-Unsubscribe'],/unsubscribe/);
+ assert.equal(h.sqlite.prepare('SELECT status FROM mail_welcome_jobs').get().status,'accepted');
+ await h.worker.scheduled({cron:'*/5 * * * *'},h.env);assert.equal(h.mailCalls.length,3);
+ await signup('withdrawn@example.test');
+ const sub=h.sqlite.prepare("SELECT id FROM mail_subscribers WHERE email='withdrawn@example.test'").get();
+ assert.equal((await send('mail_unsubscribe',{id:sub.id,confirm:'yes'})).status,200);
+ await h.worker.scheduled({cron:'*/5 * * * *'},h.env);assert.equal(h.mailCalls.length,4);
+ assert.equal(h.sqlite.prepare("SELECT status FROM mail_welcome_jobs WHERE email='withdrawn@example.test'").get().status,'skipped');
+ await signup('unknown-welcome@example.test');h.behavior.mailUnknown=true;
+ await h.worker.scheduled({cron:'*/5 * * * *'},h.env);assert.equal(h.sqlite.prepare("SELECT status FROM mail_welcome_jobs WHERE email='unknown-welcome@example.test'").get().status,'uncertain');
+ await h.worker.scheduled({cron:'*/5 * * * *'},h.env);assert.equal(h.mailCalls.length,6);
+ h.behavior.mailUnknown=false;await signup('pending-welcome@example.test');
+ assert.equal((await send('mail_signup_toggle',{mode:'off',confirm:'yes'})).status,200);
+ assert.equal(h.sqlite.prepare("SELECT status FROM mail_welcome_jobs WHERE email='pending-welcome@example.test'").get().status,'skipped');
+ assert.equal((await(await send('mail_welcome_status')).json()).data.enabled,false);
+ await h.worker.scheduled({cron:'*/5 * * * *'},h.env);assert.equal(h.mailCalls.length,7);
+ h.sqlite.close();
+});

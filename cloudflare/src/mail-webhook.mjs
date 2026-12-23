@@ -72,10 +72,12 @@ export async function receiveWebhook(req,env){
   if(test)source='test';
   const signup=!source?await env.DB.prepare("SELECT token_hash FROM mail_pending WHERE user_id=? AND scope=? AND email=? AND (provider_id=? OR (?<>'' AND token_hash=?))").bind(uid,scope,address,provider,ref,ref).first():null;
   if(signup)source='signup';
+  const welcome=!source?await env.DB.prepare("SELECT subscriber_id,config_version FROM mail_welcome_jobs WHERE user_id=? AND scope=? AND email=? AND (provider_id=? OR (?<>'' AND send_ref=? AND status IN ('sending','uncertain') AND provider_id=''))").bind(uid,scope,address,provider,ref,ref).first():null;
+  if(welcome)source='welcome';
   if(!source)return reply(200);
   const stamp=Date.parse(event.created_at||'');if(!Number.isFinite(stamp)||stamp>Date.now()+300000)return reply(400);
   const hard=kind==='email.bounced'&&String(d.bounce?.type||'').toLowerCase()==='permanent';
-  await env.DB.prepare('INSERT OR IGNORE INTO mail_delivery_events(user_id,scope,event_id,provider_id,source,config_version,campaign_id,subscriber_id,email,kind,event_at,hard_bounce) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(uid,scope,id,provider,source,campaign?.config_version||test?.config_version||0,campaign?.campaign_id||'',campaign?.subscriber_id||'',address,kind,new Date(stamp).toISOString(),hard?1:0).run();
+  await env.DB.prepare('INSERT OR IGNORE INTO mail_delivery_events(user_id,scope,event_id,provider_id,source,config_version,campaign_id,subscriber_id,email,kind,event_at,hard_bounce) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(uid,scope,id,provider,source,campaign?.config_version||test?.config_version||welcome?.config_version||0,campaign?.campaign_id||'',campaign?.subscriber_id||welcome?.subscriber_id||'',address,kind,new Date(stamp).toISOString(),hard?1:0).run();
   // A verified event is not an inbox confirmation. It establishes that the
   // endpoint receives events for known sends, not that a human read an email.
   return reply(200);
@@ -109,10 +111,11 @@ export async function receiveForwardWebhook(req,env){
   const campaign=await env.DB.prepare("SELECT r.campaign_id,r.subscriber_id,c.config_version FROM mail_recipients r JOIN mail_campaigns c ON c.id=r.campaign_id WHERE c.user_id=? AND c.scope=? AND c.config_version=? AND r.email=? AND (r.provider_id=? OR (?<>'' AND r.send_ref=? AND r.status IN ('sending','uncertain') AND r.provider_id=''))").bind(uid,scope,row.config_version,address,provider,ref,ref).first();
   const test=!campaign?await env.DB.prepare("SELECT draft_id,config_version FROM mail_tests WHERE user_id=? AND scope=? AND config_version=? AND recipient=? AND (provider_id=? OR (?<>'' AND send_ref=? AND provider_id=''))").bind(uid,scope,row.config_version,address,provider,ref,ref).first():null;
   const signup=!campaign&&!test?await env.DB.prepare("SELECT token_hash,config_version FROM mail_pending WHERE user_id=? AND scope=? AND config_version=? AND email=? AND (provider_id=? OR (?<>'' AND token_hash=?))").bind(uid,scope,row.config_version,address,provider,ref,ref).first():null;
-  if(!campaign&&!test&&!signup)return reply(200);
-  const source=campaign?'campaign':test?'test':'signup',kind='email.bounced',hard=['block','recipient','spam','virus'].includes(category);
+  const welcome=!campaign&&!test&&!signup?await env.DB.prepare("SELECT subscriber_id,config_version FROM mail_welcome_jobs WHERE user_id=? AND scope=? AND config_version=? AND email=? AND (provider_id=? OR (?<>'' AND send_ref=? AND status IN ('sending','uncertain') AND provider_id=''))").bind(uid,scope,row.config_version,address,provider,ref,ref).first():null;
+  if(!campaign&&!test&&!signup&&!welcome)return reply(200);
+  const source=campaign?'campaign':test?'test':welcome?'welcome':'signup',kind='email.bounced',hard=['block','recipient','spam','virus'].includes(category);
   const id='forward:'+await digest(enc.encode(JSON.stringify([provider,address,stamp,category])));
-  await env.DB.prepare('INSERT OR IGNORE INTO mail_delivery_events(user_id,scope,event_id,provider_id,source,config_version,campaign_id,subscriber_id,email,kind,event_at,hard_bounce) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(uid,scope,id,provider,source,row.config_version,campaign?.campaign_id||'',campaign?.subscriber_id||'',address,kind,new Date(stamp).toISOString(),hard?1:0).run();
+  await env.DB.prepare('INSERT OR IGNORE INTO mail_delivery_events(user_id,scope,event_id,provider_id,source,config_version,campaign_id,subscriber_id,email,kind,event_at,hard_bounce) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(uid,scope,id,provider,source,row.config_version,campaign?.campaign_id||'',campaign?.subscriber_id||welcome?.subscriber_id||'',address,kind,new Date(stamp).toISOString(),hard?1:0).run();
   if(conn.provider==='forwardemail'&&conn.version===row.config_version)await env.DB.prepare('UPDATE mail_forward_webhooks SET verified_at=? WHERE user_id=? AND scope=? AND config_version=? AND encrypted_secret=?').bind(new Date(stamp).toISOString(),uid,scope,row.config_version,row.encrypted_secret).run();
   return reply(200);
  }catch{return reply(503);}

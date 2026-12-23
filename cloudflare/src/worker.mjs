@@ -9,6 +9,7 @@ import { bufferAction,credentialReady } from './buffer.mjs';
 import { mailAction,mailScope,mailConfig,mailStatus,mailWeekly } from './mail.mjs';
 import { mailShell } from './mail-ui.mjs';
 import { deliveryAction,publicMail } from './mail-delivery.mjs';
+import {welcomeAction,runWelcome} from './mail-welcome.mjs';
 import { queueAction,runMailQueue,queueSummary } from './mail-queue.mjs';
 import { receiveWebhook,receiveForwardWebhook,webhookSettings } from './mail-webhook.mjs';
 import { avAction } from './av.mjs';
@@ -22,7 +23,7 @@ import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
 import {pilotSafe,pilotHost} from './pilot.mjs';
 import {pilotReadiness,pilotReadinessPage} from './pilot-readiness.mjs';
-export const VERSION='cloud-0.43.0';
+export const VERSION='cloud-0.44.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -114,6 +115,7 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFe
  if(data.get('nonce')!==identity.nonce)return fail('Your Cloudflare Access session changed. Sign in again and check your session.',401);
  if(action==='cloud_account_activity'){const r=await changeAccountActivity(env,uid,data);return r.status?fail(r.message,r.status):new Response(null,{status:303,headers:{...headers,Location:'/account'}});}
  if(await accountPaused(env,uid)&&!allowedWhilePaused(action,data))return fail('This account is paused. Open Account & data to unlock activity. Saved work has not been lost.',409);
+ if(typeof action==='string'&&action.startsWith('mail_welcome_')){const r=await welcomeAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('mail_webhook_')){const r=await webhookSettings(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('mail_queue_')){const r=await queueAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&['mail_delivery_status','mail_delivery_config','mail_delivery_disconnect','mail_test_send','mail_test_received','mail_signup_toggle','mail_unsubscribe_link'].includes(action)){const r=await deliveryAction(env,uid,identity,data,mailFetch);return r.status?fail(r.message,r.status):ok(r.data);}
@@ -193,7 +195,7 @@ async function shell(state,identity,uid,origin,cspNonce,env){
 // Injection is available to tests via module import only; deployed fetch always
 // uses real Access verification, never an environment flag or test header.
 export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fetch,websiteFetch=fetch,wooFetch=fetch,aiFetch=fetch,discoveryFetch=fetch}={}){
- return {async scheduled(event,env){if(env.STUDIO_PILOT==='yes')return;if(!event?.cron||event.cron==='37 * * * *')await collectScheduledMetrics(env,bufferFetch);if(!event?.cron||event.cron==='*/5 * * * *')await runMailQueue(env,mailFetch);if(!event?.cron||event.cron==='17 * * * *'){await runDexWeekly(env);await runDexMonthly(env);}if(!event?.cron||event.cron==='47 * * * *')await runWooReports(env,wooFetch,websiteFetch);},async fetch(req,env){
+ return {async scheduled(event,env){if(env.STUDIO_PILOT==='yes')return;if(!event?.cron||event.cron==='37 * * * *')await collectScheduledMetrics(env,bufferFetch);if(!event?.cron||event.cron==='*/5 * * * *'){await runMailQueue(env,mailFetch);await runWelcome(env,mailFetch);}if(!event?.cron||event.cron==='17 * * * *'){await runDexWeekly(env);await runDexMonthly(env);}if(!event?.cron||event.cron==='47 * * * *')await runWooReports(env,wooFetch,websiteFetch);},async fetch(req,env){
   const url=new URL(req.url);
   if(env.STUDIO_PILOT==='yes'){
    if(!pilotSafe(env)||!pilotHost(env.STUDIO_PILOT_HOST)||url.hostname!==env.STUDIO_PILOT_HOST||url.protocol!=='https:')return fail('Pilot configuration is not ready.',503);
