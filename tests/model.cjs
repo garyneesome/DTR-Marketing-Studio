@@ -1251,3 +1251,27 @@ console.log('Sector campaign planning, honest public CTAs, safe destinations and
  assert.equal(M.businessOutcomeChoices({businessType:'Restaurant',type:'Takeaway promotion'})[0],'Takeaway orders');
 }
 console.log('Sector outcome metrics, reporting comparability, brand isolation and explicit outcome experiments passed');
+
+// Real website promotion ideas use published destinations and verified
+// sellable products only, from the selected site and not another business.
+{
+ const home='https://fixture-cafe.test/',state={brand:'Fixture Café',businessProfile:{id:'coffee'},sourceWebsite:home,campaigns:[]};
+ const site={home,links:[{label:'Homepage',url:home},{label:'Menu',title:'Our café menu',url:home+'menu/'},{label:'Events',title:'Events at the café',url:home+'events/'},{label:'Bookings',title:'Other site',url:'https://unrelated.test/bookings/'},{label:'Services',title:'Irrelevant',url:home+'services/'}]};
+ const item={id:42,title:'Cinnamon cake',link:home+'product/cake/',status:'publish',visibility:'visible',passwordProtected:false,inStock:true,stockStatus:'instock',promotionReady:true};
+ const cards=M.businessWebsiteIdeas(state,site,[item,{...item,id:43,title:'Backorder',link:home+'product/backorder/',stockStatus:'onbackorder',promotionReady:false},{...item,id:44,title:'Hidden',link:home+'product/hidden/',visibility:'hidden'},{...item,id:45,title:'Unpublished',link:home+'product/draft/',status:'draft'}, {...item,id:46,title:'No confirmation',link:home+'product/unknown/',promotionReady:undefined}]);
+ assert.deepEqual(cards.map(r=>r.title),['Our café menu','Events at the café','Cinnamon cake']);
+ assert.equal(cards[0].type,'Menu highlight');assert.match(cards[0].reason,/actual drink or dish/);
+ assert.equal(cards[2].nativeProductId,42);
+ assert.ok(!M.autopilotProduct({...item,stockStatus:'onbackorder'}));
+ assert.ok(!M.autopilotProduct({...item,promotionReady:false}));
+ assert.deepEqual(M.businessWebsiteIdeas({...state,sourceWebsite:'https://external-cafe.test/'},site,[item]),[]);
+ assert.equal(M.businessWebsiteIdeas({...state,campaigns:[{id:'saved',businessType:'Coffee shop',businessBrand:'Fixture Café',link:home+'menu/'}]},site,[item]).some(r=>r.title==='Our café menu'),false);
+ for(const preset of M.businessPresets){
+  const s={...state,businessProfile:{id:preset.id},brand:preset.title};
+  const links=['Bookings','Services','Menu','Events','Property listings','Valuations','Shop','Offers','Courses','Studio sessions','Takeaway'].map((label,i)=>({label,url:home+'page-'+i+'/'}));
+  const result=M.businessWebsiteIdeas(s,{home,links},[]);
+  assert.ok(result.length>0,preset.id+' real destinations');
+  assert.ok(result.every(r=>preset.types.includes(r.type)),preset.id+' type mismatch');
+ }
+}
+console.log('Verified website destinations, stock/backorder gating, existing campaigns and external website isolation passed');

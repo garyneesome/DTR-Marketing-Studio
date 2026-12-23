@@ -29,7 +29,7 @@ final class DTRMS_Website_Brand {
         $links=[['label'=>'Homepage','url'=>$home]];
         $candidates=[];
         if (function_exists('wc_get_page_id')) $candidates['Shop']=(int)wc_get_page_id('shop');
-        foreach (['Contact'=>['contact','contact-us'],'Bookings'=>['book','booking','bookings','appointments'],'Menu'=>['menu','food-menu'],'Services'=>['services'],'Property listings'=>['properties','property-listings']] as $label=>$slugs) {
+        foreach (['Contact'=>['contact','contact-us'],'Bookings'=>['book','booking','bookings','appointments','book-online','reservations','book-a-table','appointment-booking'],'Menu'=>['menu','food-menu','menus'],'Services'=>['services','treatments','our-services'],'Property listings'=>['properties','property-listings','property-search'],'Valuations'=>['valuations','valuation','property-valuation'],'Takeaway'=>['takeaway','order-online'],'Events'=>['events','whats-on','whats-on-events'],'Offers'=>['offers','special-offers'],'Courses'=>['courses','academy','training'],'Studio sessions'=>['studio','recording-studio','recording-sessions']] as $label=>$slugs) {
             foreach ($slugs as $slug) {
                 $page=get_page_by_path($slug,OBJECT,'page');
                 if ($page&&$page->post_status==='publish'&&!$page->post_password) {$candidates[$label]=(int)$page->ID;break;}
@@ -40,9 +40,32 @@ final class DTRMS_Website_Brand {
             $page=get_post($id);
             if (!$page||$page->post_status!=='publish'||$page->post_password||$page->post_type!=='page') continue;
             $url=self::local_url(get_permalink($id));
-            if ($url&&!in_array($url,array_column($links,'url'),true)) $links[]=['label'=>$label,'url'=>$url];
+            if ($url&&!in_array($url,array_column($links,'url'),true)) $links[]=['label'=>$label,'url'=>$url,'title'=>sanitize_text_field($page->post_title??$label)?:$label];
         }
         return ['name'=>sanitize_text_field(get_bloginfo('name','raw')),'home'=>$home,'links'=>$links,'logo'=>self::logo_id()>0];
+    }
+    // Explicit read-only scan of the saved business's own WordPress site. Never
+    // forwards URLs, accesses private pages or reads WooCommerce order records.
+    public static function promotion_ideas() {
+        DTRMS_Access::guard_ajax(false);
+        check_ajax_referer('dtrms_save','nonce');
+        $uid=get_current_user_id();
+        $state=get_user_meta($uid,DTR_Marketing_Studio::META,true);
+        if(!is_array($state['businessProfile']??null)||!DTRMS_Business_Scope::native_shop($uid))wp_send_json_error(['message'=>'This website is not the saved business’s local WordPress site. Use the public website importer instead.'],403);
+        $site=self::details();
+        $products=[];
+        if(function_exists('wc_get_product')&&current_user_can('edit_products')){
+            $ids=get_posts(['post_type'=>'product','post_status'=>'publish','has_password'=>false,'fields'=>'ids','numberposts'=>24,'orderby'=>'date','order'=>'DESC']);
+            foreach(array_slice((array)$ids,0,24) as $id){
+                if(!DTRMS_Shop::accessible($id))continue;
+                $product=wc_get_product($id);
+                if(!$product||$product->get_catalog_visibility()!=='visible'||!DTRMS_Shop::promotion_ready($product))continue;
+                $row=DTRMS_Shop::row($product);
+                if($row['passwordProtected']||!$row['promotionReady']||!self::local_url($row['link']))continue;
+                $products[]=$row;
+            }
+        }
+        wp_send_json_success(['site'=>$site,'products'=>$products]);
     }
     public static function logo() {
         DTRMS_Access::guard_ajax(false);

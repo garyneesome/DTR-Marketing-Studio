@@ -1,9 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.147
+Stable tag: 0.275.148
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 
+0.275.148: Dex can explicitly scan the selected local WordPress site for relevant published destinations and sellable WooCommerce products, recheck a chosen idea, and guide verified details. Backorders, unavailable variations, hidden or unpublished products are not proactively suggested. External sites use the public importer.
 0.275.147: Explicit sector-specific customer outcome definitions, relevant reporting and cost per outcome, same-brand comparisons and experiments, and scoped performance cards. Unknown historical conversion definitions are not inferred.
 0.275.146: Sector-specific email interest examples, welcome copy, colours and newsletter headings. Dex routes campaigns to relevant existing consent categories, separates same-name businesses by sector, and blocks preparing or sending from a mismatched workspace. No subscriber migration or automatic campaign sends.
 0.275.145: Dex suggests sector- and campaign-type-specific verification prompts, public actions, video shot ideas and Facebook destination labels in interactive and background drafts. No invented booking or stock information; original DTR release wording retained.

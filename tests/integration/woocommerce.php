@@ -41,6 +41,11 @@ dtrms_wc_check($lookup['post__in'] === [$product->get_id()] && $native['visibili
 $product->set_stock_status('outofstock');
 $product->save();
 dtrms_wc_check(!DTRMS_Shop::row(wc_get_product($product->get_id()))['inStock'], 'Changed stock was not visible to Studio.');
+$product->set_stock_status('onbackorder');$product->save();
+$backorder=DTRMS_Shop::row(wc_get_product($product->get_id()));
+dtrms_wc_check($backorder['stockStatus']==='onbackorder'&&!$backorder['promotionReady'],'Backordered product recommended as immediately sellable');
+$product->set_stock_status('outofstock');$product->save();
+
 
 // Exercise the real WooCommerce product query and dates without reading any order records.
 $operator=get_current_user_id();

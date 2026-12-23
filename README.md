@@ -1,8 +1,8 @@
 # DTR Marketing Studio
 
-Private, guided WordPress marketing workspace for independent and local businesses. Version 0.275.147 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
+Private, guided WordPress marketing workspace for independent and local businesses. Version 0.275.148 is a release candidate for staging, not a production-certified build. The historical release notes below describe earlier functionality and may be superseded; use the current integrated Help centre for current workflows.
 
-## Current quick start (0.275.147)
+## Current quick start (0.275.148)
 
 Current handover documents: [User guide](USER-GUIDE.md), [Administrator guide](ADMIN-GUIDE.md) and [Release acceptance checklist](RELEASE-CHECKLIST.md). The in-app Help centre remains the role-specific source of guidance.
 
@@ -11,6 +11,7 @@ Current handover documents: [User guide](USER-GUIDE.md), [Administrator guide](A
 3. Open Guided setup and select your business type. Confirm business details, review the separate appearance screen, use the current WordPress website’s detected business name, published links and logo if it belongs to this business, or choose starter/uploaded branding, and review publishing/email connections. Dark Trooper Recordings has a dedicated ready-made preset. In Today, choose Create & publish. Select a campaign and platforms, check the suggested day and promotion timing, then prepare posts. Group name and audience are optional.
    Dex tailors factual prompts and customer actions to the business and promotion type. Confirm real appointments, stock, prices, event details and public links; Studio does not infer availability from the promotion date.
    Email marketing uses one consent-bound mailing list per WordPress site. It adapts the interest examples and default welcome to that business. Return to the matching workspace before editing or sending email; never reuse a list for another business.
+   In Dex campaign ideas, choose Find real website promotions to check relevant published local pages and eligible catalogue products. A page link does not establish appointment availability, event times or offer terms. Confirm real details before drafting; external sites use the public importer.
 4. Review and approve each post's caption, artwork and finished video where applicable. Save for later or resume from Today.
 5. Publish from an approved post: use a saved phone handover, a manual reminder, or optional Buffer scheduling. Verify the actual destination account before recording publication. Never resend an uncertain attempt.
 6. On a phone, tap **Dex** in the bottom bar for marketing plans, website or shop imports and the optional Email marketing shortcut. Use **More** for help and account settings.

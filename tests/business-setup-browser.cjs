@@ -20,6 +20,7 @@ module.exports=async function businessSetup(browser){
   if(action==='dtrms_pub_channels')data={channels:[{id:'fixture-fb',service:'facebook',type:'page'},{id:'fixture-ig',service:'instagram',type:'business'}]};
   if(action==='dtrms_pub_calendar')data={items:[],limited:false};
   if(action==='dtrms_shop_products')data={products:nativeRows,categories:[],more:false};
+  if(action==='dtrms_business_website_ideas')data={site:websiteBrand,products:nativeRows};
   return route.fulfill({json:{success:true,data}});
  });
  const open=async()=>{await page.goto(origin+'/');await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved,websiteBrand,nativeAvailable})=>{window.DTRMS={websiteBrand,nativeShop:nativeAvailable,siteHome:origin+'/',siteUrl:origin+'/',front:true,launchWizard:true,canConfigure:true,sessionUser:42,ajax:origin+'/ajax',mailDesk:origin+'/mail?dtrms_mail=desk',nonce:'fixture',state:saved};},{origin,saved,websiteBrand,nativeAvailable});for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});};
@@ -510,6 +511,30 @@ module.exports=async function businessSetup(browser){
  assert.equal(saved.campaigns.length,1);
  assert.ok(!requests.slice(freshRequests).some(a=>a==='dtrms_ai'||a==='dtrms_pub_schedule'||a?.includes('send')));
  console.log('Business ideas: Today, Dex shortcut, free-text route, explicit platform defaults and verified video captions.');
+ // Explicit scan uses actual local published pages and available products.
+ websiteBrand={name:'Riverside Café',home:origin+'/',links:[{label:'Homepage',url:origin+'/'},{label:'Menu',title:'Riverside menu',url:origin+'/menu/'},{label:'Bookings',title:'Booking page',url:origin+'/bookings/'}]};
+ nativeRows=[{id:99,title:'Real fixture cake',status:'publish',visibility:'visible',passwordProtected:false,inStock:true,stockStatus:'instock',promotionReady:true,link:origin+'/product/cake/'},{id:100,title:'Backorder fixture',status:'publish',visibility:'visible',passwordProtected:false,inStock:true,stockStatus:'onbackorder',promotionReady:false,link:origin+'/product/backorder/'}];
+ saved={revision:0,welcome:true,launchSetup:{done:true},businessProfile:{id:'coffee',label:'Coffee shop'},brand:'Riverside Café',sourceWebsite:origin+'/',defaultPromotionUrl:origin+'/',campaigns:[]};
+ await open();await page.locator('.ms-phone-home').getByRole('button',{name:'Get campaign ideas'}).click();
+ const scanStart=requests.length;
+ await dialog.getByRole('button',{name:'Find real website promotions'}).click();
+ await dialog.getByRole('button',{name:/Riverside menu/}).waitFor();
+ assert.equal(await dialog.getByRole('button',{name:/Real fixture cake/}).count(),1);
+ assert.equal(await dialog.getByText('Backorder fixture',{exact:false}).count(),0);
+ assert.equal(requests.slice(scanStart).filter(a=>a==='dtrms_business_website_ideas').length,1);
+ await dialog.getByRole('button',{name:/Riverside menu/}).click();
+ await dialog.getByRole('heading',{name:'Prepare my campaign'}).waitFor();
+ assert.equal(await dialog.locator('[name=name]').inputValue(),'Riverside menu');
+ assert.equal(await dialog.locator('[name=link]').inputValue(),origin+'/menu/');
+ assert.equal(await dialog.locator('[name=date]').inputValue(),'');
+ assert.equal(saved.campaigns.length,0);
+ assert.ok(!requests.slice(scanStart).includes('dtrms_save'));
+ saved.sourceWebsite='https://different-business.test/';saved.defaultPromotionUrl=saved.sourceWebsite;
+ await open();await page.locator('.ms-phone-home').getByRole('button',{name:'Get campaign ideas'}).click();
+ assert.equal(await dialog.getByRole('button',{name:'Find real website promotions'}).count(),0);
+ assert.equal(await dialog.getByRole('button',{name:'Import content from my website'}).count(),1);
+ console.log('Real website check: local menu and sellable product recommendations, no backorders or implicit campaign creation.');
+
  assert.deepEqual(errors,[]);
  assert.ok(!requests.some(a=>a.includes('send')||a==='dtrms_pub_schedule'||a==='dtrms_ai'||a==='dtrms_artwork'));
  for(const p of M.businessPresets){const profile=M.businessProfile({id:p.id,label:'My sector'}),d=M.businessCreationDefaults(profile);assert.ok(M.creativeThemes.includes(d.theme));assert.ok(d.platforms.length);if(!M.isMusicBusiness(p.id))assert.ok(M.businessChoiceValues(profile,'type').length);}

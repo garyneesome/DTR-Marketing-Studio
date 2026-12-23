@@ -1022,7 +1022,7 @@ final class DTRMS_Newsletter {
         return self::product_copy($row);
     }
     static function product_copy($p){
-        if(($p['status']??'')!=='publish'||($p['passwordProtected']??true)!==false||empty($p['inStock'])||empty($p['title'])||empty($p['id'])||
+        if(($p['status']??'')!=='publish'||($p['passwordProtected']??true)!==false||empty($p['inStock'])||($p['promotionReady']??true)===false||empty($p['title'])||empty($p['id'])||
             !in_array($p['visibility']??'',['visible','catalog','search','hidden'],true)||strpos($p['link']??'','https://')!==0)return null;
         $name=sanitize_text_field($p['title']);
         $topic=self::business_mail()?'business_offers':(preg_match('/\b(mentoring|coaching|course|academy|tuition|lessons?)\b/i',$name)?'education':(preg_match('/\b(vinyl|album|ep|single|remix|download|track)\b/i',$name)?'music':'shop'));

@@ -18,6 +18,22 @@ final class DTRMS_Shop {
         $args['post__in']=[self::accessible($id)?$id:0];
         return $args;
     }
+    // WooCommerce considers backorders "in stock" for some purposes. For a
+    // proactive recommendation require actual sellable inventory or a confirmed
+    // in-stock option, without reading orders or customer records.
+    private static function stock_ready($product) {
+        return $product->get_stock_status()==='instock'&&(!$product->managing_stock()||$product->get_stock_quantity()>0);
+    }
+    public static function promotion_ready($product) {
+        if(!$product||$product->get_status()!=='publish'||!self::stock_ready($product)||!$product->is_purchasable())return false;
+        if($product->is_type('simple'))return true;
+        if(!$product->is_type('variable'))return false;
+        foreach(array_slice($product->get_visible_children(),0,24) as $id){
+            $option=wc_get_product($id);
+            if($option&&$option->is_type('variation')&&(int)$option->get_parent_id()===(int)$product->get_id()&&$option->get_status()==='publish'&&$option->variation_is_visible()&&$option->variation_is_active()&&self::stock_ready($option)&&$option->is_purchasable())return true;
+        }
+        return false;
+    }
     public static function row($product) {
         $id=$product->get_id();
         $status=$product->get_status();
@@ -31,7 +47,7 @@ final class DTRMS_Shop {
             'summary'=>wp_trim_words(wp_strip_all_tags($product->get_short_description()?:$product->get_description()),60),
             'createdOn'=>$created?$created->date('Y-m-d'):'',
             'saleEndsOn'=>$sale_end?$sale_end->date('Y-m-d'):'',
-            'onSale'=>$product->is_on_sale(),'inStock'=>$product->is_in_stock(),
+            'onSale'=>$product->is_on_sale(),'inStock'=>$product->is_in_stock(),'stockStatus'=>$product->get_stock_status(),'promotionReady'=>!$protected&&self::promotion_ready($product),
             'priceLabel'=>html_entity_decode(wp_strip_all_tags($product->get_price_html()),ENT_QUOTES,'UTF-8'),
             'price'=>$product->get_price(),'regularPrice'=>$product->get_regular_price(),'salePrice'=>$product->get_sale_price(),
             'image'=>wp_get_attachment_image_url($product->get_image_id(),'woocommerce_thumbnail')?:'',

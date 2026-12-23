@@ -784,6 +784,17 @@ if($mode==='seed'){
          dtrms_ci_check($website['home']===home_url('/')&&$website['logo']===true,'Website identity not discovered in WordPress');
          dtrms_ci_ajax('launch_website_logo',[],false,false);
          dtrms_ci_check(dtrms_ci_ajax('launch_website_logo',['id'=>999999])['data']==='data:image/png;base64,'.$brandingImage,'Configured logo was not returned');
+         // Fresh website discovery is scoped to the saved workspace and cannot
+         // turn a foreign URL into a local catalogue read.
+         $siteOwner=get_current_user_id();$priorWorkspace=get_user_meta($siteOwner,DTR_Marketing_Studio::META,true);
+         try{
+             update_user_meta($siteOwner,DTR_Marketing_Studio::META,['businessProfile'=>['id'=>'coffee'],'brand'=>'Fixture café','sourceWebsite'=>home_url('/')]);
+             $scopeScan=dtrms_ci_ajax('business_website_ideas');
+             dtrms_ci_check($scopeScan['site']['home']===home_url('/')&&is_array($scopeScan['products']),'Selected local site was not discovered');
+             update_user_meta($siteOwner,DTR_Marketing_Studio::META,['businessProfile'=>['id'=>'coffee'],'brand'=>'Foreign café','sourceWebsite'=>'https://external-coffee.test/']);
+             dtrms_ci_ajax('business_website_ideas',[],false);
+         }finally{update_user_meta($siteOwner,DTR_Marketing_Studio::META,wp_slash($priorWorkspace));}
+
      }finally{
          set_theme_mod('custom_logo',$previousLogo);
          wp_delete_attachment($logoId,true);
