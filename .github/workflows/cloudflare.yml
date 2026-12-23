@@ -1,0 +1,37 @@
+name: Build Cloudflare Studio preview
+on:
+  push:
+    branches: [feature/cloudflare-studio]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cloudflare:
+    name: Cloudflare backend and mobile browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Shared Studio and private backend tests
+        run: |
+          node cloudflare/build.mjs
+          node --check assets/studio.js
+          node tests/model.cjs
+          node tests/training.cjs
+          node tests/music.cjs
+          node tests/preview.cjs
+          node --test cloudflare/tests/worker.test.mjs
+      - name: Install CI-only browser and deployment tooling
+        run: |
+          npm install --no-save --no-package-lock playwright wrangler@4
+          npx playwright install --with-deps chromium
+      - name: Real browser journey against Worker handler and storage fixtures
+        run: node cloudflare/tests/browser.mjs
+      - name: Validate Worker deployment bundle (no deployment)
+        working-directory: cloudflare
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/studio-worker"

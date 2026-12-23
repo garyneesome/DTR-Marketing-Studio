@@ -1,0 +1,42 @@
+import { digest } from './auth.mjs';
+const MAX=5500000;
+const ascii=(a,i,n)=>String.fromCharCode(...a.subarray(i,i+n));
+function sizeOf(a,mime){
+ const v=new DataView(a.buffer,a.byteOffset,a.byteLength);
+ if(mime==='image/png'&&a.length>=33&&a.slice(0,8).join(',')==='137,80,78,71,13,10,26,10'&&ascii(a,12,4)==='IHDR')return [v.getUint32(16),v.getUint32(20)];
+ if(mime==='image/jpeg'&&a.length>4&&a[0]===255&&a[1]===216){
+  for(let i=2;i+4<a.length;){
+   if(a[i++]!==255)return null;while(a[i]===255)i++;
+   const marker=a[i++];if(marker===0xda||marker===0xd9)return null;
+   if(marker===0x01||marker>=0xd0&&marker<=0xd7)continue;
+   if(i+2>a.length)return null;const n=v.getUint16(i);if(n<2||i+n>a.length)return null;
+   if([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker)&&n>=8)return [v.getUint16(i+5),v.getUint16(i+3)];
+   i+=n;
+  }
+ }
+ if(mime==='image/webp'&&a.length>=30&&ascii(a,0,4)==='RIFF'&&ascii(a,8,4)==='WEBP'){
+  const kind=ascii(a,12,4);
+  if(kind==='VP8X')return [1+a[24]+(a[25]<<8)+(a[26]<<16),1+a[27]+(a[28]<<8)+(a[29]<<16)];
+  if(kind==='VP8 '&&a[23]===157&&a[24]===1&&a[25]===42)return [v.getUint16(26,true)&16383,v.getUint16(28,true)&16383];
+  if(kind==='VP8L'&&a[20]===47){const b=v.getUint32(21,true);return [1+(b&16383),1+((b>>>14)&16383)];}
+ }
+ return null;
+}
+export async function parseImage(data){
+ if(typeof data!=='string'||data.length>7400000)return null;
+ const match=/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(data);
+ if(!match)return null;
+ try{
+  const bytes=Uint8Array.from(atob(match[2]),c=>c.charCodeAt(0));
+  if(!bytes.length||bytes.length>MAX)return null;
+  const size=sizeOf(bytes,match[1]);if(!size||!size[0]||!size[1]||size[0]*size[1]>16000000)return null;
+  return {bytes,mime:match[1],id:await digest(bytes)};
+ }catch{return null;}
+}
+export const mediaKey=(uid,id)=>'studio/'+uid+'/'+id;
+export const validMediaId=id=>typeof id==='string'&&/^[a-f0-9]{64}$/.test(id);
+export function toData(bytes,mime){
+ const a=new Uint8Array(bytes);let s='';
+ for(let i=0;i<a.length;i+=16384)s+=String.fromCharCode(...a.subarray(i,i+16384));
+ return 'data:'+mime+';base64,'+btoa(s);
+}

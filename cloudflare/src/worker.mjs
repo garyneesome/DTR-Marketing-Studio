@@ -1,0 +1,133 @@
+import { authenticate } from './auth.mjs';
+import { parseImage,mediaKey,validMediaId,toData } from './media.mjs';
+export const VERSION='cloud-0.1.0';
+const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
+const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
+const ok=data=>json(true,data);
+const fail=(message,status=400)=>json(false,{message},status);
+const enc=new TextEncoder();
+const defaults=()=>({revision:0,campaigns:[],welcome:false,brand:'My business'});
+const unavailable=()=>({configured:false,ready:false,reason:'not_enabled'});
+const providers=()=>Object.fromEntries(['gemini','groq','cloudflare','tavily','cloudflare_image','pollinations_image'].map(k=>[k,unavailable()]));
+const htmlEscape=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeJSON=x=>JSON.stringify(x).replace(/[<>&\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+const isObj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const safeColour=(x,fallback)=>typeof x==='string'&&/^#[\da-f]{6}$/i.test(x)?x:fallback;
+async function user(env,id){
+ await env.DB.prepare('INSERT INTO studio_users(subject) VALUES(?) ON CONFLICT(subject) DO NOTHING').bind(id.subject).run();
+ return await env.DB.prepare('SELECT id FROM studio_users WHERE subject=?').bind(id.subject).first();
+}
+async function workspace(env,uid){
+ const row=await env.DB.prepare('SELECT revision,body FROM workspaces WHERE user_id=?').bind(uid).first();
+ if(!row)return defaults();
+ const value=JSON.parse(row.body);value.revision=row.revision;return value;
+}
+function clean(v,depth=0){
+ if(depth>12)throw Error('Workspace nesting is too deep.');
+ if(v===null||typeof v==='boolean')return v;
+ if(typeof v==='number'&&Number.isFinite(v))return v;
+ if(typeof v==='string'){if(enc.encode(v).length>64000)throw Error('A field exceeds its size limit.');return v;}
+ if(Array.isArray(v)){if(v.length>500)throw Error('Too many items.');return v.map(x=>clean(x,depth+1));}
+ if(isObj(v)){const entries=Object.entries(v);if(entries.length>500)throw Error('Too many fields.');const out=Object.create(null);for(const [k,val] of entries){if(!/^[A-Za-z0-9_-]{1,80}$/.test(k)||['__proto__','constructor','prototype'].includes(k))throw Error('Invalid workspace field.');out[k]=clean(val,depth+1);}return out;}
+ throw Error('Invalid workspace value.');
+}
+async function save(env,uid,raw){
+ if(typeof raw!=='string'||enc.encode(raw).length>1500000)return fail('Workspace is too large. Export a backup before reducing its size.',413);
+ let next;try{next=clean(JSON.parse(raw));}catch{return fail('Invalid workspace data. Your previous save is unchanged.');}
+ if(!isObj(next)||!Array.isArray(next.campaigns)||next.campaigns.length>100||!Number.isSafeInteger(next.revision)||next.revision<0||next.campaigns.some(c=>!isObj(c)||typeof c.id!=='string'||!c.id||!Array.isArray(c.drafts)))return fail('Invalid workspace or campaign limit reached.');
+ const requested=next.revision;next.revision=requested+1;
+ const body=JSON.stringify(next);
+ const old=await workspace(env,uid);
+ if(old.revision!==requested){
+  if(old.revision===requested+1&&JSON.stringify(old)===body)return ok({revision:old.revision,replayed:true});
+  return fail('A newer version exists. Export your current changes, then reload this page.',409);
+ }
+ // The conditional update/insert is atomic even when two tabs save together.
+ const result=await env.DB.prepare('INSERT INTO workspaces(user_id,revision,body) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision,body=excluded.body,updated_at=CURRENT_TIMESTAMP WHERE workspaces.revision=?').bind(uid,next.revision,body,requested).run();
+ return result.meta.changes===1?ok({revision:next.revision}):fail('Another tab saved first. Export your changes and reload.',409);
+}
+async function mediaStore(env,uid,data){
+ const image=await parseImage(data);if(!image)return fail('Choose a PNG, JPEG or WebP up to 5.5 MB and 16 million pixels.');
+ const {id,mime,bytes}=image;
+ // Atomic conditional reservation; retries for the same content do not consume quota twice.
+ await env.DB.prepare('INSERT OR IGNORE INTO private_media(user_id,id,mime,bytes) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM private_media WHERE user_id=?)<100 AND (SELECT COALESCE(SUM(bytes),0) FROM private_media WHERE user_id=?)+?<=30000000').bind(uid,id,mime,bytes.length,uid,uid,bytes.length).run();
+ const row=await env.DB.prepare('SELECT mime,bytes FROM private_media WHERE user_id=? AND id=?').bind(uid,id).first();
+ if(!row)return fail('Your private artwork library is full. Export older artwork before adding more.',413);
+ await env.MEDIA.put(mediaKey(uid,id),bytes,{httpMetadata:{contentType:mime}});
+ return ok({id});
+}
+async function imageFor(env,uid,id){
+ if(!validMediaId(id))return null;
+ const row=await env.DB.prepare('SELECT mime,bytes FROM private_media WHERE user_id=? AND id=?').bind(uid,id).first();
+ if(!row)return null;
+ const media=await env.MEDIA.get(mediaKey(uid,id));if(!media||media.size!==row.bytes)return null;
+ return {media,mime:row.mime};
+}
+async function boundedForm(req){
+ const length=Number(req.headers.get('content-length')||0),limit=8000000;
+ if(length>limit)throw Error('Request is too large.');
+ let total=0;const chunks=[],reader=req.body?.getReader();
+ if(!reader)throw Error('Missing request body.');
+ try{for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();throw Error('Request is too large.');}chunks.push(value);}}finally{reader.releaseLock();}
+ return await new Response(new Blob(chunks),{headers:{'content-type':req.headers.get('content-type')||''}}).formData();
+}
+async function api(req,env,uid,identity){
+ if(req.method!=='POST')return fail('Use POST.',405);
+ if(req.headers.get('origin')!==new URL(req.url).origin)return fail('This request must come from your Studio.',403);
+ let data;try{data=await boundedForm(req);}catch{return fail('Invalid or oversized request.',413);}
+ const action=data.get('action');
+ if(action==='dtrms_session')return ok({user:uid,nonce:identity.nonce,version:VERSION,revision:(await workspace(env,uid)).revision});
+ if(data.get('nonce')!==identity.nonce)return fail('Your Cloudflare Access session changed. Sign in again and check your session.',401);
+ switch(action){
+ case 'dtrms_save':return save(env,uid,data.get('state'));
+ case 'dtrms_media_store':return mediaStore(env,uid,data.get('image'));
+ case 'dtrms_media_read':{
+  const found=await imageFor(env,uid,data.get('id'));if(!found)return fail('Saved artwork not found in this workspace.',404);
+  return ok({data:toData(await found.media.arrayBuffer(),found.mime)});
+ }
+ case 'dtrms_pub_calendar':return ok({items:[],limited:false,bufferConfigured:false});
+ case 'dtrms_pub_settings':
+  if(data.has('key')||data.has('disconnect'))return fail('Buffer configuration is not yet available in the Cloudflare edition.',501);
+  return ok({connected:false});
+ case 'dtrms_provider_status':return ok({providers:providers()});
+ case 'dtrms_launch_status':return ok({signups:false,sending:false,identityMatches:false});
+ case 'dtrms_diagnostics':return ok({version:VERSION,platform:'Cloudflare Workers',revision:(await workspace(env,uid)).revision,https:true,providers:providers()});
+ case 'dtrms_dex_weekly_status':return ok({enabled:false});
+ default:return fail('This integration is not yet available in the Cloudflare preview. Your drafts remain saved; no external action was taken.',501);
+ }
+}
+function shell(state,identity,uid,origin,cspNonce){
+ const logo=validMediaId(state.defaultLogoId)?'/brand-image/'+state.defaultLogoId:'';
+ const splash=validMediaId(state.splashArtworkId)?'/brand-image/'+state.splashArtworkId:'';
+ const config={cloudflare:true,launchWizard:true,front:true,canConfigure:true,state,sessionUser:uid,name:identity.name,nonce:identity.nonce,version:VERSION,ajax:'/api/studio',siteHome:'',siteUrl:'',studioUrl:origin+'/',nativeShop:false,shopReports:false,shopTracking:false,mailReports:false,mailDesk:'',aiReady:false,providers:providers(),background:{},dexWeekly:{enabled:false},stockReady:false,releaseCheck:false,pwaIcon:'/assets/login-mark.svg',loginUrl:origin+'/',logoutUrl:origin+'/cdn-cgi/access/logout'};
+ if(logo)config.workspaceLogo={id:state.defaultLogoId,data:logo};
+ const title=htmlEscape(state.welcome||state.businessProfile?state.brand||'Marketing Studio':'Marketing Studio');
+ const css='--launch-accent:'+safeColour(state.studioTheme?.accent,'#137855')+';--launch-deep:#162333;--splash-bg:'+safeColour(state.splashBackground,'#162333');
+ return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="'+safeColour(state.studioTheme?.accent,'#137855')+'"><title>'+title+'</title><link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/assets/studio.css"></head><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"><div class="ms-launch" style="'+css+'"><img class="'+(splash?'ms-launch-art':logo?'ms-launch-brand':'')+'" src="'+(splash||logo||'/assets/login-mark.svg')+'" alt=""><h1>'+title+'</h1><p role="status">Opening your private Cloudflare workspace…</p><div class="ms-launch-line" aria-hidden="true"></div></div></div><noscript>Enable JavaScript to open Studio.</noscript></main><script nonce="'+cspNonce+'">window.DTRMS='+safeJSON(config)+'</script>'+['model','artwork','av','music','training','studio'].map(n=>'<script defer src="/assets/'+n+'.js"></script>').join('')+'</body></html>';
+}
+// Injection is available to tests via module import only; deployed fetch always
+// uses real Access verification, never an environment flag or test header.
+export function createWorker({verify=authenticate}={}){
+ return {async fetch(req,env){
+  const url=new URL(req.url);
+  if(url.pathname.startsWith('/assets/')||url.pathname==='/manifest.webmanifest')return env.ASSETS.fetch(req);
+  if(url.pathname!=='/'&&url.pathname!=='/api/studio'&&!url.pathname.startsWith('/brand-image/'))return fail('Not found.',404);
+  const identity=await verify(req,env);
+  if(!identity)return fail('Sign in through the configured Cloudflare Access application.',401);
+  try{
+   const {id:uid}=await user(env,identity);
+   if(url.pathname==='/api/studio')return await api(req,env,uid,identity);
+   if(req.method!=='GET')return fail('Use GET.',405);
+   const state=await workspace(env,uid);
+   if(url.pathname.startsWith('/brand-image/')){
+    const id=url.pathname.split('/').at(-1);
+    if(id!==state.defaultLogoId&&id!==state.splashArtworkId)return fail('Not found.',404);
+    const found=await imageFor(env,uid,id);if(!found)return fail('Not found.',404);
+    return new Response(found.media.body,{headers:{...headers,'Content-Type':found.mime}});
+   }
+   const cspNonce=crypto.randomUUID().replace(/-/g,'');
+   return new Response(shell(state,identity,uid,url.origin,cspNonce),{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; script-src 'self' 'nonce-"+cspNonce+"'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});
+  }catch{ return fail('Studio storage is unavailable. Your earlier saved work has not been replaced by an empty workspace.',503);}
+ }};
+}
+export default createWorker();

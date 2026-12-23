@@ -1,0 +1,17 @@
+CREATE TABLE IF NOT EXISTS studio_users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  subject TEXT NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS workspaces (
+  user_id INTEGER PRIMARY KEY REFERENCES studio_users(id),
+  revision INTEGER NOT NULL DEFAULT 0 CHECK(revision >= 0),
+  body TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS private_media (
+  user_id INTEGER NOT NULL REFERENCES studio_users(id),
+  id TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  bytes INTEGER NOT NULL CHECK(bytes > 0 AND bytes <= 5500000),
+  PRIMARY KEY(user_id,id)
+);
