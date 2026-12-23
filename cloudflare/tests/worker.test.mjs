@@ -206,6 +206,33 @@ test('email draft reuse, consent records, suppression and strict business isolat
  h.sqlite.close();
 });
 
+test('newsletter product cards and uploaded artwork stay business-scoped and render exactly',async()=>{
+ const {mailScope}=await import('../src/mail.mjs'),{renderMail}=await import('../src/mail-delivery.mjs'),h=await harness(),a=await token('mail-artwork-owner'),b=await token('mail-artwork-other');
+ h.env.STUDIO_PUBLIC_WEBSITE_HOSTS='cafe.example.test';
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const state={revision:0,brand:'Artwork Cafe',sourceWebsite:'https://cafe.example.test/',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[]};
+ for(const [jwt,session] of [[a,sa],[b,sb]])assert.equal((await post(jwt,'dtrms_save',{nonce:session.nonce,state:JSON.stringify(state)})).status,200);
+ const scope=(await mailScope(sa.user,state)).key,send=(action,data={})=>post(a,action,{nonce:sa.nonce,scope,...data});
+ const uploadedWithoutConsent=await send('mail_artwork_upload',{image:png,confirm:'no'});assert.equal(uploadedWithoutConsent.status,400);
+ const upload=(await(await send('mail_artwork_upload',{image:png,label:'Menu artwork',confirm:'yes'})).json()).data;assert.match(upload.id,/^[a-f0-9]{64}$/);
+ const otherScope=(await mailScope(sb.user,state)).key,other=(await(await post(b,'mail_home',{nonce:sb.nonce,scope:otherScope})).json()).data;
+ assert.equal(other.artwork.length,0);
+ assert.equal((await post(b,'mail_save_draft',{nonce:sb.nonce,scope:otherScope,subject:'Other',body:'Text',imageId:upload.id})).status,409);
+ const list=(await(await send('mail_products')).json()).data.products;assert.ok(list.length);const item=list[0];
+ const draftInput={subject:'Featured products',body:'Explore the shop.',imageId:upload.id,imagePosition:'below',imageAlt:'Cafe menu illustration',products:JSON.stringify([{id:item.id,link:item.link}])};
+ const r=await send('mail_save_draft',draftInput);assert.equal(r.status,200);const d=(await r.json()).data.draft;
+ assert.equal(d.imagePosition,'below');assert.equal(d.products[0].title,item.title);assert.equal(d.products[0].link,item.link);
+ const stored=h.sqlite.prepare('SELECT * FROM mail_drafts WHERE id=?').get(d.id),rendered=await renderMail(h.env,sa.user,stored,{brand:state.brand,sender:'mail@fixture.example.test'},{test:true});
+ assert.ok(rendered.html.indexOf('Explore the shop.')<rendered.html.indexOf('cid:studio-artwork'));assert.match(rendered.html,/Cafe menu illustration/);assert.match(rendered.text,/View current product details/);assert.ok(rendered.text.includes(item.link));assert.equal(rendered.attachments.length,1);
+ assert.equal((await send('mail_save_draft',{...draftInput,products:JSON.stringify([{id:item.id,link:'https://evil.example.test/'}])})).status,409);
+ h.behavior.shopOutOfStock=true;assert.equal((await send('mail_save_draft',draftInput)).status,409);h.behavior.shopOutOfStock=false;
+ const changed={...state,revision:1,brand:'Another Cafe'};assert.equal((await post(a,'dtrms_save',{nonce:sa.nonce,state:JSON.stringify(changed)})).status,200);
+ const scope2=(await mailScope(sa.user,changed)).key;assert.equal((await(await post(a,'mail_home',{nonce:sa.nonce,scope:scope2})).json()).data.artwork.length,0);
+ assert.equal((await post(a,'mail_save_draft',{nonce:sa.nonce,scope:scope2,subject:'Wrong business',body:'No copy',imageId:upload.id})).status,409);
+ assert.equal(h.mailCalls.length,0);h.sqlite.close();
+});
+
 test('private Resend test, double opt-in and one-click unsubscribe are scoped and gated',async()=>{
  const {mailScope}=await import('../src/mail.mjs'),h=await harness(),a=await token('mail-test-owner'),b=await token('other-mail-owner');
  h.env.STUDIO_ENABLE_EMAIL_DELIVERY='yes';h.env.STUDIO_MAIL_PUBLIC_ORIGIN=origin;h.env.STUDIO_TURNSTILE_SITE_KEY='fixture-public-site-key';h.env.STUDIO_TURNSTILE_SECRET='fixture-turnstile-secret';

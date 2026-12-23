@@ -1,7 +1,7 @@
 import M from '../../assets/model.js';
 import {prepareMigration} from './migration.mjs';
 import { authenticate } from './auth.mjs';
-import { parseImage,mediaKey,validMediaId,toData } from './media.mjs';
+import { parseImage,mediaKey,validMediaId,toData,storeImage } from './media.mjs';
 import { bufferAction,credentialReady } from './buffer.mjs';
 import { mailAction,mailScope,mailConfig,mailStatus,mailWeekly } from './mail.mjs';
 import { mailShell } from './mail-ui.mjs';
@@ -17,7 +17,7 @@ import {monthlyStatus,monthlyUpdate,runDexMonthly} from './dex-monthly.mjs';
 import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs';
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
 import {pilotSafe,pilotHost} from './pilot.mjs';
-export const VERSION='cloud-0.31.0';
+export const VERSION='cloud-0.32.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -64,14 +64,7 @@ async function save(env,uid,raw){
  return result.meta.changes===1?ok({revision:next.revision}):fail('Another tab saved first. Export your changes and reload.',409);
 }
 async function mediaStore(env,uid,data){
- const image=await parseImage(data);if(!image)return fail('Choose a PNG, JPEG or WebP up to 5.5 MB and 16 million pixels.');
- const {id,mime,bytes}=image;
- // Atomic conditional reservation; retries for the same content do not consume quota twice.
- await env.DB.prepare('INSERT OR IGNORE INTO private_media(user_id,id,mime,bytes) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM private_media WHERE user_id=?)<100 AND (SELECT COALESCE(SUM(bytes),0) FROM private_media WHERE user_id=?)+?<=30000000').bind(uid,id,mime,bytes.length,uid,uid,bytes.length).run();
- const row=await env.DB.prepare('SELECT mime,bytes FROM private_media WHERE user_id=? AND id=?').bind(uid,id).first();
- if(!row)return fail('Your private artwork library is full. Export older artwork before adding more.',413);
- await env.MEDIA.put(mediaKey(uid,id),bytes,{httpMetadata:{contentType:mime}});
- return ok({id});
+ const r=await storeImage(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);
 }
 async function imageFor(env,uid,id){
  if(!validMediaId(id))return null;
@@ -117,7 +110,7 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFe
  if(typeof action==='string'&&action.startsWith('mail_webhook_')){const r=await webhookSettings(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('mail_queue_')){const r=await queueAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&['mail_delivery_status','mail_delivery_config','mail_delivery_disconnect','mail_test_send','mail_test_received','mail_signup_toggle','mail_unsubscribe_link'].includes(action)){const r=await deliveryAction(env,uid,identity,data,mailFetch);return r.status?fail(r.message,r.status):ok(r.data);}
- if(typeof action==='string'&&action.startsWith('mail_')){const r=await mailAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
+ if(typeof action==='string'&&action.startsWith('mail_')){const r=await mailAction(env,uid,data,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('woo_')){const r=await wooAction(env,uid,data,wooFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  switch(action){
  case 'dtrms_cloud_woo_weekly':{const r=await wooWeekly(env,uid,data,wooFetch,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}

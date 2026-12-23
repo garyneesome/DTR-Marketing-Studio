@@ -129,6 +129,12 @@ function publicRows(state,home,items){
   return {...row,websiteIdeaKind:'public-product',publicProductId:row.id,onSale:src.on_sale,checkedAt:new Date().toISOString(),reason:src.on_sale?'Public shop reports a sale now. Confirm the actual price and terms before mentioning an offer.':'Public shop reports an in-stock, purchasable product. Check the price and availability before publishing.'};
  });
 }
+export async function newsletterProducts(env,uid,state,fetcher){
+ const home=homeFor(env,state);if(!home)return error('Set up and allow the current business HTTPS shop first.',409);
+ const r=await collection(env,uid,home,{kind:'Products',recommend:true},fetcher);
+ if(r.status)return r;
+ return result({products:publicRows(state,home,r.data.items).slice(0,12).map(p=>({id:p.publicProductId,title:p.title,link:p.link}))});
+}
 export async function checkPublicProduct(env,uid,state,reference,fetcher){
  const home=homeFor(env,state),target=M.websiteTarget(reference?.link||''),id=reference?.id;
  if(!home||!target||target.base!==home||target.preferredBase||!target.slug||!Number.isSafeInteger(id)||id<=0||canonical(reference.link)!==canonical(target.link)||sensitive.test(new URL(target.link).pathname.replace(/[-_]/g,' ')))return error('Choose the verified product from the active business website.',409);

@@ -604,6 +604,27 @@ try{
  assert.equal(await target.locator('#section-preview-body section').count(),1);
  assert.match(await target.locator('#section-preview-body').innerText(),/Spring plants/);
  assert.doesNotMatch(await target.locator('#section-preview-body').innerText(),/Garden design workshop/);
+ // A product newsletter selects real product rows, uploads new artwork,
+ // and places the image below the body without sending anything.
+ await target.getByRole('button',{name:'Email home',exact:true}).click();
+ await target.getByRole('button',{name:/Product newsletter/}).click();
+ await target.getByRole('heading',{name:'Show customers what’s in your shop'}).waitFor();
+ await target.locator('#product-picks [name=pick]').first().check();
+ await target.getByRole('button',{name:'Prepare product newsletter',exact:true}).click();
+ await target.getByText('Upload your own artwork',{exact:true}).click();
+ await target.locator('[name=artworkFile]').setInputFiles({name:'newsletter.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aQ2UAAAAASUVORK5CYII=','base64')});
+ await target.locator('[name=artworkRights]').check();
+ await target.getByRole('button',{name:'Upload and include image',exact:true}).click();
+ await target.getByText('Artwork uploaded and selected. Save the email to include it.',{exact:true}).waitFor();
+ await target.getByLabel('Image placement',{exact:true}).selectOption('below');
+ await target.getByLabel('Image description for accessibility',{exact:true}).fill('Newsletter artwork');
+ await target.getByRole('button',{name:'Save & preview'}).click();
+ await target.getByRole('heading',{name:'Your saved email'}).waitFor();
+ await target.locator('#preview-image img').waitFor();
+ assert.equal(await target.locator('.product-email-card').count(),1);
+ assert.equal(await target.locator('.preview>article').evaluate(el=>el.nextElementSibling.id),'preview-image');
+ assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+
  assert.equal(app.mailCalls.length,mailBeforeMonthly);
  assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.deepEqual(errors,[]);

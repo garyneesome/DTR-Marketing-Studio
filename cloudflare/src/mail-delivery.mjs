@@ -55,11 +55,13 @@ export async function renderMail(env,uid,draft,row,{test=false,unsubscribe='',su
   const media=await env.DB.prepare('SELECT mime,bytes FROM private_media WHERE user_id=? AND id=?').bind(uid,v.imageId).first(),file=media&&await env.MEDIA.get('studio/'+uid+'/'+v.imageId);
   if(!file||file.size!==media.bytes||media.bytes>5500000)throw Error('Image unavailable');
   attachments.push({filename:'newsletter.'+({'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[media.mime]),content_id:'studio-artwork',content:b64(new Uint8Array(await file.arrayBuffer()))});
-  image='<img src="cid:studio-artwork" alt="Newsletter artwork" style="max-width:100%;height:auto;display:block;margin:12px 0">';
+  image='<img src="cid:studio-artwork" alt="'+esc(v.imageAlt||'Newsletter artwork')+'" style="max-width:100%;height:auto;display:block;margin:12px 0">';
  }
+ const cards=Array.isArray(v.products)?v.products:[],productText=cards.map(p=>p.title+'\nView current product details: '+p.link).join('\n\n');
+ const productHTML=cards.map(p=>'<section style="margin:16px 0;padding:14px;border:1px solid #d8e4dd;border-radius:10px"><h2 style="font-size:18px;margin:0 0 10px">'+esc(p.title)+'</h2><p><a href="'+esc(p.link)+'">View current product details</a></p></section>').join('');
  const footer=test?'PRIVATE TEST · No subscriber has received this email. Subscription actions in this test are not live.':'You subscribed to '+row.brand+'. '+contactAddress;
  const links=test?'':(unsubscribe?'<p><a href="'+esc(unsubscribe)+'">Unsubscribe or manage interests</a>'+(subscribe?' · <a href="'+esc(subscribe)+'">Subscribe</a>':'')+'</p>':'');
- return {from:from(row),subject,...(unsubscribe?{headers:{'List-Unsubscribe':'<'+unsubscribe+'>','List-Unsubscribe-Post':'List-Unsubscribe=One-Click'}}:{}),text:body+(v.link?'\n\n'+v.cta+': '+v.link:'')+'\n\n'+footer+(unsubscribe?'\nUnsubscribe: '+unsubscribe:'')+(subscribe?'\nSubscribe: '+subscribe:''),html:'<main style="font:16px/1.5 Arial;color:#172333;max-width:600px;margin:auto"><h1>'+esc(v.subject)+'</h1>'+image+'<p>'+emailBody(body)+'</p>'+(v.link?'<p><a href="'+esc(v.link)+'">'+esc(v.cta||'Find out more')+'</a></p>':'')+'<hr><small>'+esc(footer)+'</small>'+links+'</main>',...(attachments.length?{attachments}:{})};
+ return {from:from(row),subject,...(unsubscribe?{headers:{'List-Unsubscribe':'<'+unsubscribe+'>','List-Unsubscribe-Post':'List-Unsubscribe=One-Click'}}:{}),text:body+(productText?'\n\n'+productText:'')+(v.link?'\n\n'+v.cta+': '+v.link:'')+'\n\n'+footer+(unsubscribe?'\nUnsubscribe: '+unsubscribe:'')+(subscribe?'\nSubscribe: '+subscribe:''),html:'<main style="font:16px/1.5 Arial;color:#172333;max-width:600px;margin:auto"><h1>'+esc(v.subject)+'</h1>'+(v.imagePosition==='below'?'':image)+'<p>'+emailBody(body)+'</p>'+(v.imagePosition==='below'?image:'')+productHTML+(v.link?'<p><a href="'+esc(v.link)+'">'+esc(v.cta||'Find out more')+'</a></p>':'')+'<hr><small>'+esc(footer)+'</small>'+links+'</main>',...(attachments.length?{attachments}:{})};
 }
 export async function deliveryAction(env,uid,identity,data,fetcher){
  try{

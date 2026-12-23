@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.31.0
+# DTR Marketing Studio — Cloudflare preview 0.32.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -285,3 +285,10 @@ In Shop intelligence, first enable Automatic shop reports, then separately enabl
 ## Dex month-ahead preparation
 
 Today/Weekly review → Monthly plan enables separate, private monthly planning for the next full UTC calendar month. The existing Dex scheduled sweep prepares up to two due businesses per invocation, at most twice daily; opening the plan also refreshes it. It selects up to six current-business promotions: upcoming saved campaigns, occasional follow-ups with fresh scoped paid-order or recorded business outcomes, and tailored starter ideas when the plan is sparse. No expired dated events, unsupported destinations, already planned campaigns or uncertain publishing attempts are deliberately repeated. Follow-ups require review and stock/price checks where appropriate. Shop evidence is used only from the existing enabled, current-business aggregate cache within 48 hours; missing or paused reporting does not become a zero. Click to review a campaign or prepare editable drafts using the existing duplicate-aware planner. No workspace, calendar, provider, campaign or approval changes are made by preparing the plan. Pause clears stored suggestions; profile switches keep plans private. No new cron or paid AI dependencies.
+
+
+## Product newsletters and flexible artwork
+
+Email marketing → Product newsletter offers up to three currently verified visible, simple, purchasable shop products from the configured public store. Every saved product card is checked again before saving; the card shows only the verified name and public destination, with current details on the shop page, not a claimed price, discount or future availability. The content remains editable and private. Product cards are separate from personalised-topic sections to avoid showing unrelated products to subscribers.
+
+For a normal email, open Image, interests and link, choose previously saved current-business social artwork or explicitly upload an authorised PNG/JPEG/WebP. The private library is business-scoped for newsletter artwork, bounded by the existing owner storage quota, and the image can be placed above or below the message with an accessibility description. The private inbox test and actual subscriber renderer use the same layout and exact saved revision. Editing invalidates earlier delivery approval as before. No sending occurs on upload or save. Check actual stock and availability again before scheduling time-sensitive copy.

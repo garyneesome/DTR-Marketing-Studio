@@ -1,3 +1,5 @@
+import {storeImage} from './media.mjs';
+import {newsletterProducts,checkPublicProduct,websiteHome} from './website.mjs';
 import {parseSections,parseTopics,topicList} from './mail-topics.mjs';
 import {mailMigration,migrationOpen} from './mail-migration.mjs';
 import M from '../../assets/model.js';
@@ -83,7 +85,7 @@ export async function mailWeekly(env,uid,state){
  const counts=await env.DB.prepare("SELECT COALESCE(SUM(CASE WHEN status='active' THEN 1 ELSE 0 END),0) active, COALESCE(SUM(CASE WHEN substr(consent_at,1,10)>=? AND substr(consent_at,1,10)<? THEN 1 ELSE 0 END),0) joined, COALESCE(SUM(CASE WHEN status='unsubscribed' AND NOT EXISTS(SELECT 1 FROM mail_suppressions m WHERE m.user_id=mail_subscribers.user_id AND m.scope=mail_subscribers.scope AND m.email=mail_subscribers.email) AND substr(withdrawn_at,1,10)>=? AND substr(withdrawn_at,1,10)<? THEN 1 ELSE 0 END),0) withdrawn FROM mail_subscribers WHERE user_id=? AND scope=?").bind(from,until,from,until,uid,scope.key).first();
  return result({from,to,timezone:'UTC',checkedAt:now(),...counts,campaigns:[]});
 }
-export async function mailAction(env,uid,data){
+export async function mailAction(env,uid,data,websiteFetch=fetch){
  try{
   const state=await stateFor(env,uid),scope=await mailScope(uid,state);
   if(!scope)return error('Complete your business setup before opening Email marketing.',409);
@@ -91,22 +93,45 @@ export async function mailAction(env,uid,data){
   const action=data.get('action');
   if(typeof action==='string'&&action.startsWith('mail_migration_'))return await mailMigration(env,uid,scope,data);
   if(action==='mail_dex_sources')return await dexSources(env,uid,state,data);
+  if(action==='mail_products'){
+   const r=await newsletterProducts(env,uid,state,websiteFetch);
+   const live=await stateFor(env,uid);if((await mailScope(uid,live))?.key!==scope.key||websiteHome(env,live)!==websiteHome(env,state))return error('Business or website changed. Reopen Email marketing.',409);
+   return r;
+  }
+  if(action==='mail_artwork_upload'){
+   if(data.get('confirm')!=='yes')return error('Confirm you have permission to use this artwork.');
+   const r=await storeImage(env,uid,data.get('image'));if(r.status)return r;
+   if((await mailScope(uid,await stateFor(env,uid)))?.key!==scope.key)return error('Business changed. Reopen Email marketing.',409);
+   await env.DB.prepare('INSERT OR IGNORE INTO mail_artwork(user_id,scope,image_id,label) VALUES(?,?,?,?)').bind(uid,scope.key,r.data.id,str(data.get('label'),100)||'Uploaded newsletter artwork').run();
+   return result({id:r.data.id});
+  }
   if(action==='mail_home'){
    const {results:drafts}=await env.DB.prepare('SELECT * FROM mail_drafts WHERE user_id=? AND scope=? ORDER BY updated_at DESC LIMIT 50').bind(uid,scope.key).all();
    const {results:subscribers}=await env.DB.prepare('SELECT s.id,s.email,s.name,s.interest,s.topics_json,s.consent_source,s.consent_at,s.status,s.withdrawn_at,m.reason suppression FROM mail_subscribers s LEFT JOIN mail_suppressions m ON m.user_id=s.user_id AND m.scope=s.scope AND m.email=s.email WHERE s.user_id=? AND s.scope=? ORDER BY consent_at DESC LIMIT 100').bind(uid,scope.key).all();
    const counts=await env.DB.prepare("SELECT COUNT(*) total,COALESCE(SUM(CASE WHEN status='active' THEN 1 ELSE 0 END),0) active FROM mail_subscribers WHERE user_id=? AND scope=?").bind(uid,scope.key).first();
-   return result({drafts:drafts.map(draftRow),subscribers:subscribers.map(s=>({...s,topics:topicList(s.topics_json)})),counts,sendEnabled:false,migrationBlocked:!await migrationOpen(env,uid,scope.key)});
+   const {results:uploads}=await env.DB.prepare('SELECT a.image_id id,a.label FROM mail_artwork a JOIN private_media m ON m.user_id=a.user_id AND m.id=a.image_id WHERE a.user_id=? AND a.scope=? ORDER BY a.created_at DESC LIMIT 50').bind(uid,scope.key).all();
+   return result({artwork:uploads,drafts:drafts.map(draftRow),subscribers:subscribers.map(s=>({...s,topics:topicList(s.topics_json)})),counts,sendEnabled:false,migrationBlocked:!await migrationOpen(env,uid,scope.key)});
   }
   if(action==='mail_save_draft'){
    const existingId=str(data.get('id'),36),revision=Number(data.get('revision')||0),subject=str(data.get('subject'),180),body=str(data.get('body'),16000),topic=str(data.get('topic'),120),linkRaw=str(data.get('link'),500),link=cleanURL(linkRaw),cta=str(data.get('cta'),100),image=str(data.get('imageId'),64);
-   const sections=parseSections(data.get('sections'),M.businessPreset(scope.profile).topics);
-   if(sections===null||sections.length&&(image||linkRaw||data.get('interest')||body.length+sections.reduce((n,s)=>n+s.title.length+s.text.length,0)>16000))return error('Choose a confirmed interest for every section and keep the shared introduction general. Personalised emails cannot include a shared image or button.');
+   const sections=parseSections(data.get('sections'),M.businessPreset(scope.profile).topics),position=data.get('imagePosition')||'above',alt=str(data.get('imageAlt'),140);
+   let refs;try{refs=JSON.parse(data.get('products')||'[]');}catch{return error('Choose products from the verified shop list.');}
+   if(!Array.isArray(refs)||refs.length>3||refs.some(p=>!p||!Number.isSafeInteger(p.id)||p.id<=0||typeof p.link!=='string'||p.link.length>500)||new Set(refs.map(p=>p.id)).size!==refs.length||!['above','below'].includes(position))return error('Choose up to three distinct products and an image position.');
+
+   if(sections===null||sections.length&&(image||linkRaw||refs.length||data.get('interest')||body.length+sections.reduce((n,s)=>n+s.title.length+s.text.length,0)>16000))return error('Choose a confirmed interest for every section and keep the shared introduction general. Personalised emails cannot include a shared image or button.');
    if(!subject||!body||linkRaw&&!link||image&&!mediaId(image)||!Number.isSafeInteger(revision)||revision<0||existingId&&!rowId(existingId))return error('Enter a subject and email message, and check your optional link and image.');
    const previous=existingId?await env.DB.prepare('SELECT * FROM mail_drafts WHERE user_id=? AND scope=? AND id=?').bind(uid,scope.key,existingId).first():null;
    if(existingId&&(!previous||previous.revision!==revision))return error('This draft changed or belongs to another business. Reload it.',409);
-   if(image&&previous&&JSON.parse(previous.body).imageId===image){}else if(image&&!allSources(state).some(s=>s.imageId===image))return error('Choose artwork from this business’s saved social content.',409);
+   if(image&&previous&&JSON.parse(previous.body).imageId===image){}else if(image&&!allSources(state).some(s=>s.imageId===image)&&!await env.DB.prepare('SELECT image_id FROM mail_artwork WHERE user_id=? AND scope=? AND image_id=?').bind(uid,scope.key,image).first())return error('Choose artwork from this business’s saved content or upload it explicitly.',409);
    if(image&&!await env.DB.prepare('SELECT id FROM private_media WHERE user_id=? AND id=?').bind(uid,image).first())return error('Saved artwork is missing. Select another image.',409);
-   const value=JSON.stringify({subject,body,topic,link,cta,imageId:image,interest:str(data.get('interest'),120),...(sections.length?{sections}:{})});
+   const products=[];
+   for(const ref of refs){
+    const checked=await checkPublicProduct(env,uid,state,ref,websiteFetch);
+    if(checked.status)return error('A selected product is no longer verified as visible and available. Remove it or choose a current product.',409);
+    const p=checked.data.product;products.push({id:p.publicProductId,title:p.title,link:p.link,checkedAt:p.checkedAt});
+   }
+   const live=await stateFor(env,uid);if((await mailScope(uid,live))?.key!==scope.key||refs.length&&websiteHome(env,live)!==websiteHome(env,state))return error('Business or website changed. Reopen Email marketing.',409);
+   const value=JSON.stringify({subject,body,topic,link,cta,imageId:image,imagePosition:position,imageAlt:alt,products,interest:str(data.get('interest'),120),...(sections.length?{sections}:{})});
    const id=existingId||crypto.randomUUID(),nextRevision=existingId?revision+1:1;
    const r=existingId?await env.DB.prepare('UPDATE mail_drafts SET body=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND scope=? AND id=? AND revision=?').bind(value,uid,scope.key,id,revision).run():
     await env.DB.prepare('INSERT INTO mail_drafts(user_id,scope,id,body) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM mail_drafts WHERE user_id=? AND scope=?)<50').bind(uid,scope.key,id,value,uid,scope.key).run();

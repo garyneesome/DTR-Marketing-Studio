@@ -43,3 +43,15 @@ export function toData(bytes,mime){
  for(let i=0;i<a.length;i+=16384)s+=String.fromCharCode(...a.subarray(i,i+16384));
  return 'data:'+mime+';base64,'+btoa(s);
 }
+
+// Shared private media reservation, used by Studio and explicit mail uploads.
+export async function storeImage(env,uid,data){
+ const image=await parseImage(data);if(!image)return {status:400,message:'Choose a PNG, JPEG or WebP up to 5.5 MB and 16 million pixels.'};
+ const {id,mime,bytes}=image;
+ await env.DB.prepare('INSERT OR IGNORE INTO private_media(user_id,id,mime,bytes) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM private_media WHERE user_id=?)<100 AND (SELECT COALESCE(SUM(bytes),0) FROM private_media WHERE user_id=?)+?<=30000000').bind(uid,id,mime,bytes.length,uid,uid,bytes.length).run();
+ const row=await env.DB.prepare('SELECT mime,bytes FROM private_media WHERE user_id=? AND id=?').bind(uid,id).first();
+ if(!row)return {status:413,message:'Your private artwork library is full. Export older artwork before adding more.'};
+ if(row.mime!==mime||row.bytes!==bytes.length)return {status:409,message:'Saved artwork conflicts with this file.'};
+ await env.MEDIA.put(mediaKey(uid,id),bytes,{httpMetadata:{contentType:mime}});
+ return {data:{id}};
+}
