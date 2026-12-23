@@ -900,6 +900,28 @@ try{
   assert.equal(saved.brand,'Fixture website name');assert.ok(saved.defaultLogoId);assert.equal(saved.sourceWebsite,'https://gardencentre.example.test/');
   assert.equal(await bp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  }finally{await brandContext.close();}
+ // Guided personal writing key: save privately, verify metadata rather
+ // than generate, then remove it. Uses the existing original owner fixture.
+ app.env.STUDIO_ALLOW_OWNER_AI_KEYS='yes';
+ const aiBeforePersonal=app.aiCalls.length;
+ await page.goto(app.origin);
+ await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More'}).click();
+ await page.getByRole('button',{name:'AI configuration',exact:true}).click();
+ await page.getByRole('button',{name:'Configure personal Groq key',exact:true}).click();
+ await page.getByLabel('Dedicated API key',{exact:true}).fill('gsk_fixture_personal_key');
+ await page.locator('select[name=model]').selectOption('openai/gpt-oss-120b');
+ await page.getByRole('checkbox',{name:/I checked this is a dedicated free-tier account/}).check();
+ await page.getByRole('button',{name:'Save personal key',exact:true}).click();
+ await page.getByRole('button',{name:'Check key and model',exact:true}).waitFor();
+ assert.equal(app.aiCalls.length,aiBeforePersonal);
+ await page.getByRole('button',{name:'Check key and model',exact:true}).click();
+ await page.getByText('Personal connection verified. Your key is hidden.',{exact:true}).waitFor();
+ assert.equal(app.aiCalls.length,aiBeforePersonal+1);assert.equal(app.aiCalls.at(-1).metadata,true);
+ assert.doesNotMatch(await page.locator('body').innerText(),/gsk_fixture_personal_key/);
+ await page.getByRole('button',{name:'Remove personal key',exact:true}).click();await page.locator('[data-confirm-yes]').click();
+ await page.getByRole('button',{name:'Save personal key',exact:true}).waitFor();
+ assert.equal(app.sqlite.prepare('SELECT COUNT(*) n FROM ai_owner_connections').get().n,0);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.deepEqual(errors,[]);
  console.log('Cloudflare mobile setup, encrypted Buffer discovery, real API saves, R2 artwork, Dex drafts, simulated image and Story scheduling, receipt persistence, reload and owner isolation passed.');
 }catch(error){console.error(error);throw error;}finally{await browser.close();await app.close();}

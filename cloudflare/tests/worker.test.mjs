@@ -1569,3 +1569,33 @@ test('FLUX.2 multipart and Pollinations free catalog gate share attempt limits w
  assert.equal((await gen(b,sb,'pollinations','e'.repeat(32))).status,200);
  assert.equal(h.r2.size,0);assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM ai_artwork_attempts').get().n,4);h.sqlite.close();
 });
+
+test('personal AI key wizard encrypts, checks model without generation, isolates owners and never silently substitutes shared keys',async()=>{
+ const h=await harness(),a=await token('personal-ai-owner'),b=await token('personal-ai-other');
+ Object.assign(h.env,{STUDIO_ENABLE_GEMINI:'yes',STUDIO_ENABLE_GROQ:'yes',STUDIO_GROQ_FREE_CONFIRMED:'yes',STUDIO_GROQ_KEY:'fixture-shared-groq-key'});
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const send=(jwt,s,action,fields={})=>post(jwt,action,{nonce:s.nonce,...fields});
+ const op=(fields)=>send(a,sa,'cloud_owner_ai_connection',{provider:'groq',confirm:'yes',...fields});
+ const key='gsk_fixture_personal_key',fields={mode:'save',version:'0',key,model:'openai/gpt-oss-120b',free:'yes'};
+ assert.equal((await op(fields)).status,409);
+ h.env.STUDIO_ALLOW_OWNER_AI_KEYS='yes';
+ assert.equal((await op({...fields,model:'unapproved-model'})).status,400);
+ assert.equal((await op({...fields,free:'no'})).status,400);
+ const stored=await op(fields);assert.equal(stored.status,200,await stored.clone().text());assert.doesNotMatch(await stored.text(),new RegExp(key));assert.equal(h.aiCalls.length,0);
+ const row=h.sqlite.prepare('SELECT * FROM ai_owner_connections').get();assert.match(row.encrypted_key,/^v1\./);assert.doesNotMatch(row.encrypted_key,new RegExp(key));
+ const other=(await(await send(b,sb,'dtrms_provider_status')).json()).data.providers.groq;assert.equal(other.personal.saved,false);
+ assert.equal((await send(a,sa,'cloud_ai_preference',{provider:'groq',enabled:'yes',confirm:'yes'})).status,503);
+ const check=await op({mode:'check',version:'1'});assert.equal(check.status,200,await check.clone().text());
+ assert.equal(h.aiCalls.length,1);assert.equal(h.aiCalls[0].metadata,true);assert.match(h.aiCalls[0].path,/gpt-oss-120b/);
+ const status=(await(await send(a,sa,'dtrms_provider_status')).json()).data.providers.groq;assert.equal(status.personal.verified,true);assert.equal(status.ready,false);assert.equal(status.model,'openai/gpt-oss-120b');
+ assert.equal((await send(a,sa,'cloud_ai_preference',{provider:'groq',enabled:'yes',confirm:'yes'})).status,200);
+ const gen=await send(a,sa,'dtrms_ai',{context:JSON.stringify({provider:'groq',action:'platform_post',name:'Fixture campaign',draftKind:'Facebook post'})});
+ assert.equal(gen.status,200,await gen.clone().text());assert.equal((await gen.json()).data.model,'openai/gpt-oss-120b');assert.equal(h.aiCalls[1].personal,true);assert.equal(h.aiCalls[1].body.model,'openai/gpt-oss-120b');
+ assert.equal((await op({...fields,version:'1'})).status,200); // replace invalidates verified status and opt-in
+ assert.equal((await send(a,sa,'cloud_ai_preference',{provider:'groq',enabled:'yes',confirm:'yes'})).status,503);
+ assert.equal((await op({mode:'remove',version:'2'})).status,200);
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM ai_owner_connections').get().n,0);
+ assert.equal((await(await send(a,sa,'dtrms_provider_status')).json()).data.providers.groq.configured,false);
+ assert.equal(h.aiCalls.length,2);h.sqlite.close();
+});

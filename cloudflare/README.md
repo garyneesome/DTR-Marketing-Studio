@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.50.0
+# DTR Marketing Studio — Cloudflare preview 0.51.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -360,3 +360,6 @@ In the video designer choose Find free stock footage, select a theme and search 
 
 ### Optional artwork engines
 Workers AI FLUX.1 Schnell remains the default. With STUDIO_ENABLE_FLUX2_ARTWORK=yes and existing native artwork opt-in, choose FLUX.2 Klein 4B in the artwork engine selector; prompt-only multipart requests use bounded dimensions. Cloudflare free daily allocation is shared across services; paid-plan overage may apply. Pollinations is separately disabled by default. To test, configure STUDIO_ENABLE_POLLINATIONS_IMAGE=yes, STUDIO_POLLINATIONS_QUEST_CONFIRMED=yes and a dedicated STUDIO_POLLINATIONS_KEY restricted to Quest-only/no paid balance or top-ups. Studio checks the official zero-price catalog for exact FLUX.1 Schnell without surcharges before each generation; if not listed, it stops. Never automatically switch engines or retry uncertainty. All engines share two attempts per owner and four per installation daily. Provider limits, credit availability and real API responses must be tested before production. See [Cloudflare Klein](https://developers.cloudflare.com/workers-ai/models/flux-2-klein-4b/), [Cloudflare pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) and [Pollinations model catalog](https://github.com/pollinations/pollinations/blob/main/gen.pollinations.ai/src/docs/models.md).
+
+### Guided personal AI keys
+Installation administrators may set STUDIO_ALLOW_OWNER_AI_KEYS=yes and the desired Gemini/Groq provider flag (off by default). In AI configuration choose Configure personal Gemini/Groq key, follow the provider link, verify a dedicated free-tier project, paste the key and choose a supported model. Studio encrypts it with AES-GCM scoped to owner, provider, model and version. Save makes no external request; Check key and model performs only the provider metadata GET, not generation. A successful metadata check does not guarantee usable free quota or billing status. Then explicitly enable writing; replacing/checking/removing a key disables the old preference and fallback. A personal key never silently falls back to an administrator shared key. Normal shared daily attempt limits apply. Personal credentials are excluded from workspace/portable backups. Real quota and credential testing remains outstanding.
