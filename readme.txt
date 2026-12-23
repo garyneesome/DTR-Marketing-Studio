@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.170
+Stable tag: 0.275.171
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.171: Update the independent recording studio setup browser test for the booking-oriented website label, and verify its campaign defaults and example do not inherit music-label wording.
 
 0.275.170: Independent recording studios receive actual recording-session, studio-hire, mixing and mastering, and production workshop campaign types, starter ideas, service-focused public captions, layouts, lessons and website import suggestions. Legacy music releases and the separate Dark Trooper Recordings workflow remain available.
 

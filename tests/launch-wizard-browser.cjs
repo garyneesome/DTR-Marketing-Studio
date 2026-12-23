@@ -133,7 +133,13 @@ module.exports=async function launchWizard(browser){
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   if(mode==='social-and-email'){
    await dialog.getByRole('button',{name:'Create a campaign'}).click();
-   assert.equal(await dialog.getByLabel('Release or website link (optional)').inputValue(),'https://public-example.test/shop');
+   assert.equal(await dialog.getByLabel('Website or booking link (optional)').inputValue(),'https://public-example.test/shop');
+   assert.equal(await dialog.locator('[name=type]').inputValue(),'Recording session');
+   assert.equal(await dialog.locator('[name=goal]').inputValue(),'Generate studio enquiries');
+   await dialog.getByRole('button',{name:'Fill example',exact:true}).click();
+   assert.equal(await dialog.locator('[name=name]').inputValue(),'Recording session (example)');
+   assert.equal(await dialog.locator('[name=genre]').inputValue(),'Recording sessions');
+   assert.equal(await dialog.locator('[name=audience]').inputValue(),'Local musicians');
   }
   assert.deepEqual(errors,[]);
   await page.close();
