@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.36.0
+# DTR Marketing Studio — Cloudflare preview 0.37.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -322,3 +322,6 @@ The review is checked again, and each deletion is atomically claimed in D1 with 
 WordPress companion 0.3.0 adds an administrator-only export of the current owner's saved original Marketing Studio newsletter when the original plugin is present and its mailing-list identity matches. The JSON contains the draft text, links, original topic labels/codes, personalised sections and owner-validated image bytes where present. It excludes all subscribers, recipient history, credentials, queue state, price snapshots and send approvals.
 
 Cloudflare Email marketing → Saved drafts → Import newsletter draft accepts that export or an individual Cloudflare email backup from the same exact named business/profile. Preview subject, preserved topic labels, sections and image before confirming. An identical file is deduplicated; no existing draft is overwritten. The imported draft is private and blocked from inbox tests and scheduling until the owner reviews its content, selects the appropriate current subscriber interest(s), and explicitly saves. Personalised sections retain separate boundaries and need separate current interests; old consent codes are never silently remapped. Unpersonalised roundups and old product links are retained as text for review. Oversized or unsupported files must be corrected first. The saved draft download is a portable content backup, not a send-history or subscriber backup. Use the separate CSV consent reconciliation workflow for subscriber records, and keep legacy unsubscribe links operational during handover. Actual WordPress export/install still requires staging validation.
+
+### Legacy campaign history
+Use the WordPress companion (Settings → Studio newsletter) to download completed/cancelled campaign summaries, then open Email marketing → Scheduled emails → WordPress history. Review and import only the matching business. History is a separate read-only archive, deduplicated by original campaign ID; no recipient records, drafts, approvals, sending queues or live delivery metrics are imported. WordPress mailer acceptance is not delivery.

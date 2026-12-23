@@ -62,4 +62,8 @@ check(DTR_Cloud_Signup::report(new FixtureRequest(array('tag'=>'anything','sourc
 $archive=DTR_Cloud_Signup::legacy_archive(array('subject'=>'Fixture email','body'=>'Fixture body','topic'=>'business_offers','url'=>'https://example.test/shop','personalised'=>false,'image'=>array('id'=>'old','alt'=>'Photo','position'=>'below'),'product'=>array('price'=>'999'),'recipients'=>array('private@example.test'),'approved'=>true),'Fixture business','coffee',array('mime'=>'image/png','payload'=>'fixture'));
 check($archive['format']==='dtr-wordpress-newsletter-v1'&&$archive['brand']==='Fixture business'&&$archive['topic']==='business_offers','legacy draft export identity');
 check($archive['image']['position']==='below'&&!isset($archive['product'])&&!isset($archive['recipients'])&&!isset($archive['approved']),'export excludes prices, recipients and approvals');
+$finished=array('id'=>'a2345678-1234-1234-1234-123456789012','start'=>1700000000,'state'=>'complete','total'=>5,'accepted'=>3,'failed'=>1,'skipped'=>1,'uncertain'=>0,'draft'=>array('subject'=>'Old newsletter','body'=>'Private body'),'pending'=>array('private@example.test'));
+$history=DTR_Cloud_Signup::legacy_history(array_merge($finished,array('state'=>'queued','archive'=>array($finished))), 'Fixture business','coffee');
+check(count($history['campaigns'])===1&&$history['campaigns'][0]['accepted']===3,'only finished campaigns exported');
+check(!isset($history['campaigns'][0]['pending'])&&!isset($history['campaigns'][0]['draft']),'no queue or email body exported');
 echo "WordPress companion contract fixtures passed.\n";

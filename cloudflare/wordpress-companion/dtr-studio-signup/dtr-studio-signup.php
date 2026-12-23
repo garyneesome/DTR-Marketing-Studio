@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Studio Newsletter Signup
  * Description: Connect the Cloudflare Marketing Studio newsletter form to a WordPress website and WooCommerce order confirmation, without importing customer details.
- * Version: 0.3.0
+ * Version: 0.4.0
  * Requires PHP: 7.4
  * Requires at least: 6.4
  * Text Domain: dtr-studio-signup
@@ -16,6 +16,7 @@ final class DTR_Cloud_Signup {
 
     public static function boot() {
         add_action('admin_menu', array(__CLASS__, 'menu'));
+        add_action('admin_post_dtr_cloud_export_history', array(__CLASS__, 'export_history'));
         add_action('admin_post_dtr_cloud_export_draft', array(__CLASS__, 'export_draft'));
         add_action('rest_api_init', array(__CLASS__, 'report_route'));
         add_action('admin_init', array(__CLASS__, 'register'));
@@ -116,6 +117,8 @@ final class DTR_Cloud_Signup {
         <p>Download your own saved Marketing Studio email and artwork as a private review-only JSON file. Subscriber lists are exported separately in the original newsletter desk. No recipients, approval history, delivery keys or queue entries are included.</p>
         <?php if (class_exists('DTRMS_Newsletter') && class_exists('DTR_Marketing_Studio')) : ?>
         <p><a class="button" href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=dtr_cloud_export_draft'),'dtr-cloud-export-draft')); ?>">Download saved WordPress email</a></p>
+        <p><a class="button" href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=dtr_cloud_export_history'),'dtr-cloud-export-history')); ?>">Download completed campaign history</a></p>
+        <p>Historical aggregate mailer counts only, not inbox delivery or recipient details. Active queues are excluded.</p>
         <?php else : ?><p>No original Marketing Studio newsletter plugin detected.</p><?php endif; ?>
         <p>Customers choose their own interests and confirm by email on the Studio signup page. A purchase does not subscribe anybody. Test the footer and an order on staging before enabling on a live store.</p></div>
         <?php
@@ -146,6 +149,33 @@ final class DTR_Cloud_Signup {
         $archive=self::legacy_archive($draft,$identity['emailBrand'],$workspace['businessProfile']['id']??'dtr',$image);
         if (!$archive) wp_die('No saved email is available.');
         nocache_headers();header('Content-Disposition: attachment; filename="dtr-wordpress-newsletter.json"');wp_send_json($archive);
+    }
+
+    public static function legacy_history($job,$brand,$profile) {
+        if (!is_array($job)) return null;
+        $rows=array();$seen=array();
+        $items=array_merge(array($job),array_slice(is_array($job['archive']??null)?$job['archive']:array(),0,29));
+        foreach($items as $item) {
+            if(!is_array($item)||!is_string($item['id']??null)||!preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/iD',$item['id'])||isset($seen[strtolower($item['id'])])||!in_array($item['state']??'',array('complete','cancelled'),true)||!is_int($item['start']??null)||$item['start']<1||$item['start']>time())continue;
+            $row=array('id'=>strtolower($item['id']),'start'=>$item['start'],'state'=>$item['state'],'subject'=>wp_html_excerpt(sanitize_text_field($item['draft']['subject']??$item['subject']??''),180,''));
+            foreach(array('total','accepted','failed','skipped','uncertain') as $k){
+                if(!is_int($item[$k]??null)||$item[$k]<0||$item[$k]>500)continue 2;
+                $row[$k]=$item[$k];
+            }
+            if($row['accepted']+$row['failed']+$row['skipped']+$row['uncertain']>$row['total'])continue;
+            $seen[$row['id']]=true;$rows[]=$row;
+        }
+        return $rows?array('format'=>'dtr-wordpress-newsletter-history-v1','brand'=>$brand,'profile'=>$profile,'campaigns'=>$rows):null;
+    }
+    public static function export_history(){
+        if(!current_user_can('manage_options')||!class_exists('DTRMS_Newsletter')||!class_exists('DTR_Marketing_Studio')||!class_exists('DTRMS_Access')||!DTRMS_Access::allowed())wp_die('Newsletter history export is unavailable.','',array('response'=>403));
+        check_admin_referer('dtr-cloud-export-history');
+        $workspace=get_user_meta(get_current_user_id(),DTR_Marketing_Studio::META,true);
+        $identity=DTRMS_Newsletter::identity_status(is_array($workspace)?$workspace:array());
+        if(empty($identity['identityMatches'])||empty($identity['emailBrand']))wp_die('Return to the matching mailing-list business before exporting.','',array('response'=>409));
+        $archive=self::legacy_history(get_option(DTRMS_Newsletter::JOB,array()),$identity['emailBrand'],$workspace['businessProfile']['id']??'dtr');
+        if(!$archive)wp_die('No completed or cancelled campaigns are available.');
+        nocache_headers();header('Content-Disposition: attachment; filename="dtr-wordpress-newsletter-history.json"');wp_send_json($archive);
     }
 
     public static function report_route() {

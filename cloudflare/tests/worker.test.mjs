@@ -1097,3 +1097,29 @@ test('personalised roundups match exact recorded topics at approval and delivery
  assert.equal((await pref([])).status,200);assert.equal(h.sqlite.prepare("SELECT status FROM mail_subscribers WHERE email='reduce@example.test'").get().status,'unsubscribed');
  h.sqlite.close();
 });
+
+test('legacy campaign history is aggregate, business scoped and cannot recreate sending jobs',async()=>{
+ const {mailScope}=await import('../src/mail.mjs'),h=await harness(),a=await token('history-owner'),b=await token('history-other');
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const state={revision:0,brand:'History Cafe',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[]};
+ for(const [jwt,s] of [[a,sa],[b,sb]])assert.equal((await post(jwt,'dtrms_save',{nonce:s.nonce,state:JSON.stringify(state)})).status,200);
+ const scope=(await mailScope(sa.user,state)).key,otherScope=(await mailScope(sb.user,state)).key,send=(action,data={})=>post(a,action,{nonce:sa.nonce,scope,...data});
+ const row={id:'a2345678-1234-1234-1234-123456789012',subject:'Old menu',start:1700000000,state:'complete',total:5,accepted:3,failed:1,skipped:1,uncertain:0,recipients:['private@example.test']};
+ const file={format:'dtr-wordpress-newsletter-history-v1',brand:state.brand,profile:'coffee',campaigns:[row]},archive=JSON.stringify(file);
+ for(const invalid of [{...file,brand:'Other cafe'},{...file,campaigns:[{...row,state:'queued'}]},{...file,campaigns:[{...row,accepted:9}]}])assert.equal((await send('mail_history_preview',{archive:JSON.stringify(invalid)})).status,400);
+ const p=(await(await send('mail_history_preview',{archive})).json()).data;assert.equal(p.added,1);assert.equal(p.campaigns[0].recipients,undefined);
+ assert.equal((await send('mail_history_apply',{archive,review:p.review,confirm:'no'})).status,409);
+ assert.equal((await send('mail_history_apply',{archive,review:p.review,confirm:'yes'})).status,200);
+ assert.equal((await send('mail_history_apply',{archive,review:p.review,confirm:'yes'})).status,409);
+ const list=(await(await send('mail_history_list')).json()).data;assert.equal(list.campaigns.length,1);assert.equal(list.campaigns[0].accepted,3);
+ const duplicate=(await(await send('mail_history_preview',{archive})).json()).data;assert.equal(duplicate.added,0);
+ assert.equal((await send('mail_history_preview',{archive:JSON.stringify({...file,campaigns:[{...row,accepted:2}]})})).status,409);
+ const more=JSON.stringify({...file,campaigns:[{...row,id:'b2345678-1234-1234-1234-123456789012'}]});
+ const q=(await(await send('mail_history_preview',{archive:more})).json()).data;
+ assert.equal((await send('mail_history_apply',{archive:more,review:q.review,confirm:'yes'})).status,200);
+ assert.equal((await(await send('mail_history_list')).json()).data.campaigns.length,2);
+ assert.equal((await(await post(b,'mail_history_list',{nonce:sb.nonce,scope:otherScope})).json()).data.campaigns.length,0);
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM mail_campaigns').get().n,0);assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM mail_drafts').get().n,0);
+ assert.equal(h.mailCalls.length,0);h.sqlite.close();
+});

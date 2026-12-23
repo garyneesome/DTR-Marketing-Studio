@@ -666,6 +666,10 @@ try{
  assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  // Inspect and explicitly remove a synthetic aged unreferenced image on mobile.
  await target.goto(app.origin);await target.waitForFunction(()=>!!window.DTRMS?.nonce);
+ // The restored workspace still has its setup wizard pending. Pause it using the actual UI.
+ await target.getByRole('button',{name:'Finish later',exact:true}).click();
+ await target.getByRole('dialog').waitFor({state:'hidden'});
+ await target.waitForFunction(()=>window.DTRMS.state.launchSetup?.paused===true);
  const unused=await target.evaluate(async()=>{const cfg=window.DTRMS,base='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aQ2UAAAAASUVORK5CYII=',image='data:image/png;base64,'+btoa(atob(base)+'cleanup-fixture');const r=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action:'dtrms_media_store',nonce:cfg.nonce,image})});return (await r.json()).data.id;});
  app.sqlite.prepare('UPDATE private_media SET last_touched_at=1 WHERE id=?').run(unused);
  await target.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More'}).click();
@@ -695,6 +699,19 @@ try{
  await target.getByRole('heading',{name:'Your saved email',exact:true}).waitFor();
  assert.equal(app.mailCalls.length,mailBeforeMonthly);
 
+ await target.getByRole('button',{name:'Email home',exact:true}).click();
+ await target.getByRole('button',{name:/Scheduled emails/}).click();
+ await target.getByRole('button',{name:'WordPress history',exact:true}).click();
+ await target.getByRole('button',{name:'Import WordPress history',exact:true}).click();
+ const historical=JSON.stringify({format:'dtr-wordpress-newsletter-history-v1',brand:'Fixture Garden Centre',profile:'custom',campaigns:[{id:'a2345678-1234-1234-1234-123456789012',start:1700000000,state:'complete',subject:'Previous garden newsletter',total:5,accepted:4,failed:1,skipped:0,uncertain:0}]});
+ await target.locator('#history-preview input[type=file]').setInputFiles({name:'history.json',mimeType:'application/json',buffer:Buffer.from(historical)});
+ await target.getByRole('button',{name:'Review history file'}).click();
+ await target.locator('#history-apply [name=confirm]').check();
+ await target.getByRole('button',{name:'Import historical results'}).click();
+ await target.getByRole('heading',{name:'WordPress campaign history'}).waitFor();
+ await target.getByText('Previous garden newsletter',{exact:true}).waitFor();
+ assert.equal(app.mailCalls.length,mailBeforeMonthly);
+ assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.deepEqual(errors,[]);
  console.log('Cloudflare mobile setup, encrypted Buffer discovery, real API saves, R2 artwork, Dex drafts, simulated image and Story scheduling, receipt persistence, reload and owner isolation passed.');
 }catch(error){console.error(error);throw error;}finally{await browser.close();await app.close();}
