@@ -440,3 +440,36 @@ test('Dex email handoff uses one current-business feed per campaign, preserves l
  assert.equal((await get('weekly')).status,409);
  h.sqlite.close();
 });
+
+test('public website importer is exact-host bounded, read-only and business-scoped',async()=>{
+ const h=await harness(),a=await token('website-owner'),b=await token('website-other');
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const send=(action,data={})=>post(a,action,{nonce:sa.nonce,...data});
+ const state={revision:0,brand:'Fixture Cafe',businessProfile:{id:'coffee',label:'Coffee shop'},sourceWebsite:'https://cafe.example.test/',campaigns:[]};
+ assert.equal((await send('dtrms_save',{state:JSON.stringify(state)})).status,200);
+ const fields={target:'https://cafe.example.test/shop/',collection:'Products',page:'2'};
+ const search=extra=>send('dtrms_cloud_website_collection',{...fields,...extra});
+ assert.equal((await search({})).status,409);assert.equal(h.websiteCalls.length,0);
+ h.env.STUDIO_PUBLIC_WEBSITE_HOSTS='cafe.example.test,gardencentre.example.test';h.env.STUDIO_PUBLIC_CONTENT_TYPES='public-events,customers,orders';
+ assert.equal((await search({target:'https://gardencentre.example.test/shop/'})).status,403);
+ assert.equal((await search({target:'https://127.0.0.1/shop/'})).status,403);
+ assert.equal((await search({collection:'Custom content',custom:'customers'})).status,400);
+ assert.equal((await search({page:'101'})).status,400);
+ assert.equal(h.websiteCalls.length,0);
+ const products=(await(await search({})).json()).data;assert.equal(products.totalPages,2);assert.equal(products.items.length,1);assert.equal(products.items[0].name,'Fixture product page 2');assert.equal(products.items[0].is_in_stock,false);
+ assert.match(h.websiteCalls[0].url,/page=2/);assert.match(h.websiteCalls[0].url,/catalog_visibility=visible/);
+ const types=(await(await search({collection:'Types'})).json()).data.items;assert.deepEqual(Object.keys(types),['public-events']);
+ const custom=(await(await search({collection:'Custom content',custom:'public-events'})).json()).data.items;assert.equal(custom[0].title.rendered,'Public event');
+ const pages=(await(await search({target:'https://cafe.example.test/',collection:'Pages'})).json()).data.items;assert.equal(pages.length,1);assert.equal(pages[0].title.rendered,'Menu and services');
+ const ideas=(await(await send('dtrms_business_website_ideas')).json()).data;assert.equal(ideas.site.home,'https://cafe.example.test/');assert.equal(ideas.site.pages.length,1);assert.deepEqual(ideas.products,[]);
+ assert.equal((await(await send('dtrms_business_destination_check',{link:'https://cafe.example.test/menu/'})).json()).data.status,'published');
+ assert.equal((await(await send('dtrms_business_destination_check',{link:'https://cafe.example.test/product/a/'})).json()).data.status,'product-review');
+ assert.equal((await(await send('dtrms_business_destination_check',{link:'https://unapproved.example.test/menu/'})).json()).data.status,'unsupported');
+ h.behavior.websiteRedirect=true;assert.equal((await search({})).status,502);h.behavior.websiteRedirect=false;
+ h.behavior.websiteOversize=true;assert.equal((await search({})).status,502);h.behavior.websiteOversize=false;
+ assert.equal((await post(b,'dtrms_cloud_website_collection',{...fields,nonce:sb.nonce})).status,409);
+ const n=h.websiteCalls.length;h.sqlite.prepare("UPDATE provider_daily_usage SET attempts=60 WHERE provider='public-website'").run();assert.equal((await search({})).status,429);assert.equal(h.websiteCalls.length,n);
+ assert.ok(h.websiteCalls.every(c=>c.method==='GET'&&c.redirect==='error'&&c.url.startsWith('https://cafe.example.test/')));
+ h.sqlite.close();
+});

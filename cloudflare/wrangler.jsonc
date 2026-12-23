@@ -9,6 +9,8 @@
   "ai": { "binding": "AI" },
   "vars": {
     "STUDIO_ENABLE_WORKERS_AI": "no",
+    "STUDIO_PUBLIC_WEBSITE_HOSTS": "",
+    "STUDIO_PUBLIC_CONTENT_TYPES": "",
     "ACCESS_TEAM_DOMAIN": "",
     "ACCESS_AUD": "",
     "STUDIO_ENABLE_BUFFER_PUBLISHING": "no",

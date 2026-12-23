@@ -10,7 +10,8 @@ import { avAction } from './av.mjs';
 import { publishingAction,publishingReady,collectScheduledMetrics } from './publishing.mjs';
 import { aiStatus,aiPreference,aiGenerate } from './ai.mjs';
 import {weeklyStatus,weeklyUpdate,runDexWeekly} from './dex-weekly.mjs';
-export const VERSION='cloud-0.12.0';
+import {websiteAction,websiteHosts,websiteHome} from './website.mjs';
+export const VERSION='cloud-0.13.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -81,7 +82,7 @@ async function boundedForm(req,limit=8000000){
  try{for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();throw Error('Request is too large.');}chunks.push(value);}}finally{reader.releaseLock();}
  return await new Response(new Blob(chunks),{headers:{'content-type':req.headers.get('content-type')||''}}).formData();
 }
-async function api(req,env,uid,identity,bufferFetch,mailFetch){
+async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch){
  if(req.method!=='POST')return fail('Use POST.',405);
  if(req.headers.get('origin')!==new URL(req.url).origin)return fail('This request must come from your Studio.',403);
  let data;try{data=await boundedForm(req);}catch{return fail('Invalid or oversized request.',413);}
@@ -93,6 +94,7 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch){
  if(typeof action==='string'&&['mail_delivery_status','mail_delivery_config','mail_delivery_disconnect','mail_test_send','mail_test_received','mail_signup_toggle','mail_unsubscribe_link'].includes(action)){const r=await deliveryAction(env,uid,identity,data,mailFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('mail_')){const r=await mailAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  switch(action){
+ case 'dtrms_cloud_website_collection':case 'dtrms_business_website_ideas':case 'dtrms_business_destination_check':{const r=await websiteAction(env,uid,data,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  case 'dtrms_av_begin':case 'dtrms_av_put':case 'dtrms_av_finish':case 'dtrms_av_info':case 'dtrms_av_read':case 'dtrms_av_cleanup':{
   const result=await avAction(env,uid,action,data);return result.status?fail(result.message,result.status):ok(result.data);
  }
@@ -128,7 +130,7 @@ async function shell(state,identity,uid,origin,cspNonce,env){
  const serviceStatus=await providers(env,uid);
  const logo=validMediaId(state.defaultLogoId)?'/brand-image/'+state.defaultLogoId:'';
  const splash=validMediaId(state.splashArtworkId)?'/brand-image/'+state.splashArtworkId:'';
- const config={cloudflare:true,bufferDiscovery:credentialReady(env),bufferPublishing:publishingReady(env),launchWizard:true,front:true,canConfigure:true,state,sessionUser:uid,name:identity.name,nonce:identity.nonce,version:VERSION,ajax:'/api/studio',siteHome:'',siteUrl:'',studioUrl:origin+'/',nativeShop:false,shopReports:false,shopTracking:false,mailReports:!!state.businessProfile,mailDesk:origin+'/mail',aiReady:serviceStatus.cloudflare.ready,providers:serviceStatus,background:{},dexWeekly:await weeklyStatus(env,uid),stockReady:false,releaseCheck:false,pwaIcon:'/assets/login-mark.svg',loginUrl:origin+'/',logoutUrl:origin+'/cdn-cgi/access/logout'};
+ const config={cloudflare:true,bufferDiscovery:credentialReady(env),bufferPublishing:publishingReady(env),launchWizard:true,front:true,canConfigure:true,state,sessionUser:uid,name:identity.name,nonce:identity.nonce,version:VERSION,ajax:'/api/studio',siteHome:websiteHome(env,state),siteUrl:websiteHome(env,state),cloudWebsiteHosts:websiteHosts(env),studioUrl:origin+'/',nativeShop:false,shopReports:false,shopTracking:false,mailReports:!!state.businessProfile,mailDesk:origin+'/mail',aiReady:serviceStatus.cloudflare.ready,providers:serviceStatus,background:{},dexWeekly:await weeklyStatus(env,uid),stockReady:false,releaseCheck:false,pwaIcon:'/assets/login-mark.svg',loginUrl:origin+'/',logoutUrl:origin+'/cdn-cgi/access/logout'};
  if(logo)config.workspaceLogo={id:state.defaultLogoId,data:logo};
  const title=htmlEscape(state.welcome||state.businessProfile?state.brand||'Marketing Studio':'Marketing Studio');
  const css='--launch-accent:'+safeColour(state.studioTheme?.accent,'#137855')+';--launch-deep:#162333;--splash-bg:'+safeColour(state.splashBackground,'#162333');
@@ -136,7 +138,7 @@ async function shell(state,identity,uid,origin,cspNonce,env){
 }
 // Injection is available to tests via module import only; deployed fetch always
 // uses real Access verification, never an environment flag or test header.
-export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fetch}={}){
+export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fetch,websiteFetch=fetch}={}){
  return {async scheduled(event,env){if(!event?.cron||event.cron==='37 * * * *')await collectScheduledMetrics(env,bufferFetch);if(!event?.cron||event.cron==='*/5 * * * *')await runMailQueue(env,mailFetch);if(!event?.cron||event.cron==='17 * * * *')await runDexWeekly(env);},async fetch(req,env){
   const url=new URL(req.url);
   if(url.pathname.startsWith('/mail-webhook/'))return receiveWebhook(req,env);
@@ -147,7 +149,7 @@ export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fe
   if(!identity)return fail('Sign in through the configured Cloudflare Access application.',401);
   try{
    const {id:uid}=await user(env,identity);
-   if(url.pathname==='/api/studio')return await api(req,env,uid,identity,bufferFetch,mailFetch);
+   if(url.pathname==='/api/studio')return await api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch);
    if(req.method!=='GET')return fail('Use GET.',405);
    const state=await workspace(env,uid);
    if(url.pathname.startsWith('/brand-image/')){

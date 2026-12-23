@@ -1,0 +1,95 @@
+import M from '../../assets/model.js';
+const allow=env=>String(env.STUDIO_PUBLIC_WEBSITE_HOSTS||'').split(',').map(x=>x.trim().toLowerCase()).filter(x=>/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(x)&&M.websiteBase('https://'+x+'/')).slice(0,30);
+export const websiteHosts=allow;
+const result=data=>({data}),error=(message,status=400)=>({message,status});
+const text=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
+const sensitive=/\b(?:cart|checkout|account|login|register|password|unsubscribe|admin|dashboard|private)\b|members?[-_ ]only|thank[-_ ]you/i;
+const forbiddenCollection=/(?:attachment|order|customer|subscriber|member|account|cart|payment|invoice|booking|appointment|reservation|ticket|private|user|form|template|revision|comment|media|log)/i;
+const customTypes=env=>String(env.STUDIO_PUBLIC_CONTENT_TYPES||'').split(',').map(v=>v.trim()).filter(v=>M.websiteCustomCollection(v)&&!forbiddenCollection.test(v)&&!['products','product','pages','posts'].includes(v)).slice(0,12);
+function homeFor(env,state){
+ if(!state?.businessProfile)return '';
+ const source=M.websiteTarget(state.sourceWebsite||state.defaultPromotionUrl||'');
+ if(!source||source.preferredBase||!allow(env).includes(new URL(source.base).hostname))return '';
+ return source.base;
+}
+export const websiteHome=homeFor;
+const loadState=async(env,uid)=>JSON.parse((await env.DB.prepare('SELECT body FROM workspaces WHERE user_id=?').bind(uid).first())?.body||'{}');
+const cleanURL=(v,base,external=false)=>{
+ try{const u=new URL(v),b=new URL(base);if(u.protocol!=='https:'||u.username||u.password||u.port||u.hash||!M.websiteBase(u.origin)||u.href.length>1000||!external&&(u.origin!==b.origin||!M.localDestinationForCheck(u.href,base)||sensitive.test(u.pathname.replace(/[-_]/g,' '))))return '';return u.href;}catch{return '';}
+};
+async function reserve(env,uid){
+ const day=new Date().toISOString().slice(0,10),provider='public-website';
+ const r=await env.DB.prepare('INSERT INTO provider_daily_usage(user_id,provider,day,attempts) SELECT ?,?,?,1 WHERE (SELECT COALESCE(SUM(attempts),0) FROM provider_daily_usage WHERE provider=? AND day=?)<240 ON CONFLICT(user_id,provider,day) DO UPDATE SET attempts=attempts+1 WHERE attempts<60').bind(uid,provider,day,provider,day).run();
+ return r.meta.changes===1;
+}
+async function readResponse(response){
+ if(!response.body||!/^application\/(?:[a-z.+-]*\+)?json(?:\s*;|$)/i.test(response.headers.get('content-type')||'')||Number(response.headers.get('content-length'))>524288)throw Error('Invalid public API response');
+ const reader=response.body.getReader(),chunks=[];let count=0;
+ try{for(;;){const {value,done}=await reader.read();if(done)break;count+=value.byteLength;if(count>524288){await reader.cancel();throw Error('Response too large');}chunks.push(value);}}finally{reader.releaseLock();}
+ return JSON.parse(await new Blob(chunks).text());
+}
+function sanitize(rows,collection,home){
+ if(!Array.isArray(rows))throw Error('Invalid collection');
+ const items=[];
+ for(const v of rows.slice(0,12)){
+  if(!v||!Number.isSafeInteger(v.id)||v.id<1)continue;
+  const product=collection==='Products',link=cleanURL(product?v.permalink:v.link,home);
+  if(!link||(!product&&(v.status!=='publish'||v.excerpt?.protected===true||v.content?.protected===true)))continue;
+  const title=M.websiteText(product?v.name:v.title?.rendered,120);if(!title)continue;
+  if(product){
+   const im=v.images?.[0]||{},image=cleanURL(im.src,home,true),thumbnail=cleanURL(im.thumbnail,home,true);
+   items.push({id:v.id,name:title,permalink:link,short_description:M.websiteText(v.short_description||v.description,500),images:image||thumbnail?[{src:image||thumbnail,thumbnail:thumbnail||image}]:[],...(typeof v.is_in_stock==='boolean'?{is_in_stock:v.is_in_stock}:{})});
+  }else{
+   const image=cleanURL(v._embedded?.['wp:featuredmedia']?.[0]?.source_url,home,true);
+   items.push({id:v.id,status:'publish',title:{rendered:title},link,excerpt:{rendered:M.websiteText(v.excerpt?.rendered,500),protected:false},...(image?{_embedded:{'wp:featuredmedia':[{source_url:image}]}}:{})});
+  }
+ }
+ return items;
+}
+async function collection(env,uid,home,opts,fetcher){
+ const {kind,query='',slug='',custom='',page=1}=opts;
+ if(!['Pages','Posts','Products','Custom content','Types'].includes(kind)||kind==='Custom content'&&!customTypes(env).includes(custom))return error('This public collection is not enabled on this installation.');
+ if(query.length>100||slug&&!/^[a-zA-Z0-9_-]{1,200}$/.test(slug)||!Number.isSafeInteger(page)||page<1||page>100)return error('Choose a shorter search or valid product page.');
+ if(kind==='Types')return result({items:Object.fromEntries(customTypes(env).map(t=>[t,{rest_namespace:'wp/v2',rest_base:t,name:t.replace(/[-_]/g,' ')}])),totalPages:null});
+ for(const plain of [false,true]){
+  const endpoint=M.websiteEndpoint(home,kind,query,custom,slug,plain,page);
+  if(!endpoint||new URL(endpoint).origin!==new URL(home).origin)return error('Unsupported public website endpoint.');
+  // No arbitrary URL proxy: only the canonical REST paths constructed from
+  // fixed collection routes and an operator-allowlisted HTTPS origin.
+  if(!await reserve(env,uid))return error('Daily public website search limit reached. Try tomorrow or enter the real details manually.',429);
+  let response;
+  try{response=await fetcher(endpoint,{method:'GET',redirect:'error',credentials:'omit',cache:'no-store',headers:{Accept:'application/json'},signal:AbortSignal.timeout(8000)});}catch{return error('The website could not be checked. No information was imported.',502);}
+  if(!plain&&(response.status===404||response.ok&&!/^application\/(?:[a-z.+-]*\+)?json(?:\s*;|$)/i.test(response.headers.get('content-type')||'')))continue;
+  if(!response.ok)return error('The website did not provide the public catalogue or page collection.',502);
+  try{const rows=await readResponse(response);return result({items:sanitize(rows,kind,home),totalPages:M.websiteTotalPages(response.headers.get('x-wp-totalpages'))});}catch{return error('The website returned an unreadable or oversized public response.',502);}
+ }
+ return error('The public API could not be found.',502);
+}
+export async function websiteAction(env,uid,data,fetcher){
+ const state=await loadState(env,uid),home=homeFor(env,state),action=data.get('action');
+ if(!home)return error('Save your public website in Guided setup. The Cloudflare administrator must allow this exact HTTPS domain first; manual promotion links still work.',409);
+ if(action==='dtrms_cloud_website_collection'){
+  const target=M.websiteTarget(data.get('target')||'');
+  if(!target||target.base!==home||target.preferredBase||sensitive.test(new URL(target.link).pathname.replace(/[-_]/g,' ')))return error('Choose a public link on the active business’s configured website.',403);
+  return collection(env,uid,home,{kind:data.get('collection'),query:text(data.get('query'),101),slug:text(data.get('slug'),201),custom:text(data.get('custom'),61),page:Number(data.get('page')||1)},fetcher);
+ }
+ if(action==='dtrms_business_website_ideas'){
+  const rows=await Promise.all(['Pages','Posts'].map(kind=>collection(env,uid,home,{kind},fetcher)));
+  if(rows.every(r=>r.status))return error('No public website pages could be verified. Try the importer or use your own link.',502);
+  const pages=rows.flatMap((r,i)=>(r.data?.items||[]).map(x=>({title:x.title.rendered,url:x.link,contentType:i?'post':'page'})));
+  const source=M.websiteTarget(state.sourceWebsite||state.defaultPromotionUrl||'');
+  const links=pages.filter(x=>source&&x.url.replace(/\/$/,'')===source.link.replace(/\/$/,'')).map(x=>({url:x.url,title:x.title,label:''}));
+  return result({site:{home,pages,links},products:[]});
+ }
+ if(action==='dtrms_business_destination_check'){
+  const link=text(data.get('link'),301),target=M.websiteTarget(link);
+  if(!target||target.base!==home||target.preferredBase||!target.slug||target.link.replace(/\/$/,'')!==link.replace(/\/$/,'')||sensitive.test(new URL(target.link).pathname.replace(/[-_]/g,' ')))return result({status:'unsupported'});
+  const choices=target.kind==='product'?['Products']:['Pages','Posts'];
+  for(const kind of choices){
+   const r=await collection(env,uid,home,{kind,slug:target.slug},fetcher),match=(r.data?.items||[]).find(item=>(item.permalink||item.link).replace(/\/$/,'')===target.link.replace(/\/$/,''));
+   if(match)return result({status:kind==='Products'?'product-review':'published'});
+  }
+  return result({status:'unavailable'});
+ }
+ return error('Unsupported public website action.',501);
+}

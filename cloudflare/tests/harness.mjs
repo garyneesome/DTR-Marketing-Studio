@@ -13,7 +13,7 @@ export async function token(subject='owner',changes={}){
 }
 export async function harness(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec(await readFile(new URL('../migrations/0001_workspace.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0002_buffer.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0003_buffer_receipts.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0004_metrics.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0005_av.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0006_mail.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0007_mail_delivery.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0008_mail_queue.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0009_mail_webhooks.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0010_ai.sql',import.meta.url),'utf8'));sqlite.exec(await readFile(new URL('../migrations/0011_dex_weekly.sql',import.meta.url),'utf8'));
- const r2=new Map(),bufferCalls=[],bufferPosts=new Map(),mailCalls=[],behavior={unknown:false,rejected:false,uploadFailure:false,metricsUnavailable:false,mailUnknown:false,mailRejected:false};
+ const r2=new Map(),bufferCalls=[],bufferPosts=new Map(),mailCalls=[],websiteCalls=[],behavior={unknown:false,rejected:false,uploadFailure:false,metricsUnavailable:false,mailUnknown:false,mailRejected:false};
  const env={ACCESS_TEAM_DOMAIN:team,ACCESS_AUD:aud,STUDIO_CREDENTIAL_KEY:'11'.repeat(32),
  DB:{prepare(sql){const stmt=sqlite.prepare(sql);return {bind(...args){return {async first(){return stmt.get(...args)||null},async all(){return {results:stmt.all(...args)}},async run(){const r=stmt.run(...args);return {meta:{changes:Number(r.changes)}}}}}}}},
  MEDIA:{async put(k,bytes,options){r2.set(k,{bytes:Buffer.from(bytes),mime:options?.httpMetadata?.contentType||''});},async get(k,options){const r=r2.get(k);if(!r)return null;const range=options?.range,b=range?r.bytes.subarray(range.offset,range.offset+range.length):r.bytes;return {body:new Uint8Array(b),size:r.bytes.length,arrayBuffer:async()=>Uint8Array.from(b).buffer};},async delete(keys){for(const k of Array.isArray(keys)?keys:[keys])r2.delete(k);}},
@@ -45,8 +45,25 @@ export async function harness(){
   if(init.headers.Authorization!=='Bearer re_fixture_key_123456')return Response.json({message:'fixture rejection'},{status:401});
   const payload=JSON.parse(init.body);mailCalls.push({payload,key:init.headers['Idempotency-Key']});if(behavior.mailUnknown)throw Error('fixture unknown outcome');if(behavior.mailRejected)return Response.json({error:'fixture rejection'},{status:422});return Response.json({id:'fixture-email-'+mailCalls.length});
  };
- const worker=createWorker({bufferFetch,mailFetch,verify:(r,e)=>authenticate(r,e,async url=>{if(url!==team+'/cdn-cgi/access/certs')throw Error('Unexpected JWKS request');return Response.json({keys:[jwk]});})});
- return {env,worker,sqlite,r2,bufferCalls,bufferPosts,mailCalls,behavior};
+ const websiteFetch=async(value,init)=>{
+  const u=new URL(value);if(!['gardencentre.example.test','cafe.example.test'].includes(u.hostname)||init.method!=='GET'||init.redirect!=='error'||init.headers.Authorization||init.headers.Cookie)throw Error('Unexpected public website request');
+  websiteCalls.push({url:u.href,method:init.method,redirect:init.redirect});
+  if(behavior.websiteRedirect)return new Response('',{status:302,headers:{Location:'https://unapproved.example.test/'}});
+  if(behavior.websiteOversize)return new Response('x'.repeat(525000),{headers:{'Content-Type':'application/json'}});
+  const path=u.searchParams.get('rest_route')||u.pathname;
+  if(path.endsWith('/products')){
+   const p=Number(u.searchParams.get('page')||1),slug=u.searchParams.get('slug'),name=slug||('Fixture product page '+p);
+   return Response.json([{id:p,name,permalink:u.origin+'/product/'+(slug||'fixture-'+p)+'/',short_description:'Public item',is_in_stock:p===1,images:[]},{id:99,name:'Wrong host',permalink:'https://unapproved.example.test/product/secret/'}],{headers:{'X-WP-TotalPages':'2'}});
+  }
+  if(path.endsWith('/pages')){
+   const slug=u.searchParams.get('slug')||'menu';return Response.json([{id:1,status:'publish',title:{rendered:'Menu and services'},link:u.origin+'/'+slug+'/',excerpt:{rendered:'Public menu',protected:false}},{id:2,status:'private',title:{rendered:'Private data'},link:u.origin+'/private/'},{id:3,status:'publish',title:{rendered:'Protected'},link:u.origin+'/protected/',excerpt:{protected:true}},{id:4,status:'publish',title:{rendered:'Account page'},link:u.origin+'/my-account/'}]);
+  }
+  if(path.endsWith('/posts'))return Response.json([]);
+  if(path.endsWith('/public-events'))return Response.json([{id:1,status:'publish',title:{rendered:'Public event'},link:u.origin+'/event/public-event/',excerpt:{rendered:'Public event'}}]);
+  return Response.json({message:'Not found'},{status:404});
+ };
+ const worker=createWorker({bufferFetch,mailFetch,websiteFetch,verify:(r,e)=>authenticate(r,e,async url=>{if(url!==team+'/cdn-cgi/access/certs')throw Error('Unexpected JWKS request');return Response.json({keys:[jwk]});})});
+ return {env,worker,sqlite,r2,bufferCalls,bufferPosts,mailCalls,websiteCalls,behavior};
 }
 export async function server(){
  const h=await harness();

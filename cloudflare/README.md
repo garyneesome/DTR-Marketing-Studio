@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.12.0
+# DTR Marketing Studio — Cloudflare preview 0.13.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -44,7 +44,7 @@ rewritten. The WordPress plugin and live website are not modified by this projec
   Zero/missing metrics are not assumed to be measured; timestamps are retained.
 
 This is a **development preview**, not a production-ready substitute for the
-WordPress edition. Native optional Workers AI text generation (disabled by default), with business-aware plans, captions, navigation and bounded daily attempts. Local guidance remains free of AI calls. Weekly Dex preparation is now supported; AI artwork, WooCommerce and website import integrations are not yet enabled. The
+WordPress edition. Native optional Workers AI text generation (disabled by default), with business-aware plans, captions, navigation and bounded daily attempts. Local guidance remains free of AI calls. Weekly Dex preparation is now supported; Public WordPress pages/posts and WooCommerce product importing are supported for administrator-allowlisted business sites. AI artwork and private WooCommerce integration are not yet enabled. The
 API returns an explicit unavailable response for unsupported actions; no
 provider keys except the explicitly verified Buffer and Resend connections are
 accepted or saved. Some inherited settings still link to
@@ -178,3 +178,7 @@ Open Weekly marketing review → Review my week → Start weekly preparation. De
 ## Dex newsletter handoff
 
 From the weekly draft handoff, select Prepare a newsletter or combine saved promotions. Email home also offers Dex weekly roundup. Select up to five current-business saved feed posts from upcoming promotions, choose one optional featured artwork, then edit and save a separate email draft. Unapproved social posts are labelled; all email wording requires its own review and delivery approval. Exact links in a roundup remain clickable, while a single promotion retains its destination button. No sending, AI calls or changes to social drafts occur when opening or composing a newsletter.
+
+## Public website and shop intelligence
+
+Set STUDIO_PUBLIC_WEBSITE_HOSTS to a comma-separated list of exact trusted, public HTTPS domain names controlled or verified by the installation administrator. Do not allow internal services, redirects, untrusted domains or provider endpoints. The selected business must save the same origin in Guided setup. The Worker constructs fixed public REST GET routes only; no auth, cookies, arbitrary URL proxy, redirects or private Woo credentials. Root WordPress installations are supported. Optional public custom REST collections must be explicitly listed in STUDIO_PUBLIC_CONTENT_TYPES; sensitive collection names are excluded. Searches use bounded response sizes and 60 attempts per owner / 240 per installation UTC day. Product stock flags are informational; never claim a price, availability, sellable variation or booking without checking. References: https://developer.woocommerce.com/docs/apis/store-api/resources-endpoints/products/ and https://developer.wordpress.org/rest-api/using-the-rest-api/pagination/.

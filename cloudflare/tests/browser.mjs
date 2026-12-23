@@ -261,7 +261,7 @@ try{
  assert.equal(app.sqlite.prepare('SELECT COUNT(*) n FROM mail_drafts').get().n,draftsBefore);
  await page.getByRole('button',{name:'Prepare my email'}).click();
  assert.equal(await page.getByLabel('Subject',{exact:true}).inputValue(),'Weekly garden workshop');
- assert.ok((await page.getByLabel('Your message',{exact:true}).inputValue()).includes('Weekly garden workshop'));
+ assert.ok((await page.locator('textarea[name=body]').inputValue()).includes('Weekly garden workshop'));
  await page.getByRole('button',{name:'Save & preview'}).click();
  await page.getByRole('heading',{name:'Your saved email'}).waitFor();
  assert.equal(app.sqlite.prepare('SELECT COUNT(*) n FROM mail_drafts').get().n,draftsBefore+1);
@@ -271,6 +271,25 @@ try{
  await page.getByRole('heading',{name:'Dex · Weekly newsletter'}).waitFor();
  await page.getByText('Weekly garden workshop',{exact:true}).waitFor();
  assert.equal(app.mailCalls.length,mailBefore);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+
+ // Imported catalogue is served by the bounded Worker fixture, not CORS or
+ // a real website. Verify page two and returning from a selected item.
+ app.env.STUDIO_PUBLIC_WEBSITE_HOSTS='gardencentre.example.test';
+ await page.goto(app.origin);
+ await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Ask Dex'}).click();
+ await page.locator('#ms-modal [data-action="website-import:products"]').click();
+ await page.getByRole('heading',{name:'Promote a shop product'}).waitFor();
+ await page.getByLabel('Website link',{exact:true}).fill('https://gardencentre.example.test/shop/');
+ await page.getByRole('button',{name:'Find website content'}).click();
+ await page.getByRole('button',{name:/Fixture product page 1/}).waitFor();
+ await page.getByRole('button',{name:'More products'}).click();
+ await page.getByRole('button',{name:/Fixture product page 2/}).waitFor();
+ assert.ok(app.websiteCalls.some(x=>x.url.includes('page=2')));
+ await page.getByRole('button',{name:/Fixture product page 2/}).click();
+ await page.getByRole('heading',{name:'Prepare my campaign'}).waitFor();
+ await page.getByRole('button',{name:'Close guide'}).click();
+ await page.getByRole('button',{name:/Fixture product page 2/}).waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  const second=await browser.newContext({extraHTTPHeaders:{'cf-access-jwt-assertion':await token('another-owner')}});
  const other=await second.newPage();await other.goto(app.origin);await other.getByRole('heading',{name:'Choose your business'}).waitFor();assert.equal(await other.evaluate(()=>window.DTRMS.state.campaigns.length),0);
