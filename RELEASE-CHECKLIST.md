@@ -1,8 +1,9 @@
 # DTR Marketing Studio — release acceptance checklist
 
-Candidate: 0.275.143. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. On a physical phone, open Dex from a scrolled Today screen, close it, and confirm you return to the same position. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
+Candidate: 0.275.144. All live checks are **pending** until explicitly recorded. Do not promote 1.0.0 solely because CI passes. On a physical phone, open Dex from a scrolled Today screen, close it, and confirm you return to the same position. Detailed regression history: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 - Automated regression exercises all eleven business presets, starter branding, saved defaults and Dex draft creation at 320px, 390px and desktop widths; no real publish or send calls. This does not replace actual staging validation.
+- [ ] Check actual campaign, artwork layout, call-to-action, background description and reporting-source dropdowns for all eleven business presets. Confirm relevant suggestions first, free-text choices and original DTR choices preserved.
 - [ ] Select a different business tile from an already configured business. Confirm the new business option starts with separate details and the recommended appearance; switch to Update my current business and confirm existing details remain selectable.
 - [ ] Set a distinct custom logo, splash, website, palette and creative choices in two fictional businesses. In Guided setup, select Return to a saved business, cancel once, then confirm. Check restored details and that existing campaigns, subscribers and publishing records remain unchanged.
 - [ ] Switch between Mike’s DTR and a separate recording studio (and two distinct recording studio brands). Confirm Today, Campaigns, Content and Dex weekly suggestions use the matching business only; older records remain available through All businesses.

@@ -403,6 +403,28 @@ module.exports=async function businessSetup(browser){
   await dialog.getByRole('heading',{name:'Ask Dex'}).waitFor();
   const placeholder=await dialog.locator('[name=query]').getAttribute('placeholder');
   assert.equal(placeholder,'Create a Facebook and Instagram post for '+(M.isMusicBusiness(profile)?'my release':'my '+preset.types[0].toLowerCase()),preset.id+' Dex example');
+  // Inspect the actual artwork and reporting dropdowns for every business.
+  await dialog.getByRole('button',{name:'Close guide',exact:true}).click();
+  await page.getByText('Planning, research and outreach',{exact:true}).click();
+  await page.locator('[data-action="step:artwork"]:visible').first().click();
+  await page.getByRole('button',{name:'Create a promotional graphic'}).click();
+  await dialog.getByRole('heading',{name:'Create your promotional graphic'}).waitFor();
+  const layouts=await dialog.getByLabel('Design layout').locator('option').allTextContents();
+  for(const layout of M.businessArtworkLayouts(profile))assert.ok(layouts.includes(layout),preset.id+' artwork '+layout);
+  if(!dtr){
+   const ctas=await dialog.locator('[data-choice-key=cta] option').allTextContents();
+   assert.ok(ctas.includes(preset.cta[0]),preset.id+' CTA');
+   const briefs=await dialog.locator('[data-choice-key=brief] option').allTextContents();
+   assert.ok(briefs.includes(M.businessChoiceValues(profile,'brief')[0]),preset.id+' custom imagery');
+   if(!M.isMusicBusiness(profile))assert.ok(!layouts.includes('Release announcement'),preset.id+' music layout leaked');
+  }
+  await dialog.getByRole('button',{name:'Close guide',exact:true}).click();
+  await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Campaigns',exact:true}).click();
+  await page.locator('[data-action="open:'+saved.campaigns[0].id+'"]:visible').first().click();
+  await page.locator('[data-action="step:review"]:visible').first().click();
+  const sources=await page.locator('#ms-results-form [data-choice-key=source] option').allTextContents();
+  if(!dtr)assert.ok(sources.includes(M.businessChoiceValues(profile,'source')[0]),preset.id+' source');
+  else assert.ok(sources.includes('Spotify for Artists'),'original DTR measurement choices');
   console.log('Full setup and draft creation verified: '+profile.label+' ('+(await page.viewportSize()).width+'px)');
  }
 

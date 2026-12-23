@@ -1158,3 +1158,36 @@ console.log('Different music businesses and their legacy artist campaigns stay s
  assert.equal(M.captureBusinessSetup({...cafe,defaultPromotionUrl:'https://user:secret@cafe.test/'}).defaultPromotionUrl,'');
 }
 console.log('Saved business setup snapshots preserve appearance, links and artwork without copying credentials');
+
+
+// All ten alternative businesses receive distinct, usable secondary choices.
+{
+ const kinds=['platform','deliverables','action','brief','learning','source','label','promotionLabel','sceneBrief'];
+ const presets=M.businessPresets.filter(p=>p.id!=='dtr');
+ for(const p of presets){
+  const profile=M.businessProfile({id:p.id,label:p.id==='custom'?'Garden centre':p.title});
+  for(const key of [...kinds,'type','genre','audience','goal','cta','format']){
+   const values=M.businessChoiceValues(profile,key);
+   assert.ok(Array.isArray(values)&&values.length>=3,p.id+' '+key);
+   assert.equal(values.length,new Set(values).size,p.id+' duplicate '+key);
+  }
+  assert.ok(M.businessChoiceValues(profile,'genre').includes(p.topics[0]));
+  assert.ok(M.businessChoiceValues(profile,'cta').includes(p.cta[0]));
+  if(p.id!=='music'){
+   for(const key of kinds)assert.ok(!M.businessChoiceValues(profile,key).some(v=>/dark trooper|drum & bass|spotify for artists|pre-save|playlist curator/i.test(v)),p.id+' leaked music choices '+key);
+   assert.ok(!M.businessArtworkLayouts(profile).includes('Release announcement'));
+   assert.ok(!M.businessToneOptions(profile).includes('Energetic / underground'));
+   assert.ok(M.businessToneOptions(profile,'Energetic / underground').includes('Energetic / underground'),'existing saved style preserved');
+  }
+  assert.ok(M.businessVideoOptions(profile,['Liquid Chrome','Artwork pulse','Release showcase','Aurora Flow']).length===4);
+ }
+ for(const key of ['deliverables','action','brief','learning','source','label','promotionLabel','sceneBrief'])assert.equal(new Set(presets.map(p=>M.businessChoiceValues(p,key)[0])).size,presets.length,key+' suggestions not distinct');
+ assert.equal(M.businessChoiceValues({id:'dtr'},'genre'),null);
+ assert.ok(M.businessChoiceValues({id:'music'},'genre').includes('Recording sessions'));
+ assert.ok(!M.businessChoiceValues({id:'music'},'genre').includes('UK underground drum & bass and jungle fans'));
+ assert.equal(M.artworkLayoutForCampaign({businessType:'Property & real estate',type:'Open house'}),'Viewing invitation');
+ assert.equal(M.artworkLayoutForCampaign({businessType:'Hair & beauty',type:'Before & after'}),'Client transformation');
+ assert.equal(M.creationDefaults({tone:'Warm and welcoming'}).tone,'Warm and welcoming');
+ assert.equal(M.instagramOptions({businessType:'Coffee shop',type:'Menu highlight',name:'Breakfast'}).postTheme,'Warm café');
+}
+console.log('Every alternative business has distinct secondary dropdowns, creative layouts and suggested tone choices');
