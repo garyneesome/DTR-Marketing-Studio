@@ -612,7 +612,7 @@ async function rememberChoice(key,b){
 const campaignHints={name:['Enter the actual release, radio show, product or service title.','Underground Frequencies EP'],type:['Choose the type that best describes what you are promoting.','Music release'],date:['Choose the date your release, show or promotion begins. Use a future date if you are planning ahead.',''],budget:['Set the total amount you are comfortable spending, including artwork, creator fees and promotional tests. Zero is fine.','100'],genre:['Choose the musical genres or topics that fit your promotion. You can select more than one.','Drum & bass / jungle'],audience:['Choose one or more specific listener or customer groups. Focus on the audiences most relevant to your promotion.','UK underground drum & bass and jungle fans'],goal:['Choose one measurable goal so you can review success later.','100 release link clicks'],link:['Paste the real release, shop or landing page URL if you have one. Leave blank until it is available.',''],notes:['Add any constraints, rights, release details or special instructions. Leave blank if none.','Avoid unlicensed clips; use the official release link.']};
 function guidanceField(markup,key,help,example,scope){return `<div class="ms-guided-field" data-guided-key="${e(key)}">${markup}<div class="ms-field-guide"><p>${e(help)}</p>${example!==undefined&&example!==''?`<p class="ms-field-example"><strong>Example:</strong> ${e(example)}</p>${btn('Use this example',scope+'-field:'+key,'quiet','aria-label="Use example for '+e(key)+'"')}`:''}</div></div>`;}
 function campaignHintData(key){
- const profile=currentChoiceProfile(),p=M.businessPreset(profile.id),specific=(profile.id==='dtr'||!state.businessProfile&&profile.id==='music')?null:({name:['Enter the actual service, product or promotion name.',p.types[0]],type:['Choose the promotion type.',p.types[0]],date:['Choose the date your promotion begins.',''],genre:['Choose a relevant business topic.',businessValueFor(profile,'genre')],audience:['Choose the customers you want to reach.',p.audiences[0]],goal:['Choose one measurable business goal.',p.goals[0]],link:['Paste a real public booking, product or website URL.',''],notes:['Add verified details and restrictions.','Check price, availability and artwork permissions.']})[key];return specific||campaignHints[key];
+ const profile=currentChoiceProfile(),p=M.businessPreset(profile),specific=(profile.id==='dtr'||!state.businessProfile&&profile.id==='music')?null:({name:['Enter the actual service, product or promotion name.',p.types[0]],type:['Choose the promotion type.',p.types[0]],date:['Choose the date your promotion begins.',''],genre:['Choose a relevant business topic.',businessValueFor(profile,'genre')],audience:['Choose the customers you want to reach.',p.audiences[0]],goal:['Choose one measurable business goal.',p.goals[0]],link:['Paste a real public booking, product or website URL.',''],notes:['Add verified details and restrictions.','Check price, availability and artwork permissions.']})[key];return specific||campaignHints[key];
 }
 function campaignField(markup,key){const data=campaignHintData(key);return guidanceField(markup,key,data[0],data[1],'campaign');}
 async function fillGuidedField(scope,key){const form=root.querySelector(scope==='training'?'#ms-training-form':'#ms-campaign-form');if(!form)return;const el=form.elements[key];const value=scope==='training'?T.example(trainingState())[key]:campaignHintData(key)?.[1];if(!el||value===undefined||value==='')return;if(el.type!=='checkbox'&&el.value&&el.value!==String(value)&&!await studioConfirm('Replace the current answer in this field with the example?'))return;assignAnswer(el,value);form.dataset.edited='1';const multi=el.closest('.ms-multi');const box=el.closest('.ms-choice');if(multi)multi.querySelector('summary').focus();else if(box?.querySelector('[data-choice-custom]').hidden)box.querySelector('[data-choice-picker]').focus();else el.focus();if(scope==='training')trainingPreview();}
@@ -1993,7 +1993,7 @@ function businessStarterShow(){
  show(M.businessCampaignGroups(state).active.length?'Dex · Your marketing ideas':'Dex · Your first marketing ideas','<div class="ms-context-guide"><span class="ms-eyebrow">'+e(profile.label.toUpperCase())+'</span><strong>Choose one thing to promote</strong><p>Dex has suggested three ideas for your business. Add real details and a date, then review the drafts. Nothing is created until you confirm.</p></div><div class="ms-starter-ideas">'+ideas.map((idea,i)=>'<button type="button" class="ms-starter-card" data-action="dex-starter-pick:'+i+'"><span class="ms-starter-number">'+(i+1)+'</span><span><strong>'+e(idea.title)+'</strong><small>'+e(idea.help)+'</small><span class="ms-starter-goal">'+e(idea.goal)+'</span></span><span aria-hidden="true">›</span></button>').join('')+'</div><p class="ms-muted">These ideas are local suggestions, not claims about your stock, services or events.</p>'+businessWebsiteIdeaMarkup(),btn('Choose my own promotion','new','quiet')+btn('Back to Dex','marketing-assistant','quiet'),{lesson:false,simpleGuide:true,businessStarter:true});
 }
 function marketingAssistant(query='',contextId=''){
- const context=state.campaigns.find(c=>c.id===contextId),dock=front&&!context,sector=context?M.campaignBusinessProfile(context):workspaceBusiness(),example=sector.id==='dtr'||!state.businessProfile&&!context?.businessType&&sector.id==='music'?'my release':'my '+M.businessPreset(sector.id).types[0].toLowerCase();
+ const context=state.campaigns.find(c=>c.id===contextId),dock=front&&!context,sector=context?M.campaignBusinessProfile(context):workspaceBusiness(),example=sector.id==='dtr'||!state.businessProfile&&!context?.businessType&&sector.id==='music'?'my release':'my '+M.businessPreset(sector).types[0].toLowerCase();
  const examples=context?['Continue this campaign','Create a Facebook and Instagram post','Reuse my approved post','Review campaign results']:['What should I promote?','Plan next week’s marketing','What should I do today?','Create a Facebook and Instagram post','Reuse my approved post','Import content from my website','Check my publishing calendar'];
  const samples='<div class="ms-assistant-examples">'+examples.map(q=>front&&!dock?phoneTile(q,'Open guided task','marketing-example:'+q,q.includes('post')?'content':q.includes('result')?'review':'help'):btn(q,'marketing-example:'+q,'quiet')).join('')+'</div>';
  const shortcut=(label,action,kind,href='')=>{
@@ -2125,7 +2125,7 @@ function dexShopSearch(opts){
 }
 function weeklyBusinessFocus(opts){
  if(!weeklyWebsiteEligible(opts)||!state.businessProfile||workspaceBusiness().id==='dtr')return '';
- const p=workspaceBusiness(),focus=M.businessMarketingFocus({businessType:p.label,type:M.businessPreset(p.id).types[0]});
+ const p=workspaceBusiness(),focus=M.businessMarketingFocus({businessType:p.label,...(p.customSettings?{customBusiness:p}:{}),type:M.businessPreset(p).types[0]});
  if(!focus)return '';
  return '<details class="ms-context-guide"><summary>How to promote this business for free</summary><ol class="ms-business-plan-steps">'+focus.steps.map(t=>'<li>'+e(t)+'</li>').join('')+'</ol><p><strong>Measure:</strong> '+e(focus.metric)+'</p><p class="ms-muted">Set an optional spending cap in the relevant campaign’s Marketing plan &amp; budget. Nothing is spent automatically.</p></details>';
 }
@@ -2927,7 +2927,7 @@ function marketingCampaignFormInner(p={}){
 function marketingCampaignValues(f){const {platform,...data}=Object.fromEntries(new FormData(f));return {...data,name:String(data.name||'').trim(),date:M.offsetDate(data.date||'',0),platforms:new FormData(f).getAll('platform')};}
 function marketingCampaignPreview(){
  const f=root.querySelector('#ms-marketing-campaign'),host=f?.querySelector('#ms-marketing-campaign-preview');if(!host)return;
- const v=marketingCampaignValues(f),campaign={...v,businessType:state.businessProfile?workspaceBusiness().label:''},guidance=M.businessCampaignGuidance(campaign),rows=M.marketingCampaignPlan(campaign,v.platforms,savedCreationDefaults(null));
+ const v=marketingCampaignValues(f),campaign={...v,businessType:state.businessProfile?workspaceBusiness().label:'',...(workspaceBusiness().customSettings?{customBusiness:workspaceBusiness()}:{})},guidance=M.businessCampaignGuidance(campaign),rows=M.marketingCampaignPlan(campaign,v.platforms,savedCreationDefaults(null));
  const hint=f.querySelector('[data-sector-campaign-guide]');if(hint){hint.hidden=!guidance;hint.textContent=guidance?'Before promoting: '+guidance.check+' Suggested action: '+guidance.action:'';}
  if(guidance&&f.elements.sourceDetail)f.elements.sourceDetail.placeholder=guidance.check;
  host.innerHTML=rows.length?'<strong>Suggested content plan</strong><p><strong>'+rows.reduce((n,r)=>n+r.platforms.length,0)+' editable drafts</strong> across '+v.platforms.length+' selected platform'+(v.platforms.length===1?'':'s')+'.</p><div class="ms-assistant-plan">'+rows.map(r=>'<div><strong>'+e(r.label)+' · '+e(date(r.date))+'</strong><small>'+e(r.platforms.join(' · '))+'</small></div>').join('')+'</div><p>'+'Nothing will be published automatically. Review your drafts first. Videos need a finished, reviewed clip before approval.</p>':'<strong>Choose a promotion date and at least one platform to see your plan.</strong>';
@@ -3384,7 +3384,7 @@ function identityFields(){
 }
 function identityForNewCampaign(data){
  const {identitySource,identityName,identityTone,identityTheme,identityLogo,...rest}=data;
- return {...rest,...(state.businessProfile?{businessType:workspaceBusiness().label,businessBrand:defaultBrand()}:{}),identity:M.campaignIdentityFromForm(M.identityCampaignsForBusiness(state),data,defaultBrand(),{...savedCreationDefaults(null),logoId:M.validLogoId(state.defaultLogoId)},M.mediaCatalogue(state).filter(r=>r.kind==='Logo').map(r=>r.id))};
+ return {...rest,...(state.businessProfile?{businessType:workspaceBusiness().label,businessBrand:defaultBrand(),...(workspaceBusiness().customSettings?{customBusiness:workspaceBusiness()}:{})}:{}),identity:M.campaignIdentityFromForm(M.identityCampaignsForBusiness(state),data,defaultBrand(),{...savedCreationDefaults(null),logoId:M.validLogoId(state.defaultLogoId)},M.mediaCatalogue(state).filter(r=>r.kind==='Logo').map(r=>r.id))};
 }
 const flowTextHints={
  name:'Use the real title, e.g. DJ production course or Underground Frequencies EP.',
@@ -5162,9 +5162,9 @@ const businessIcons={
 };
 function businessSvg(p,colour=p.accent){return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none" stroke="'+colour+'" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+businessIcons[p.icon]+'</svg>';}
 function workspaceBusiness(){return M.businessProfile(state.businessProfile);}
-function activeBusiness(){return M.businessPreset(workspaceBusiness().id);}
+function activeBusiness(){return M.businessPreset(workspaceBusiness());}
 function businessTypes(extra=[]){const p=activeBusiness();return [...new Set([...p.types.filter(t=>t!=='Other'),...extra.filter(Boolean),'Other'])];}
-function businessValueFor(profile,key){const p=M.businessPreset(profile.id);return p.id==='music'&&!state.businessProfile?'':(key==='genre'?(p.id==='custom'?profile.label:p.topics[0]):key==='audience'?p.audiences[0]:key==='goal'?p.goals[0]:'');}
+function businessValueFor(profile,key){const p=M.businessPreset(profile);return p.id==='music'&&!state.businessProfile?'':(key==='genre'?(p.id==='custom'&&!profile.customSettings?profile.label:p.topics[0]):key==='audience'?p.audiences[0]:key==='goal'?p.goals[0]:'');}
 function businessValue(key){return businessValueFor(workspaceBusiness(),key);}
 let launchBusinessDraft=null,launchBrandDraft=null,launchLookDraft=null;
 function businessReview(){return launchBusinessDraft||workspaceBusiness();}
@@ -5207,14 +5207,30 @@ function launchBrandMode(profile,draft){
  return state.businessProfile&&workspaceBusiness().id!==profile.id?'new':'keep';
 }
 function businessBrandStartingValues(profile,mode){
- const preset=M.businessPreset(profile.id),fresh=!state.welcome&&!state.businessProfile,known=preset.id==='dtr';
+ const preset=M.businessPreset(profile),fresh=!state.welcome&&!state.businessProfile,known=preset.id==='dtr';
  if(mode==='new')return {name:known?'Dark Trooper Recordings':'',site:known?preset.website:'',source:known?preset.website:'',custom:''};
  return {name:known&&!state.businessProfile?'Dark Trooper Recordings':fresh&&defaultBrand()==='Dark Trooper Recordings'?'':defaultBrand(),site:known&&!state.businessProfile?preset.website:state.defaultPromotionUrl||'',source:known&&!state.businessProfile?preset.website:state.sourceWebsite||'',custom:profile.label==='Custom business'?'':profile.label};
+}
+function customBusinessQuestions(settings){
+ const q=settings||{};
+ return '<section class="ms-launch-card" data-custom-business-questions><h3>Make Studio work for your business</h3><p>Answer these simple questions. Studio builds relevant dropdowns, artwork suggestions and campaign ideas locally. No AI account or API key is needed.</p>'+
+ select('What do you sell or provide?','customModel',['Products','Services','Products and services','Events or membership'],q.model||'Products and services')+
+ field('Your main products, services or activities','customOffers',(q.offers||[]).join(', '),'text','required maxlength="280" placeholder="e.g. plants, compost, garden design"')+
+ '<small class="ms-muted">Enter up to four real examples, separated by commas.</small>'+
+ field('Who are your customers?','customCustomers',(q.customers||[]).join(', '),'text','required maxlength="280" placeholder="e.g. local gardeners, garden beginners"')+
+ select('Your main marketing goal','customGoal',['Sales','Bookings','Enquiries','Visits','Signups'],q.goal||'Enquiries')+
+ select('Where do you reach customers?','customReach',['Local','Online','Both'],q.reach||'Both')+
+ '<p class="ms-muted">You can change these answers later. Studio does not invent prices, availability, testimonials or customer details.</p></section>';
 }
 function changeLaunchBrandMode(form){
  const profile=businessReview(),mode=form.elements.businessSetupMode.value,v=businessBrandStartingValues(profile,mode);
  form.elements.brand.value=v.name;form.elements.site.value=v.site;form.elements.source.value=v.source;
- if(form.elements.businessLabel)form.elements.businessLabel.value=v.custom;
+ if(form.elements.businessLabel){
+ form.elements.businessLabel.value=v.custom;
+ const q=mode==='keep'&&state.businessProfile?.id==='custom'?workspaceBusiness().customSettings:null;
+ form.elements.customModel.value=q?.model||'Products and services';form.elements.customOffers.value=(q?.offers||[]).join(', ');form.elements.customCustomers.value=(q?.customers||[]).join(', ');form.elements.customGoal.value=q?.goal||'Enquiries';form.elements.customReach.value=q?.reach||'Both';
+ }
+ 
  launchLookDraft=null;launchBrandDraft={id:profile.id,mode,...v};
  launchStatus(mode==='new'?'New business details and starter branding. Your old setup stays saved.':'Your current business name, links and artwork are retained unless you change them.');
 }
@@ -5248,7 +5264,7 @@ function businessLookValues(form,p){
 }
 function updateBusinessLook(form,changed=''){
  if(!form?.isConnected)return;
- const p=M.businessPreset(businessReview().id),f=form.elements;
+ const p=M.businessPreset(businessReview()),f=form.elements;
  if(changed==='businessPalette'){
   if(f.businessPalette.value!=='custom'){
    const v=businessScheme(p,f.businessPalette.value);
@@ -5446,7 +5462,7 @@ function launchShow(step=launchProgress().step,autoRead=true,switchPreview=false
   body='<p class="ms-business-intro">Choose your business. Studio prepares matching campaign choices, creative defaults and a starter look. Everything stays editable.</p>'+previousBusinessSetupsMarkup(switchPreview)+'<div class="ms-business-grid">'+M.businessPresets.map(businessTileMarkup).join('')+'</div><p class="ms-muted">Not listed? Choose Custom business. Existing campaigns and publishing connections stay unchanged.</p>';
   footer=switchPreview?btn('Close','close','quiet'):btn('Finish later','launch-pause','text-link');
  }else if(step==='brand'){
-  const profile=businessReview(),preset=M.businessPreset(profile.id);
+  const profile=businessReview(),preset=M.businessPreset(profile);
   const draft=launchBrandDraft?.id===profile.id?launchBrandDraft:null;
   const known=preset.id==='dtr',mode=launchBrandMode(profile,draft),starting=businessBrandStartingValues(profile,mode);
   const suggestedName=draft?.name??starting.name,site=draft?.site??starting.site;
@@ -5455,19 +5471,21 @@ function launchShow(step=launchProgress().step,autoRead=true,switchPreview=false
    (profile.id==='custom'?field('Business type (your own description)','businessLabel',draft?.custom??starting.custom,'text','required maxlength="100" placeholder="e.g. Garden centre"'):'')+
    field('Brand name','brand',suggestedName,'text','required maxlength="120"')+
    field('Main website or shop link','site',site,'url','maxlength="300" placeholder="https://your-website.co.uk"')+
+   (profile.id==='custom'?customBusinessQuestions(draft?.customSettings||(mode==='keep'?profile.customSettings:null)):'')+
    (known?'<div class="ms-note"><strong>DTR website suggested</strong><p>Music releases, radio shows, merchandise, mentoring and education are the starting choices. Confirm the actual link for each promotion.</p></div>':'')+
    (websiteBrandMarkup()||(launchUrl(cfg.siteHome)?btn('Use this WordPress website','launch-use-site','quiet'):''))+
    '<p class="ms-muted">Used as the starting link for new posts and emails. Replace it with the product, booking or release page when needed.</p>'+
    '<details><summary>Import content from a different WordPress site?</summary>'+field('WordPress site for imports','source',draft?.source??starting.source,'url','maxlength="300" placeholder="https://your-wordpress-site.co.uk"')+'<small class="ms-muted">If left blank, Studio uses the main website as a suggestion.</small></details>'+status+'</form>';
   footer='<button class="ms-btn primary" type="submit" form="ms-launch-brand">Continue to appearance</button>'+launchNav(null,'business');
  }else if(step==='appearance'){
-  const profile=businessReview(),preset=M.businessPreset(profile.id),fresh=!state.welcome&&!state.businessProfile;
+  const profile=businessReview(),preset=M.businessPreset(profile),fresh=!state.welcome&&!state.businessProfile;
   const draft=launchBrandDraft?.id===profile.id?launchBrandDraft:{id:profile.id,mode:'keep',name:defaultBrand(),custom:profile.label,site:state.defaultPromotionUrl||'',source:state.sourceWebsite||''};
   launchBrandDraft=draft;
   const separate=draft.mode==='new',hasLogo=separate?'':M.validLogoId(state.defaultLogoId),hasSplash=separate?'':M.validLogoId(state.splashArtworkId);
   const websiteLogo=!!cfg.websiteBrand?.logo&&websiteBrandMatches(draft.site),preferWebsite=websiteLogo&&!hasLogo;
   const opts=M.mediaCatalogue(state).some(row=>row.kind==='Logo')?logoSelect('defaultLogoId',hasLogo):'<input type="hidden" name="defaultLogoId" value="">';
   body='<p>Here is your suggested look. Keep existing artwork, use the starter design, or upload your own.</p><form id="ms-launch-appearance">'+
+   (profile.customSettings?'<div class="ms-context-guide"><strong>Your custom marketing options</strong><p>'+e(preset.types.slice(0,5).join(' · '))+'</p><small>Audience: '+e(preset.audiences[0])+' · Goal: '+e(preset.goals[0])+'</small></div>':'')+
    '<div class="ms-business-preview-pair" style="--biz-accent:'+preset.accent+';--biz-tint:'+preset.background+';--biz-splash:'+preset.splash+'"><div class="ms-business-preview-card"><small>Brand mark</small><div class="ms-business-preview-logo" data-business-logo>'+businessSvg(preset)+'<img alt="Selected logo" hidden></div><strong>'+e(draft.name)+'</strong><span data-business-logo-label>Starter design</span></div><div class="ms-business-preview-card"><small>Opening screen</small><div class="ms-business-preview-splash" data-business-splash>'+businessSvg(preset)+'<img alt="Selected splash image" hidden><b>'+e(draft.name)+'</b><small>Opening your workspace…</small></div><span data-business-splash-label>Matching starter splash</span></div></div>'+
    '<div class="ms-launch-card ms-business-look"><h3>Suggested defaults</h3><div class="ms-business-settings-preview"><span><b>Writing</b><span data-business-default="writing">'+e(preset.tone)+'</span></span><span><b>Artwork</b><span data-business-default="artwork">'+e(preset.theme)+'</span></span><span><b>Platforms</b><span data-business-default="platforms">'+e(M.businessCreationDefaults(profile).platforms.map(v=>v.replace(' post','').replace(' video','')).join(' · '))+'</span></span></div>'+
    '<label class="ms-task"><input type="checkbox" name="applyPreset" '+(fresh||separate||!state.studioTheme?'checked':'')+'><span>Apply these colours and creation defaults</span></label><p class="ms-muted ms-business-look-status" data-business-look-status></p><div class="ms-business-palette-preview" aria-label="Selected colours"><span><i data-business-swatch="accent"></i>Brand</span><span><i data-business-swatch="background"></i>Background</span><span><i data-business-swatch="splash"></i>Opening screen</span></div>'+businessLookControls(preset,profile)+
@@ -5561,11 +5579,16 @@ async function launchBrandNext(f,d){
  if(modal?.launchStep!=='brand'||busy||dirty||err||mediaSaving)return;
  const profile=businessReview(),name=String(d.brand||'').trim(),site=launchUrl(d.site),source=launchUrl(d.source),custom=String(d.businessLabel||'').trim();
  if(!name||profile.id==='custom'&&!custom||String(d.site||'').trim()&&!site||String(d.source||'').trim()&&!source){launchStatus('Enter your business and brand name, and check website links. Use http or https with no login details.');return;}
- const mode=d.businessSetupMode==='new'?'new':'keep';if(launchBrandDraft?.mode&&launchBrandDraft.mode!==mode)launchLookDraft=null;launchBrandDraft={id:profile.id,mode,name,site,source,custom};launchShow('appearance');
+ const mode=d.businessSetupMode==='new'?'new':'keep';
+ const customSettings=profile.id==='custom'?M.customBusinessSettings({model:d.customModel,offers:d.customOffers,customers:d.customCustomers,goal:d.customGoal,reach:d.customReach}):null;
+ if(profile.id==='custom'&&!customSettings){launchStatus('Add at least one real product, service or activity and one customer group.');return;}
+ if(launchBrandDraft?.mode&&launchBrandDraft.mode!==mode)launchLookDraft=null;
+ launchBusinessDraft=M.businessProfile({id:profile.id,label:custom,customSettings});
+ launchBrandDraft={id:profile.id,mode,name,site,source,custom,customSettings};launchShow('appearance');
 }
 async function launchBrandSave(f,d){
  if(modal?.launchStep!=='appearance'||busy||dirty||err||mediaSaving||!launchBrandDraft)return;
- const profile=businessReview(),preset=M.businessPreset(profile.id),look=businessLookValues(f,preset),{name,site,source,custom}=launchBrandDraft;
+ const profile=businessReview(),preset=M.businessPreset(profile),look=businessLookValues(f,preset),{name,site,source,custom}=launchBrandDraft;
  const savedSetups=M.rememberBusinessSetup(state);if(!savedSetups){launchStatus('Your saved setup limit has been reached. Your existing choices have not changed.');return;}
  const logos=M.mediaCatalogue(state).filter(r=>r.kind==='Logo'),ref=modal,file=f.elements.logo?.files[0],splashFile=f.elements.splashFile?.files[0];
  let logo=d.logoMode==='none'?'':logos.some(r=>r.id===d.defaultLogoId)?d.defaultLogoId:M.validLogoId(state.defaultLogoId),splash=M.validLogoId(state.splashArtworkId);
@@ -5583,7 +5606,7 @@ async function launchBrandSave(f,d){
  finally{mediaSaving=false;if(f.isConnected)lockMediaForm(f,false);}
  if(modal!==ref)return;
  const first=!state.businessProfile&&!state.welcome,separate=launchBrandDraft.mode==='new',previous=launchProgress(),oldScope=M.bufferBusinessKey(state);
- if(!state.businessProfile){const seeded=M.seedLegacyBusinessChoices(state);if(seeded)state.businessChoiceLibraries=seeded;}state.businessSetups=savedSetups;state.campaigns=M.snapshotLegacyCampaigns(state);campaignPicker='';campaignFilter='all';launchAccounts=null;launchMail=null;state.businessProfile=M.businessProfile({id:profile.id,label:custom});state.brand=name;state.defaultLogoId=logo;state.splashArtworkId=splash;state.defaultPromotionUrl=site;state.sourceWebsite=source;
+ if(!state.businessProfile){const seeded=M.seedLegacyBusinessChoices(state);if(seeded)state.businessChoiceLibraries=seeded;}state.businessSetups=savedSetups;state.campaigns=M.snapshotLegacyCampaigns(state);campaignPicker='';campaignFilter='all';launchAccounts=null;launchMail=null;state.businessProfile=M.businessProfile(profile);state.brand=name;state.defaultLogoId=logo;state.splashArtworkId=splash;state.defaultPromotionUrl=site;state.sourceWebsite=source;
  if(d.applyPreset){state.studioTheme=look.theme;state.creationDefaults=look.creative;state.splashBackground=look.splash;}
  else if(d.splashMode==='starter'&&!splashFile)state.splashBackground=look.splash;
  launchBusinessDraft=null;launchBrandDraft=null;launchLookDraft=null;
@@ -5967,7 +5990,7 @@ case 'daily-open':dailyOpen(arg);break;
 case 'daily-done':dailyDone(arg);break;
 case 'resume-campaign':{if(!x)break;const n=M.next(x);if(n){go(n.id);guide(n);}else go('overview');break;}
 case 'recommend':{const p=state.campaigns.filter(z=>M.next(z)).pop();if(p){current=p.id;go('overview');guide(M.next(p));}else formCampaign();break;}
-case 'guided-skip-outreach':{if(x&&['o1','o2'].includes(arg)&&!M.shortlist(x.contacts).length&&M.guidedNext(x,'outreach').taskId===arg&&await studioConfirm('Record this action as not required? No message or collaboration will be recorded.')){close(true);x.skippedActions=x.skippedActions||{};x.skippedActions[arg]='No creator outreach required';x.checked[arg]=true;change();go('outreach');guide(M.steps.find(s=>s.id==='outreach'));}break;}case 'guided-focus':if(await close())focusGuided(arg==='#ms-saved-drafts'?arg:'[data-task="'+arg+'"]');break;case 'guided-do':guidedDo(arg);break;case 'guided-confirm':guidedConfirm(arg);break;case 'guided-free-search':guidedFreeSearch();break;case 'guide':guide(M.steps.find(s=>s.id===arg));break;case 'step':if(await close())go(arg);break;case 'help':if(view==='help'){root.querySelector('#ms-help-search')?.focus();}else contextualHelp();break;case 'help-download':downloadHelp();break;case 'help-quick':quickHelp(arg);break;case 'help-best':if(helpQuery.trim())openHelpAnswer();else root.querySelector('#ms-help-search')?.focus();break;case 'help-clear':helpQuery='';helpGroup='';{const group=root.querySelector('#ms-help-group');if(group)group.value='';const field=root.querySelector('#ms-help-search');if(field){field.value='';field.focus();}updateHelpSearch();}break;case 'help-full':if(await close()){helpReturn={view,current};helpQuery='';helpGroup='';go('help');}break;case 'help-return':if(helpReturn&&await close()){const back=helpReturn;helpReturn=null;current=back.current;go(back.view);if(['publishing','daily','weekly','studio','batch'].includes(back.view))calendarLoad();}break;case 'diagnostics':diagnostics();break;case 'setup-health':if(await close())await setupHealthOpen();break;case 'setup-health-action':await setupHealthAction(arg);break;case 'launch-open':if(await close()){launchBusinessDraft=null;launchBrandDraft=null;launchLookDraft=null;launchShow(launchProgress().done?'business':launchProgress().step);}break;case 'launch-business':if(modal?.launchStep==='business'&&M.businessPresets.some(p=>p.id===arg)){launchBusinessDraft=M.businessProfile({id:arg,label:state.businessProfile?.id===arg?state.businessProfile.label:''});launchBrandDraft=null;launchLookDraft=null;launchShow('brand');}break;case 'switch-business':if(await close())switchBusinessPreview();break;case 'launch-restore':await launchRestore(arg);break;case 'launch-site-details':{const f=root.querySelector('#ms-launch-brand'),w=cfg.websiteBrand;if(f&&websiteBrandMatches(w?.home)){f.elements.brand.value=String(w.name||f.elements.brand.value).slice(0,120);f.elements.site.value=w.home;f.elements.source.value=w.home;launchStatus('Website name, homepage and import site selected. Review them before continuing.');}break;}case 'launch-site-link':{const f=root.querySelector('#ms-launch-brand'),row=websiteBrandLinks()[Number(arg)];if(f&&row){f.elements.site.value=row.url;f.elements.source.value=cfg.websiteBrand.home;launchStatus(row.label+' selected. Your website is used for content imports.');}break;}case 'launch-use-site':{const f=root.querySelector('#ms-launch-brand');if(f&&launchUrl(cfg.siteHome))f.elements.site.value=launchUrl(cfg.siteHome);break;}case 'launch-change-business':if(await close()){launchBusinessDraft=null;launchBrandDraft=null;launchLookDraft=null;launchShow('business');}break;
+case 'guided-skip-outreach':{if(x&&['o1','o2'].includes(arg)&&!M.shortlist(x.contacts).length&&M.guidedNext(x,'outreach').taskId===arg&&await studioConfirm('Record this action as not required? No message or collaboration will be recorded.')){close(true);x.skippedActions=x.skippedActions||{};x.skippedActions[arg]='No creator outreach required';x.checked[arg]=true;change();go('outreach');guide(M.steps.find(s=>s.id==='outreach'));}break;}case 'guided-focus':if(await close())focusGuided(arg==='#ms-saved-drafts'?arg:'[data-task="'+arg+'"]');break;case 'guided-do':guidedDo(arg);break;case 'guided-confirm':guidedConfirm(arg);break;case 'guided-free-search':guidedFreeSearch();break;case 'guide':guide(M.steps.find(s=>s.id===arg));break;case 'step':if(await close())go(arg);break;case 'help':if(view==='help'){root.querySelector('#ms-help-search')?.focus();}else contextualHelp();break;case 'help-download':downloadHelp();break;case 'help-quick':quickHelp(arg);break;case 'help-best':if(helpQuery.trim())openHelpAnswer();else root.querySelector('#ms-help-search')?.focus();break;case 'help-clear':helpQuery='';helpGroup='';{const group=root.querySelector('#ms-help-group');if(group)group.value='';const field=root.querySelector('#ms-help-search');if(field){field.value='';field.focus();}updateHelpSearch();}break;case 'help-full':if(await close()){helpReturn={view,current};helpQuery='';helpGroup='';go('help');}break;case 'help-return':if(helpReturn&&await close()){const back=helpReturn;helpReturn=null;current=back.current;go(back.view);if(['publishing','daily','weekly','studio','batch'].includes(back.view))calendarLoad();}break;case 'diagnostics':diagnostics();break;case 'setup-health':if(await close())await setupHealthOpen();break;case 'setup-health-action':await setupHealthAction(arg);break;case 'launch-open':if(await close()){launchBusinessDraft=null;launchBrandDraft=null;launchLookDraft=null;launchShow(launchProgress().done?'business':launchProgress().step);}break;case 'launch-business':if(modal?.launchStep==='business'&&M.businessPresets.some(p=>p.id===arg)){launchBusinessDraft=M.businessProfile(state.businessProfile?.id===arg?state.businessProfile:{id:arg});launchBrandDraft=null;launchLookDraft=null;launchShow('brand');}break;case 'switch-business':if(await close())switchBusinessPreview();break;case 'launch-restore':await launchRestore(arg);break;case 'launch-site-details':{const f=root.querySelector('#ms-launch-brand'),w=cfg.websiteBrand;if(f&&websiteBrandMatches(w?.home)){f.elements.brand.value=String(w.name||f.elements.brand.value).slice(0,120);f.elements.site.value=w.home;f.elements.source.value=w.home;launchStatus('Website name, homepage and import site selected. Review them before continuing.');}break;}case 'launch-site-link':{const f=root.querySelector('#ms-launch-brand'),row=websiteBrandLinks()[Number(arg)];if(f&&row){f.elements.site.value=row.url;f.elements.source.value=cfg.websiteBrand.home;launchStatus(row.label+' selected. Your website is used for content imports.');}break;}case 'launch-use-site':{const f=root.querySelector('#ms-launch-brand');if(f&&launchUrl(cfg.siteHome))f.elements.site.value=launchUrl(cfg.siteHome);break;}case 'launch-change-business':if(await close()){launchBusinessDraft=null;launchBrandDraft=null;launchLookDraft=null;launchShow('business');}break;
 case 'launch-step':await launchNavigate(arg);break;
 case 'launch-buffer-check':await launchBufferCheck();break;
 case 'launch-mail-check':await launchCheckMail();break;
@@ -5984,7 +6007,7 @@ case 'launch-social':if(modal?.launchStep==='social'&&['','phone','buffer'].incl
  await launchSaveStep(p.email?'email':'finish',{socialMode:arg});}break;
 case 'launch-pause':await launchLeave(false);break;case 'launch-finish':await launchLeave(true);break;
 case 'onboarding-start':startOnboarding();break;case 'onboarding-next':onboardingNext();break;case 'onboarding-finish':onboardingFinish();break;case 'setup-load':setupLoad();break;case 'setup-provider':if(setupData)setupForm(arg);else setupLoad(arg);break;case 'setup-default-model':resetSetupModel();break;case 'setup-provider-allowance':useProviderAllowance();break;case 'setup-models':setupModels();break;case 'setup-test':setupTest(arg);break;case 'setup-generation':setupTest(arg,true);break;case 'welcome':welcome();break;
-case 'example':{const f=root.querySelector('#ms-campaign-form'),profile=currentChoiceProfile(),preset=M.businessPreset(profile.id);f.dataset.edited='1';Object.entries((profile.id==='dtr'||!state.businessProfile&&profile.id==='music')?{name:'Underground Frequencies EP (example)',type:'Music release',date:M.offsetDate(M.today(),28),budget:'100',genre:'Drum & bass / jungle',audience:'UK underground DnB fans',goal:'100 release link clicks'}:{name:preset.types[0]+' (example)',type:preset.types[0],date:M.offsetDate(M.today(),28),budget:'0',genre:businessValueFor(profile,'genre'),audience:businessValueFor(profile,'audience'),goal:businessValueFor(profile,'goal')}).forEach(([k,v])=>assignAnswer(f.elements[k],v));break;}
+case 'example':{const f=root.querySelector('#ms-campaign-form'),profile=currentChoiceProfile(),preset=M.businessPreset(profile);f.dataset.edited='1';Object.entries((profile.id==='dtr'||!state.businessProfile&&profile.id==='music')?{name:'Underground Frequencies EP (example)',type:'Music release',date:M.offsetDate(M.today(),28),budget:'100',genre:'Drum & bass / jungle',audience:'UK underground DnB fans',goal:'100 release link clicks'}:{name:preset.types[0]+' (example)',type:preset.types[0],date:M.offsetDate(M.today(),28),budget:'0',genre:businessValueFor(profile,'genre'),audience:businessValueFor(profile,'audience'),goal:businessValueFor(profile,'goal')}).forEach(([k,v])=>assignAnswer(f.elements[k],v));break;}
 case 'opp-search':opportunitySearch(arg);break;
 case 'opp-new':opportunityForm(null,arg);break;
 case 'opp-edit':opportunityForm(x.opportunities.find(o=>o.id===arg));break;

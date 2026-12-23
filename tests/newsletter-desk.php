@@ -299,6 +299,16 @@ must(invoke('join_nonce','signup')!=='dtr-join-signup'&&invoke('block_field')!==
 $draft=invoke('business_idea_copy',0,'Cinnamon cake','Freshly baked cinnamon cake.','https://desk.test/menu/');
 must($draft['topic']==='business_offers'&&$draft['subject']==='Cinnamon cake'&&strpos($draft['body'],'Riverside Café')!==false,'Business starter draft incorrect');
 must(invoke('business_idea_copy',3,'Title','Details','')===null&&invoke('business_idea_copy',0,'','Details','')===null,'Invalid starter accepted');
+$priorBrand=$GLOBALS['opts'][DTRMS_Newsletter::BRAND];
+$GLOBALS['opts'][DTRMS_Newsletter::BRAND]=['name'=>'Garden Centre','type'=>'custom','label'=>'Garden centre'];
+$custom=['brand'=>'Garden Centre','businessProfile'=>['id'=>'custom','label'=>'Garden centre','customSettings'=>['offers'=>['Plants','Garden design']]]];
+$ideas=invoke('business_ideas',$custom);
+must($ideas[0][0]==='Showcase Plants'&&$ideas[2][0]==='Share a helpful tip about Garden design','Custom email ideas did not follow supplied business details');
+$draftCustom=invoke('business_idea_copy',0,'Plants','Choose a real plant.','',$custom);
+must($draftCustom['topic']==='business_offers','Custom business changed subscriber topic IDs');
+must(strpos(invoke('business_ideas',['brand'=>'Other business','businessProfile'=>$custom['businessProfile']])[0][0],'Plants')===false,'Other business answers leaked into email options');
+$GLOBALS['opts'][DTRMS_Newsletter::BRAND]=$priorBrand;
+
 must(strpos(invoke('preview',$draft),'RIVERSIDE CAF')!==false&&strpos(invoke('preview',$draft),'DARK TROOPER RECORDINGS')===false,'Wrong preview identity');
 $GLOBALS['opts']['dtrms_mail_enabled']=true;
 must(strpos(DTRMS_Newsletter::form(),'value="business_offers"')!==false&&strpos(DTRMS_Newsletter::form(),'value="music"')===false,'Generic signup offers legacy interests');

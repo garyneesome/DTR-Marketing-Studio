@@ -19,13 +19,35 @@ const businessPresets=[
  {id:'services',title:'Local services',sub:'Trades, wellness & professionals',icon:'service',accent:'#247c81',background:'#e9f6f5',ink:'#23464a',splash:'#174b50',theme:'Estate blue',tone:'Professional',video:'Artwork pulse',types:['Service promotion','New service','Availability','Customer story','Event','Other'],topics:['Service benefits','Availability','Customer questions','Local services','Helpful tips','Case studies','Consultations','Quotes and enquiries'],audiences:['Local customers','Existing clients','New enquiries','Business customers'],goals:['Generate enquiries','Increase bookings','Increase website visits','Encourage repeat business'],cta:['Get in touch','Request a quote','Book a consultation']},
  {id:'custom',title:'Custom business',sub:'Build your own marketing workspace',icon:'custom',accent:'#3f617b',background:'#ecf2f6',ink:'#26394b',splash:'#263d51',theme:'Midnight blue',tone:'Professional',video:'Artwork pulse',types:['Product promotion','Service promotion','Special offer','Event','Announcement','Other'],topics:['Products and services','Customer questions','Special offers','Business news'],audiences:['Potential customers','Existing customers','Local customers'],goals:['Generate enquiries','Increase sales','Increase website visits','Grow the mailing list'],cta:['Find out more','Get in touch','Visit our website']}
 ];
-function businessPreset(id){return businessPresets.find(p=>p.id===id)||businessPresets.find(p=>p.id==='music');}
-function businessProfile(value){let v=value&&typeof value==='object'?value:{};const p=businessPreset(v.id);return {id:p.id,label:p.id==='custom'?String(v.label||'Custom business').trim().slice(0,100)||'Custom business':p.title};}
+// Custom setup is entirely local and deterministic. Store only the user's
+// confirmed business description, not external AI suggestions or credentials.
+function customBusinessSettings(value){
+ if(!value||typeof value!=='object')return null;
+ const list=v=>[...new Set((Array.isArray(v)?v:typeof v==='string'?v.split(/[,;\n]/):[]).filter(x=>typeof x==='string').map(x=>x.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,70)).filter(Boolean))].slice(0,4);
+ const offers=list(value.offers),customers=list(value.customers);
+ if(!offers.length||!customers.length)return null;
+ const pick=(v,options,fallback)=>options.includes(v)?v:fallback;
+ return {model:pick(value.model,['Products','Services','Products and services','Events or membership'],'Products and services'),reach:pick(value.reach,['Local','Online','Both'],'Both'),goal:pick(value.goal,['Sales','Bookings','Enquiries','Visits','Signups'],'Enquiries'),offers,customers};
+}
+function customBusinessGoal(goal){
+ return ({Sales:['Increase sales','Shop or enquire','Product orders','Sales or order records'],Bookings:['Increase bookings','Enquire about a booking','Bookings','Booking system report'],Enquiries:['Generate enquiries','Get in touch','Enquiries','Enquiry or quote records'],Visits:['Increase visits','Plan a visit','Visits','Visit or footfall records'],Signups:['Increase signups','Find out how to join','Signups','Signup or membership records']})[goal]||['Generate enquiries','Get in touch','Enquiries','Enquiry records'];
+}
+function businessPreset(value){
+ const id=typeof value==='object'?value?.id:value,base=businessPresets.find(p=>p.id===id)||businessPresets.find(p=>p.id==='music');
+ const q=id==='custom'?customBusinessSettings(value?.customSettings):null;if(!q)return base;
+ const [goal,cta]=customBusinessGoal(q.goal),isProduct=['Products','Products and services'].includes(q.model),isService=['Services','Products and services'].includes(q.model),events=q.model==='Events or membership';
+ const style=businessPresets.find(p=>p.id===(q.model==='Products'?'retail':events?'online':'services'));
+ const types=[...q.offers.map(x=>x+' promotion'),...(isProduct?['Product promotion','New arrival']:[]),...(isService?['Service promotion','Availability']:[]),...(events?['Event','Membership introduction']:[]),'Special offer','Announcement','Helpful tip','Other'];
+ const unique=v=>[...new Set(v)];
+ return {...base,title:String(value.label||base.title).slice(0,100),icon:style.icon,accent:style.accent,background:style.background,ink:style.ink,splash:style.splash,theme:style.theme,tone:style.tone,video:style.video,types:unique(types),topics:unique([...q.offers,...base.topics]),audiences:unique([...q.customers,...base.audiences]),goals:unique([goal,...base.goals]),cta:unique([cta,...base.cta])};
+}
+function businessProfile(value){let v=value&&typeof value==='object'?value:{};const p=businessPreset(v.id),profile={id:p.id,label:p.id==='custom'?String(v.label||'Custom business').trim().slice(0,100)||'Custom business':p.title};const q=p.id==='custom'?customBusinessSettings(v.customSettings):null;return q?{...profile,customSettings:q}:profile;}
 function isMusicBusiness(value){return ['music','dtr','Recording studio','Dark Trooper Recordings'].includes(typeof value==='object'?value?.id:value);}
 // A saved campaign retains its own sector even when the workspace changes.
 function campaignBusinessProfile(c){
  const name=String(c?.businessType||'').trim();
  if(!name)return businessProfile({id:'music'});
+ if(c?.customBusiness?.id==='custom'&&c.customBusiness.label===name&&customBusinessSettings(c.customBusiness.customSettings))return businessProfile(c.customBusiness);
  const known=businessPresets.find(p=>p.id===name||p.title===name);
  return businessProfile(known?{id:known.id}:{id:'custom',label:name});
 }
@@ -297,7 +319,7 @@ function setupHealthRows(state={},checks={}){
  add('dex','Dex automation',checks.dexEnabled?'Preparation enabled':'Optional',checks.dexEnabled?'Dex can prepare suggestions; approval and publishing remain separate.':'Turn on weekly preparation only when you want it.','optional','dex','Open weekly review');
  return rows;
 }
-function businessCreationDefaults(value){const p=businessPreset(businessProfile(value).id);return creationDefaults({platforms:isMusicBusiness(p.id)?['Instagram post','Facebook post','TikTok video']:['Instagram post','Facebook post'],tone:p.tone,theme:p.theme,videoStyle:p.video});}
+function businessCreationDefaults(value){const p=businessPreset(businessProfile(value));return creationDefaults({platforms:isMusicBusiness(p.id)?['Instagram post','Facebook post','TikTok video']:['Instagram post','Facebook post'],tone:p.tone,theme:p.theme,videoStyle:p.video});}
 // Three concrete, editable starting points, not claims about the actual business.
 const businessStarterIdeas={
  dtr:[
@@ -346,8 +368,14 @@ const businessStarterIdeas={
   ['Share business news','Announcement','Business news','Local customers','Increase website visits','Choose a verified update, without invented offers.']]
 };
 function businessStarterPlan(value,prefs){
- const profile=businessProfile(value),p=businessPreset(profile.id),standard=businessCreationDefaults(profile).platforms,selected=creationDefaults(prefs).platforms,custom=selected.length&&JSON.stringify(selected)!==JSON.stringify(standard),platforms=custom?selected:standard.filter(k=>k!=='TikTok video');
- return (businessStarterIdeas[profile.id]||businessStarterIdeas.custom).map((row,index)=>({
+ const profile=businessProfile(value),p=businessPreset(profile),standard=businessCreationDefaults(profile).platforms,selected=creationDefaults(prefs).platforms,custom=selected.length&&JSON.stringify(selected)!==JSON.stringify(standard),platforms=custom?selected:standard.filter(k=>k!=='TikTok video');
+ const q=profile.customSettings,offer=q?.offers[0],goal=q?customBusinessGoal(q.goal)[0]:'';
+ const rows=q?[
+  ['Showcase '+offer,p.types[0],offer,q.customers[0],goal,'Use a real example, verified details and the appropriate public link.'],
+  ['Answer a question about '+(q.offers[1]||offer),'Helpful tip',q.offers[1]||offer,q.customers[1]||q.customers[0],goal,'Choose an actual customer question and give an accurate answer.'],
+  ['Share an update about '+(q.offers[2]||offer),'Announcement',q.offers[2]||offer,q.customers[0],goal,'Confirm what is genuinely new and what customers should do next.']
+ ]:(businessStarterIdeas[profile.id]||businessStarterIdeas.custom);
+ return rows.map((row,index)=>({
   id:index,title:row[0],type:row[1],genre:row[2],audience:row[3],goal:row[4],help:row[5],
   platforms:platforms.slice()
  }));
@@ -467,11 +495,11 @@ const sectorChoices={
  }
 };
 function businessChoiceValues(value,key){
- const profile=businessProfile(value),p=businessPreset(profile.id);
+ const profile=businessProfile(value),p=businessPreset(profile);
  // The original Dark Trooper workflow retains its full music choices.
  if(p.id==='dtr')return null;
  const generic={
- type:p.types,genre:profile.id==='custom'?[profile.label,...p.topics]:p.topics,audience:p.audiences,goal:[...p.goals,'Awareness','Grow the mailing list','Increase website visits'],
+ type:p.types,genre:profile.id==='custom'&&!profile.customSettings?[profile.label,...p.topics]:p.topics,audience:p.audiences,goal:[...p.goals,'Awareness','Grow the mailing list','Increase website visits'],
  platform:['Instagram','Facebook','TikTok','YouTube','Email newsletter','Website','Other'],
  deliverables:['One Instagram feed post','One Facebook post','One short promotional video','One Story','Email newsletter'],
  action:['Prepare promotional artwork','Check destination links','Schedule approved posts','Record campaign results'],
@@ -484,7 +512,19 @@ function businessChoiceValues(value,key){
  sceneBrief:['Clean branded background with soft natural motion, no lettering','Subtle light and gentle camera movement, no lettering'],
  format:['Square post','Portrait feed','Story / short video cover','Landscape promotion']
  };
- const specific=sectorChoices[p.id]?.[key]||[];
+ const q=profile.customSettings,offer=q?.offers[0],audience=q?.customers[0],g=q?customBusinessGoal(q.goal):null;
+ const tailored=q?{
+  platform:q.reach==='Local'?['Business website','Google Business Profile','Local community group']:q.reach==='Online'?['Business website','Email newsletter','Instagram','Facebook']:['Business website','Google Business Profile','Email newsletter'],
+  deliverables:[offer+' photo or video showcase','Helpful '+offer+' carousel','Customer-approved example for '+audience],
+  action:['Confirm actual '+offer+' details and public link','Prepare content for '+audience,'Record actual '+g[2].toLowerCase()],
+  brief:['Clean backdrop for real '+offer+' imagery, no lettering','Brand-colour editorial background for '+offer+', no lettering'],
+  learning:['Compare '+offer+' promotions using recorded '+g[2].toLowerCase()+'.','Compare genuine customer questions from '+audience+'.'],
+  source:[g[3],'Website analytics','Manual business records'],
+  label:[offer+' spotlight',offer+' guide','Business website'],
+  promotionLabel:[offer+' spotlight',offer+' update','Helpful '+offer+' tip'],
+  sceneBrief:['Subtle brand-colour movement behind actual '+offer+' footage, no lettering','Clean visual backdrop for '+offer+', no lettering']
+ }:{};
+ const specific=[...(tailored[key]||[]),...(sectorChoices[p.id]?.[key]||[])];
  if(!generic[key])return null;
  return [...new Set([...specific,...generic[key]])];
 }
@@ -502,11 +542,15 @@ const sectorArtworkLayouts={
  custom:['Business spotlight','Product or service showcase','Helpful guide','Business announcement','Countdown','Minimal cover']
 };
 const dtrArtworkLayouts=['Release announcement','Radio show','Countdown','Merchandise / service','Minimal cover'];
-function businessArtworkLayouts(profile){return (sectorArtworkLayouts[businessProfile(profile).id]||dtrArtworkLayouts).slice();}
+function businessArtworkLayouts(profile){
+ const p=businessProfile(profile),q=p.customSettings;
+ if(q){const specific={'Products':['Product spotlight','New arrivals','Product guide'],'Services':['Service spotlight','Availability update','Quote invitation'],'Products and services':['Product spotlight','Service spotlight','Helpful guide'],'Events or membership':['Venue invitation','Business announcement','Countdown']}[q.model];return [...new Set([...specific,...sectorArtworkLayouts.custom])];}
+ return (sectorArtworkLayouts[p.id]||dtrArtworkLayouts).slice();
+}
 function businessVideoOptions(profile,available,selected=''){
- const id=businessProfile(profile).id,list=Array.isArray(available)?available:[],bySector={hair:['Artwork pulse','Aurora Flow','Release showcase','Prism Tide'],coffee:['Artwork pulse','Release showcase','Liquid Marble','Aurora Flow'],property:['Release showcase','Artwork pulse','Aurora Flow'],retail:['Artwork pulse','Release showcase','Prismatic Ink'],online:['Release showcase','Artwork pulse','Prismatic Ink'],restaurant:['Artwork pulse','Release showcase','Aurora Flow'],pub:['Artwork pulse','Release showcase','Prism Tide','High energy'],services:['Artwork pulse','Release showcase','Aurora Flow'],custom:['Artwork pulse','Release showcase','Aurora Flow']};
+ const p=businessProfile(profile),id=p.id,list=Array.isArray(available)?available:[],bySector={hair:['Artwork pulse','Aurora Flow','Release showcase','Prism Tide'],coffee:['Artwork pulse','Release showcase','Liquid Marble','Aurora Flow'],property:['Release showcase','Artwork pulse','Aurora Flow'],retail:['Artwork pulse','Release showcase','Prismatic Ink'],online:['Release showcase','Artwork pulse','Prismatic Ink'],restaurant:['Artwork pulse','Release showcase','Aurora Flow'],pub:['Artwork pulse','Release showcase','Prism Tide','High energy'],services:['Artwork pulse','Release showcase','Aurora Flow'],custom:['Artwork pulse','Release showcase','Aurora Flow']};
  if(id==='dtr'||id==='music')return list.slice();
- return [...new Set([...(bySector[id]||bySector.custom).filter(v=>list.includes(v)),...(list.includes(selected)?[selected]:[]),...list])];
+ return [...new Set([...(p.customSettings?([businessPreset(p).video,...(bySector[id]||bySector.custom)]):(bySector[id]||bySector.custom)).filter(v=>list.includes(v)),...(list.includes(selected)?[selected]:[]),...list])];
 }
 function artworkLayoutForCampaign(c){
  if(!c?.businessType)return null;
@@ -560,6 +604,7 @@ function campaignTasks(c){
  const base=tasks();
  if(!isBusinessCampaign(c))return base;
  const labels={r1:'Choose customer channels or use your own website and social accounts',r2:'Review useful sources or decide to promote on your own channels',c1:'Prepare and review customer-facing posts and artwork',o3:'Publish approved content on your chosen channels',o4:'Check live posts, customer questions and link accuracy',v1:'Record actual enquiries, bookings, sales or other measured results'};
+ const q=campaignBusinessProfile(c).customSettings;if(q){labels.r1='Choose channels that reach '+q.customers[0];labels.c1='Prepare accurate '+q.offers[0]+' promotional content';labels.v1='Record actual '+customBusinessGoal(q.goal)[2].toLowerCase()+' using your own records';}
  // Creator outreach is optional. If relationships or older actions exist, keep their checklist.
  const hasContacts=(c.contacts||[]).length>0||['c2','o1','o2'].some(k=>c.checked?.[k])||(c.drafts||[]).some(d=>d.kind==='Creator brief'||d.contactId);
  return base.filter(t=>hasContacts||!['c2','o1','o2'].includes(t.id)).map(t=>({...t,text:labels[t.id]||t.text,days:({r1:-7,r2:-5,c1:-3,c2:-2,o1:-3,o2:-1,o3:0,o4:2,v1:7})[t.id]??t.days}));
@@ -593,6 +638,7 @@ function businessMarketingFocus(c,amount=c?.budget){
   custom:[['Show the actual product, service or event with confirmed facts.','Share through the website, own social channels and opted-in email if available.','Record the real customer action you want to improve.'],['Useful photos or content','Small measurable promotion test','Keep uncommitted'],[30,20]]
  };
  let [steps,labels,weights]=rows[sector]||rows.custom;
+ const custom=campaignBusinessProfile(c).customSettings;if(custom){steps=['Show a real example of '+custom.offers[0]+'.','Share accurate details and the relevant public link with '+custom.customers[0]+'.','Record actual '+customBusinessGoal(custom.goal)[2].toLowerCase()+' and compare like-for-like results.'];}
  if(sector==='music'&&/release|radio show/i.test(type)){
   steps=['Use a cleared music clip and accurate artist, release or show information.','Share the verified listening link through your existing audience and relevant communities.','Record real listening or click figures and compare with similar promotions.'];
   labels=['Cleared audio or promotional artwork','Small listener promotion test','Keep uncommitted'];weights=[35,25];
@@ -825,6 +871,7 @@ function businessOutcomeChoices(c){
   custom:['Enquiries','Bookings','Product orders','Repeat purchases']
  };
  const values=(choices[id]||choices.custom).slice(),type=String(c.type||''),goal=String(c.goal||'');
+ const custom=campaignBusinessProfile(c).customSettings;if(custom)values.unshift(customBusinessGoal(custom.goal)[2]);
  const desired=id==='property'&&/valuation/i.test(type+' '+goal)?'Valuation enquiries':id==='restaurant'&&/takeaway/i.test(type+' '+goal)?'Takeaway orders':id==='pub'&&/event|quiz|live music/i.test(type+' '+goal)?'Event bookings':id==='online'&&/repeat/i.test(goal)?'Repeat purchases':id==='music'&&/release/i.test(type)?'Music streams':'';
  return [...new Set([...(desired?[desired]:[]),...values,'Website visits','Newsletter signups','Other recorded action'])];
 }
@@ -1132,7 +1179,7 @@ function audienceProfiles(c={}){
  const type=String(c.type||''),topic=String(c.genre||'your music or topic').slice(0,100);
  const profile=(name,interest,approach,route)=>({name,interest,approach,route});
  if(isBusinessCampaign(c)){
-  const p=businessPreset(campaignBusinessProfile(c).id);
+  const p=businessPreset(campaignBusinessProfile(c));
   return p.audiences.slice(0,3).map((name,i)=>profile(name,'Potential customers interested in '+topic,i===0?'Show an accurate product, service or useful update and give a clear next action.':i===1?'Share a helpful example or answer a genuine question.':'Look for a relevant public group or profile that welcomes appropriate promotions.',i===2?'creators':'community'));
  }
  if(/education|course|mentoring/i.test(type))return [
@@ -1309,19 +1356,20 @@ function researchResultGuide(z,recommended=false){
 function instagramLink(v){try{const u=new URL(String(v||'').trim());return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password?u.href:'';}catch{return '';}}
 const instagramTones=['Energetic / underground','Professional','Friendly','Warm and welcoming','Premium / elegant','Helpful / educational','Playful and lively','Direct and concise'];
 function businessToneOptions(profile,selected=''){
- const id=businessProfile(profile).id,common=['Professional','Friendly'],bySector={hair:['Friendly','Premium / elegant','Warm and welcoming'],coffee:['Warm and welcoming','Friendly','Playful and lively'],property:['Professional','Premium / elegant','Helpful / educational','Direct and concise'],retail:['Friendly','Playful and lively','Premium / elegant'],online:['Friendly','Direct and concise','Helpful / educational'],restaurant:['Warm and welcoming','Premium / elegant','Friendly'],pub:['Playful and lively','Friendly','Warm and welcoming'],services:['Professional','Helpful / educational','Direct and concise'],custom:['Professional','Friendly','Helpful / educational'],music:['Professional','Friendly','Energetic / underground','Helpful / educational']};
- const values=id==='dtr'?instagramTones.slice(0,3):[...new Set([...(bySector[id]||common),...common])];
+ const p=businessProfile(profile),id=p.id,common=['Professional','Friendly'],bySector={hair:['Friendly','Premium / elegant','Warm and welcoming'],coffee:['Warm and welcoming','Friendly','Playful and lively'],property:['Professional','Premium / elegant','Helpful / educational','Direct and concise'],retail:['Friendly','Playful and lively','Premium / elegant'],online:['Friendly','Direct and concise','Helpful / educational'],restaurant:['Warm and welcoming','Premium / elegant','Friendly'],pub:['Playful and lively','Friendly','Warm and welcoming'],services:['Professional','Helpful / educational','Direct and concise'],custom:['Professional','Friendly','Helpful / educational'],music:['Professional','Friendly','Energetic / underground','Helpful / educational']};
+ const values=id==='dtr'?instagramTones.slice(0,3):[...new Set([...(p.customSettings?[businessPreset(p).tone]:[]),...(bySector[id]||common),...common])];
  return [...new Set([...values,...(instagramTones.includes(selected)?[selected]:[])])];
 }
 
 const instagramPhases=['Before launch','Launch day / available now','After launch'];
-function instagramOptions(c,d={}){const p=d?.post||{};return {postLink:instagramLink(p.postLink??c.link),postTone:instagramTones.includes(p.postTone)?p.postTone:isBusinessCampaign(c)?businessPreset(campaignBusinessProfile(c).id).tone:instagramTones[0],postPhase:instagramPhases.includes(p.postPhase)?p.postPhase:c.date>today()?instagramPhases[0]:instagramPhases[1],postDetail:String(p.postDetail||'').slice(0,500),postAlt:String(p.postAlt||'').slice(0,300),postImageMode:p.postImageMode==='Image only'?'Image only':'Add campaign text',postTheme:creativeThemes.includes(p.postTheme)?p.postTheme:isBusinessCampaign(c)?businessPreset(campaignBusinessProfile(c).id).theme:'Dark Trooper red',postFormat:p.postFormat==='Square post'?'Square post':'Portrait feed',postImageBrief:String(p.postImageBrief||(isBusinessCampaign(c)?'Editorial imagery relevant to '+String(c.genre||c.type||'the business').slice(0,90)+', natural lighting, clear composition, brand colours, no lettering or logos.':('Editorial artwork for '+String(c.genre||c.type||'independent music').slice(0,90)+', dramatic abstract textures, high contrast, no lettering or logos.'))).slice(0,500)};}
+function instagramOptions(c,d={}){const p=d?.post||{};return {postLink:instagramLink(p.postLink??c.link),postTone:instagramTones.includes(p.postTone)?p.postTone:isBusinessCampaign(c)?businessPreset(campaignBusinessProfile(c)).tone:instagramTones[0],postPhase:instagramPhases.includes(p.postPhase)?p.postPhase:c.date>today()?instagramPhases[0]:instagramPhases[1],postDetail:String(p.postDetail||'').slice(0,500),postAlt:String(p.postAlt||'').slice(0,300),postImageMode:p.postImageMode==='Image only'?'Image only':'Add campaign text',postTheme:creativeThemes.includes(p.postTheme)?p.postTheme:isBusinessCampaign(c)?businessPreset(campaignBusinessProfile(c)).theme:'Dark Trooper red',postFormat:p.postFormat==='Square post'?'Square post':'Portrait feed',postImageBrief:String(p.postImageBrief||(isBusinessCampaign(c)?'Editorial imagery relevant to '+String(c.genre||c.type||'the business').slice(0,90)+', natural lighting, clear composition, brand colours, no lettering or logos.':('Editorial artwork for '+String(c.genre||c.type||'independent music').slice(0,90)+', dramatic abstract textures, high contrast, no lettering or logos.'))).slice(0,500)};}
 function instagramCTA(o){return instagramLink(o.postLink)?'Find out more via the link in our bio.':'Follow us for more updates.';}
 // Guided copy uses the saved campaign's sector and promotion type, never the
 // currently selected workspace. These actions invite enquiries, not claims that
 // stock, appointments, events or offers have been verified by Studio.
 function businessCampaignGuidance(c){
- const id=campaignBusinessProfile(c).id,t=String(c?.type||'');
+ const profile=campaignBusinessProfile(c),id=profile.id,t=String(c?.type||'');
+ if(profile.customSettings){const q=profile.customSettings,g=customBusinessGoal(q.goal);return {linkLabel:'More information',action:g[1]+'.',check:'Confirm the actual '+(q.model==='Products'?'product, price and availability':q.model==='Services'?'service, terms and availability':'promotion details and availability')+', permissions and public link.',visual:'Show a genuine example of '+(q.offers.includes(c.genre)?c.genre:q.offers[0])+' or an accurate branded visual.'};}
  if(!c?.businessType||id==='dtr'||id==='music'&&!['Other','Education course','Mentoring',...studioServiceTypes].includes(t))return null;
  const rows={
   music:[['Mixing & mastering','Mixing and mastering details','Enquire about a mixing or mastering quote.','Confirm the actual service, deliverables, turnaround if known and quote link.','Show an approved studio mixing or mastering example.'],['Studio hire','Studio hire details','Enquire about studio hire.','Confirm studio facilities, any verified dates and hire enquiry link.','Show actual studio facilities.'],['Production workshop','Workshop details','Ask us about the production workshop.','Confirm the topic, instructor, date and booking link if available.','Show a genuine production demonstration.'],['Education course|Mentoring','Course or session details','Ask us about learning or mentoring.','Confirm the course or session, what is included and the enquiry link.','Show a genuine lesson or studio demonstration.'],['','Studio booking details','Enquire about a studio session.','Confirm the real studio service, availability if known, and enquiry link.','Show the recording space or an approved session clip.']],
@@ -1890,7 +1938,8 @@ function businessVideoDirection(c){
 }
 function businessFootageTerms(c){
  if(!isBusinessCampaign(c))return null;
- const p=campaignBusinessProfile(c),terms={hair:['Salon styling detail','Hair salon interior','Beauty product closeup'],coffee:['Coffee pouring','Cafe interior','Fresh pastry closeup'],property:['Home interior','Property exterior','Garden and neighbourhood'],retail:['Shop window','Product display','Gift packaging'],online:['Product closeup','Packing an order','Lifestyle product display'],restaurant:['Food preparation','Dining table','Restaurant interior'],pub:['Pub interior','Food closeup','Live event venue'],services:['Tools at work','Professional workspace','Service detail'],custom:[String(c.genre||c.type||'Local business').slice(0,80),'Product or service detail','Business workspace']};
+ const p=campaignBusinessProfile(c);if(p.customSettings)return [...p.customSettings.offers.map(v=>v+' detail'),'Actual business workspace','Subtle abstract background'];
+ const terms={hair:['Salon styling detail','Hair salon interior','Beauty product closeup'],coffee:['Coffee pouring','Cafe interior','Fresh pastry closeup'],property:['Home interior','Property exterior','Garden and neighbourhood'],retail:['Shop window','Product display','Gift packaging'],online:['Product closeup','Packing an order','Lifestyle product display'],restaurant:['Food preparation','Dining table','Restaurant interior'],pub:['Pub interior','Food closeup','Live event venue'],services:['Tools at work','Professional workspace','Service detail'],custom:[String(c.genre||c.type||'Local business').slice(0,80),'Product or service detail','Business workspace']};
  return [...(terms[p.id]||terms.custom),'Soft natural light','Subtle abstract background'];
 }
 function promotionArtworkCTA(c,phase){
@@ -2394,6 +2443,7 @@ function relevantWebsiteType(row,profile){
  const p=businessProfile(profile);let path='';try{path=new URL(row?.url||'').pathname.split('/').filter(Boolean).at(-1)||'';}catch{}
  const text=[row?.title,path,row?.contentType].join(' ').toLowerCase().replace(/[’']/g,'').replace(/[_-]/g,' ');
  if(/\b(?:privacy|cookie|cookies|terms|policy|cart|checkout|account|login|register|password|thank you|unsubscribe|admin|dashboard|members only|private)\b/.test(text))return '';
+ if(p.customSettings){const q=p.customSettings,hit=q.offers.find(v=>text.includes(v.toLowerCase()));if(hit)return hit+' promotion';}
  const rules={
   dtr:[[/\b(?:mentoring|coaching)\b/,'Mentoring'],[/\b(?:academy|course|courses|lessons|training|masterclass)\b/,'Education course'],[/\b(?:radio|mixcloud|broadcast)\b/,'Radio show'],[/\b(?:release|releases|album|remix|single)\b/,'Music release'],[/\b(?:merchandise|merch|clothing)\b/,'Merchandise'],[/\b(?:event|events|festivals|gigs)\b/,'Event']],
   music:[[/\b(?:mixing|mastering)\b/,'Mixing & mastering'],[/\b(?:workshop|workshops)\b/,'Production workshop'],[/\b(?:studio hire|studio rental|bookings)\b/,'Studio hire'],[/\b(?:recording|studio|vocal|session|sessions)\b/,'Recording session'],[/\b(?:academy|course|courses|lessons|training)\b/,'Education course'],[/\b(?:release|album|remix|single)\b/,'Music release'],[/\b(?:event|events|gigs)\b/,'Event']],
@@ -2411,7 +2461,7 @@ function relevantWebsiteType(row,profile){
 }
 function businessWebsiteIdeas(state,site,products=[]){
  if(!state?.businessProfile||!site?.home||!businessNativeShop(state,site.home,site.links))return [];
- const profile=businessProfile(state.businessProfile),p=businessPreset(profile.id);
+ const profile=businessProfile(state.businessProfile),p=businessPreset(profile);
  const types={
   dtr:{'Courses':'Education course','Events':'Event','Studio sessions':'Mentoring','Offers':'Merchandise'},
   music:{'Studio sessions':'Recording session','Bookings':'Studio hire','Services':'Recording session','Courses':'Education course','Events':'Event'},
@@ -2474,6 +2524,7 @@ function businessImportCollections(profile,target,choice='Auto'){
  if(choice!=='Auto')return [choice];
  if(target.kind==='shop'||target.kind==='product')return ['Products'];
  const p=profile&&businessProfile(profile);
+ if(p?.customSettings&&['Services','Events or membership'].includes(p.customSettings.model))return ['Pages','Posts'];
  if(!p||p.id==='dtr'||['retail','online','custom'].includes(p.id))return ['Products','Pages','Posts'];
  return ['Pages','Posts'];
 }
@@ -2482,6 +2533,7 @@ function businessImportType(title,link,collection,profile){
  if(!p||p.id==='dtr')return '';
  const t=(String(title||'')+' '+String(link||'')).toLowerCase();
  const product=collection==='Products';
+ if(p.customSettings){const offer=p.customSettings.offers.find(v=>t.includes(v.toLowerCase()));if(offer)return offer+' promotion';}
  const rules={
   music:[[/mixing|mastering/,'Mixing & mastering'],[/workshop/,'Production workshop'],[/studio.hire|studio.rental|book.studio/,'Studio hire'],[/recording.session|vocal.recording|recording.service/,'Recording session']],
   hair:[[/book|appointment|availability/,'Appointments'],[/before.*after/,'Before & after'],[/product|shampoo|conditioner|serum/,'New product']],
@@ -2965,5 +3017,5 @@ function previewImageCache({limit=4,maxBytes=12*1024*1024,ttl=45000,now=Date.now
  }
  return {get,clear};
 }
-return {firstBusinessStart,setupWebsiteTargets,setupWebsiteReview,destinationChoices,localDestinationForCheck,destinationCheckMessage,weeklyBusinessScope,weeklyMailSummary,weeklyShopCandidates,weeklyShopSummary,shopTaggedBase,shopCampaignTrackingInfo,shopPerformanceSummary,businessMarketingFocus,businessPlanAdvice,relevantWebsiteType,businessWebsiteIdeas,weeklyWebsiteIdeas,businessOutcomeChoices,outcomeKind,outcomeLabel,outcomeComparisons,resultBusinessScope,businessCampaignGuidance,businessCampaignCTA,businessVideoOptions,businessArtworkLayouts,artworkLayoutForCampaign,businessToneOptions,savedBusinessSetups,captureBusinessSetup,rememberBusinessSetup,restoreBusinessSetup,businessChoiceScope,savedChoiceLibrary,saveBusinessChoiceLibrary,withBusinessChoice,normalBusinessChoices,seedLegacyBusinessChoices,identityCampaignsForBusiness,reusableBusinessChoiceKeys,savedBusinessPublishing,businessPublishingMethods,rememberBusinessPublishing,publishingModeForPrefs,checkSavedBusinessChannels,bufferBusinessKey,savedBufferBusiness,rememberBufferBusiness,matchingBusinessChannel,bufferPreferenceScope,currentBusinessCampaign,businessCampaignGroups,snapshotLegacyCampaigns,businessVideoDirection,businessFootageTerms,promotionArtworkCTA,businessPresets,businessPreset,businessProfile,businessStarterPlan,setupHealthRows,businessNativeShop,businessWebsiteTarget,businessImportCollections,businessImportType,websiteSameScope,campaignBusinessProfile,isBusinessCampaign,campaignTasks,opportunityKindsFor,isMusicBusiness,businessCreationDefaults,businessChoiceValues,weeklyEventFollowUpText,weeklyEventDraftNeedsReview,weeklyPromotionTiming,campaignTrackingLabel,facebookCampaignLink,promotionPreflight,weeklyPick,weeklyBuffer,weeklyBufferRefreshRows,dexUsualTime,dexCaption,autopilotDrafts,autopilotRequest,autopilotProduct,autopilotPlan,captionLinkChange,quickPostBlock,calendarSnapshot,dueBufferChecks,publishingWorkRows,nativeProductId,websiteCampaignMatches,shopLinkHistory,shopDraftLinkIssues,shopLinkReview,shopCampaignType,phoneCaptionReady,phoneTransferActions,helpQuickTopics,contextualMarketingIntent,marketingCampaignMatches,nextPlatformDraft,canChangeSuggestedDay,suggestedDayChange,websiteCustomCollection,promotionalComparisons,preferenceEvidence,proactiveLearning,websiteBase,websiteTarget,websiteTypes,websitePage,websiteTotalPages,websiteEndpoint,websiteItems,websiteText,schedulingInsights,marketingDate,marketingCampaignPlatforms,marketingCampaignPlan,marketingCampaignDrafts,marketingIntent,marketingRestricted,marketingFollowup,parseMarketingRoute,validLogoId,campaignIdentity,campaignIdentityFromForm,identityChoices,campaignCreationDefaults,homeCreativeActions,recommendedReuseTargets,previewQueue,previewImageCache,operationRecovery,phonePostStatus,phonePostStatuses,phoneStudioPriority,savedDraftStep,resumableStandalone,resumablePromotion,phoneLibrary,promotionGuidance,resumeWorkspace,batchJourney,dexWeeklyHandoff,dexWeeklySavedGroups,dexWeekFeedRows,dexWeeklyNextAction,dexWeeklyProgress,dexWeeklyFollowups,dexWeeklyDueBooking,dexWeeklyAfterGroup,dexMissedDay,dexReusableVideo,videoNeedsRender,resumePromotionStep,mediaKinds,mediaRecord,mediaCatalogue,mediaReuseChoices,captionIssue,cleanAICaption,publicCaption,draftCaptionIssue,batchPlatforms,creativeThemes,creationDefaults,quickCreationPlan,promotionBatch,batchGroups,seedBatch,contactGroups,publishingPreferenceOptions,publishingPlatformKeys,publishingPreference,manualReminder,reminderTime,reminderICS,publishingMethods,publishingAgenda,nextPublishingAction,publishingReceiptNeedsCheck,postReady,studioPosts,quickPost,reuseTargets,adaptedDraft,crossPlatformTargets,crossPlatformDraft,crossPlatformBatch,reusePublishingBlock,crossCaption,crossCompatibility,videoCompatibility,relatedReuseTrack,draftGroups,promotionReviewReady,guideAction,helpArticles,helpSearch,editorHelp,helpText,stageDraft,homeRecommendation,weeklyReview,reusableStyles,applyPromotionStyle,pendingPackage,learningBaseline,learningSuggestions,experimentResult,localDay,publicationAction,promotionalPackage,packageDraft,publicationStatus,publishingRows,promotionProfile,promotionProfileFor,promotionOptions,promotionCTA,promotionText,usablePromotion,instagramLink,instagramTones,instagramPhases,instagramOptions,instagramCTA,instagramCaption,usableInstagram,audienceProfiles,shortlistNextAction,audienceResearchPlan,freeResearchUrl,searchPurpose,submissionRoute,researchDecision,refinementAvailable,researchSuggestions,researchDecisionOptions,suggestedResearch,researchResultGuide,recoveryPlan,parseRecoveryPlan,marketingLesson,campaignLesson,leadType,leadNextSearch,leadRisk,targetedSearch,leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,researchWorkspaceAction,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,focusTasks,outreachKinds,communicationKinds,collaborationStages,canOutreach,suggestedOutreachKind,outreachMessageIssue,outreachMessageGuide,outreachDraft,sentCount,followupReviewState,followupTasks,collaborationTotals,relationshipDrafts,relationshipGuide,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,contactVerificationGuide,nextPotentialContact,shortlist,rankedContacts,contactDirectory,restrictedContactSource,applyContactRestrictions,reuseContact,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
+return {firstBusinessStart,setupWebsiteTargets,setupWebsiteReview,destinationChoices,localDestinationForCheck,destinationCheckMessage,weeklyBusinessScope,weeklyMailSummary,weeklyShopCandidates,weeklyShopSummary,shopTaggedBase,shopCampaignTrackingInfo,shopPerformanceSummary,businessMarketingFocus,businessPlanAdvice,relevantWebsiteType,businessWebsiteIdeas,weeklyWebsiteIdeas,businessOutcomeChoices,outcomeKind,outcomeLabel,outcomeComparisons,resultBusinessScope,businessCampaignGuidance,businessCampaignCTA,businessVideoOptions,businessArtworkLayouts,artworkLayoutForCampaign,businessToneOptions,savedBusinessSetups,captureBusinessSetup,rememberBusinessSetup,restoreBusinessSetup,businessChoiceScope,savedChoiceLibrary,saveBusinessChoiceLibrary,withBusinessChoice,normalBusinessChoices,seedLegacyBusinessChoices,identityCampaignsForBusiness,reusableBusinessChoiceKeys,savedBusinessPublishing,businessPublishingMethods,rememberBusinessPublishing,publishingModeForPrefs,checkSavedBusinessChannels,bufferBusinessKey,savedBufferBusiness,rememberBufferBusiness,matchingBusinessChannel,bufferPreferenceScope,currentBusinessCampaign,businessCampaignGroups,snapshotLegacyCampaigns,businessVideoDirection,businessFootageTerms,promotionArtworkCTA,businessPresets,businessPreset,businessProfile,customBusinessSettings,businessStarterPlan,setupHealthRows,businessNativeShop,businessWebsiteTarget,businessImportCollections,businessImportType,websiteSameScope,campaignBusinessProfile,isBusinessCampaign,campaignTasks,opportunityKindsFor,isMusicBusiness,businessCreationDefaults,businessChoiceValues,weeklyEventFollowUpText,weeklyEventDraftNeedsReview,weeklyPromotionTiming,campaignTrackingLabel,facebookCampaignLink,promotionPreflight,weeklyPick,weeklyBuffer,weeklyBufferRefreshRows,dexUsualTime,dexCaption,autopilotDrafts,autopilotRequest,autopilotProduct,autopilotPlan,captionLinkChange,quickPostBlock,calendarSnapshot,dueBufferChecks,publishingWorkRows,nativeProductId,websiteCampaignMatches,shopLinkHistory,shopDraftLinkIssues,shopLinkReview,shopCampaignType,phoneCaptionReady,phoneTransferActions,helpQuickTopics,contextualMarketingIntent,marketingCampaignMatches,nextPlatformDraft,canChangeSuggestedDay,suggestedDayChange,websiteCustomCollection,promotionalComparisons,preferenceEvidence,proactiveLearning,websiteBase,websiteTarget,websiteTypes,websitePage,websiteTotalPages,websiteEndpoint,websiteItems,websiteText,schedulingInsights,marketingDate,marketingCampaignPlatforms,marketingCampaignPlan,marketingCampaignDrafts,marketingIntent,marketingRestricted,marketingFollowup,parseMarketingRoute,validLogoId,campaignIdentity,campaignIdentityFromForm,identityChoices,campaignCreationDefaults,homeCreativeActions,recommendedReuseTargets,previewQueue,previewImageCache,operationRecovery,phonePostStatus,phonePostStatuses,phoneStudioPriority,savedDraftStep,resumableStandalone,resumablePromotion,phoneLibrary,promotionGuidance,resumeWorkspace,batchJourney,dexWeeklyHandoff,dexWeeklySavedGroups,dexWeekFeedRows,dexWeeklyNextAction,dexWeeklyProgress,dexWeeklyFollowups,dexWeeklyDueBooking,dexWeeklyAfterGroup,dexMissedDay,dexReusableVideo,videoNeedsRender,resumePromotionStep,mediaKinds,mediaRecord,mediaCatalogue,mediaReuseChoices,captionIssue,cleanAICaption,publicCaption,draftCaptionIssue,batchPlatforms,creativeThemes,creationDefaults,quickCreationPlan,promotionBatch,batchGroups,seedBatch,contactGroups,publishingPreferenceOptions,publishingPlatformKeys,publishingPreference,manualReminder,reminderTime,reminderICS,publishingMethods,publishingAgenda,nextPublishingAction,publishingReceiptNeedsCheck,postReady,studioPosts,quickPost,reuseTargets,adaptedDraft,crossPlatformTargets,crossPlatformDraft,crossPlatformBatch,reusePublishingBlock,crossCaption,crossCompatibility,videoCompatibility,relatedReuseTrack,draftGroups,promotionReviewReady,guideAction,helpArticles,helpSearch,editorHelp,helpText,stageDraft,homeRecommendation,weeklyReview,reusableStyles,applyPromotionStyle,pendingPackage,learningBaseline,learningSuggestions,experimentResult,localDay,publicationAction,promotionalPackage,packageDraft,publicationStatus,publishingRows,promotionProfile,promotionProfileFor,promotionOptions,promotionCTA,promotionText,usablePromotion,instagramLink,instagramTones,instagramPhases,instagramOptions,instagramCTA,instagramCaption,usableInstagram,audienceProfiles,shortlistNextAction,audienceResearchPlan,freeResearchUrl,searchPurpose,submissionRoute,researchDecision,refinementAvailable,researchSuggestions,researchDecisionOptions,suggestedResearch,researchResultGuide,recoveryPlan,parseRecoveryPlan,marketingLesson,campaignLesson,leadType,leadNextSearch,leadRisk,targetedSearch,leadPlatform,leadSources,localLeadReview,parseLeadReview,targetSuggestion,proposalDefaults,researchQueue,reviewCounts,researchWorkspaceAction,rankResearch,researchReviewInput,applyResearchReview,researchCards,researchLead,cleanSearchText,searchExcerpt,guidedNext,aiOrder,usableAdvice,measurementKinds,metricKeys,metric,metrics,periodValid,measured,comparable,performance,compareGroups,performanceAdvice,breakdownRows,dailyQueue,focusTasks,outreachKinds,communicationKinds,collaborationStages,canOutreach,suggestedOutreachKind,outreachMessageIssue,outreachMessageGuide,outreachDraft,sentCount,followupReviewState,followupTasks,collaborationTotals,relationshipDrafts,relationshipGuide,nextOutreach,opportunityKinds,opportunityQuery,opportunityAction,opportunityTasks,fitCriteria,fitOptions,assess,contactVerificationGuide,nextPotentialContact,shortlist,rankedContacts,contactDirectory,restrictedContactSource,applyContactRestrictions,reuseContact,profileKey,platformHint,steps,stages,types,kinds,id,today,offsetDate,tasks,newCampaign,normalize,next,progress,taskList,searches,draft,prompt,titles,context,budget,freeAdvice};
 });

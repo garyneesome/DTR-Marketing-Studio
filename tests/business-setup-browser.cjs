@@ -46,6 +46,15 @@ module.exports=async function businessSetup(browser){
  const open=async()=>{await page.goto(origin+'/');await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved,websiteBrand,nativeAvailable,shopReports,shopTracking,mailReports,mailJourney})=>{window.DTRMS={websiteBrand,nativeShop:nativeAvailable,shopReports,shopTracking,mailReports,mailJourney,siteHome:origin+'/',siteUrl:origin+'/',front:true,launchWizard:true,canConfigure:true,sessionUser:42,ajax:origin+'/ajax',mailDesk:origin+'/mail?dtrms_mail=desk',nonce:'fixture',state:saved};},{origin,saved,websiteBrand,nativeAvailable,shopReports,shopTracking,mailReports,mailJourney});for(const name of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+name+'.js')});};
  await open();
  let dialog=page.getByRole('dialog');
+ const customSettings={model:'Products and services',reach:'Local',goal:'Visits',offers:['Plants','Garden design'],customers:['Local gardeners','New homeowners']};
+ const fillCustom=async()=>{
+  await dialog.getByLabel('Business type (your own description)').fill('Garden centre');
+  await dialog.getByLabel('What do you sell or provide?').selectOption(customSettings.model);
+  await dialog.getByLabel('Your main products, services or activities').fill(customSettings.offers.join(', '));
+  await dialog.getByLabel('Who are your customers?').fill(customSettings.customers.join(', '));
+  await dialog.getByLabel('Your main marketing goal').selectOption(customSettings.goal);
+  await dialog.getByLabel('Where do you reach customers?').selectOption(customSettings.reach);
+ };
  await dialog.getByRole('heading',{name:'Choose your business'}).waitFor();
  assert.equal(await dialog.locator('.ms-business-tile').count(),11);
  assert.equal(await dialog.locator('.ms-business-tile svg').count(),11);
@@ -103,14 +112,14 @@ module.exports=async function businessSetup(browser){
  assert.equal(await dialog.getByLabel('Main website or shop link').inputValue(),'');
  await dialog.getByLabel('What are you setting up?').selectOption('keep');
  assert.equal(await dialog.getByLabel('Brand name').inputValue(),'The Glow Room');
- await dialog.getByLabel('Business type (your own description)').fill('Garden centre');
+ await fillCustom();
  await dialog.getByRole('button',{name:'Continue to appearance'}).click();await dialog.getByRole('heading',{name:'Choose your Studio appearance'}).waitFor();
  assert.equal(await dialog.getByLabel('Logo choice').inputValue(),'keep');
  assert.equal(await dialog.getByLabel('Opening splash screen').inputValue(),'keep');
  assert.equal(await dialog.locator('[name=applyPreset]').isChecked(),false);
  await dialog.getByRole('button',{name:'Save & continue'}).click();
  await dialog.getByRole('heading',{name:'How do you want to promote?'}).waitFor();
- assert.deepEqual(saved.businessProfile,{id:'custom',label:'Garden centre'});
+ assert.deepEqual(saved.businessProfile,{id:'custom',label:'Garden centre',customSettings});
  assert.equal(saved.defaultLogoId,oldLogo);assert.equal(saved.splashArtworkId,oldSplash);assert.deepEqual(saved.studioTheme,oldTheme);
  assert.equal(saved.campaigns[0].identity.logoId,oldLogo);assert.equal(saved.campaigns[0].type,oldCampaign.type);
  // A separate new business receives its own suggested palette, artwork and links.
@@ -403,21 +412,22 @@ module.exports=async function businessSetup(browser){
   const name=dtr?'Dark Trooper Recordings':'Fixture '+preset.title,site=dtr?preset.website:'https://'+preset.id+'.example.test/';
   assert.equal(await dialog.getByLabel('Brand name').inputValue(),dtr?name:'',preset.id+' fresh business name');
   assert.equal(await dialog.getByLabel('Main website or shop link').inputValue(),dtr?site:'',preset.id+' fresh link');
-  if(custom)await dialog.getByLabel('Business type (your own description)').fill('Garden centre');
+  if(custom)await fillCustom();
+  const profile=M.businessProfile({id:preset.id,label:custom?'Garden centre':preset.title,...(custom?{customSettings}:{})}),effective=M.businessPreset(profile);
   if(!dtr){await dialog.getByLabel('Brand name').fill(name);await dialog.getByLabel('Main website or shop link').fill(site);}
   await dialog.getByRole('button',{name:'Continue to appearance'}).click();
   await dialog.getByRole('heading',{name:'Choose your Studio appearance'}).waitFor();
   assert.equal(await dialog.getByLabel('Logo choice').inputValue(),'starter');
   assert.equal(await dialog.getByLabel('Opening splash screen').inputValue(),'starter');
-  assert.equal(await dialog.locator('[data-business-swatch=accent]').evaluate(el=>el.style.backgroundColor),await page.evaluate(h=>{const t=document.createElement('i');t.style.backgroundColor=h;return t.style.backgroundColor;},preset.accent));
+  assert.equal(await dialog.locator('[data-business-swatch=accent]').evaluate(el=>el.style.backgroundColor),await page.evaluate(h=>{const t=document.createElement('i');t.style.backgroundColor=h;return t.style.backgroundColor;},effective.accent));
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,preset.id+' appearance width');
   await dialog.getByRole('button',{name:'Save & continue'}).click();
   await dialog.getByRole('heading',{name:'How do you want to promote?'}).waitFor();
-  const profile={id:preset.id,label:custom?'Garden centre':preset.title};
+ 
   assert.deepEqual(saved.businessProfile,profile);
   assert.equal(saved.brand,name);assert.equal(saved.defaultPromotionUrl,site);
-  assert.equal(saved.studioTheme.accent,preset.accent);
-  assert.equal(saved.splashBackground,preset.splash);
+  assert.equal(saved.studioTheme.accent,effective.accent);
+  assert.equal(saved.splashBackground,effective.splash);
   assert.deepEqual(saved.creationDefaults,M.businessCreationDefaults(profile));
   assert.match(media.get(saved.defaultLogoId),/^data:image\/png;base64,/);
   assert.match(media.get(saved.splashArtworkId),/^data:image\/jpeg;base64,/);
@@ -444,6 +454,13 @@ module.exports=async function businessSetup(browser){
   await dialog.getByRole('heading',{name:'Your campaign is ready'}).waitFor();
   assert.equal(saved.campaigns.length,1);
   assert.equal(saved.campaigns[0].businessType,profile.label);
+  if(custom){
+   assert.deepEqual(saved.campaigns[0].customBusiness,profile);
+   assert.equal(saved.campaigns[0].genre,'Plants');
+   assert.equal(saved.campaigns[0].audience,'Local gardeners');
+   assert.equal(saved.campaigns[0].goal,'Increase visits');
+   assert.ok(M.businessChoiceValues(profile,'action')[0].includes('Plants'));
+  }
   assert.ok(saved.campaigns[0].drafts.length>=2&&saved.campaigns[0].drafts.every(d=>!d.approved),preset.id+' drafts stay unapproved');
   if(!M.isMusicBusiness(preset.id))assert.ok(saved.campaigns[0].drafts.every(d=>!/independentmusic|musicmentoring|musiceducation|drumandbass/i.test(d.text)));
   assert.ok(!requests.slice(before).some(a=>a==='dtrms_pub_schedule'||a?.includes('send')||a==='dtrms_ai'||a==='dtrms_artwork'||a==='dtrms_pub_orgs'||a==='dtrms_pub_channels'));
@@ -451,7 +468,7 @@ module.exports=async function businessSetup(browser){
   await page.getByRole('button',{name:'Ask Dex',exact:true}).click();
   await dialog.getByRole('heading',{name:'Ask Dex'}).waitFor();
   const placeholder=await dialog.locator('[name=query]').getAttribute('placeholder');
-  assert.equal(placeholder,'Create a Facebook and Instagram post for '+(profile.id==='dtr'?'my release':'my '+preset.types[0].toLowerCase()),preset.id+' Dex example');
+  assert.equal(placeholder,'Create a Facebook and Instagram post for '+(profile.id==='dtr'?'my release':'my '+effective.types[0].toLowerCase()),preset.id+' Dex example');
   // Inspect the actual artwork and reporting dropdowns for every business.
   await dialog.getByRole('button',{name:'Close guide',exact:true}).click();
   await page.getByText('Planning, research and outreach',{exact:true}).click();
@@ -462,7 +479,7 @@ module.exports=async function businessSetup(browser){
   for(const layout of M.businessArtworkLayouts(profile))assert.ok(layouts.includes(layout),preset.id+' artwork '+layout);
   if(!dtr){
    const ctas=await dialog.locator('[data-choice-key=cta] option').allTextContents();
-   assert.ok(ctas.includes(preset.cta[0]),preset.id+' CTA');
+   assert.ok(ctas.includes(effective.cta[0]),preset.id+' CTA');
    const briefs=await dialog.locator('[data-choice-key=brief] option').allTextContents();
    assert.ok(briefs.includes(M.businessChoiceValues(profile,'brief')[0]),preset.id+' custom imagery');
    if(!M.isMusicBusiness(profile))assert.ok(!layouts.includes('Release announcement'),preset.id+' music layout leaked');

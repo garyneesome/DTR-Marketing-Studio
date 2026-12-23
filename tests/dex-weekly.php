@@ -347,4 +347,9 @@ foreach ([
  expect_week(strpos(DTRMS_Business_Scope::sector_copy($campaign,'Test promotion')['Facebook'],$action)!==false,'Private URL not replaced by enquiry for '.$sector);
 }
 expect_week(DTRMS_Business_Scope::sector_copy(['businessType'=>'Dark Trooper Recordings','type'=>'Music release'],'Test')===null,'DTR music copy changed');
+$custom=['businessType'=>'Garden centre','businessBrand'=>'Garden brand','type'=>'Plants promotion','customBusiness'=>['id'=>'custom','label'=>'Garden centre','customSettings'=>['goal'=>'Visits','offers'=>['Plants'],'customers'=>['Local gardeners']]]];
+expect_week(strpos(DTRMS_Business_Scope::sector_copy($custom,'Test')['Instagram'],'Plan a visit.')!==false,'Custom CTA did not follow saved goal');
+expect_week(DTRMS_Business_Scope::campaign(['brand'=>'Garden brand','businessProfile'=>['id'=>'custom','label'=>'Garden centre']],$custom),'Custom campaign did not match its business');
+expect_week(!DTRMS_Business_Scope::campaign(['brand'=>'Garden brand','businessProfile'=>['id'=>'coffee','label'=>'Coffee shop']],$custom),'Custom campaign leaked into another business');
+
 echo "All industry-specific background caption actions passed\n";

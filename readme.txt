@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.172
+Stable tag: 0.275.173
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.173: Custom business setup asks what is offered, actual examples, intended customers, primary marketing goal and local/online reach. Builds a scoped local suggestion library, recommended appearance, campaign and artwork choices, Dex starter ideas, outcome metrics and consent-safe email ideas from those answers without an AI account or requests. Saved custom setups and new campaign snapshots keep their own answers.
 
 0.275.172: Correct the independent studio assertion scope in the full eleven-business browser regression; no runtime workflow changes.
 

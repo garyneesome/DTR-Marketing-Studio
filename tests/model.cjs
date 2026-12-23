@@ -1517,3 +1517,37 @@ console.log('Email-first journey follows verified draft, test and queue state wi
  assert.equal(M.businessStarterPlan(profile)[0].type,'Recording session');
 }
 console.log('Independent recording studio service entry points and DTR music isolation passed');
+
+// Custom businesses have no AI dependency. Their answers build the full
+// local suggestion library and are captured with the campaign and workspace.
+{
+ const garden=M.businessProfile({id:'custom',label:'Garden centre',customSettings:{model:'Products and services',reach:'Local',goal:'Visits',offers:'Plants, Garden design, Plants',customers:'Local gardeners, New homeowners'}});
+ const repair=M.businessProfile({id:'custom',label:'Bike repair',customSettings:{model:'Services',reach:'Local',goal:'Bookings',offers:'Bike servicing, Puncture repairs',customers:'Cyclists'}});
+ assert.deepEqual(garden.customSettings.offers,['Plants','Garden design']);
+ assert.equal(M.customBusinessSettings({offers:['Plants']}),null);
+ assert.equal(M.businessPreset(garden).types[0],'Plants promotion');
+ assert.equal(M.businessPreset(repair).types[0],'Bike servicing promotion');
+ assert.equal(M.businessChoiceValues(garden,'genre')[0],'Plants');
+ assert.equal(M.businessChoiceValues(repair,'audience')[0],'Cyclists');
+ assert.equal(M.businessChoiceValues(repair,'goal')[0],'Increase bookings');
+ for(const key of ['type','genre','deliverables','action','brief','learning','source','label','promotionLabel','sceneBrief','cta']){
+   assert.notEqual(M.businessChoiceValues(garden,key)[0],M.businessChoiceValues(repair,key)[0],key);
+ }
+ assert.equal(M.businessStarterPlan(garden)[0].genre,'Plants');
+ assert.equal(M.businessStarterPlan(repair)[0].audience,'Cyclists');
+ assert.equal(M.businessImportCollections(repair,{kind:'site'})[0],'Pages');
+ assert.equal(M.businessImportType('Bike servicing','https://example.test/services/','Pages',repair),'Bike servicing promotion');
+ assert.equal(M.relevantWebsiteType({title:'Plants',url:'https://example.test/plants/'},garden),'Plants promotion');
+ const c={businessType:garden.label,businessBrand:'My Garden',customBusiness:garden,type:'Plants promotion',genre:'Plants'};
+ assert.equal(M.businessCampaignGuidance(c).action,'Plan a visit.');
+ assert.equal(M.businessOutcomeChoices(c)[0],'Visits');
+ const state={brand:'My Garden',businessProfile:garden,campaigns:[c],welcome:true};
+ const saved=M.rememberBusinessSetup(state);
+ assert.deepEqual(saved[0].profile,garden);
+ assert.deepEqual(M.restoreBusinessSetup({brand:'My Bike Repair',businessProfile:repair,businessSetups:saved},saved[0].key).businessProfile,garden);
+ assert.equal(M.currentBusinessCampaign({...state,businessProfile:repair},c),false);
+ assert.equal(M.businessCampaignGuidance(c).action,'Plan a visit.');
+ assert.ok(!JSON.stringify(M.businessChoiceValues(repair,'brief')).includes('Plants'));
+ assert.equal(M.businessChoiceValues({id:'dtr'},'type'),null);
+}
+console.log('Custom business questionnaire creates scoped local choices, starter ideas, captions, outcome metrics and preserved setup snapshots');

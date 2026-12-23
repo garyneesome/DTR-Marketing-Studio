@@ -147,7 +147,7 @@ final class DTRMS_Newsletter {
         return preg_match('/radio|event|show/i',$type)?'radio':(preg_match('/mentor|education|course/i',$type)?'education':(preg_match('/merch|shop|product/i',$type)?'shop':'music'));
     }
     private static function default_topic(){return self::business_mail()?'business_updates':'music';}
-    private static function business_ideas(){
+    private static function business_ideas($workspace=null){
         $generic=[['Share a business update','business_updates','Choose a genuine update or introduction.'],['Showcase an offer or service','business_offers','Confirm the exact offer, price or service details.'],['Share a helpful tip','business_tips','Use real advice your customers will find useful.']];
         $specific=[
             'dtr'=>[['Share a music release','music','Confirm the actual release, artist and public listening link.'],['Promote a radio show','radio','Confirm the station, date and broadcast time.'],['Spotlight mentoring or education','education','Describe the real course or mentoring offer.']],
@@ -161,10 +161,20 @@ final class DTRMS_Newsletter {
             'services'=>[['Showcase a service','business_offers','Describe a genuine benefit.'],['Share availability','business_events','Confirm appointment times.'],['Answer a customer question','business_tips','Give a helpful, accurate answer.']],
             'music'=>[['Showcase a release','business_updates','Confirm the release and listening link.'],['Promote studio bookings','business_events','Confirm availability and appointment details.'],['Share a production tip','business_tips','Use a genuine technique.']]
         ];
+        if(is_array($workspace)&&self::workspace_can_send($workspace)&&($workspace['businessProfile']['id']??'')==='custom'){
+            $q=$workspace['businessProfile']['customSettings']??null;
+            if(is_array($q)&&is_array($q['offers']??null)&&is_string($q['offers'][0]??null)){
+                $offer=wp_html_excerpt(sanitize_text_field($q['offers'][0]),70);
+                if($offer!==''){
+                    $second=is_string($q['offers'][1]??null)?wp_html_excerpt(sanitize_text_field($q['offers'][1]),70):$offer;
+                    return [['Showcase '.$offer,'business_offers','Confirm the real details and public link.'],['Share an update about '.$offer,'business_updates','Confirm what is genuinely new.'],['Share a helpful tip about '.$second,'business_tips','Use verified advice customers can act on.']];
+                }
+            }
+        }
         return $specific[self::brand()['type']]??$generic;
     }
-    private static function business_idea_copy($index,$subject,$details,$url){
-        $ideas=self::business_ideas();
+    private static function business_idea_copy($index,$subject,$details,$url,$workspace=null){
+        $ideas=self::business_ideas($workspace);
         if(!isset($ideas[$index])||!is_string($subject)||!is_string($details)||!is_string($url))return null;
         $subject=wp_html_excerpt(sanitize_text_field($subject),150);
         $details=sanitize_textarea_field($details);
@@ -175,7 +185,7 @@ final class DTRMS_Newsletter {
         if(!is_array($workspace['businessProfile']??null))return '';
         if(!self::workspace_can_send($workspace))return '<p class="dm-notice">This mailing list belongs to '.esc_html(self::brand_name()).'. Use its business workspace before preparing a promotion.</p>';
         $rows='';
-        foreach(self::business_ideas() as $i=>$idea)$rows.='<label class="dm-business-idea"><input type="radio" name="business_idea" value="'.$i.'" '.checked($i===0,true,false).'><span><strong>'.esc_html($idea[0]).'</strong><small>'.esc_html($idea[2]).'</small></span></label>';
+        foreach(self::business_ideas($workspace) as $i=>$idea)$rows.='<label class="dm-business-idea"><input type="radio" name="business_idea" value="'.$i.'" '.checked($i===0,true,false).'><span><strong>'.esc_html($idea[0]).'</strong><small>'.esc_html($idea[2]).'</small></span></label>';
         return '<details class="dm-business-start"><summary>Ideas for '.esc_html(self::brand_name()).'</summary><form method="post">'.$nonce.'<div class="dm-business-ideas">'.$rows.'</div><label>Real promotion title<input name="business_subject" required maxlength="150"></label><label>Accurate details<textarea name="business_details" required maxlength="1000" rows="3" placeholder="Describe the actual product, service or event."></textarea></label><label>Destination link (optional)<input type="url" name="business_url" maxlength="1000" value="'.esc_attr($workspace['defaultPromotionUrl']??'').'"></label><button name="task" value="business_idea">Prepare email draft</button></form></details>';
     }
     private static function topics_for($draft){
@@ -1783,7 +1793,7 @@ final class DTRMS_Newsletter {
             if($task==='business_idea'){
                 $index=self::field('business_idea');
                 if(is_array($workspace['businessProfile']??null)&&self::workspace_can_send($workspace)&&preg_match('/^[0-2]$/D',$index))
-                    $copy=self::business_idea_copy((int)$index,self::field('business_subject'),self::field('business_details'),self::field('business_url'));
+                    $copy=self::business_idea_copy((int)$index,self::field('business_subject'),self::field('business_details'),self::field('business_url'),$workspace);
                 $notice=$copy?'Review this suggested email. No draft has been replaced or sent.':'Check the title, details, link and mailing-list business.';
                 $step='compose';
             }

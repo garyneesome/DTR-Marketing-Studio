@@ -4,11 +4,17 @@ if (!defined('ABSPATH')) exit;
 final class DTRMS_Business_Scope {
     private static function state($uid){$state=get_user_meta($uid,DTR_Marketing_Studio::META,true);return is_array($state)?$state:[];}
     private static function profile($state){$profile=$state['businessProfile']??null;return is_array($profile)&&is_string($profile['id']??null)?$profile:null;}
-    public static function music($campaign){return empty($campaign['businessType'])||in_array($campaign['businessType'],['music','dtr','Recording studio','Dark Trooper Recordings'],true);}
+    public static function music($campaign){if(is_array($campaign['customBusiness']??null)&&($campaign['customBusiness']['id']??'')==='custom')return false;return empty($campaign['businessType'])||in_array($campaign['businessType'],['music','dtr','Recording studio','Dark Trooper Recordings'],true);}
     // Same public enquiry actions as the browser planner, derived only from
     // the saved campaign sector/type; no inferred availability or private notes.
     public static function sector_guidance($campaign){
         $type=$campaign['businessType']??'';
+        $custom=$campaign['customBusiness']??null;
+        if(is_array($custom)&&($custom['id']??'')==='custom'&&($custom['label']??null)===$type&&is_array($custom['customSettings']??null)){
+            $goal=$custom['customSettings']['goal']??'';
+            $actions=['Sales'=>'Shop or enquire.','Bookings'=>'Enquire about a booking.','Enquiries'=>'Get in touch.','Visits'=>'Plan a visit.','Signups'=>'Find out how to join.'];
+            if(is_string($goal)&&isset($actions[$goal]))return ['linkLabel'=>'More information','action'=>$actions[$goal]];
+        }
         if(!is_string($type)||$type===''||in_array($type,['dtr','Dark Trooper Recordings'],true))return null;
         $labels=['Recording studio'=>'music','Hair & beauty'=>'hair','Coffee shop'=>'coffee','Property & real estate'=>'property','Local shops'=>'retail','Online shop'=>'online','Restaurant'=>'restaurant','Pub & bar'=>'pub','Local services'=>'services'];
         $id=$labels[$type]??$type;$promotion=$campaign['type']??'';
@@ -45,7 +51,7 @@ final class DTRMS_Business_Scope {
         $profile=self::profile($state);
         if(!$profile)return true;
         if(in_array($profile['id'],['music','dtr'],true)){
-            if(!self::music($campaign))return false;
+            if(($campaign['customBusiness']['id']??'')==='custom'||!self::music($campaign))return false;
             $brand=strtolower(trim((string)($state['brand']??'')));
             $identity=strtolower(trim((string)(!empty($campaign['businessBrand'])?$campaign['businessBrand']:($campaign['identity']['name']??''))));
             if(!$brand)return false;
@@ -57,6 +63,7 @@ final class DTRMS_Business_Scope {
         }
         $labels=['hair'=>'Hair & beauty','coffee'=>'Coffee shop','property'=>'Property & real estate','retail'=>'Local shops','online'=>'Online shop','restaurant'=>'Restaurant','pub'=>'Pub & bar','services'=>'Local services','custom'=>$profile['label']??'Custom business'];
         $type=$campaign['businessType']??'';
+        if(($campaign['customBusiness']['id']??'')==='custom'&&$profile['id']!=='custom')return false;
         if(!is_string($type)||!isset($labels[$profile['id']])||!in_array($type,[$profile['id'],$labels[$profile['id']]],true))return false;
         $brand=$state['brand']??'';$identity=$campaign['businessBrand']??$campaign['identity']['name']??'';
         return !$brand||!$identity||(is_string($brand)&&is_string($identity)&&strcasecmp($brand,$identity)===0);
