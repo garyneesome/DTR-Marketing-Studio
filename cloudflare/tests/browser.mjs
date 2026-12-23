@@ -339,7 +339,7 @@ try{
  assert.equal(app.bufferCalls.filter(c=>c.query.includes('mutation')).length,mutationsBefore);
 
  // Private read-only WooCommerce setup and catalogue/report pages on mobile.
- app.env.STUDIO_ENABLE_PRIVATE_WOO='yes';
+ app.env.STUDIO_ENABLE_PRIVATE_WOO='yes';app.env.STUDIO_ENABLE_AUTO_WOO_REPORTS='yes';
  await page.goto(app.origin);
  await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More'}).click();
  await page.getByRole('link',{name:'WooCommerce shop intelligence'}).click();
@@ -367,6 +367,17 @@ try{
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.ok(app.wooCalls.every(c=>c.authorized&&c.method==='GET'&&!/\/orders|\/customers|consumer_key|consumer_secret/.test(c.url)));
 
+
+ // Opt in explicitly, trigger the Worker cron once and use the saved report
+ // without making a fresh private shop request when the review opens.
+ await page.getByRole('button',{name:'Shop home',exact:true}).click();
+ await page.getByRole('button',{name:'Enable automatic reports',exact:true}).waitFor();
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Enable automatic reports',exact:true}).click();
+ await page.getByRole('button',{name:'Turn off automatic reports',exact:true}).waitFor();
+ await app.worker.scheduled({cron:'47 * * * *'},app.env);
+ assert.equal(app.sqlite.prepare('SELECT last_result FROM woo_report_preferences').get().last_result,'complete');
+ const shopReadsBeforeReview=app.wooCalls.length;
  // The same saved shop connection feeds Dex’s weekly review. Top sellers
  // remain private unless the current public product is independently verified.
  await page.getByRole('link',{name:'Back to Studio',exact:true}).click();
@@ -374,6 +385,8 @@ try{
  await page.locator('[data-action="nav:weekly"]').click();
  await page.locator('[data-action="weekly-results-hub"]').click();
  await page.getByRole('heading',{name:'WooCommerce shop performance',exact:true}).waitFor();
+ await page.getByText(/Saved shop report · checked/).waitFor();
+ assert.equal(app.wooCalls.length,shopReadsBeforeReview);
  const featured=page.locator('.ms-weekly-source .ms-campaign-row').filter({hasText:'Fixture product page 6'});
  await featured.getByRole('button',{name:'Plan a promotion'}).waitFor();
  assert.equal(await page.locator('.ms-weekly-source .ms-campaign-row').filter({hasText:'Hidden variable item'}).getByRole('button',{name:'Plan a promotion'}).count(),0);

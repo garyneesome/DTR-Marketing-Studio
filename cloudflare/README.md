@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.17.0
+# DTR Marketing Studio — Cloudflare preview 0.18.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -197,4 +197,8 @@ Enable STUDIO_ENABLE_PRIVATE_WOO=yes only on a trusted installation with STUDIO_
 
 ## Dex weekly shop performance
 
-Weekly review → View weekly results now includes the current and previous seven complete UTC-calendar date ranges requested from the connected WooCommerce shop. Separate whole-store order, item, gross and net totals retain unknown values rather than treating missing reports as zero. Currency and store timezone are not returned by this report; figures are not attributed to any campaign. The top three reported purchasing products are reviewed privately. Dex offers a promotion only after the exact visible, in-stock simple product is independently verified by the public catalogue and has no current-business campaign. Rechecking on selection, draft save and automatic scheduling remains mandatory. No AI, customer records, writes or autonomous marketing actions are involved. Reports are requested only when opening/refreshing the weekly results, not by background automation.
+Weekly review → View weekly results now includes the current and previous seven complete UTC-calendar date ranges requested from the connected WooCommerce shop. Separate whole-store order, item, gross and net totals retain unknown values rather than treating missing reports as zero. Currency and store timezone are not returned by this report; figures are not attributed to any campaign. The top three reported purchasing products are reviewed privately. Dex offers a promotion only after the exact visible, in-stock simple product is independently verified by the public catalogue and has no current-business campaign. Rechecking on selection, draft save and automatic scheduling remains mandatory. No AI, customer records, writes or autonomous marketing actions are involved. Reports can be requested manually or optionally collected in the background.
+
+## Optional automatic shop reports
+
+The installation administrator must enable STUDIO_ENABLE_AUTO_WOO_REPORTS=yes in addition to private WooCommerce access. Each business owner explicitly enables the option in Shop intelligence. An hourly Worker cron claims at most one due scope and collects its rolling weekly report no more than once a day, subject to existing provider attempt caps. Only the currently active, matching business and connection version is checked; pauses, key changes and disconnects block further checks. Successful or partial aggregate snapshots are private; failed checks retain the last verified snapshot with an explicit failure label. Cached report dates and check times are displayed, and refresh requests deliberately re-read the report. Product recommendations are independently rechecked on selection, saving and scheduling. No automatic emails, posts, purchases, AI calls or access to customer records.

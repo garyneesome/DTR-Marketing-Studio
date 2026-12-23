@@ -591,3 +591,46 @@ test('Dex compares equal WooCommerce periods and only recommends top sellers wit
  assert.equal(h.bufferCalls.length,0);assert.equal(h.mailCalls.length,0);assert.ok(h.wooCalls.every(c=>c.method==='GET'&&!/\/orders|\/customers/.test(c.url)));
  h.sqlite.close();
 });
+
+test('automatic shop reports are explicit, leased, cached, failure-safe and stop on pause or key change',async()=>{
+ const {mailScope}=await import('../src/mail.mjs'),h=await harness(),a=await token('auto-woo-owner');
+ h.env.STUDIO_PUBLIC_WEBSITE_HOSTS='cafe.example.test';h.env.STUDIO_ENABLE_PRIVATE_WOO='yes';
+ const post=(action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':a,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post('dtrms_session')).json()).data;
+ const state={revision:0,brand:'Auto Cafe',sourceWebsite:'https://cafe.example.test/',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[]};
+ const send=(action,data={})=>post(action,{nonce:sa.nonce,...data});
+ assert.equal((await send('dtrms_save',{state:JSON.stringify(state)})).status,200);
+ const scope=(await mailScope(sa.user,state)).key,keys={scope,key:'ck_'+'a'.repeat(40),secret:'cs_'+'b'.repeat(40),confirm:'yes',version:'0',workspaceRevision:'1'};
+ assert.equal((await send('woo_connect',keys)).status,200);
+ const opt=(mode,extra={})=>send('woo_auto',{scope,mode,version:'1',confirm:'yes',...extra});
+ const cron=()=>h.worker.scheduled({cron:'47 * * * *'},h.env),weekly=(refresh='')=>send('dtrms_cloud_woo_weekly',{revision:'1',refresh});
+ let calls=h.wooCalls.length;
+ assert.equal((await opt('on')).status,409);
+ await cron();assert.equal(h.wooCalls.length,calls);
+ h.env.STUDIO_ENABLE_AUTO_WOO_REPORTS='yes';
+ assert.equal((await opt('on',{confirm:'no'})).status,409);await cron();assert.equal(h.wooCalls.length,calls);
+ assert.equal((await opt('on')).status,200);assert.equal(h.wooCalls.length,calls);
+ await Promise.all([cron(),cron()]);
+ const pref=()=>h.sqlite.prepare('SELECT * FROM woo_report_preferences WHERE user_id=?').get(sa.user);
+ assert.equal(pref().last_result,'complete');assert.ok(pref().last_success_at);
+ assert.equal(h.wooCalls.length,calls+6);calls=h.wooCalls.length;
+ let r=(await(await weekly()).json()).data;assert.equal(r.cached,true);assert.equal(r.current.orders,3);assert.equal(r.autoEnabled,true);assert.equal(h.wooCalls.length,calls);
+ await cron();assert.equal(h.wooCalls.length,calls);
+ // A failed later check preserves the earlier snapshot and marks it as such.
+ h.sqlite.prepare('UPDATE woo_report_preferences SET next_at=0').run();h.behavior.wooRejected=true;
+ await cron();assert.equal(pref().last_result,'failed');assert.ok(pref().report_json);
+ r=(await(await weekly()).json()).data;assert.equal(r.cached,true);assert.equal(r.current.orders,3);assert.equal(r.lastResult,'failed');
+ h.behavior.wooRejected=false;
+ r=(await(await weekly('yes')).json()).data;assert.equal(r.cached,false);assert.equal(pref().last_result,'complete');
+ assert.equal((await opt('off')).status,200);assert.equal(pref().report_json,'');calls=h.wooCalls.length;await cron();assert.equal(h.wooCalls.length,calls);
+ assert.equal((await opt('on')).status,200);
+ // A replacement credential invalidates the report opt-in until separately enabled.
+ assert.equal((await send('woo_connect',{...keys,version:'1'})).status,200);assert.equal(pref(),undefined);
+ calls=h.wooCalls.length;await cron();assert.equal(h.wooCalls.length,calls);
+ assert.equal((await opt('on',{version:'2'})).status,200);
+ assert.equal((await send('dtrms_save',{state:JSON.stringify({...state,revision:1,brand:'Different Cafe'})})).status,200);
+ calls=h.wooCalls.length;await cron();assert.equal(h.wooCalls.length,calls);
+ assert.equal((await(await send('dtrms_cloud_woo_weekly',{revision:'2'})).json()).data.connected,false);
+ assert.equal(h.bufferCalls.length,0);assert.equal(h.mailCalls.length,0);
+ h.sqlite.close();
+});

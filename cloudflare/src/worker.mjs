@@ -11,8 +11,8 @@ import { publishingAction,publishingReady,collectScheduledMetrics } from './publ
 import { aiStatus,aiPreference,aiGenerate } from './ai.mjs';
 import {weeklyStatus,weeklyUpdate,runDexWeekly} from './dex-weekly.mjs';
 import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs';
-import {wooAction,wooConfig,wooShell,wooWeekly} from './woo.mjs';
-export const VERSION='cloud-0.17.0';
+import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
+export const VERSION='cloud-0.18.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -142,7 +142,7 @@ async function shell(state,identity,uid,origin,cspNonce,env){
 // Injection is available to tests via module import only; deployed fetch always
 // uses real Access verification, never an environment flag or test header.
 export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fetch,websiteFetch=fetch,wooFetch=fetch}={}){
- return {async scheduled(event,env){if(!event?.cron||event.cron==='37 * * * *')await collectScheduledMetrics(env,bufferFetch);if(!event?.cron||event.cron==='*/5 * * * *')await runMailQueue(env,mailFetch);if(!event?.cron||event.cron==='17 * * * *')await runDexWeekly(env);},async fetch(req,env){
+ return {async scheduled(event,env){if(!event?.cron||event.cron==='37 * * * *')await collectScheduledMetrics(env,bufferFetch);if(!event?.cron||event.cron==='*/5 * * * *')await runMailQueue(env,mailFetch);if(!event?.cron||event.cron==='17 * * * *')await runDexWeekly(env);if(!event?.cron||event.cron==='47 * * * *')await runWooReports(env,wooFetch,websiteFetch);},async fetch(req,env){
   const url=new URL(req.url);
   if(url.pathname.startsWith('/mail-webhook/'))return receiveWebhook(req,env);
   if(/^\/(subscribe|confirm|unsubscribe)\//.test(url.pathname))return publicMail(req,env,mailFetch,boundedForm);

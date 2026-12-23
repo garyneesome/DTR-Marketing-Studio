@@ -10,6 +10,7 @@
   "vars": {
     "STUDIO_ENABLE_WORKERS_AI": "no",
     "STUDIO_ENABLE_PRIVATE_WOO": "no",
+    "STUDIO_ENABLE_AUTO_WOO_REPORTS": "no",
     "STUDIO_PUBLIC_WEBSITE_HOSTS": "",
     "STUDIO_PUBLIC_CONTENT_TYPES": "",
     "ACCESS_TEAM_DOMAIN": "",
@@ -28,7 +29,7 @@
     "database_id": "00000000-0000-0000-0000-000000000000",
     "migrations_dir": "migrations"
   }],
-  "triggers": { "crons": ["37 * * * *", "*/5 * * * *", "17 * * * *"] },
+  "triggers": { "crons": ["37 * * * *", "*/5 * * * *", "17 * * * *", "47 * * * *"] },
   "r2_buckets": [{
     "binding": "MEDIA",
     "bucket_name": "dtr-marketing-studio-private-media"
