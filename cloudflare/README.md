@@ -44,11 +44,7 @@ rewritten. The WordPress plugin and live website are not modified by this projec
   Zero/missing metrics are not assumed to be measured; timestamps are retained.
 
 This is a **development preview**, not a production-ready substitute for the
-WordPress edition. Native optional Workers AI text generation (disabled by default), with business-aware plans, captions, navigation and bounded daily attempts. Local guidance remains free of AI calls. Weekly Dex preparation is now supported; Public WordPress pages/posts and WooCommerce product importing are supported for administrator-allowlisted business sites. Optional private WooCommerce read access is now supported; AI artwork is not yet enabled. The
-API returns an explicit unavailable response for unsupported actions; no
-provider keys except the explicitly verified Buffer and Resend connections are
-accepted or saved. Some inherited settings still link to
-future functionality. Existing WordPress data is not automatically migrated.
+WordPress edition. Native optional Workers AI text generation (disabled by default), with business-aware plans, captions, navigation and bounded daily attempts. Local guidance remains free of AI calls. Weekly Dex preparation is now supported; Public WordPress pages/posts and WooCommerce product importing are supported for administrator-allowlisted business sites. Optional private WooCommerce read access, Workers AI artwork, external AI writing, Tavily and Pexels photos are supported when deliberately configured. The API returns an explicit unavailable response for unsupported actions. Forward Email and Resend are separate selectable email providers; live setup is not yet verified. Existing WordPress data is not automatically migrated. See [the current feature parity review](PARITY.md) for the remaining differences.
 
 ## Build and test
 
