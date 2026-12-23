@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.42.0
+# DTR Marketing Studio — Cloudflare preview 0.43.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -340,3 +340,6 @@ Account & data → Check a portable backup validates a downloaded .dtrstudio fil
 
 ### Guided private pilot setup
 See [PILOT.md](PILOT.md). The local four-question `pilot-configure.mjs` generator creates only a non-overwriting ignored local configuration. The authenticated pilot-only `/pilot-check` page checks expected database schema, R2 read binding and app assets without reading private records or creating data. It includes first-test guidance; no production deployment, real provider checks or billing changes are performed.
+
+### Forward Email provider
+When the administrator explicitly sets `STUDIO_ENABLE_FORWARD_EMAIL=yes` and email delivery is enabled, select Forward Email in Email marketing → Email delivery. Use the exact approved sender alias and a dedicated generated alias password, not an account-wide API key. Review [Forward Email terms](https://forwardemail.net/en/terms) (opt-in only, newsletter domain approval, instant unsubscribe, account-use restrictions) and its [outbound email API](https://forwardemail.net/en/email-api). The app defaults to a maximum 150 daily attempts, configurable downward; this is shared installation/owner headroom, not a check of other mail sent independently or the provider’s actual current limit. Private tests use the fixed API endpoint with encrypted credentials and do not automatically retry or fall back. Public signup and campaign delivery require administrator opt-in via STUDIO_ENABLE_FORWARD_EMAIL_NEWSLETTERS=yes, confirmed inbox test and matching signed domain bounce event from Forward Email; the consent, queue and suppression safeguards remain. In Forward Email domain settings configure the Bounce Webhook URL shown by Studio and paste only its domain webhook signing key. Hard failure categories documented by the provider suppress addresses; temporary bounces are recorded but not automatically suppressed. Forward Email acceptance is not delivery; do not claim opens or clicks from this provider. Use independently authorised accounts and do not deliberately send to invalid/unrelated recipients for a bounce test. Both switches remain off in the pilot and default configuration. Resend remains unchanged. Pilot configuration explicitly disables Forward Email.

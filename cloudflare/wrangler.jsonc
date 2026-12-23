@@ -5,7 +5,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "build": { "command": "node build.mjs" },
-  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/", "/mail", "/shop", "/account", "/pilot-check", "/api/*", "/brand-image/*", "/manifest.webmanifest", "/app-icon/*", "/studio-worker.js", "/website-image", "/subscribe/*", "/confirm/*", "/unsubscribe/*", "/mail-webhook/*"] },
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/", "/mail", "/shop", "/account", "/pilot-check", "/api/*", "/brand-image/*", "/manifest.webmanifest", "/app-icon/*", "/studio-worker.js", "/website-image", "/subscribe/*", "/confirm/*", "/unsubscribe/*", "/mail-webhook/*", "/mail-forward-webhook/*"] },
   "ai": { "binding": "AI" },
   "vars": {
     "STUDIO_ENABLE_WORKERS_AI": "no",
@@ -27,6 +27,8 @@
     "STUDIO_ENABLE_BUFFER_PUBLISHING": "no",
     "STUDIO_ENABLE_AUTO_METRICS": "no",
     "STUDIO_ENABLE_EMAIL_DELIVERY": "no",
+    "STUDIO_ENABLE_FORWARD_EMAIL": "no",
+    "STUDIO_ENABLE_FORWARD_EMAIL_NEWSLETTERS": "no",
     "STUDIO_ENABLE_NEWSLETTERS": "no",
     "STUDIO_REQUIRE_EMAIL_WEBHOOK": "yes",
     "STUDIO_MAIL_PUBLIC_ORIGIN": "",

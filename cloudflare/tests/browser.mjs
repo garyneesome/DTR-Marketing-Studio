@@ -790,6 +790,21 @@ try{
   assert.equal(pilot.sqlite.prepare('SELECT COUNT(*) n FROM studio_users').get().n,0);
   assert.equal(pilot.r2.size,0);
  }finally{await pilotContext.close();pilot.sqlite.close();}
+
+ // Forward Email provider selection is explicit and never sends on save.
+ app.env.STUDIO_ENABLE_FORWARD_EMAIL='yes';
+ await target.goto(app.origin+'/mail');
+ await target.getByRole('button',{name:/Email delivery/}).click();
+ await target.getByLabel('Email provider',{exact:true}).selectOption('forwardemail');
+ await target.getByLabel('Verified sender email',{exact:true}).fill('studio@fixture.example.test');
+ await target.getByLabel('Forward Email generated alias password',{exact:true}).fill('fixture-forward-password');
+ await target.getByLabel('Studio daily attempt limit (max 150)',{exact:true}).fill('150');
+ await target.getByRole('checkbox',{name:/I have verified this sending domain/}).check();
+ await target.getByRole('button',{name:'Save connection',exact:true}).click();
+ await target.getByText(/Saved sender: studio@fixture.example.test · Forward Email/).waitFor();
+ await target.getByText('Forward Email public signup is held until the administrator enables campaigns and signed bounce reporting is verified.',{exact:true}).waitFor();
+ assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ assert.equal(app.mailCalls.length,mailBeforeMonthly);
  assert.deepEqual(errors,[]);
  console.log('Cloudflare mobile setup, encrypted Buffer discovery, real API saves, R2 artwork, Dex drafts, simulated image and Story scheduling, receipt persistence, reload and owner isolation passed.');
 }catch(error){console.error(error);throw error;}finally{await browser.close();await app.close();}

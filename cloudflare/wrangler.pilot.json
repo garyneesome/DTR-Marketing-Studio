@@ -25,7 +25,7 @@
       "/subscribe/*",
       "/confirm/*",
       "/unsubscribe/*",
-      "/mail-webhook/*"
+      "/mail-webhook/*", "/mail-forward-webhook/*"
     ]
   },
   "vars": {
@@ -48,6 +48,8 @@
     "STUDIO_ENABLE_BUFFER_PUBLISHING": "no",
     "STUDIO_ENABLE_AUTO_METRICS": "no",
     "STUDIO_ENABLE_EMAIL_DELIVERY": "no",
+    "STUDIO_ENABLE_FORWARD_EMAIL": "no",
+    "STUDIO_ENABLE_FORWARD_EMAIL_NEWSLETTERS": "no",
     "STUDIO_ENABLE_NEWSLETTERS": "no",
     "STUDIO_REQUIRE_EMAIL_WEBHOOK": "yes",
     "STUDIO_MAIL_PUBLIC_ORIGIN": "",
