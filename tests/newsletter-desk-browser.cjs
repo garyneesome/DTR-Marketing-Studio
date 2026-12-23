@@ -32,8 +32,17 @@ module.exports = async function newsletterDesk(browser) {
     assert.deepEqual(welcomeResult.scheduled,[]);
     assert.match(runWelcome('welcome-stale',welcomeSave),/saved wording or this preview changed/);
     assert.match(runWelcome('welcome-save',{...welcomeSave,welcome_body:'Edited after preview'}),/saved wording or this preview changed/);
-    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'delivery-with-draft', 'compose', 'theme', 'compose-weekly', 'business-compose', 'business-setup', 'business-mismatch', 'weekly', 'weekly-empty', 'promotion', 'shop-search', 'preview-waiting', 'preview-received', 'preview-rejected', 'preview-hostname', 'preview-missing-image', 'preview-uncertain'].map(key =>
+    const screens = Object.fromEntries(['home', 'setup', 'placement', 'delivery', 'delivery-with-draft', 'compose', 'theme', 'compose-weekly', 'business-compose', 'business-setup', 'business-mismatch', 'business-mismatch-home', 'business-mismatch-manage', 'business-mismatch-welcome', 'weekly', 'weekly-empty', 'promotion', 'shop-search', 'preview-waiting', 'preview-received', 'preview-rejected', 'preview-hostname', 'preview-missing-image', 'preview-uncertain'].map(key =>
         [key, execFileSync(process.env.DTRMS_PHP || 'php', ['tests/newsletter-desk.php', key], { encoding: 'utf8' })]));
+    for(const fixture of ['business-mismatch-home','business-mismatch-manage','business-mismatch-welcome']){
+        assert.match(screens[fixture],/mailing list belongs to a different workspace/);
+        assert.ok(!screens[fixture].includes('Private earlier draft')&&!screens[fixture].includes('Private draft body'));
+        assert.ok(!/name="task" value="(?:csv|block|pause|resume|welcome_save|signup_settings)"/.test(screens[fixture]));
+    }
+    for(const task of ['csv','block','remove','pause','resume','cancel','signup_settings','placement_settings','delivery_settings','tracking_settings','save','test']){
+        const result=execFileSync(process.env.DTRMS_PHP || 'php',['tests/newsletter-desk.php','business-mismatch-post',JSON.stringify({_wpnonce:'fixture',task})],{encoding:'utf8'});
+        assert.match(result,/Return to the mailing-list business/);
+    }
     for (const width of [320, 1024]) {
         const page = await browser.newPage({ viewport: { width, height: 800 } });
         const errors = [];

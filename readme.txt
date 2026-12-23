@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.165
+Stable tag: 0.275.166
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.166: Enforce the consent-bound business identity at every newsletter desk entry, including home, subscriber reports, queue actions, settings and welcome email. Wrong-business workspaces show a safe return-to-Studio screen; only a confirmed unused mailing list can adopt the selected business identity.
 
 0.275.165: Email-first Today guidance resumes the current saved newsletter stage, including private test receipt, sending setup, queued/paused mail and results. Refreshes when returning to the app; verifies mailing-list business identity and returns no draft content or recipients. No automatic sends or retries.
 

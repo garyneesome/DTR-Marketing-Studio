@@ -77,6 +77,24 @@ final class DTRMS_Newsletter {
         $count=$wpdb->get_var('SELECT COUNT(*) FROM '.self::table());
         return !$wpdb->last_error&&($count==='0'||$count===0);
     }
+    // A first-time administrator may name a genuinely unused list, without
+    // installing tables merely to display a setup page. Existing consent,
+    // even inactive/pending records, always prevents changing the identity.
+    private static function can_begin_brand($workspace){
+        global $wpdb;
+        if(!current_user_can('manage_options')||!self::workspace_brand($workspace)||get_option(self::BRAND)||get_option('dtrms_mail_enabled')||get_option(self::JOB)||get_option(self::WELCOME))return false;
+        $exists=self::exists();
+        if(!empty($wpdb->last_error))return false;
+        return !$exists||self::can_brand();
+    }
+    private static function wrong_workspace_page($workspace){
+        $out='<nav class="dm-nav" aria-label="Email marketing"><a href="'.esc_url(DTR_Marketing_Studio::studio_url()).'">&larr; Studio</a></nav><section class="dm-hero"><span class="dm-kicker">CHECK BUSINESS IDENTITY</span><h2>This mailing list belongs to a different workspace</h2><p>Return to the workspace for <strong>'.esc_html(self::brand_name()).'</strong> to view its drafts, subscriber settings, sending queue and reports. Nothing has been changed.</p><a class="dm-button" href="'.esc_url(DTR_Marketing_Studio::studio_url()).'">Return to Studio</a></section>';
+        if(self::can_begin_brand($workspace)){
+            $brand=self::workspace_brand($workspace);
+            $out.='<section class="dm-option"><h3>Set up a new mailing list for '.esc_html($brand['name']).'</h3><p>This is only available for an unused mailing list. Existing subscribers and permission records cannot be transferred.</p><form method="post" action="'.esc_url(self::mail_screen('setup')).'">'.wp_nonce_field('dtr-mail-desk','_wpnonce',false,false).self::setup_check('confirm_business_mail','This is a new mailing list for '.$brand['name'],false).'<button name="task" value="business_mail_brand">Use this business for email</button></form></section>';
+        }
+        self::page('Email marketing',$out);
+    }
     private static function workspace_can_send($state){
         $profile=self::workspace_brand($state);
         if(!self::business_mail()){
@@ -792,6 +810,8 @@ final class DTRMS_Newsletter {
     }
     private static function welcome_desk($post){
         if(!current_user_can('manage_options'))wp_die('Administrator access required.',403);
+        $workspace=get_user_meta(get_current_user_id(),DTR_Marketing_Studio::META,true);
+        if(!self::workspace_can_send($workspace)){if($post)wp_die('Return to the mailing-list business before changing its welcome email.',403);self::wrong_workspace_page($workspace);}
         $current=self::welcome_message();
         $url=self::mail_screen('welcome');
         $draft=(!$post&&($_GET['original']??'')==='1')?self::default_welcome():$current;
@@ -1641,6 +1661,11 @@ final class DTRMS_Newsletter {
         $admin=current_user_can('manage_options');
         $table=self::table();$uid=get_current_user_id();$notice='';
         $workspace=get_user_meta($uid,DTR_Marketing_Studio::META,true);
+        if(!self::workspace_can_send($workspace)){
+            if(!$post)self::wrong_workspace_page($workspace);
+            check_admin_referer('dtr-mail-desk');
+            if(self::field('task')!=='business_mail_brand'||!self::can_begin_brand($workspace))wp_die('Return to the mailing-list business before changing its email settings, draft, subscribers or queue.',403);
+        }
         $sources=self::sources($workspace);
         $copy=null;$task='';
         $monthly=null;$weekly=null;

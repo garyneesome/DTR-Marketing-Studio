@@ -101,7 +101,9 @@ if(isset($argv[1])){
     }
     $GLOBALS['opts']['dtrms_media_schema']='1';
     $GLOBALS['wpdb']=new class {
-        public $prefix='wp_';
+        public $prefix='wp_';public $last_error='';
+        function esc_like($v){return $v;}
+        function get_var($query){return null;}
         function prepare($query,...$args){return [$query,$args];}
         function get_row($query,$mode){
             if($query[1]===[7,hash('sha256',base64_decode(FIXTURE_PNG))])return ['mime'=>'image/png','payload'=>FIXTURE_PNG,'bytes'=>68];
@@ -159,11 +161,19 @@ if(isset($argv[1])){
     if(in_array($argv[1],['promotion','replace','stale','reuse','save-failed'],true)){
         $GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=['subject'=>$argv[1]==='stale'?'Saved in another tab':'Earlier plain draft','body'=>'Keep this copy.','url'=>'','topic'=>'music'];
     }
-    if(in_array($argv[1],['business-compose','business-idea','business-setup','business-mismatch'],true)){
+    if(in_array($argv[1],['business-compose','business-idea','business-setup','business-mismatch','business-mismatch-home','business-mismatch-manage','business-mismatch-welcome','business-mismatch-post'],true)){
         $GLOBALS['test_meta']['workspace']=['brand'=>'Riverside Café','businessProfile'=>['id'=>'coffee','label'=>'Coffee shop'],'defaultPromotionUrl'=>'https://desk.test/menu/'];
         if($argv[1]!=='business-setup')$GLOBALS['opts'][DTRMS_Newsletter::BRAND]=['name'=>'Riverside Café','type'=>'coffee'];
         $_GET=['mail_step'=>$argv[1]==='business-setup'?'setup':'compose'];
-        if($argv[1]==='business-mismatch')$GLOBALS['test_meta']['workspace']['businessProfile']=['id'=>'restaurant'];
+        if(strpos($argv[1],'business-mismatch')===0){
+            $GLOBALS['test_meta']['workspace']['businessProfile']=['id'=>'restaurant'];
+            $GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=['subject'=>'Private earlier draft','body'=>'Private draft body','topic'=>'business_updates','url'=>''];
+            $GLOBALS['opts']['dtrms_mail_enabled']=true;
+            if($argv[1]==='business-mismatch-home')$_GET=['mail_step'=>'home'];
+            if($argv[1]==='business-mismatch-manage')$_GET=['mail_step'=>'manage'];
+            if($argv[1]==='business-mismatch-welcome'){$_GET=['mail_step'=>'welcome'];invoke('welcome_desk',false);}
+            if($argv[1]==='business-mismatch-post'){$_POST=json_decode($argv[2],true);invoke('desk',true);}
+        }
         if($argv[1]==='business-idea'){
             $GLOBALS['test_meta']['_dtrms_newsletter_draft_9']=['subject'=>'Earlier cafe email','body'=>'Keep until explicitly replaced.','url'=>'','topic'=>'business_updates'];
             $_POST=json_decode($argv[2],true);
@@ -274,8 +284,10 @@ $GLOBALS['wpdb']=new class {public $prefix='wp_';public $last_error='';public $c
     function get_var($q){return strpos($q,'SHOW TABLES')===0?'wp_dtrms_newsletter':(string)$this->count;}
 };
 must(invoke('can_brand')===true,'Empty disabled list should be eligible');
+must(invoke('can_begin_brand',$workspace)===true,'Unused list should offer initial identity setup');
 $GLOBALS['wpdb']->count=1;
 must(invoke('can_brand')===false,'Existing record silently rebranded');
+must(invoke('can_begin_brand',$workspace)===false,'Existing record still permits a first-brand setup shortcut');
 $GLOBALS['wpdb']->count=0;$GLOBALS['opts']['dtrms_mail_enabled']=true;
 must(invoke('can_brand')===false,'Enabled mailing list rebranded');
 $GLOBALS['opts']=[DTRMS_Newsletter::BRAND=>$brand];
