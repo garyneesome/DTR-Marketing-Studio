@@ -3,7 +3,7 @@
 
 Reference: WordPress business setup branch `feature/business-setup-wizard`,
 version 0.275.174, commit `a2abc61ff00f84e61a851bdfe9a4af2b00cb95e9`.
-Cloudflare reference: `feature/cloudflare-studio`, 0.53.0
+Cloudflare reference: `feature/cloudflare-studio`, 0.54.0
 (current development branch).
 
 **Conclusion: substantial functional parity, not a complete one-to-one port.**
@@ -13,14 +13,14 @@ not been deployed. Automated browser/Worker tests use test fixtures. Live
 delivery, physical phones, runtime limits, real provider accounts and WordPress
 companion installation still need real-world validation.
 
-| Area | WordPress 0.275.174 | Cloudflare 0.53.0 | Assessment |
+| Area | WordPress 0.275.174 | Cloudflare 0.54.0 | Assessment |
 |---|---|---|---|
 | Business wizard | 11 presets, separate Mike/DTR and independent studio, custom questions | Shared business model, tailored dropdowns/defaults, branding and guided screens | Core implemented |
 | Mobile/PWA | Large themed tiles, icon, splash, colours, cache, guided publishing | Shared interface, private business icons/splash, offline protection, temporary memory caching | Core implemented; physical phone tests outstanding |
 | Existing brand discovery | Reads local WordPress site identity/logo | Public WordPress identity, eligible site logo/icon and promotion-page suggestions in wizard; manual artwork/starter alternatives | Core implemented; live website verification pending |
 | Social campaigns | Saved posts, reuse, channel-specific edits, publishing, previews and training | Shared model, manual copy/share, reviewed Buffer image/story/reel/video scheduling, duplicate protection | Core implemented; real mobile share/provider and reminder-only video scenarios need rehearsal |
 | Dex | Guided campaign ideas, weekly/monthly captions and preparation, outcome reports | Weekly/month-ahead review-only plans, tailored draft preparation, newsletter handoff, shop/social/email statistics | Functionally equivalent core, not identical legacy background UI |
-| AI writing | Configurable provider keys/model selectors, free-first/fallback | Workers AI, Gemini, Groq, local guidance, opt-in caps/fallback | Personal Gemini/Groq key and approved model setup implemented; external discovery/artwork keys remain admin-configured; models differ |
+| AI writing | Configurable provider keys/model selectors, free-first/fallback | Workers AI, Gemini, Groq, local guidance, opt-in caps/fallback | Personal Gemini/Groq key and approved model setup implemented; personal discovery/artwork keys also supported; models differ |
 | AI artwork | Cloudflare FLUX models and Pollinations when available | Optional Workers AI FLUX.1 and FLUX.2 Klein, separately opted-in free-catalog-gated Pollinations, local designs, uploaded art | Core implemented; provider plan/live validation outstanding |
 | Public discovery | Tavily, Pexels video search, stock browser links | Tavily, Pexels photos and short-video search/reviewed import, stock browser links/uploads | Core implemented; real provider/codec rehearsal pending |
 | Website import | Local WP, public products/pages/posts/custom content and images | Bounded public WP/Store API collections, thumbnails, image import and product checks | Core implemented; not direct local WP API access |
@@ -39,7 +39,7 @@ companion installation still need real-world validation.
 ## Remaining development priorities
 1. Validate the optional aggregate website request counts on an actual WordPress shop and its caching setup.
 2. Rehearse guided Elementor footer placement on a staging website and consider optional popup parity.
-3. Guided personal discovery/artwork provider configuration (optional).
+3. Rehearse all personal free-plan provider connections with actual test accounts.
 4. Complete fresh-consent-aware data recovery and administrator-led deletion/retention.
 5. Test a dedicated private Cloudflare installation, two identities, mobile
    portrait/landscape, real provider private tests, actual storage/CPU and free-plan limits.

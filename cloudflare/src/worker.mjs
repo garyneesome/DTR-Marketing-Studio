@@ -26,7 +26,7 @@ import {websiteAction,websiteHosts,websiteHome,websiteImage,websiteBrandAction} 
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
 import {pilotSafe,pilotHost} from './pilot.mjs';
 import {pilotReadiness,pilotReadinessPage} from './pilot-readiness.mjs';
-export const VERSION='cloud-0.53.0';
+export const VERSION='cloud-0.54.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -173,7 +173,7 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFe
   return result.status?fail(result.message,result.status):ok(result.data);
  }
  case 'dtrms_ai':{const r=await aiGenerate(env,uid,data.get('context'),aiFetch);return r.status?fail(r.message,r.status):ok({...r.data,providers:await providers(env,uid)});}
- case 'cloud_owner_ai_connection':{const r=await ownerAIAction(env,uid,data,aiFetch);return r.status?fail(r.message,r.status):ok({providers:await providers(env,uid),...r.data});}
+ case 'cloud_owner_ai_connection':{const r=await ownerAIAction(env,uid,data,['tavily','pexels'].includes(data.get('provider'))?discoveryFetch:aiFetch);return r.status?fail(r.message,r.status):ok({providers:await providers(env,uid),...r.data});}
  case 'cloud_ai_preference':{const r=await aiPreference(env,uid,data);return r.status?fail(r.message,r.status):ok({providers:await providers(env,uid)});}
  case 'dtrms_artwork':{const r=await artworkGenerate(env,uid,data,aiFetch);return r.status?fail(r.message,r.status):ok({...r.data,providers:await providers(env,uid)});}
  case 'cloud_artwork_preference':{const r=await artworkPreference(env,uid,data);return r.status?fail(r.message,r.status):ok({providers:await providers(env,uid)});}

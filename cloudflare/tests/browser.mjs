@@ -911,7 +911,7 @@ try{
  }finally{await brandContext.close();}
  // Guided personal writing key: save privately, verify metadata rather
  // than generate, then remove it. Uses the existing original owner fixture.
- app.env.STUDIO_ALLOW_OWNER_AI_KEYS='yes';
+ app.env.STUDIO_ALLOW_OWNER_AI_KEYS='yes';app.env.STUDIO_ENABLE_PEXELS='yes';
  const aiBeforePersonal=app.aiCalls.length;
  await page.goto(app.origin);
  await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More'}).click();
@@ -927,6 +927,23 @@ try{
  await page.getByText('Personal connection verified. Your key is hidden.',{exact:true}).waitFor();
  assert.equal(app.aiCalls.length,aiBeforePersonal+1);assert.equal(app.aiCalls.at(-1).metadata,true);
  assert.doesNotMatch(await page.locator('body').innerText(),/gsk_fixture_personal_key/);
+ await page.getByRole('button',{name:'Remove personal key',exact:true}).click();await page.locator('[data-confirm-yes]').click();
+ await page.getByRole('button',{name:'Save personal key',exact:true}).waitFor();
+ assert.equal(app.sqlite.prepare('SELECT COUNT(*) n FROM ai_owner_connections').get().n,0);
+ await page.getByRole('button',{name:'Back to AI configuration',exact:true}).click();
+ app.env.STUDIO_ENABLE_PEXELS='yes';
+ app.sqlite.prepare("DELETE FROM discovery_attempts WHERE provider='pexels'").run(); // isolated fixture allowance
+ const discoveryBefore=app.discoveryCalls.length;
+ await page.getByRole('button',{name:'Configure personal Pexels key',exact:true}).click();
+ await page.getByLabel('Dedicated API key',{exact:true}).fill('fixture-personal-pexels-key');
+ await page.getByRole('checkbox',{name:/I checked this is a dedicated free-tier account/}).check();
+ await page.getByRole('button',{name:'Save personal key',exact:true}).click();
+ await page.getByRole('button',{name:'Check personal key',exact:true}).waitFor();
+ assert.equal(app.discoveryCalls.length,discoveryBefore);
+ await page.getByRole('button',{name:'Check personal key',exact:true}).click();
+ await page.getByText('Personal connection verified. Your key is hidden.',{exact:true}).waitFor();
+ assert.equal(app.discoveryCalls.length,discoveryBefore+1);assert.match(app.discoveryCalls.at(-1).url,/curated/);
+ assert.doesNotMatch(await page.locator('body').innerText(),/fixture-personal-pexels-key/);
  await page.getByRole('button',{name:'Remove personal key',exact:true}).click();await page.locator('[data-confirm-yes]').click();
  await page.getByRole('button',{name:'Save personal key',exact:true}).waitFor();
  assert.equal(app.sqlite.prepare('SELECT COUNT(*) n FROM ai_owner_connections').get().n,0);

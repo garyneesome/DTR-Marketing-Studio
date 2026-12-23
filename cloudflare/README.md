@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.53.0
+# DTR Marketing Studio — Cloudflare preview 0.54.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -371,3 +371,7 @@ After reviewing the site's privacy and caching setup, enable **Count tagged publ
 
 ### Guided website signup (companion 0.10.0)
 Open Email marketing → Website signup. Copy the exact business signup link, install the optional WordPress companion, save and confirm the link. Settings → Studio newsletter detects Elementor Theme Builder and inspects up to 20 editable published footer candidates for an existing Studio shortcode or a possible newsletter form. Choose automatic placement immediately after an Elementor-rendered footer, standard WordPress footer placement, or manual shortcode placement. No template data is modified. Conditional footers and theme compatibility must be previewed on actual desktop and mobile pages; use manual placement if the theme does not fire the Elementor footer hook. The read-only template inventory is local to the WordPress admin. No live Elementor installation was tested.
+
+
+### Personal research, stock and artwork keys
+When the administrator enables `STUDIO_ALLOW_OWNER_AI_KEYS=yes` and the specific provider feature, a signed-in owner can optionally save a dedicated free-tier Tavily or Pexels key, or a dedicated Quest-only Pollinations key with no paid balance. Keys use the existing encrypted owner vault and are excluded from portable backups. A Tavily check uses one fixed public basic search; Pexels checks one curated result. Both count against the shared Studio discovery allowance. Pollinations checks the free model catalog without generating an image, and checks again before actual generation. Verification does not enable the feature or verify account billing. Save/replace/remove disables the relevant provider and an unverified personal credential never silently falls back to a shared credential. No real providers were called in the fixture tests.

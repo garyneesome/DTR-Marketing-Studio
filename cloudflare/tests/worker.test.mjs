@@ -1605,3 +1605,39 @@ test('personal AI key wizard encrypts, checks model without generation, isolates
  assert.equal((await(await send(a,sa,'dtrms_provider_status')).json()).data.providers.groq.configured,false);
  assert.equal(h.aiCalls.length,2);h.sqlite.close();
 });
+
+test('personal discovery and artwork keys are verified and isolated before explicit use',async()=>{
+ const h=await harness(),a=await token('personal-discovery-owner'),b=await token('personal-discovery-other');
+ Object.assign(h.env,{STUDIO_ALLOW_OWNER_AI_KEYS:'yes',STUDIO_ENABLE_TAVILY:'yes',STUDIO_ENABLE_PEXELS:'yes',STUDIO_ENABLE_POLLINATIONS_IMAGE:'yes',STUDIO_TAVILY_FREE_CONFIRMED:'yes',STUDIO_TAVILY_KEY:'fixture-shared-tavily-key'});
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const send=(action,fields={})=>post(a,action,{nonce:sa.nonce,...fields});
+ const state={revision:0,brand:'Fixture Cafe',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[]};
+ assert.equal((await send('dtrms_save',{state:JSON.stringify(state)})).status,200);
+ const configs=[['tavily','basic-search','tvly-fixture-personal-tavily'],['pexels','stock-library','fixture-personal-pexels-key'],['pollinations_image','black-forest-labs/flux.1-schnell','sk_fixture_personal_pollinations']];
+ const op=(provider,mode,version,extra={})=>send('cloud_owner_ai_connection',{provider,mode,version:String(version),confirm:'yes',...extra});
+ for(const [provider,model,key] of configs){
+  const saved=await op(provider,'save',0,{model,key,free:'yes'});assert.equal(saved.status,200,await saved.clone().text());assert.doesNotMatch(await saved.text(),new RegExp(key));
+  assert.equal((await(await post(b,'dtrms_provider_status',{nonce:sb.nonce})).json()).data.providers[provider].personal.saved,false);
+  const status=(await(await send('dtrms_provider_status')).json()).data.providers[provider];assert.equal(status.available,false);assert.equal(status.personal.saved,true);
+ }
+ assert.equal(h.discoveryCalls.length,0);assert.equal(h.aiCalls.length,0);
+ for(const [provider] of configs){const checked=await op(provider,'check',1);assert.equal(checked.status,200,await checked.clone().text());const v=(await checked.json()).data.providers[provider];assert.equal(v.personal.verified,true);assert.equal(v.configured,false);}
+ assert.equal(h.discoveryCalls.length,2);assert.equal(h.discoveryCalls[0].body.query,'public weather forecast');assert.equal(h.discoveryCalls[0].personal,true);assert.equal(h.discoveryCalls[1].personal,true);
+ assert.equal(h.aiCalls.length,1);assert.equal(h.aiCalls[0].path,'/image/models');assert.equal(h.aiCalls[0].personal,true);
+ assert.equal((await send('cloud_discovery_preference',{provider:'tavily',enabled:'yes',confirm:'yes'})).status,200);
+ assert.equal((await send('cloud_discovery_preference',{provider:'pexels',enabled:'yes',confirm:'yes'})).status,200);
+ assert.equal((await send('cloud_artwork_preference',{provider:'pollinations',enabled:'yes',confirm:'yes'})).status,200);
+ h.sqlite.prepare('UPDATE discovery_attempts SET at=at-60000').run();
+ assert.equal((await send('dtrms_research',{query:'public cafe marketing'})).status,200);assert.equal(h.discoveryCalls.at(-1).personal,true);
+ assert.equal((await send('dtrms_stock_photo_search',{query:'coffee shop'})).status,200);assert.equal(h.discoveryCalls.at(-1).personal,true);
+ assert.equal((await send('dtrms_artwork',{engine:'pollinations',job:'d'.repeat(32),brief:'Coffee shop background',format:'square'})).status,200);assert.equal(h.aiCalls.at(-1).personal,true);
+ const replaced=await op('tavily','save',1,{model:configs[0][1],key:configs[0][2],free:'yes'});assert.equal(replaced.status,200);
+ assert.equal((await send('dtrms_research',{query:'public cafe marketing'})).status,409);
+ assert.equal((await send('cloud_discovery_preference',{provider:'tavily',enabled:'yes',confirm:'yes'})).status,409);
+ assert.equal((await op('tavily','remove',2)).status,200);
+ assert.equal((await(await send('dtrms_provider_status')).json()).data.providers.tavily.configured,false);
+ for(const [provider] of configs.slice(1))assert.equal((await op(provider,'remove',1)).status,200);
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM ai_owner_connections').get().n,0);
+ h.sqlite.close();
+});
