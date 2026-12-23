@@ -377,7 +377,8 @@ try{
  await page.getByRole('heading',{name:'102.00',exact:true}).waitFor();
  await page.getByRole('button',{name:'Shop home',exact:true}).click();
  await page.getByRole('button',{name:/^Campaign orders/}).click();
- await page.getByLabel('Campaign',{exact:true}).selectOption(stockCampaign.id);
+ await page.getByRole('heading',{name:'Campaign order tracking',exact:true}).waitFor();
+ await page.locator('select[name=campaign]').selectOption(stockCampaign.id);
  await page.getByRole('button',{name:'Check campaign orders'}).click();
  await page.getByText('Matched paid orders',{exact:true}).waitFor();
  assert.match(await page.getByLabel('facebook link',{exact:true}).inputValue(),/utm_campaign=dtrms-[a-f0-9]{32}/);
@@ -393,8 +394,12 @@ try{
  page.once('dialog',d=>d.accept());
  await page.getByRole('button',{name:'Enable automatic reports',exact:true}).click();
  await page.getByRole('button',{name:'Turn off automatic reports',exact:true}).waitFor();
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Enable campaign reports',exact:true}).click();
+ await page.getByRole('button',{name:'Pause campaign reports',exact:true}).waitFor();
  await app.worker.scheduled({cron:'47 * * * *'},app.env);
  assert.equal(app.sqlite.prepare('SELECT last_result FROM woo_report_preferences').get().last_result,'complete');
+ assert.ok(JSON.parse(app.sqlite.prepare('SELECT report_json FROM woo_report_preferences').get().report_json).campaignOrders.some(r=>r.report?.paidOrders===3));
  const shopReadsBeforeReview=app.wooCalls.length;
  // The same saved shop connection feeds Dex’s weekly review. Top sellers
  // remain private unless the current public product is independently verified.

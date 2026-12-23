@@ -629,7 +629,7 @@ test('automatic shop reports are explicit, leased, cached, failure-safe and stop
  h.env.STUDIO_PUBLIC_WEBSITE_HOSTS='cafe.example.test';h.env.STUDIO_ENABLE_PRIVATE_WOO='yes';
  const post=(action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':a,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
  const sa=(await(await post('dtrms_session')).json()).data;
- const state={revision:0,brand:'Auto Cafe',sourceWebsite:'https://cafe.example.test/',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[]};
+ const state={revision:0,brand:'Auto Cafe',sourceWebsite:'https://cafe.example.test/',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[{id:'c1',name:'Breakfast',businessType:'Coffee shop',businessBrand:'Auto Cafe',link:'https://cafe.example.test/breakfast/',drafts:[]},{id:'c2',name:'Coffee',businessType:'Coffee shop',businessBrand:'Auto Cafe',link:'https://cafe.example.test/coffee/',drafts:[]},{id:'c3',name:'Cake',businessType:'Coffee shop',businessBrand:'Auto Cafe',link:'https://cafe.example.test/cake/',drafts:[]},{id:'c4',name:'Lunch',businessType:'Coffee shop',businessBrand:'Auto Cafe',link:'https://cafe.example.test/lunch/',drafts:[]},{id:'offsite',name:'Other',businessType:'Coffee shop',businessBrand:'Auto Cafe',link:'https://other.example.test/',drafts:[]}]};
  const send=(action,data={})=>post(action,{nonce:sa.nonce,...data});
  assert.equal((await send('dtrms_save',{state:JSON.stringify(state)})).status,200);
  const scope=(await mailScope(sa.user,state)).key,keys={scope,key:'ck_'+'a'.repeat(40),secret:'cs_'+'b'.repeat(40),confirm:'yes',version:'0',workspaceRevision:'1'};
@@ -654,6 +654,21 @@ test('automatic shop reports are explicit, leased, cached, failure-safe and stop
  r=(await(await weekly()).json()).data;assert.equal(r.cached,true);assert.equal(r.current.orders,3);assert.equal(r.lastResult,'failed');
  h.behavior.wooRejected=false;
  r=(await(await weekly('yes')).json()).data;assert.equal(r.cached,false);assert.equal(pref().last_result,'complete');
+ // Existing automatic shop reports do not silently enable campaign reporting.
+ assert.equal(h.wooCalls.filter(c=>c.path==='dtr-studio-attribution').length,0);
+ const tracking=(mode,extra={})=>send('woo_auto_tracking',{scope,mode,version:'1',confirm:'yes',...extra});
+ assert.equal((await tracking('on',{confirm:'no'})).status,409);
+ assert.equal((await tracking('on')).status,200);assert.equal(pref().tracking_enabled,1);assert.equal(pref().report_json,'');
+ h.sqlite.prepare('UPDATE woo_report_preferences SET next_at=0').run();
+ // Reset synthetic quota clock to model a separate day of background collection.
+ h.sqlite.prepare("DELETE FROM provider_daily_usage WHERE provider='private-woo'").run();
+ await Promise.all([cron(),cron()]);
+ const trackedCalls=h.wooCalls.filter(c=>c.path==='dtr-studio-attribution').length;assert.equal(trackedCalls,3);
+ r=(await(await weekly()).json()).data;assert.equal(r.cached,true);assert.equal(r.trackingEnabled,true);assert.equal(r.campaignOrders.length,3);assert.ok(r.campaignOrders.every(x=>x.report.paidOrders===3));assert.match(r.campaignAdvice,/recorded tagged orders increased/);
+ h.behavior.wooTrackingUnavailable=true;h.sqlite.prepare('UPDATE woo_report_preferences SET next_at=0').run();await cron();
+ r=(await(await weekly()).json()).data;assert.equal(r.campaignOrders.length,3);assert.ok(r.campaignOrders.every(x=>x.report===null));assert.match(r.campaignAdvice,/unknown/);assert.equal(pref().last_result,'partial');
+ h.behavior.wooTrackingUnavailable=false;
+ assert.equal((await tracking('off')).status,200);assert.equal(pref().tracking_enabled,0);assert.equal(pref().report_json,'');
  assert.equal((await opt('off')).status,200);assert.equal(pref().report_json,'');calls=h.wooCalls.length;await cron();assert.equal(h.wooCalls.length,calls);
  assert.equal((await opt('on')).status,200);
  // A replacement credential invalidates the report opt-in until separately enabled.
