@@ -428,6 +428,39 @@ try{
  assert.match(artworkSaved.backgroundId,/^[a-f0-9]{64}$/);
  assert.ok(app.r2.size>storedBeforeArtwork);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ // The real mobile settings journey creates two mask-safe private icon sizes.
+ await page.goto(app.origin);
+ const manifestBefore=await page.evaluate(async()=>await(await fetch('/manifest.webmanifest')).json());
+ assert.equal(manifestBefore.display,'standalone');assert.match(manifestBefore.name,/Fixture Garden Centre/);
+ assert.deepEqual(manifestBefore.icons.map(i=>i.sizes),['192x192','512x512']);
+ assert.ok(manifestBefore.icons.every(i=>i.src.startsWith('/app-icon/'))); // wizard starter logo
+ await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More'}).click();
+ await page.locator('[data-action="nav:settings"]').click();
+ await page.getByRole('heading',{name:'Home-screen icon & launch colour'}).waitFor();
+ await page.getByLabel('Home-screen icon',{exact:true}).selectOption('upload');
+ await page.locator('#ms-cloud-install [name=artwork]').setInputFiles({name:'fixture-icon.jpg',mimeType:'image/jpeg',buffer:Buffer.from(imageFixture,'base64')});
+ await page.locator('#ms-cloud-install [name=colour]').fill('#c3d6ab');
+ await page.getByRole('button',{name:'Save home-screen branding'}).click();
+ await page.getByText(/Home-screen branding saved/).waitFor();
+ const installed=await page.evaluate(async()=>await(await fetch('/manifest.webmanifest')).json());
+ assert.equal(installed.background_color,'#c3d6ab');assert.notEqual(installed.icons[1].src,manifestBefore.icons[1].src);
+ const iconSizes=await page.evaluate(async icons=>Promise.all(icons.map(async i=>{const image=new Image();image.src=i.src;await image.decode();return [image.naturalWidth,image.naturalHeight];})),installed.icons);
+ assert.deepEqual(iconSizes,[[192,192],[512,512]]);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More'}).click();
+ await page.getByRole('button',{name:'Install on my phone'}).click();
+ await page.getByText(/Cloudflare Access login are still required/).waitFor();
+ await page.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration('/'))?.active);
+ // Root network-only worker is registered; no private response is cached.
+ assert.equal(await page.evaluate(async()=> (await caches.keys()).length),0);
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+ await context.setOffline(true);
+ await page.goto(app.origin);
+ await page.getByRole('heading',{name:'You’re offline'}).waitFor();
+ assert.equal(await page.evaluate(()=>typeof window.DTRMS),'undefined');
+ await context.setOffline(false);
+ await page.getByRole('link',{name:'Try again'}).click();
+ await page.getByRole('navigation',{name:'Mobile navigation'}).waitFor();
  const second=await browser.newContext({extraHTTPHeaders:{'cf-access-jwt-assertion':await token('another-owner')}});
  const other=await second.newPage();await other.goto(app.origin);await other.getByRole('heading',{name:'Choose your business'}).waitFor();assert.equal(await other.evaluate(()=>window.DTRMS.state.campaigns.length),0);
  assert.deepEqual(errors,[]);

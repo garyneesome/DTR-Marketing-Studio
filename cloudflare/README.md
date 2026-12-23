@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.19.0
+# DTR Marketing Studio — Cloudflare preview 0.20.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -19,7 +19,7 @@ rewritten. The WordPress plugin and live website are not modified by this projec
   shell. R2 private image storage with format, dimension and per-owner quotas.
 - Dex local starter ideas and draft generation; manual copy/share workflows,
   campaign planning, manual results and practice tools from the shared client.
-- Phone-first UI, themed navigation and basic standalone manifest.
+- Phone-first UI, themed navigation, authenticated business-specific install manifest and offline notice.
 - Business-scoped Email marketing desk: tailored topics, saved social content
   reuse including optional artwork, private drafts, preview, and explicit
   consent-recorded contacts with unsubscribe suppression. Private provider tests and double-opt-in public signup are opt-in;
@@ -206,3 +206,9 @@ Weekly review → View weekly results now includes the current and previous seve
 ## Optional automatic shop reports
 
 The installation administrator must enable STUDIO_ENABLE_AUTO_WOO_REPORTS=yes in addition to private WooCommerce access. Each business owner explicitly enables the option in Shop intelligence. An hourly Worker cron claims at most one due scope and collects its rolling weekly report no more than once a day, subject to existing provider attempt caps. Only the currently active, matching business and connection version is checked; pauses, key changes and disconnects block further checks. Successful or partial aggregate snapshots are private; failed checks retain the last verified snapshot with an explicit failure label. Cached report dates and check times are displayed, and refresh requests deliberately re-read the report. Product recommendations are independently rechecked on selection, saving and scheduling. No automatic emails, posts, purchases, AI calls or access to customer records.
+
+## Install on a phone or desktop
+
+Open the authenticated Studio and choose More → Install on my phone. The current business has an Access-protected manifest with 192 and 512 pixel maskable PNG icons; the wizard prepares icons from the business logo where storage permits. Help & settings allows a separate uploaded icon or the built-in Studio icon, and a device launch colour. Use the Studio splash settings for the in-app opening artwork and background. Business-specific icons and manifest requests require a valid owner session; they are never public or cached by the service worker. A network-only worker provides a generic offline screen, not offline editing or private data storage. Native platform install prompts and icon refresh depend on the browser/OS; removing and reinstalling a shortcut may be needed after changes. The Cloudflare Access app must cover the manifest and icon paths as well as the entire private Studio. Browser tests simulate this authorization; verify on a real phone after deploying a dedicated test installation.
+
+Manifest reference: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest and https://web.dev/articles/add-manifest.

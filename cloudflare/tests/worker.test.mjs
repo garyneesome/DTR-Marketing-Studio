@@ -671,3 +671,27 @@ test('native artwork uses separate opt-in, two owner and four installation attem
  assert.equal(h.mailCalls.length,0);assert.equal(h.bufferCalls.length,0);
  h.sqlite.close();
 });
+
+test('private business install manifest, icons, splash contrast and network-only worker are isolated',async()=>{
+ const h=await harness(),a=await token('pwa-owner'),b=await token('pwa-other'),{ICONS}=await import('../src/pwa-icons.mjs');
+ const get=(jwt,path)=>h.worker.fetch(new Request(origin+path,{headers:jwt?{'cf-access-jwt-assertion':jwt}:{}}),h.env);
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data;
+ const req=(action,data)=>post(a,action,{nonce:sa.nonce,...data});
+ assert.equal((await get(null,'/manifest.webmanifest')).status,401);
+ const empty=await get(a,'/manifest.webmanifest');assert.match(empty.headers.get('cache-control'),/no-store/);assert.match(empty.headers.get('content-type'),/manifest\+json/);
+ const initial=await empty.json();assert.equal(initial.id,'/');assert.equal(initial.display,'standalone');assert.deepEqual(initial.icons.map(x=>x.sizes),['192x192','512x512']);
+ const ids={};for(const n of [192,512]){const r=await req('dtrms_media_store',{image:'data:image/png;base64,'+ICONS[n]});assert.equal(r.status,200);ids[n]=(await r.json()).data.id;}
+ const state={revision:0,campaigns:[],brand:'Private Café',businessProfile:{id:'coffee'},splashBackground:'#ffffff',studioTheme:{accent:'#7a390a'},cloudInstallBranding:[{key:JSON.stringify(['coffee','','private café']),mode:'upload',colour:'#fff7ed',small:ids[192],large:ids[512]}]};
+ // Use the real model's profile identifier, including its normalisation.
+ const {default:M}=await import('../../assets/model.js');state.businessProfile=M.businessProfile({id:'cafe'});state.cloudInstallBranding[0].key=M.bufferBusinessKey(state);
+ assert.equal((await req('dtrms_save',{state:JSON.stringify(state)})).status,200);
+ const res=await get(a,'/manifest.webmanifest');assert.equal(res.status,200);const manifest=await res.json();assert.match(manifest.name,/Private Café/);assert.equal(manifest.background_color,'#fff7ed');assert.equal(manifest.theme_color,'#7a390a');assert.match(manifest.icons[0].src,/^\/app-icon\/192\//);
+ for(const icon of manifest.icons){const image=await get(a,icon.src);assert.equal(image.status,200);assert.match(image.headers.get('cache-control'),/no-store/);const bytes=new Uint8Array(await image.arrayBuffer());assert.equal(new DataView(bytes.buffer).getUint32(16),Number(icon.sizes.split('x')[0]));assert.equal((await get(b,icon.src)).status,404);assert.equal((await get(null,icon.src)).status,401);}
+ const other=await(await get(b,'/manifest.webmanifest')).json();assert.doesNotMatch(JSON.stringify(other),/Private Café|app-icon/);
+ const html=await(await get(a,'/')).text();assert.match(html,/--splash-ink:#000000/);assert.match(html,/crossorigin="use-credentials"/);assert.match(html,/studio-worker\.js/);
+ const sw=await get(null,'/studio-worker.js');assert.equal(sw.status,200);assert.match(sw.headers.get('service-worker-allowed'),/^\/$/);const code=await sw.text();assert.match(code,/You’re offline/);assert.doesNotMatch(code,/caches\.open|cache\.put|localStorage|indexedDB/);
+ const next={...state,revision:1,brand:'Another business'};assert.equal((await req('dtrms_save',{state:JSON.stringify(next)})).status,200);
+ assert.equal((await get(a,manifest.icons[1].src)).status,404);assert.doesNotMatch(JSON.stringify(await(await get(a,'/manifest.webmanifest')).json()),/app-icon/);
+ h.sqlite.close();
+});

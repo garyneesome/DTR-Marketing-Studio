@@ -1,3 +1,4 @@
+import M from '../../assets/model.js';
 import { authenticate } from './auth.mjs';
 import { parseImage,mediaKey,validMediaId,toData } from './media.mjs';
 import { bufferAction,credentialReady } from './buffer.mjs';
@@ -13,7 +14,7 @@ import {artworkStatus,artworkPreference,artworkGenerate} from './ai-artwork.mjs'
 import {weeklyStatus,weeklyUpdate,runDexWeekly} from './dex-weekly.mjs';
 import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs';
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
-export const VERSION='cloud-0.19.0';
+export const VERSION='cloud-0.20.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -76,6 +77,25 @@ async function imageFor(env,uid,id){
  const media=await env.MEDIA.get(mediaKey(uid,id));if(!media||media.size!==row.bytes)return null;
  return {media,mime:row.mime};
 }
+function installBranding(state){
+ const key=M.bufferBusinessKey(state),row=key&&Array.isArray(state.cloudInstallBranding)?state.cloudInstallBranding.find(x=>x?.key===key):null;
+ const theme=safeColour(state.splashBackground,safeColour(state.studioTheme?.accent,'#137855'));
+ return {colour:safeColour(row?.colour,theme),mode:row?.mode==='upload'?'upload':row?.mode==='logo'?'logo':'built-in',small:validMediaId(row?.small)?row.small:'',large:validMediaId(row?.large)?row.large:''};
+}
+async function installIcon(env,uid,id,size){
+ const found=await imageFor(env,uid,id);if(!found||found.mime!=='image/png'||found.media.size>1200000)return null;
+ const bytes=new Uint8Array(await found.media.arrayBuffer());
+ if(bytes.length<33||bytes.slice(0,8).join(',')!=='137,80,78,71,13,10,26,10')return null;
+ const view=new DataView(bytes.buffer);if(view.getUint32(16)!==size||view.getUint32(20)!==size)return null;
+ return bytes;
+}
+function iconPath(size,id){return id?'/app-icon/'+size+'/'+id:'/assets/studio-icon-'+size+'.png';}
+async function manifest(env,uid,state){
+ const b=installBranding(state),small=b.mode!=='built-in'&&await installIcon(env,uid,b.small,192)?b.small:'',large=b.mode!=='built-in'&&await installIcon(env,uid,b.large,512)?b.large:'';
+ const title=state.businessProfile&&typeof state.brand==='string'?state.brand.trim().slice(0,80):'Marketing Studio';
+ return {id:'/',name:state.businessProfile?title+' · Marketing Studio':'Marketing Studio',short_name:title.slice(0,24),start_url:'/',scope:'/',display:'standalone',background_color:b.colour,theme_color:safeColour(state.studioTheme?.accent,'#137855'),icons:[{src:iconPath(192,small),sizes:'192x192',type:'image/png',purpose:'any maskable'},{src:iconPath(512,large),sizes:'512x512',type:'image/png',purpose:'any maskable'}]};
+}
+function splashInk(hex){const v=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(x=>x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4));return v[0]*.2126+v[1]*.7152+v[2]*.0722>.179?'#000000':'#ffffff';}
 async function boundedForm(req,limit=8000000){
  const length=Number(req.headers.get('content-length')||0);
  if(length>limit)throw Error('Request is too large.');
@@ -133,14 +153,15 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFe
  }
 }
 async function shell(state,identity,uid,origin,cspNonce,env){
- const serviceStatus=await providers(env,uid);
+ const serviceStatus=await providers(env,uid),branding=installBranding(state),appIcon=branding.mode!=='built-in'&&branding.large?iconPath(512,branding.large):iconPath(512,'');
  const logo=validMediaId(state.defaultLogoId)?'/brand-image/'+state.defaultLogoId:'';
  const splash=validMediaId(state.splashArtworkId)?'/brand-image/'+state.splashArtworkId:'';
- const config={cloudflare:true,bufferDiscovery:credentialReady(env),bufferPublishing:publishingReady(env),launchWizard:true,front:true,canConfigure:true,state,sessionUser:uid,name:identity.name,nonce:identity.nonce,version:VERSION,ajax:'/api/studio',siteHome:websiteHome(env,state),siteUrl:websiteHome(env,state),cloudWebsiteHosts:websiteHosts(env),publicShopImage:credentialReady(env)?'/website-image':'',studioUrl:origin+'/',nativeShop:false,shopReports:false,shopTracking:false,mailReports:!!state.businessProfile,mailDesk:origin+'/mail',wooDesk:origin+'/shop',aiReady:serviceStatus.cloudflare.ready,providers:serviceStatus,background:{},dexWeekly:await weeklyStatus(env,uid),stockReady:false,releaseCheck:false,pwaIcon:'/assets/login-mark.svg',loginUrl:origin+'/',logoutUrl:origin+'/cdn-cgi/access/logout'};
+ const config={cloudflare:true,bufferDiscovery:credentialReady(env),bufferPublishing:publishingReady(env),launchWizard:true,front:true,canConfigure:true,state,sessionUser:uid,name:identity.name,nonce:identity.nonce,version:VERSION,ajax:'/api/studio',siteHome:websiteHome(env,state),siteUrl:websiteHome(env,state),cloudWebsiteHosts:websiteHosts(env),publicShopImage:credentialReady(env)?'/website-image':'',studioUrl:origin+'/',nativeShop:false,shopReports:false,shopTracking:false,mailReports:!!state.businessProfile,mailDesk:origin+'/mail',wooDesk:origin+'/shop',aiReady:serviceStatus.cloudflare.ready,providers:serviceStatus,background:{},dexWeekly:await weeklyStatus(env,uid),stockReady:false,releaseCheck:false,pwaIcon:appIcon,pwaWorker:'/studio-worker.js',loginUrl:origin+'/',logoutUrl:origin+'/cdn-cgi/access/logout'};
  if(logo)config.workspaceLogo={id:state.defaultLogoId,data:logo};
  const title=htmlEscape(state.welcome||state.businessProfile?state.brand||'Marketing Studio':'Marketing Studio');
- const css='--launch-accent:'+safeColour(state.studioTheme?.accent,'#137855')+';--launch-deep:#162333;--splash-bg:'+safeColour(state.splashBackground,'#162333');
- return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="'+safeColour(state.studioTheme?.accent,'#137855')+'"><title>'+title+'</title><link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/assets/studio.css"></head><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"><div class="ms-launch" style="'+css+'"><img class="'+(splash?'ms-launch-art':logo?'ms-launch-brand':'')+'" src="'+(splash||logo||'/assets/login-mark.svg')+'" alt=""><h1>'+title+'</h1><p role="status">Opening your private Cloudflare workspace…</p><div class="ms-launch-line" aria-hidden="true"></div></div></div><noscript>Enable JavaScript to open Studio.</noscript></main><script nonce="'+cspNonce+'">window.DTRMS='+safeJSON(config)+'</script>'+['model','artwork','av','music','training','studio'].map(n=>'<script defer src="/assets/'+n+'.js"></script>').join('')+'</body></html>';
+ const accent=safeColour(state.studioTheme?.accent,'#137855'),bg=safeColour(state.splashBackground,accent);
+ const css='--launch-accent:'+accent+';--launch-deep:#162333;--splash-bg:'+bg+';--splash-ink:'+splashInk(bg);
+ return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="'+safeColour(state.studioTheme?.accent,'#137855')+'"><title>'+title+'</title><link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><link rel="apple-touch-icon" href="'+htmlEscape(appIcon)+'"><link rel="stylesheet" href="/assets/studio.css"></head><body class="dtrms-front-body"><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"><div class="ms-launch" style="'+css+'"><img class="'+(splash?'ms-launch-art':logo?'ms-launch-brand':'')+'" src="'+(splash||logo||'/assets/login-mark.svg')+'" alt=""><h1>'+title+'</h1><p role="status">Opening your private Cloudflare workspace…</p><div class="ms-launch-line" aria-hidden="true"></div></div></div><noscript>Enable JavaScript to open Studio.</noscript></main><script nonce="'+cspNonce+'">window.DTRMS='+safeJSON(config)+'</script>'+['model','artwork','av','music','training','studio'].map(n=>'<script defer src="/assets/'+n+'.js"></script>').join('')+'</body></html>';
 }
 // Injection is available to tests via module import only; deployed fetch always
 // uses real Access verification, never an environment flag or test header.
@@ -149,8 +170,9 @@ export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fe
   const url=new URL(req.url);
   if(url.pathname.startsWith('/mail-webhook/'))return receiveWebhook(req,env);
   if(/^\/(subscribe|confirm|unsubscribe)\//.test(url.pathname))return publicMail(req,env,mailFetch,boundedForm);
-  if(url.pathname.startsWith('/assets/')||url.pathname==='/manifest.webmanifest')return env.ASSETS.fetch(req);
-  if(url.pathname!=='/'&&url.pathname!=='/mail'&&url.pathname!=='/shop'&&url.pathname!=='/api/studio'&&url.pathname!=='/website-image'&&!url.pathname.startsWith('/brand-image/'))return fail('Not found.',404);
+  if(url.pathname.startsWith('/assets/'))return env.ASSETS.fetch(req);
+  if(url.pathname==='/studio-worker.js'){const asset=await env.ASSETS.fetch(req);return new Response(asset.body,{status:asset.status,headers:{...headers,'Content-Type':'application/javascript; charset=utf-8','Service-Worker-Allowed':'/'}});}
+  if(url.pathname!=='/'&&url.pathname!=='/mail'&&url.pathname!=='/shop'&&url.pathname!=='/api/studio'&&url.pathname!=='/website-image'&&url.pathname!=='/manifest.webmanifest'&&!url.pathname.startsWith('/app-icon/')&&!url.pathname.startsWith('/brand-image/'))return fail('Not found.',404);
   const identity=await verify(req,env);
   if(!identity)return fail('Sign in through the configured Cloudflare Access application.',401);
   try{
@@ -159,6 +181,13 @@ export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fe
    if(req.method!=='GET')return fail('Use GET.',405);
    if(url.pathname==='/website-image'){const r=await websiteImage(env,uid,url,websiteFetch);if(r.status)return fail(r.message,r.status);return new Response(r.image.bytes,{headers:{...headers,'Content-Type':r.image.mime,'Content-Length':String(r.image.bytes.length)}});}
    const state=await workspace(env,uid);
+   if(url.pathname==='/manifest.webmanifest')return new Response(JSON.stringify(await manifest(env,uid,state)),{headers:{...headers,'Content-Type':'application/manifest+json; charset=utf-8','Vary':'Cookie, CF-Access-Jwt-Assertion'}});
+   if(url.pathname.startsWith('/app-icon/')){
+    const match=/^\/app-icon\/(192|512)\/([a-f0-9]{64})$/.exec(url.pathname),b=installBranding(state);
+    if(!match||b.mode==='built-in'||match[2]!== (match[1]==='192'?b.small:b.large))return fail('Not found.',404);
+    const bytes=await installIcon(env,uid,match[2],Number(match[1]));if(!bytes)return fail('Not found.',404);
+    return new Response(bytes,{headers:{...headers,'Content-Type':'image/png','Vary':'Cookie, CF-Access-Jwt-Assertion'}});
+   }
    if(url.pathname.startsWith('/brand-image/')){
     const id=url.pathname.split('/').at(-1);
     if(id!==state.defaultLogoId&&id!==state.splashArtworkId)return fail('Not found.',404);
