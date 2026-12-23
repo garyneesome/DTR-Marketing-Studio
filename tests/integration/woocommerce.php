@@ -272,6 +272,17 @@ try{
     dtrms_wc_check($facebook&&$facebook['paidOrders']===1&&$facebook['previousPaidOrders']===0,'HPOS platform filtering incorrect');
     $missing=DTRMS_Shop::campaign_payment_summary($operator,'unrelated-campaign',7,'all',$now);
     dtrms_wc_check($missing&&$missing['paidOrders']===0&&$missing['previousPaidOrders']===0,'Another campaign inherited tracked orders');
+    update_user_meta($operator,DTR_Marketing_Studio::META,['businessProfile'=>['id'=>'online'],'brand'=>'CI shop','sourceWebsite'=>home_url('/'),'campaigns'=>[
+        ['id'=>$testCampaign,'businessType'=>'Online shop','businessBrand'=>'CI shop','link'=>home_url('/')],
+        ['id'=>'unrelated-campaign','businessType'=>'Online shop','businessBrand'=>'CI shop','link'=>home_url('/')],
+        ['id'=>'archived-campaign','businessType'=>'Online shop','businessBrand'=>'Other brand','link'=>home_url('/')],
+        ['id'=>'external-campaign','businessType'=>'Online shop','businessBrand'=>'CI shop','link'=>'https://external.test/']
+    ]]);
+    $weekly=DTRMS_Shop::weekly_campaign_summary($operator,[$testCampaign,'unrelated-campaign','archived-campaign','external-campaign'],$now);
+    dtrms_wc_check($weekly&&count($weekly['rows'])===4&&$weekly['rows'][0]['report']['paidOrders']===2&&$weekly['rows'][1]['report']['paidOrders']===0,'Weekly reports must return exact tagged counts for each current campaign');
+    dtrms_wc_check($weekly['rows'][2]['report']===null&&$weekly['rows'][3]['report']===null,'Weekly reports exposed an archived or external campaign');
+    dtrms_wc_check(DTRMS_Shop::weekly_campaign_summary($operator,[$testCampaign,$testCampaign],$now)===null&&DTRMS_Shop::weekly_campaign_summary($operator,array_fill(0,7,$testCampaign),$now)===null,'Weekly report bounds or duplicate check failed');
+
 
     update_user_meta($operator,DTR_Marketing_Studio::META,['businessProfile'=>['id'=>'online'],'brand'=>'Foreign shop','sourceWebsite'=>'https://different-store.test/']);
     dtrms_wc_check(!DTRMS_Business_Scope::native_shop($operator,true),'External business could read local shop reports');

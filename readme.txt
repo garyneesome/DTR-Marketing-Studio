@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.156
+Stable tag: 0.275.157
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.157: Dex weekly review can read verified tagged WooCommerce paid order counts for up to six recent local campaigns, compare equal seven-day periods, and suggest next checks without changing saved results or including archived business data.
 
 0.275.156: Extend verified shop order tracking to editable Instagram and TikTok drafts. Copy the correct platform profile or supported link-field URL, retain the caption, allow undo, and verify already-tagged destinations. No automatic account updates or publishing.
 

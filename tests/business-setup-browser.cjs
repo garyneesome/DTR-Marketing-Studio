@@ -26,6 +26,11 @@ module.exports=async function businessSetup(browser){
    assert.ok(c);assert.ok(['all','facebook','instagram','tiktok'].includes(source));assert.ok([7,30].includes(days));trackingModes.push(p.get('mode')||'report');
    data={campaign:id,source,links:Object.fromEntries(['facebook','instagram','tiktok'].map(k=>[k,c.link+'?utm_source='+k+'&utm_medium=social&utm_campaign='+tag])),reason:shopReports?'':'Your role does not have WooCommerce report permission.',report:shopReports&&p.get('mode')!=='links'?{days,from:M.offsetDate(today,-days),to:M.offsetDate(today,-1),previousFrom:M.offsetDate(today,-2*days),previousTo:M.offsetDate(today,-days-1),paidOrders:source==='all'?5:2,previousPaidOrders:1,timezone:'Europe/London',checkedAt:new Date().toISOString()}:null};
   }
+  if(action==='dtrms_shop_weekly_campaign_tracking'){
+   const ids=JSON.parse(p.get('campaigns')),today=M.today(),checkedAt=new Date().toISOString();
+   assert.equal(ids.length,2);assert.ok(ids.every(id=>saved.campaigns.some(c=>c.id===id)));
+   data={rows:ids.map((id,i)=>({campaign:id,report:i?null:{days:7,from:M.offsetDate(today,-7),to:M.offsetDate(today,-1),previousFrom:M.offsetDate(today,-14),previousTo:M.offsetDate(today,-8),paidOrders:6,previousPaidOrders:2,timezone:'Europe/London',checkedAt}}))};
+  }
   if(action==='dtrms_shop_performance_report'){
    const days=Number(p.get('days')),today=M.today();assert.ok([7,30].includes(days));
    data={days,from:M.offsetDate(today,-days),to:M.offsetDate(today,-1),previousFrom:M.offsetDate(today,-2*days),previousTo:M.offsetDate(today,-days-1),paidOrders:shopReportFail?null:days,previousPaidOrders:days-2,timezone:'Europe/London',checkedAt:new Date().toISOString()};
@@ -695,6 +700,22 @@ module.exports=async function businessSetup(browser){
   assert.ok(!requests.slice(trackingStart).includes('dtrms_save'));
  }
  console.log('Instagram and TikTok verified profile links with unchanged captions, undo, and no publishing.');
+ shopReports=true;
+ saved.campaigns.push(M.newCampaign({name:'Another local campaign',type:'Menu highlight',businessType:'Coffee shop',businessBrand:'Riverside Café',date:M.offsetDate(M.today(),-1),link:origin+'/menu/',budget:'0'}));
+ saved.campaigns.push(M.newCampaign({name:'Archived brand',type:'Menu highlight',businessType:'Coffee shop',businessBrand:'Another café',date:M.today(),link:origin+'/menu/',budget:'0'}));
+ await open();
+ await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More',exact:true}).click();
+ await page.getByRole('button',{name:'Weekly marketing review',exact:true}).click();
+ await page.getByText(/3\. Learn from your results/).click();
+ await page.getByRole('button',{name:'Check campaign shop orders',exact:true}).click();
+ await dialog.getByRole('heading',{name:'Dex · Campaign shop orders'}).waitFor();
+ await dialog.getByText('Counts unavailable; not treated as zero.',{exact:true}).waitFor();
+ assert.equal(await dialog.getByText('6',{exact:true}).count(),1);
+ assert.equal(await dialog.getByText('Archived brand',{exact:true}).count(),0);
+ assert.ok(await dialog.getByText('Dex recommends',{exact:true}).isVisible());
+ assert.ok(!requests.slice(trackingStart).includes('dtrms_save'));
+ console.log('Weekly campaign report: actual aggregate counts, unavailable separate, no archived scope or result writes.');
+
 
 
 

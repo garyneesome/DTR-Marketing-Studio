@@ -1402,3 +1402,18 @@ console.log('Previous product links with exact campaign tags are flagged without
  assert.equal(M.crossPlatformDraft(c,'Cafe',unknown,'Instagram post').post.postLink,unknown.post.postLink);
 }
 console.log('Reused and batch-seeded posts remove only exact Studio tracking tags; mismatched platform tags are rejected');
+
+{
+ const home='https://fixture-shop.test/',day='2026-12-23',state={brand:'Fixture Café',businessProfile:{id:'coffee'},campaigns:[]};
+ for(let i=0;i<10;i++)state.campaigns.push({id:'c'+i,name:'Tea '+i,businessType:'Coffee shop',businessBrand:'Fixture Café',date:M.offsetDate(day,-i),link:home+'menu/'});
+ state.campaigns.push({id:'foreign',name:'Other',businessType:'Coffee shop',businessBrand:'Another café',date:day,link:home+'menu/'});
+ state.campaigns.push({id:'external',name:'External',businessType:'Coffee shop',businessBrand:'Fixture Café',date:day,link:'https://external.test/'});
+ const selected=M.weeklyShopCandidates(state,home,day);assert.deepEqual(selected.map(c=>c.id),['c0','c1','c2','c3','c4','c5']);
+ const report={days:7,from:'2026-12-16',to:'2026-12-22',previousFrom:'2026-12-09',previousTo:'2026-12-15',paidOrders:4,previousPaidOrders:2,timezone:'Europe/London',checkedAt:'2026-12-23T11:00:00Z'};
+ const rows=selected.map((c,i)=>({campaign:c.id,report:i?null:report}));
+ assert.equal(M.weeklyShopSummary({rows},selected).rows[0].report.paidOrders,4);
+ assert.equal(M.weeklyShopSummary({rows},selected).rows[1].report,null);
+ assert.equal(M.weeklyShopSummary({rows:[...rows.slice(0,-1),rows[0]]},selected),null);
+ assert.equal(M.weeklyShopSummary({rows:rows.map((r,i)=>i===1?{...r,report:{...report,checkedAt:'2026-12-23T10:00:00Z'}}:r)},selected),null);
+}
+console.log('Weekly shop report bounds, active business, exact response IDs and consistent reporting windows passed');

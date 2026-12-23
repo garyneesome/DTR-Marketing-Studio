@@ -237,6 +237,31 @@ final class DTRMS_Shop {
         }
         wp_send_json_success(['campaign'=>$id,'source'=>$source,'links'=>$links,'report'=>$report,'reason'=>$reason]);
     }
+    public static function weekly_campaign_summary($uid,$ids,$now){
+        // Bound the read to six explicitly selected, unique saved campaigns.
+        // Treat any unrecognised/changed destination or failed query as unknown.
+        if(!is_array($ids)||count($ids)<1||count($ids)>6||!($now instanceof DateTimeImmutable)||!DTRMS_Business_Scope::native_shop($uid,true)||!self::report_access()||!self::hpos_active()||!self::attribution_active())return null;
+        foreach($ids as $id)if(!self::campaign_tag($uid,$id))return null;
+        if(count(array_unique($ids))!==count($ids))return null;
+        $current=DTRMS_Business_Scope::current_campaigns($uid);$rows=[];
+        foreach($ids as $id){
+            $matches=array_values(array_filter($current,static function($row)use($id){return ($row['id']??null)===$id;}));
+            $report=count($matches)===1&&self::campaign_destination($matches[0]['link']??'')?self::campaign_payment_summary($uid,$id,7,'all',$now):null;
+            $rows[]=['campaign'=>$id,'report'=>$report];
+        }
+        return ['rows'=>$rows];
+    }
+    public static function weekly_campaign_tracking(){
+        DTRMS_Access::guard_ajax(false);check_ajax_referer('dtrms_save','nonce');nocache_headers();
+        $uid=get_current_user_id();$raw=$_POST['campaigns']??'';
+        if(!self::report_access()||!DTRMS_Business_Scope::native_shop($uid,true))wp_send_json_error(['message'=>'This workspace does not have access to the local shop reports.'],403);
+        if(!self::attribution_active()||!self::hpos_active())wp_send_json_error(['message'=>'Weekly tagged order counts require WooCommerce Order Attribution and high-performance order storage. No shop settings have been changed.'],409);
+        $ids=is_string($raw)&&strlen($raw)<=650?json_decode(wp_unslash($raw),true):null;
+        if(!is_array($ids)||array_values($ids)!==$ids)wp_send_json_error(['message'=>'Select up to six recent saved campaigns.'],400);
+        $result=self::weekly_campaign_summary($uid,$ids,current_datetime());
+        if(!$result)wp_send_json_error(['message'=>'Could not confirm the requested campaign reports.'],400);
+        wp_send_json_success($result);
+    }
     public static function performance_report() {
         DTRMS_Access::guard_ajax(false);
         check_ajax_referer('dtrms_save','nonce');
