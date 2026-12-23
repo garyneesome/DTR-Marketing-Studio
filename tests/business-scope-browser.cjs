@@ -12,11 +12,11 @@ module.exports=async function businessScope(browser){
   assert.ok(!a?.includes('send')&&a!=='dtrms_pub_schedule'&&a!=='dtrms_ai');
   let data={};
   if(a==='dtrms_save'){saved=JSON.parse(p.get('state'));saved.revision++;data={revision:saved.revision};}
-  if(a==='dtrms_session')data={user:31,nonce:'fixture',version:'0.275.168',revision:saved.revision};
+  if(a==='dtrms_session')data={user:31,nonce:'fixture',version:'0.275.169',revision:saved.revision};
   if(a==='dtrms_pub_calendar')data={items:[],limited:false};
   return route.fulfill({json:{success:true,data}});
  });
- const open=async(path='/',checkVersion=false)=>{await page.goto(origin+path);await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved,checkVersion})=>{window.DTRMS={...(checkVersion?{version:'0.275.168'}:{}),front:true,launchWizard:true,canConfigure:true,sessionUser:31,ajax:origin+'/ajax',nonce:'fixture',state:saved};},{origin,saved,checkVersion});for(const n of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+n+'.js')});};
+ const open=async(routePath='/',checkVersion=false)=>{await page.goto(origin+routePath);await page.addStyleTag({path:path.resolve('assets/studio.css')});await page.evaluate(({origin,saved,checkVersion})=>{window.DTRMS={...(checkVersion?{version:'0.275.169'}:{}),front:true,launchWizard:true,canConfigure:true,sessionUser:31,ajax:origin+'/ajax',nonce:'fixture',state:saved};},{origin,saved,checkVersion});for(const n of ['model','artwork','av','music','training','studio'])await page.addScriptTag({path:path.resolve('assets/'+n+'.js')});};
  const nav=page.getByRole('navigation',{name:'Mobile navigation'}),dialog=page.getByRole('dialog');
  await open();
  const deck=page.getByRole('region',{name:'Recent campaigns'});

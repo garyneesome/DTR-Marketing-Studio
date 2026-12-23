@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.168
+Stable tag: 0.275.169
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.169: Correct the business-switch browser test route variable so it does not shadow the Node path module.
 
 0.275.168: Detect a newer saved workspace revision when returning to Studio or during normal session checks. Warn that the business may have changed, prevent stale actions, and allow a private backup before explicitly opening the latest workspace. Never automatically discard edits.
 
