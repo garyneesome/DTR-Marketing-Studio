@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.160
+Stable tag: 0.275.161
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.161: Add a guided sector-specific local website destination dropdown inside editable social drafts. Discover relevant public pages only, recheck publication at selection, replace exact old caption URLs with undo, and protect product-linked or approved posts. No campaign, published post or external account changes.
 
 0.275.160: Optional one-tap local website destination checks in social editors. Verify published WordPress pages, reject restricted or changed addresses, and distinguish sellable products from stock requiring review. No remote fetch, bookings or approval changes.
 

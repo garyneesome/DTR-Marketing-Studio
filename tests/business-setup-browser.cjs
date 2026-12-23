@@ -22,7 +22,7 @@ module.exports=async function businessSetup(browser){
   if(action==='dtrms_shop_products')data={products:nativeRows,categories:[],more:false};
   if(action==='dtrms_business_website_ideas')data={site:websiteBrand,products:nativeRows};
   if(action==='dtrms_business_destination_check'){
-   const link=p.get('link');assert.ok(link.startsWith(origin+'/'));data={status:link.endsWith('/afternoon/')?'published':'unavailable'};
+   const link=p.get('link');assert.ok(link.startsWith(origin+'/'));data={status:/\/(?:afternoon|menu)\/$/.test(link)?'published':'unavailable'};
   }
   if(action==='dtrms_shop_campaign_tracking'){
    const id=p.get('campaign'),c=saved.campaigns.find(z=>z.id===id),source=p.get('source'),days=Number(p.get('days')),today=M.today(),tag='dtrms-'+'a'.repeat(32);
@@ -676,6 +676,21 @@ module.exports=async function businessSetup(browser){
  await editor.getByText(/cannot be checked locally/).waitFor();
  assert.equal(requests.filter(a=>a==='dtrms_business_destination_check').length,destReads);
  await draftLink.fill(originalLink);
+ const picker=editor.locator('[data-destination-picker]');
+ await picker.locator('summary').click();
+ await picker.getByText('Choose the page that best matches this promotion.',{exact:true}).waitFor();
+ const pages=picker.locator('[data-destination-picker-select]');
+ assert.ok((await pages.locator('option').allTextContents()).some(text=>text.includes('Riverside menu')));
+ assert.ok(!(await pages.locator('option').allTextContents()).some(text=>text.includes('Privacy')));
+ await pages.selectOption({label:'Riverside menu · Menu highlight'});
+ await picker.getByRole('button',{name:'Use this page'}).click();
+ await picker.getByText(/New page selected/).waitFor();
+ assert.equal(await draftLink.inputValue(),origin+'/menu/');
+ assert.equal(await draftCaption.inputValue(),originalCaption);
+ await picker.getByRole('button',{name:'Undo page change'}).click();
+ assert.equal(await draftLink.inputValue(),originalLink);
+ assert.equal(await draftCaption.inputValue(),originalCaption);
+ assert.ok(!requests.slice(trackingStart).includes('dtrms_save'));
  const before=trackingModes.length;
  await draftLink.fill(origin+'/different/');
  await track.click();

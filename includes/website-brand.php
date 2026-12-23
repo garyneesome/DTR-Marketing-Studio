@@ -88,7 +88,7 @@ final class DTRMS_Website_Brand {
         if(!is_array($state['businessProfile']??null)||!DTRMS_Business_Scope::native_shop($uid))wp_send_json_error(['message'=>'This website is not the saved business’s local WordPress site. Use the public website importer instead.'],403);
         $site=self::details();$site['pages']=self::public_pages();
         $products=[];
-        if(function_exists('wc_get_product')&&current_user_can('edit_products')){
+        if(($_POST['pages_only']??'')!=='1'&&function_exists('wc_get_product')&&current_user_can('edit_products')){
             $ids=get_posts(['post_type'=>'product','post_status'=>'publish','has_password'=>false,'fields'=>'ids','numberposts'=>24,'orderby'=>'date','order'=>'DESC']);
             foreach(array_slice((array)$ids,0,24) as $id){
                 if(!DTRMS_Shop::accessible($id))continue;

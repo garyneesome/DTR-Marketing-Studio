@@ -1446,3 +1446,17 @@ console.log('Weekly reporting scope filters both campaigns and Buffer receipts f
  assert.equal(M.destinationCheckMessage({status:'forged'}),'');
 }
 console.log('Local destination checks accept only exact safe local addresses and distinguish real publication from availability');
+
+{
+ const home='https://fixture-cafe.test/',state={brand:'Fixture Café',businessProfile:{id:'coffee',label:'Coffee shop'},sourceWebsite:home,campaigns:[]};
+ const c={name:'Menu',businessType:'Coffee shop',businessBrand:'Fixture Café',type:'Menu highlight',link:home+'menu/'};
+ const site={home,links:[{label:'Homepage',url:home},{label:'Menu',title:'Our menu',url:home+'menu/'},{label:'Bookings',title:'Reservations',url:home+'?page_id=17'},{label:'Contact',url:home+'contact/'}],pages:[{title:'Afternoon tea',url:home+'tea/',contentType:'page'},{title:'Privacy policy',url:home+'privacy/',contentType:'page'},{title:'Other café menu',url:'https://other.test/menu/',contentType:'page'}]};
+ const choices=M.destinationChoices(state,c,site,home);
+ assert.equal(choices[0].link,home+'menu/');
+ assert.ok(choices.some(r=>r.link===home+'?page_id=17'));
+ assert.ok(!choices.some(r=>/privacy|other.test/.test(r.link)));
+ assert.deepEqual(M.destinationChoices(state,{...c,nativeProductId:12},site,home),[]);
+ assert.deepEqual(M.destinationChoices(state,{...c,businessBrand:'Different café'},site,home),[]);
+ assert.deepEqual(M.destinationChoices(state,c,{...site,home:'https://other.test/'},home),[]);
+}
+console.log('Destination picker prioritises campaign-relevant pages, supports plain links, protects product and business scope');
