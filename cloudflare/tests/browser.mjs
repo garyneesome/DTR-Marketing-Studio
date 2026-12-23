@@ -205,6 +205,15 @@ try{
  assert.equal(app.mailCalls.length,2);
  assert.equal(app.mailCalls[1].payload.to[0],'queue-fixture@example.test');
  assert.equal(app.mailCalls[1].payload.headers['List-Unsubscribe-Post'],'List-Unsubscribe=One-Click');
+ await page.locator('[data-action="home"]').click();
+ await page.locator('[data-action="delivery"]').click();
+ await page.getByRole('button',{name:'Copy signup link'}).waitFor();
+ const publicSignup=await page.getByLabel('Share this signup link',{exact:true}).inputValue();
+ const publicForm=await app.worker.fetch(new Request(publicSignup),app.env);
+ assert.equal(publicForm.status,200);
+ assert.match(await publicForm.text(),/Plants/);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+
 
 
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);

@@ -14,7 +14,7 @@ async function review(env,uid,scope,id){
  const draft=await draftFor(env,uid,scope.key,id),conn=await connection(env,uid,scope.key);
  if(!draft)return null;
  const body=JSON.parse(draft.body),interest=body.interest||'';
- const audience=await env.DB.prepare("SELECT COUNT(*) count FROM mail_subscriber_topic_list s WHERE user_id=? AND scope=? AND status='active' AND (CASE WHEN COALESCE(json_array_length(json_extract(?,'$.sections')),0)>0 THEN EXISTS(SELECT 1 FROM json_each(?,'$.sections') x JOIN json_each(s.effective_topics) t ON t.value=json_extract(x.value,'$.interest')) ELSE ?='' OR EXISTS(SELECT 1 FROM json_each(s.effective_topics) t WHERE t.value=?) END) AND NOT EXISTS(SELECT 1 FROM mail_suppressions m WHERE m.user_id=s.user_id AND m.scope=s.scope AND m.email=s.email)").bind(uid,scope.key,draft.body,draft.body,interest,interest).first();
+ const audience=await env.DB.prepare("SELECT COUNT(*) count FROM mail_subscriber_topic_list s WHERE user_id=? AND scope=? AND status='active' AND (CASE WHEN COALESCE(json_array_length(json_extract(?,'$.sections')),0)>0 THEN EXISTS(SELECT 1 FROM json_each(?,'$.sections') x JOIN json_each(s.effective_topics) t ON t.value=json_extract(x.value,'$.interest')) ELSE (?='' AND s.consent_source<>'Public signup confirmed by email (selected interests)') OR EXISTS(SELECT 1 FROM json_each(s.effective_topics) t WHERE t.value=?) END) AND NOT EXISTS(SELECT 1 FROM mail_suppressions m WHERE m.user_id=s.user_id AND m.scope=s.scope AND m.email=s.email)").bind(uid,scope.key,draft.body,draft.body,interest,interest).first();
  const version=await env.DB.prepare('SELECT revision FROM mail_audience_revision WHERE user_id=? AND scope=?').bind(uid,scope.key).first();
  const test=conn?await env.DB.prepare('SELECT state FROM mail_tests WHERE user_id=? AND scope=? AND draft_id=? AND draft_revision=? AND config_version=?').bind(uid,scope.key,id,draft.revision,conn.version).first():null;
  const existing=conn?await env.DB.prepare('SELECT id,state FROM mail_campaigns WHERE user_id=? AND scope=? AND draft_id=? AND draft_revision=? AND config_version=?').bind(uid,scope.key,id,draft.revision,conn.version).first():null;
@@ -71,11 +71,11 @@ const pause=(env,id)=>env.DB.prepare("UPDATE mail_campaigns SET state='paused' W
 const setRecipient=(env,id,sub,status,providerId='',notBefore='')=>env.DB.prepare("UPDATE mail_recipients SET status=?,provider_id=?,not_before=? WHERE campaign_id=? AND subscriber_id=? AND status='sending'").bind(status,providerId,notBefore,id,sub).run();
 const finish=(env,id)=>env.DB.prepare("UPDATE mail_campaigns SET state='complete' WHERE id=? AND state='queued' AND NOT EXISTS(SELECT 1 FROM mail_recipients WHERE campaign_id=? AND status IN ('pending','sending'))").bind(id,id).run();
 async function liveConsent(env,c,r){
- const s=await env.DB.prepare("SELECT email,status,consent_at,effective_topics FROM mail_subscriber_topic_list WHERE user_id=? AND scope=? AND id=?").bind(c.user_id,c.scope,r.subscriber_id).first();
+ const s=await env.DB.prepare("SELECT email,status,consent_at,effective_topics,consent_source FROM mail_subscriber_topic_list WHERE user_id=? AND scope=? AND id=?").bind(c.user_id,c.scope,r.subscriber_id).first();
  if(s?.status!=='active'||s.email!==r.email||s.consent_at!==r.consent_at||await env.DB.prepare('SELECT email FROM mail_suppressions WHERE user_id=? AND scope=? AND email=?').bind(c.user_id,c.scope,r.email).first())return null;
  const body=JSON.parse(c.body),topics=matchingTopics(r.topics_json,s.effective_topics);
  if(body.sections?.length)return selectedSections(body,topics).length?topics:null;
- return !c.interest||topicList(s.effective_topics).includes(c.interest)?[]:null;
+ return (!c.interest&&s.consent_source!=='Public signup confirmed by email (selected interests)')||topics.includes(c.interest)?[]:null;
 }
 export async function runMailQueue(env,fetcher){
  if(!queueEnabled(env))return;

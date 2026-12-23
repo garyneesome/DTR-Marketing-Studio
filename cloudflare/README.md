@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.26.0
+# DTR Marketing Studio — Cloudflare preview 0.27.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -254,8 +254,8 @@ not included in personalised emails, avoiding leakage of unrelated offers.
 The private inbox test includes all sections. Record multiple topics only when
 you have evidence of consent to those exact topics; the subscriber can remove
 recorded topics using the private unsubscribe/preferences link. Removing all
-topics unsubscribes them. Public signup currently does not collect topics;
-generic or ambiguous legacy consent is not matched to personalised sections.
+topics unsubscribes them. Public signup collects business-specific topics once enabled or refreshed. New subscribers must select at least one topic, consent, and confirm the exact selection by email. Public topic-only consent is excluded from unclassified general newsletters; legacy consent is unchanged. The saved signup link can be copied into an Elementor Button widget or any website footer. Existing broad-consent forms remain unchanged until refreshed.
+Generic or ambiguous legacy consent is not matched to personalised sections.
 
 Audience review matches at least one section, deduplicates recipients and snapshots
 their topics atomically with queue approval. Just before dispatch, only sections

@@ -226,15 +226,38 @@ test('private Resend test, double opt-in and one-click unsubscribe are scoped an
  assert.equal((await send('mail_signup_toggle',{mode:'on',confirm:'yes'})).status,200);
  const status=(await(await send('mail_delivery_status')).json()).data;
  const link=new URL(status.signupLink).pathname;
- assert.equal((await pub(link)).status,200);
- assert.equal((await pub(link,{email:'new@example.test',consent:'yes','cf-turnstile-response':'bad'})).status,400);
+ const formPage=await pub(link);assert.equal(formPage.status,200);
+ assert.match(await formPage.text(),/Coffee and cake/);
+ assert.ok(status.signupTopics.includes('Coffee and cake'));
+ const signupData=(topics,challenge='fixture-turnstile-token')=>[['email','new@example.test'],['consent','yes'],['cf-turnstile-response',challenge],...topics.map(t=>['topic',t])];
+ assert.equal((await pub(link,signupData([]))).status,400);
+ assert.equal((await pub(link,signupData(['Hair colour']))).status,400);
+ assert.equal((await pub(link,signupData(['Coffee and cake'],'bad'))).status,400);
  assert.equal(h.mailCalls.length,1);
- assert.equal((await pub(link,{email:'new@example.test',consent:'yes','cf-turnstile-response':'fixture-turnstile-token'})).status,200);
+ assert.equal((await pub(link,signupData(['Coffee and cake','Breakfast and brunch']))).status,200);
  assert.equal(h.mailCalls.length,2);assert.equal(h.sqlite.prepare('SELECT COUNT(*) count FROM mail_subscribers').get().count,0);
  const confirmPath=new URL(h.mailCalls[1].payload.text.match(/https:\/\/[^\s]+/)[0]).pathname;
- assert.equal((await pub(confirmPath)).status,200);assert.equal(h.sqlite.prepare('SELECT COUNT(*) count FROM mail_subscribers').get().count,0);
+ // Public signup uses the original connection, not the owner's currently
+ // open workspace; switching to a salon must not change the cafe's form.
+ const savedWorkspace=h.sqlite.prepare('SELECT body FROM workspaces WHERE user_id=?').get(sa.user);
+ const otherState={...JSON.parse(savedWorkspace.body),brand:'Fixture Salon',businessProfile:{id:'hair',label:'Hair & beauty'}};
+ h.sqlite.prepare('UPDATE workspaces SET body=? WHERE user_id=?').run(JSON.stringify(otherState),sa.user);
+ const whileSwitched=await(await pub(link)).text();assert.match(whileSwitched,/Coffee and cake/);assert.doesNotMatch(whileSwitched,/Hair colour/);
+
+ const confirmationPage=await pub(confirmPath);assert.equal(confirmationPage.status,200);
+ assert.match(await confirmationPage.text(),/Breakfast and brunch/);
+ assert.match(h.mailCalls[1].payload.text,/Coffee and cake/);
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) count FROM mail_subscribers').get().count,0);
  assert.equal((await pub(confirmPath,{confirm:'yes'})).status,200);
  const sub=h.sqlite.prepare('SELECT * FROM mail_subscribers').get();assert.equal(sub.status,'active');assert.equal(sub.email,'new@example.test');
+ assert.deepEqual(JSON.parse(sub.topics_json),['Coffee and cake','Breakfast and brunch']);
+ assert.equal(sub.consent_source,'Public signup confirmed by email (selected interests)');
+ h.sqlite.prepare('UPDATE workspaces SET body=? WHERE user_id=?').run(savedWorkspace.body,sa.user);
+ // Topic-specific consent cannot be used for unclassified general newsletters.
+ h.env.STUDIO_ENABLE_NEWSLETTERS='yes';
+ const generalReview=await(await send('mail_queue_review',{id:d.id})).json();assert.equal(generalReview.data.count,0);
+ const targeted=(await(await send('mail_save_draft',{subject:'Cake news',body:'New cake selection.',interest:'Coffee and cake'})).json()).data.draft;
+ const targetedReview=await(await send('mail_queue_review',{id:targeted.id})).json();assert.equal(targetedReview.data.count,1);
  assert.equal((await pub(confirmPath,{confirm:'yes'})).status,404);
  assert.equal((await post(b,'mail_unsubscribe_link',{nonce:sb.nonce,scope:scoped,id:sub.id})).status,409);
  const unplug=(await(await send('mail_unsubscribe_link',{id:sub.id})).json()).data.link,unpath=new URL(unplug).pathname;
