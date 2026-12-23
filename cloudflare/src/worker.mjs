@@ -11,8 +11,8 @@ import { publishingAction,publishingReady,collectScheduledMetrics } from './publ
 import { aiStatus,aiPreference,aiGenerate } from './ai.mjs';
 import {weeklyStatus,weeklyUpdate,runDexWeekly} from './dex-weekly.mjs';
 import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs';
-import {wooAction,wooConfig,wooShell} from './woo.mjs';
-export const VERSION='cloud-0.16.0';
+import {wooAction,wooConfig,wooShell,wooWeekly} from './woo.mjs';
+export const VERSION='cloud-0.17.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -96,6 +96,7 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFe
  if(typeof action==='string'&&action.startsWith('mail_')){const r=await mailAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('woo_')){const r=await wooAction(env,uid,data,wooFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  switch(action){
+ case 'dtrms_cloud_woo_weekly':{const r=await wooWeekly(env,uid,data,wooFetch,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  case 'dtrms_cloud_website_collection':case 'dtrms_cloud_product_check':case 'dtrms_business_website_ideas':case 'dtrms_business_destination_check':{const r=await websiteAction(env,uid,data,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  case 'dtrms_av_begin':case 'dtrms_av_put':case 'dtrms_av_finish':case 'dtrms_av_info':case 'dtrms_av_read':case 'dtrms_av_cleanup':{
   const result=await avAction(env,uid,action,data);return result.status?fail(result.message,result.status):ok(result.data);

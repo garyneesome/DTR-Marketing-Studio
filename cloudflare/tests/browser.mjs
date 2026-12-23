@@ -366,6 +366,22 @@ try{
  await page.getByRole('heading',{name:'102.00',exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.ok(app.wooCalls.every(c=>c.authorized&&c.method==='GET'&&!/\/orders|\/customers|consumer_key|consumer_secret/.test(c.url)));
+
+ // The same saved shop connection feeds Dex’s weekly review. Top sellers
+ // remain private unless the current public product is independently verified.
+ await page.getByRole('link',{name:'Back to Studio',exact:true}).click();
+ await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'More'}).click();
+ await page.locator('[data-action="nav:weekly"]').click();
+ await page.locator('[data-action="weekly-results-hub"]').click();
+ await page.getByRole('heading',{name:'WooCommerce shop performance',exact:true}).waitFor();
+ const featured=page.locator('.ms-weekly-source .ms-campaign-row').filter({hasText:'Fixture product page 6'});
+ await featured.getByRole('button',{name:'Plan a promotion'}).waitFor();
+ assert.equal(await page.locator('.ms-weekly-source .ms-campaign-row').filter({hasText:'Hidden variable item'}).getByRole('button',{name:'Plan a promotion'}).count(),0);
+ assert.equal(await page.locator('.ms-weekly-source .ms-campaign-row').filter({hasText:'Fixture product page 1'}).getByRole('button',{name:'Plan a promotion'}).count(),0);
+ await featured.getByRole('button',{name:'Plan a promotion'}).click();
+ await page.getByRole('heading',{name:'Prepare my campaign'}).waitFor();
+ assert.equal(await page.locator('#ms-marketing-campaign [name=name]').inputValue(),'Fixture product page 6');
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  const second=await browser.newContext({extraHTTPHeaders:{'cf-access-jwt-assertion':await token('another-owner')}});
  const other=await second.newPage();await other.goto(app.origin);await other.getByRole('heading',{name:'Choose your business'}).waitFor();assert.equal(await other.evaluate(()=>window.DTRMS.state.campaigns.length),0);
  assert.deepEqual(errors,[]);

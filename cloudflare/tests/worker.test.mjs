@@ -566,3 +566,28 @@ test('private WooCommerce keys are encrypted and scoped; catalogue, variations a
  assert.ok(h.wooCalls.every(c=>c.method==='GET'&&c.redirect==='error'&&!/consumer_key|consumer_secret|\/orders|\/customers/.test(c.url)));
  h.sqlite.close();
 });
+
+test('Dex compares equal WooCommerce periods and only recommends top sellers with verified public availability',async()=>{
+ const {mailScope}=await import('../src/mail.mjs'),h=await harness(),a=await token('woo-week-owner'),b=await token('woo-week-other');
+ h.env.STUDIO_PUBLIC_WEBSITE_HOSTS='cafe.example.test';h.env.STUDIO_ENABLE_PRIVATE_WOO='yes';
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const state={revision:0,brand:'Weekly Cafe',sourceWebsite:'https://cafe.example.test/',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[{id:'existing',name:'Existing product',businessType:'Coffee shop',businessBrand:'Weekly Cafe',link:'https://cafe.example.test/product/fixture-1/',drafts:[]}]};
+ for(const [jwt,session] of [[a,sa],[b,sb]])assert.equal((await post(jwt,'dtrms_save',{nonce:session.nonce,state:JSON.stringify(state)})).status,200);
+ const scope=(await mailScope(sa.user,state)).key,send=(action,data={})=>post(a,action,{nonce:sa.nonce,...data});
+ const weekly=revision=>send('dtrms_cloud_woo_weekly',{revision:String(revision)});
+ assert.equal((await(await weekly(1)).json()).data.connected,false);assert.equal(h.wooCalls.length,0);
+ assert.equal((await send('woo_connect',{scope,key:'ck_'+'a'.repeat(40),secret:'cs_'+'b'.repeat(40),confirm:'yes',version:'0',workspaceRevision:'1'})).status,200);
+ const before=h.sqlite.prepare('SELECT body FROM workspaces WHERE user_id=?').get(sa.user).body;
+ let r=(await(await weekly(1)).json()).data;assert.equal(r.connected,true);assert.equal(r.current.orders,3);assert.equal(r.previous.orders,2);assert.equal(r.current.currency,undefined);assert.equal(r.currency,null);
+ assert.equal((Date.parse(r.to)-Date.parse(r.from))/86400000,6);assert.equal((Date.parse(r.from)-Date.parse(r.previousTo))/86400000,1);
+ assert.deepEqual(r.top.map(t=>t.id),[6,12,1]);assert.equal(r.top[0].idea.publicProductId,6);assert.equal(r.top[1].idea,null);assert.equal(r.top[2].idea,null);assert.match(r.top[2].reason,/Already has a campaign/);assert.doesNotMatch(JSON.stringify(r),/customer_email|private@example/);
+ assert.equal(h.websiteCalls.filter(c=>c.url.includes('slug=fixture-6')).length,1);assert.equal(h.websiteCalls.filter(c=>c.url.includes('slug=fixture-1')).length,0);
+ h.behavior.wooPreviousMissing=true;r=(await(await weekly(1)).json()).data;assert.equal(r.current.orders,3);assert.equal(r.previous,null);assert.match(r.advice,/could not be verified/);
+ h.behavior.wooPreviousMissing=false;h.behavior.shopOutOfStock=true;r=(await(await weekly(1)).json()).data;assert.equal(r.top[0].idea,null);
+ assert.equal((await weekly(0)).status,409);
+ assert.equal((await(await post(b,'dtrms_cloud_woo_weekly',{nonce:sb.nonce,revision:'1'})).json()).data.connected,false);
+ assert.equal(h.sqlite.prepare('SELECT body FROM workspaces WHERE user_id=?').get(sa.user).body,before);
+ assert.equal(h.bufferCalls.length,0);assert.equal(h.mailCalls.length,0);assert.ok(h.wooCalls.every(c=>c.method==='GET'&&!/\/orders|\/customers/.test(c.url)));
+ h.sqlite.close();
+});

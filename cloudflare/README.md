@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.16.0
+# DTR Marketing Studio — Cloudflare preview 0.17.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -194,3 +194,7 @@ Dex reads visible simple products using the public WooCommerce Store API filters
 ## Optional private WooCommerce shop connection
 
 Enable STUDIO_ENABLE_PRIVATE_WOO=yes only on a trusted installation with STUDIO_CREDENTIAL_KEY and an exact administrator-allowlisted business domain. In WooCommerce Settings → Advanced → REST API generate a **Read** key for a suitable account. In Studio More → WooCommerce shop intelligence enter the consumer key and secret; a bounded product read verifies access before AES-GCM encrypted storage (owner, business, and exact origin bound). A read probe cannot establish that the key cannot write; use only Read permissions. No credentials are returned, sent in URLs or followed to redirects. Only GET for published products, published options, and aggregate sales reports is implemented; no orders/customers/payment endpoints, no private product data in generated public promotions. Visibility filters apply to the current page, with name search and pagination across published products. Product prices and sales are shop currency, not attributed campaign revenue. The feature is off by default. See https://developer.woocommerce.com/docs/apis/rest-api/authentication/ and https://woocommerce.github.io/woocommerce-rest-api-docs/.
+
+## Dex weekly shop performance
+
+Weekly review → View weekly results now includes the current and previous seven complete UTC-calendar date ranges requested from the connected WooCommerce shop. Separate whole-store order, item, gross and net totals retain unknown values rather than treating missing reports as zero. Currency and store timezone are not returned by this report; figures are not attributed to any campaign. The top three reported purchasing products are reviewed privately. Dex offers a promotion only after the exact visible, in-stock simple product is independently verified by the public catalogue and has no current-business campaign. Rechecking on selection, draft save and automatic scheduling remains mandatory. No AI, customer records, writes or autonomous marketing actions are involved. Reports are requested only when opening/refreshing the weekly results, not by background automation.

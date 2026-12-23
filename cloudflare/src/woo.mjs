@@ -1,6 +1,6 @@
 import M from '../../assets/model.js';
 import {mailScope} from './mail.mjs';
-import {websiteHome} from './website.mjs';
+import {websiteHome,checkPublicProduct} from './website.mjs';
 import {credentialReady} from './buffer.mjs';
 const enc=new TextEncoder(),dec=new TextDecoder(),now=()=>new Date().toISOString();
 const error=(message,status=400)=>({message,status}),result=data=>({data});
@@ -16,13 +16,13 @@ const aad=(uid,scope,home)=>enc.encode(JSON.stringify(['studio-woo-v1',uid,scope
 async function seal(env,uid,scope,home,value){const iv=crypto.getRandomValues(new Uint8Array(12)),ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(uid,scope,home)},await cipher(env),enc.encode(value));return 'v1.'+b64(iv)+'.'+b64(new Uint8Array(ct));}
 async function open(env,row){const [v,iv,ct]=String(row.encrypted).split('.');if(v!=='v1'||!iv||!ct)throw Error('Invalid credential');return dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(iv),additionalData:aad(row.user_id,row.scope,row.home)},await cipher(env),unb64(ct)));}
 async function quota(env,uid){const p='private-woo',day=now().slice(0,10),r=await env.DB.prepare('INSERT INTO provider_daily_usage(user_id,provider,day,attempts) SELECT ?,?,?,1 WHERE (SELECT COALESCE(SUM(attempts),0) FROM provider_daily_usage WHERE provider=? AND day=?)<120 ON CONFLICT(user_id,provider,day) DO UPDATE SET attempts=attempts+1 WHERE attempts<30').bind(uid,p,day,p,day).run();return r.meta.changes===1;}
-const productFields='id,name,status,type,catalog_visibility,stock_status,purchasable,price,on_sale,variations';
+const productFields='id,name,status,type,catalog_visibility,stock_status,purchasable,price,on_sale,variations,permalink';
 const variationFields='id,status,stock_status,purchasable,price,on_sale,attributes';
 const reportFields='total_sales,net_sales,total_orders,total_items';
 async function read(env,uid,home,credentials,path,params,fetcher){
  // The only permitted paths are bounded read operations. Never return raw
  // REST bodies or errors, use query-string credentials or follow redirects.
- if(!/^(?:products(?:\/[1-9]\d{0,14}(?:\/variations)?)?|reports\/sales)$/.test(path))return error('Unsupported shop operation.');
+ if(!/^(?:products(?:\/[1-9]\d{0,14}(?:\/variations)?)?|reports\/(?:sales|top_sellers))$/.test(path))return error('Unsupported shop operation.');
  if(!await quota(env,uid))return error('Daily private shop read limit reached. Try tomorrow.',429);
  const u=new URL('wp-json/wc/v3/'+path,home);for(const [k,v] of Object.entries(params))u.searchParams.set(k,String(v));
  let r;try{r=await fetcher(u.href,{method:'GET',redirect:'error',credentials:'omit',cache:'no-store',headers:{Accept:'application/json',Authorization:'Basic '+btoa(credentials)},signal:AbortSignal.timeout(10000)});}catch{return error('The shop could not be reached securely.',502);}
@@ -50,6 +50,43 @@ export async function wooConfig(env,uid,state,identity){
 }
 function status(env,c,row){return {available:!!c.home&&ready(env),home:c.home||'',connected:!!(row?.encrypted&&row.home===c.home&&ready(env)),saved:!!row?.encrypted,verifiedAt:row?.home===c.home?row.verified_at:'',version:row?.version||0,workspaceRevision:c.stored?.revision??0};}
 async function stillCurrent(env,uid,c,row){const s=await context(env,uid),fresh=s.scope&&await conn(env,uid,s.scope.key);return s.scope?.key===c.scope.key&&s.home===c.home&&fresh?.version===row.version&&fresh?.encrypted===row.encrypted;}
+function aggregate(r,from,to){
+ const v=Array.isArray(r?.data?.body)&&r.data.body.length===1?r.data.body[0]:null;
+ if(!v||money(v.total_sales)===null||money(v.net_sales)===null||count(v.total_orders)===null||count(v.total_items)===null)return null;
+ return {from,to,gross:money(v.total_sales),net:money(v.net_sales),orders:count(v.total_orders),items:count(v.total_items)};
+}
+export async function wooWeekly(env,uid,data,fetcher,websiteFetch){
+ const c=await context(env,uid),scope=c.scope?.key;
+ if(!scope||data.get('revision')!==String(c.stored?.revision??0))return error('Workspace changed. Reload the weekly review.',409);
+ const row=await conn(env,uid,scope),meta=status(env,c,row);
+ if(!meta.connected)return result({connected:false,available:meta.available,current:null,previous:null,top:[]});
+ let credentials;try{credentials=await open(env,row);}catch{return error('Stored shop connection could not be unlocked. Reconnect using the correct key.',503);}
+ const to=new Date(Date.now()-86400000).toISOString().slice(0,10),from=M.offsetDate(to,-6),previousTo=M.offsetDate(from,-1),previousFrom=M.offsetDate(previousTo,-6);
+ const [currentRead,previousRead,topRead]=await Promise.all([
+  read(env,uid,c.home,credentials,'reports/sales',{date_min:from,date_max:to,_fields:reportFields},fetcher),
+  read(env,uid,c.home,credentials,'reports/sales',{date_min:previousFrom,date_max:previousTo,_fields:reportFields},fetcher),
+  read(env,uid,c.home,credentials,'reports/top_sellers',{date_min:from,date_max:to,_fields:'title,product_id,quantity'},fetcher)
+ ]);
+ const current=aggregate(currentRead,from,to),previous=aggregate(previousRead,previousFrom,previousTo),top=[],seen=new Set();
+ const rows=Array.isArray(topRead?.data?.body)?topRead.data.body.filter(v=>positive(v?.product_id)&&positive(v?.quantity)&&M.websiteText(v.title,120)).sort((a,b)=>b.quantity-a.quantity).filter(v=>!seen.has(v.product_id)&&seen.add(v.product_id)).slice(0,3):[];
+ const key=v=>String(v||'').replace(/\/$/,'');
+ for(const seller of rows){
+  const item={id:seller.product_id,name:M.websiteText(seller.title,120),quantity:seller.quantity,idea:null,reason:'Current public availability could not be verified.'};
+  const p=await read(env,uid,c.home,credentials,'products/'+seller.product_id,{_fields:productFields},fetcher),v=p?.data?.body,info=product(v);
+  if(info&&info.id===seller.product_id){
+   if(info.visibility!=='visible'||info.type!=='simple'||info.stock!=='instock'||info.purchasable!==true)item.reason='Not a currently verified visible, in-stock simple product. Review the shop first.';
+   else if(M.businessCampaignGroups(c.state).active.some(x=>key(x.link)===key(v.permalink)))item.reason='Already has a campaign in this business. Review its existing results before repeating.';
+   else{
+    const verified=await checkPublicProduct(env,uid,c.state,{id:seller.product_id,link:str(v.permalink,1000)},websiteFetch);
+    if(!verified.status){item.idea=verified.data.product;item.reason='Recent purchases and current public availability verified. Consider a fresh promotion using confirmed details.';}
+   }
+  }
+  top.push(item);
+ }
+ if(!await stillCurrent(env,uid,c,row)||(await context(env,uid)).stored?.revision!==c.stored.revision)return error('Shop connection or workspace changed. Reopen the report.',409);
+ const advice=!current||!previous?'Some totals could not be verified. Check the shop report before comparing results.':current.orders>previous.orders?'The shop reported more orders than the previous seven dates. Review which actual products customers purchased and test one useful follow-up.':current.orders<previous.orders?'The shop reported fewer orders than the previous seven dates. Check product availability and customer destinations, then try one measured improvement.':'The shop reported the same order count as the previous seven dates. Try one measurable change and compare the next period.';
+ return result({connected:true,available:true,current,previous,top,topAvailable:Array.isArray(topRead?.data?.body),from,to,previousFrom,previousTo,checkedAt:now(),currency:null,advice});
+}
 export async function wooAction(env,uid,data,fetcher){
  const c=await context(env,uid),scope=c.scope?.key,action=data.get('action');
  if(!scope||data.get('scope')!==scope)return error('Your business workspace changed. Reopen Shop intelligence.',409);
