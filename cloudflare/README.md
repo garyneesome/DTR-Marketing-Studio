@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.49.0
+# DTR Marketing Studio — Cloudflare preview 0.50.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -357,3 +357,6 @@ From the first wizard brand/website screen choose Find my website branding. It c
 
 ### Pexels footage
 In the video designer choose Find free stock footage, select a theme and search using the verified optional Pexels free-plan connection. Original source and creator are shown. Choose a recent clip after checking rights; Studio rechecks the exact video and downloads only a bounded supported Pexels-hosted MP4 to the signed-in browser. A shared photo/video allowance limits calls; unsupported variants fall back to manual original-site download. The existing browser decoder and footage limits verify the clip before it becomes draft media; it is stored privately only on save, and never published automatically. See [Pexels API](https://www.pexels.com/api/documentation/) and [licence](https://www.pexels.com/license/).
+
+### Optional artwork engines
+Workers AI FLUX.1 Schnell remains the default. With STUDIO_ENABLE_FLUX2_ARTWORK=yes and existing native artwork opt-in, choose FLUX.2 Klein 4B in the artwork engine selector; prompt-only multipart requests use bounded dimensions. Cloudflare free daily allocation is shared across services; paid-plan overage may apply. Pollinations is separately disabled by default. To test, configure STUDIO_ENABLE_POLLINATIONS_IMAGE=yes, STUDIO_POLLINATIONS_QUEST_CONFIRMED=yes and a dedicated STUDIO_POLLINATIONS_KEY restricted to Quest-only/no paid balance or top-ups. Studio checks the official zero-price catalog for exact FLUX.1 Schnell without surcharges before each generation; if not listed, it stops. Never automatically switch engines or retry uncertainty. All engines share two attempts per owner and four per installation daily. Provider limits, credit availability and real API responses must be tested before production. See [Cloudflare Klein](https://developers.cloudflare.com/workers-ai/models/flux-2-klein-4b/), [Cloudflare pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) and [Pollinations model catalog](https://github.com/pollinations/pollinations/blob/main/gen.pollinations.ai/src/docs/models.md).

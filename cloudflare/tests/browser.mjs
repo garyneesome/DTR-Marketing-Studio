@@ -502,7 +502,7 @@ try{
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  // Optional image generation requires its own opt-in. Use a valid browser-created
  // fixture image and the actual mobile design editor, never a live AI account.
- app.env.STUDIO_ENABLE_WORKERS_AI_ARTWORK='yes';
+ app.env.STUDIO_ENABLE_WORKERS_AI_ARTWORK='yes';app.env.STUDIO_ENABLE_FLUX2_ARTWORK='yes';
  Object.assign(app.env,{STUDIO_ENABLE_TAVILY:'yes',STUDIO_TAVILY_FREE_CONFIRMED:'yes',STUDIO_TAVILY_KEY:'fixture-tavily-key',STUDIO_ENABLE_PEXELS:'yes',STUDIO_PEXELS_FREE_CONFIRMED:'yes',STUDIO_PEXELS_KEY:'fixture-pexels-key'});
  await page.route('https://images.pexels.com/**',route=>route.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aQ2UAAAAASUVORK5CYII=','base64')}));
 
@@ -547,12 +547,13 @@ try{
  const videoTransport=await page.evaluate(async()=>{const session=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action:'dtrms_session'})});const {data}=await session.json();const r=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action:'dtrms_stock_video_import',id:'456',confirm:'yes',maxBytes:'1000000',nonce:data.nonce})});const bytes=new Uint8Array(await r.arrayBuffer());return {status:r.status,type:r.headers.get('content-type'),magic:String.fromCharCode(...bytes.slice(4,8))};});
  assert.deepEqual(videoTransport,{status:200,type:'video/mp4',magic:'ftyp'});assert.equal(app.r2.size,r2BeforeStock);
  const storedBeforeArtwork=app.r2.size;
+ await page.locator('#ms-art-form select[data-image-engine]').selectOption('klein');
  await page.getByRole('button',{name:'Generate AI background'}).click();
  await page.getByRole('heading',{name:'Your AI artwork is ready'}).waitFor();
  await page.locator('[data-ai-done]').click();
- assert.equal(imageCalls.length,1);assert.equal(imageCalls[0].model,'@cf/black-forest-labs/flux-1-schnell');
+ assert.equal(imageCalls.length,1);assert.equal(imageCalls[0].model,'@cf/black-forest-labs/flux-2-klein-4b');
  assert.equal(app.r2.size,storedBeforeArtwork);
- await page.getByText('Generated with Cloudflare · FLUX.1 Schnell',{exact:true}).waitFor();
+ await page.getByText('Generated with Cloudflare · FLUX.2 Klein 4B',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Save design settings'}).click();
  await page.getByText('Design and artwork saved to your campaign.',{exact:true}).waitFor();
  const artworkSaved=JSON.parse(app.sqlite.prepare('SELECT body FROM workspaces').get().body).campaigns.find(c=>c.id===campaignId).artworks.at(-1);

@@ -1544,3 +1544,28 @@ test('Pexels footage is explicit, business scoped, bounded and transferred only 
  assert.equal((await send('dtrms_stock_video_import',choice)).status,409);
  h.sqlite.close();
 });
+
+test('FLUX.2 multipart and Pollinations free catalog gate share attempt limits without fallback',async()=>{
+ const h=await harness(),a=await token('engine-owner'),b=await token('engine-other'),calls=[];
+ h.env.STUDIO_ENABLE_WORKERS_AI_ARTWORK='yes';h.env.AI={async run(model,input){calls.push(model);if(model.includes('klein')){const form=await new Response(input.multipart.body,{headers:{'content-type':input.multipart.contentType}}).formData();assert.equal(form.get('width'),'576');assert.equal(form.get('height'),'1024');assert.match(form.get('prompt'),/Garden background/);assert.equal(form.get('steps'),null);}return {image:png.split(',')[1]};}};
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const send=(jwt,s,action,fields={})=>post(jwt,action,{nonce:s.nonce,...fields}),gen=(jwt,s,engine,job)=>send(jwt,s,'dtrms_artwork',{brief:'Garden background',format:'vertical',job,engine});
+ assert.equal((await send(a,sa,'cloud_artwork_preference',{enabled:'yes'})).status,200);
+ assert.equal((await gen(a,sa,'klein','a'.repeat(32))).status,501);
+ h.env.STUDIO_ENABLE_FLUX2_ARTWORK='yes';
+ const result=(await(await gen(a,sa,'klein','a'.repeat(32))).json()).data;assert.equal(result.model,'FLUX.2 Klein 4B');assert.deepEqual(calls,['@cf/black-forest-labs/flux-2-klein-4b']);
+ Object.assign(h.env,{STUDIO_ENABLE_POLLINATIONS_IMAGE:'yes',STUDIO_POLLINATIONS_KEY:'sk_fixture_quest_key_123'});
+ assert.equal((await send(a,sa,'cloud_artwork_preference',{provider:'pollinations',enabled:'yes',confirm:'yes'})).status,503);
+ h.env.STUDIO_POLLINATIONS_QUEST_CONFIRMED='yes';
+ assert.equal((await send(a,sa,'cloud_artwork_preference',{provider:'pollinations',enabled:'yes',confirm:'yes'})).status,200);
+ h.sqlite.prepare('UPDATE ai_artwork_attempts SET at=0').run();
+ const ext=(await(await gen(a,sa,'pollinations','b'.repeat(32))).json()).data;assert.equal(ext.provider,'Pollinations');assert.equal(ext.model,'FLUX.1 Schnell');assert.equal(h.aiCalls.length,2);
+ assert.ok(h.aiCalls[0].query.includes('free=true'));assert.doesNotMatch(JSON.stringify(h.aiCalls),/sk_fixture/);
+ assert.equal((await gen(a,sa,'schnell','c'.repeat(32))).status,429);
+ assert.equal((await send(b,sb,'cloud_artwork_preference',{provider:'pollinations',enabled:'yes',confirm:'yes'})).status,200);
+ h.behavior.pollNotFree=true;assert.equal((await gen(b,sb,'pollinations','d'.repeat(32))).status,409);assert.equal(h.aiCalls.length,3);assert.equal(calls.length,1);
+ h.behavior.pollNotFree=false;h.sqlite.prepare('UPDATE ai_artwork_attempts SET at=0').run();
+ assert.equal((await gen(b,sb,'pollinations','e'.repeat(32))).status,200);
+ assert.equal(h.r2.size,0);assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM ai_artwork_attempts').get().n,4);h.sqlite.close();
+});

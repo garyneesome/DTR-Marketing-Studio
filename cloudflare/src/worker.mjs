@@ -25,7 +25,7 @@ import {websiteAction,websiteHosts,websiteHome,websiteImage,websiteBrandAction} 
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
 import {pilotSafe,pilotHost} from './pilot.mjs';
 import {pilotReadiness,pilotReadinessPage} from './pilot-readiness.mjs';
-export const VERSION='cloud-0.49.0';
+export const VERSION='cloud-0.50.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -33,7 +33,7 @@ const fail=(message,status=400)=>json(false,{message},status);
 const enc=new TextEncoder();
 const defaults=()=>({revision:0,campaigns:[],welcome:false,brand:'My business'});
 const unavailable=()=>({configured:false,ready:false,reason:'not_enabled'});
-const providers=async(env,uid)=>({...Object.fromEntries(['pollinations_image'].map(k=>[k,unavailable()])),tavily:await discoveryStatus(env,uid,'tavily'),pexels:await discoveryStatus(env,uid,'pexels'),gemini:await aiStatus(env,uid,'gemini'),groq:await aiStatus(env,uid,'groq'),cloudflare:await aiStatus(env,uid),cloudflare_image:await artworkStatus(env,uid)});
+const providers=async(env,uid)=>({pollinations_image:await artworkStatus(env,uid,'pollinations'),tavily:await discoveryStatus(env,uid,'tavily'),pexels:await discoveryStatus(env,uid,'pexels'),gemini:await aiStatus(env,uid,'gemini'),groq:await aiStatus(env,uid,'groq'),cloudflare:await aiStatus(env,uid),cloudflare_image:await artworkStatus(env,uid)});
 const htmlEscape=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeJSON=x=>JSON.stringify(x).replace(/[<>&\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
 const isObj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -173,7 +173,7 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFe
  }
  case 'dtrms_ai':{const r=await aiGenerate(env,uid,data.get('context'),aiFetch);return r.status?fail(r.message,r.status):ok({...r.data,providers:await providers(env,uid)});}
  case 'cloud_ai_preference':{const r=await aiPreference(env,uid,data);return r.status?fail(r.message,r.status):ok({providers:await providers(env,uid)});}
- case 'dtrms_artwork':{const r=await artworkGenerate(env,uid,data);return r.status?fail(r.message,r.status):ok({...r.data,providers:await providers(env,uid)});}
+ case 'dtrms_artwork':{const r=await artworkGenerate(env,uid,data,aiFetch);return r.status?fail(r.message,r.status):ok({...r.data,providers:await providers(env,uid)});}
  case 'cloud_artwork_preference':{const r=await artworkPreference(env,uid,data);return r.status?fail(r.message,r.status):ok({providers:await providers(env,uid)});}
  case 'dtrms_provider_status':return ok({providers:await providers(env,uid)});
  case 'dtrms_launch_status':return ok(await mailStatus(env,uid,await workspace(env,uid)));
