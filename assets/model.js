@@ -8,7 +8,7 @@ const types=['Music release','Radio show','Merchandise','Education course','Ment
 const businessPresets=[
  {id:'dtr',title:'Dark Trooper Recordings',sub:'Label, DJ releases, radio & education',icon:'dtr',accent:'#137855',background:'#e8f4ec',ink:'#16352e',splash:'#10392e',theme:'Jungle green',tone:'Energetic / underground',video:'Liquid Chrome',website:'https://darktrooperrecordings.co.uk/',types:['Music release','Radio show','Merchandise','Education course','Mentoring','Artist','Event','Other'],topics:['Drum & bass / jungle','Breakbeat','DJ mixing','Music production','Radio and broadcasting','Record label promotion','Music education','Mentoring'],audiences:['UK underground drum & bass and jungle fans','DJs and selectors','Radio and mix show listeners','Beginner DJs','Music course learners','Existing label followers','Merchandise customers'],goals:['Increase music streams','Increase radio show listeners','Increase course enrolments','Generate mentoring enquiries','Sell merchandise','Grow the mailing list'],cta:['Listen now','Listen to the show','Pre-save now','Explore the course','Book a session','Shop now']},
 
- {id:'music',title:'Recording studio',sub:'Artists, labels & music production',icon:'music',accent:'#137855',background:'#edf5ee',ink:'#16352e',splash:'#10392e',theme:'Jungle green',tone:'Energetic / underground',video:'Liquid Chrome',types:['Music release','Radio show','Merchandise','Education course','Mentoring','Artist','Event','Other'],topics:['Music production','Recording sessions','DJ mixing','Independent releases','Mixing and mastering','Vocal recording','Studio equipment','Artist development'],audiences:['Music fans','Artists and producers','Local musicians'],goals:['Increase music streams','Generate studio enquiries','Grow the mailing list'],cta:['Listen now','Book a session','Explore the course']},
+ {id:'music',title:'Recording studio',sub:'Artists, labels & music production',icon:'music',accent:'#137855',background:'#edf5ee',ink:'#16352e',splash:'#10392e',theme:'Jungle green',tone:'Energetic / underground',video:'Liquid Chrome',types:['Recording session','Studio hire','Mixing & mastering','Production workshop','Music release','Radio show','Merchandise','Education course','Mentoring','Artist','Event','Other'],topics:['Recording sessions','Mixing and mastering','Music production','Vocal recording','Studio equipment','Artist development','DJ mixing','Independent releases'],audiences:['Local musicians','Artists and producers','Music fans'],goals:['Generate studio enquiries','Increase studio bookings','Increase music streams','Grow the mailing list'],cta:['Book a session','Enquire about studio hire','Request a mixing quote','Listen now','Explore the course']},
  {id:'hair',title:'Hair & beauty',sub:'Salons, barbers & beauticians',icon:'scissors',accent:'#a34f72',background:'#f9e9ef',ink:'#40263b',splash:'#532b43',theme:'Rose salon',tone:'Friendly',video:'Artwork pulse',types:['Salon service','Appointments','Special offer','New product','Before & after','Event','Other'],topics:['Hair colour','Haircuts and styling','Treatments','Salon appointments','Beauty services','Colour consultations','Bridal styling','Haircare products'],audiences:['Local clients','Existing clients','New clients','Occasion and bridal clients'],goals:['Increase appointment bookings','Fill quieter appointment slots','Promote a new service','Encourage repeat appointments'],cta:['Book an appointment','Message us to book','View our services']},
  {id:'coffee',title:'Coffee shop',sub:'Cafés, bakeries & tea rooms',icon:'coffee',accent:'#9a5b30',background:'#fbf1e1',ink:'#453024',splash:'#563720',theme:'Warm café',tone:'Friendly',video:'Artwork pulse',types:['Menu highlight','Seasonal special','New product','Special offer','Local event','Other'],topics:['Coffee and cake','Breakfast and brunch','Seasonal drinks','Fresh bakes','Local café','Loyalty offers','Takeaway drinks','Café events'],audiences:['Local residents','Regular customers','Visitors','People working nearby'],goals:['Increase café visits','Promote a seasonal menu','Encourage repeat visits','Grow the mailing list'],cta:['Pop in today','View our menu','Find us']},
  {id:'property',title:'Property & real estate',sub:'Estate agents, lettings & property',icon:'house',accent:'#356d9b',background:'#e9f2f8',ink:'#213c50',splash:'#15425e',theme:'Estate blue',tone:'Professional',video:'Release showcase',types:['Property listing','Open house','Lettings promotion','Valuation service','Market update','Other'],topics:['Residential property','Property viewings','Lettings','Home valuations','Local property market','New instructions','Property photography','Buyer and seller guidance'],audiences:['Local home buyers','Homeowners considering selling','Prospective tenants','Property investors'],goals:['Generate viewing enquiries','Book valuations','Increase property page visits','Generate qualified enquiries'],cta:['Arrange a viewing','View the property','Request a valuation']},
@@ -29,7 +29,8 @@ function campaignBusinessProfile(c){
  const known=businessPresets.find(p=>p.id===name||p.title===name);
  return businessProfile(known?{id:known.id}:{id:'custom',label:name});
 }
-function isBusinessCampaign(c){return !!c?.businessType&&!isMusicBusiness(campaignBusinessProfile(c));}
+const studioServiceTypes=['Recording session','Studio hire','Mixing & mastering','Production workshop'];
+function isBusinessCampaign(c){const profile=campaignBusinessProfile(c);return !!c?.businessType&&(!isMusicBusiness(profile)||profile.id==='music'&&studioServiceTypes.includes(c.type));}
 // A saved campaign keeps its business/brand. Match the current workspace for
 // recommendations, never for deleting records or hiding publishing receipts.
 function currentBusinessCampaign(state,c){
@@ -304,9 +305,9 @@ const businessStarterIdeas={
   ['Promote the next radio show','Radio show','Radio and broadcasting','Radio and mix show listeners','Increase radio show listeners','Confirm the show name, station, time and public listening link.'],
   ['Spotlight education or mentoring','Education course','Music education','Music course learners','Increase course enrolments','Choose one actual course or mentoring offer and describe what learners gain.']],
  music:[
-  ['Showcase a recording session','Music release','Recording sessions','Music fans','Increase music streams','Choose a real artist or release and confirm permission to share it.'],
-  ['Promote studio bookings','Other','Music production','Local musicians','Generate studio enquiries','Describe a real studio service and link to enquiries.'],
-  ['Share a useful production tip','Education course','DJ mixing','Artists and producers','Grow the mailing list','Use a genuine technique from your studio, not invented credentials.']],
+  ['Showcase a recording session','Recording session','Recording sessions','Local musicians','Generate studio enquiries','Choose a real approved session example and confirm permission to share it.'],
+  ['Promote studio bookings','Studio hire','Studio equipment','Local musicians','Increase studio bookings','Describe a real studio service, available dates if confirmed and the enquiry link.'],
+  ['Share a useful production tip','Production workshop','Music production','Artists and producers','Grow the mailing list','Use a genuine technique from your studio, not invented credentials.']],
  hair:[
   ['Fill appointment slots','Appointments','Salon appointments','Local clients','Fill quieter appointment slots','Confirm actual availability and a booking link.'],
   ['Showcase a signature service','Salon service','Hair colour','New clients','Increase appointment bookings','Choose one service, with an accurate description and client-approved photo.'],
@@ -511,7 +512,7 @@ function artworkLayoutForCampaign(c){
  if(!c?.businessType)return null;
  const profile=campaignBusinessProfile(c),list=businessArtworkLayouts(profile),type=String(c.type||'').toLowerCase();
  if(profile.id==='dtr'||profile.id==='music'&&/music release|radio|merchandise/i.test(type))return null;
- const matches={hair:[[/appointment|availability/,'Appointment invitation'],[/before|after/,'Client transformation']],coffee:[[/seasonal/,'Seasonal drinks'],[/local event/,'Café event']],property:[[/open house|viewing/,'Viewing invitation'],[/valuation/,'Valuation invitation'],[/market update/,'Property guidance']],retail:[[/collection|gift/,'Gift guide'],[/event/,'Shop event']],online:[[/restock/,'Restock notice'],[/collection/,'Collection reveal'],[/guide/,'Product guide']],restaurant:[[/takeaway/,'Takeaway spotlight'],[/menu/,'Seasonal menu']],pub:[[/quiz/,'Quiz night'],[/food|menu/,'Food spotlight']],services:[[/availability/,'Availability update'],[/story|guide/,'Helpful guide']]};
+ const matches={music:[[/recording session/,'Recording session'],[/studio hire/,'Studio tour'],[/mixing|mastering|workshop/,'Production tip']],hair:[[/appointment|availability/,'Appointment invitation'],[/before|after/,'Client transformation']],coffee:[[/seasonal/,'Seasonal drinks'],[/local event/,'Café event']],property:[[/open house|viewing/,'Viewing invitation'],[/valuation/,'Valuation invitation'],[/market update/,'Property guidance']],retail:[[/collection|gift/,'Gift guide'],[/event/,'Shop event']],online:[[/restock/,'Restock notice'],[/collection/,'Collection reveal'],[/guide/,'Product guide']],restaurant:[[/takeaway/,'Takeaway spotlight'],[/menu/,'Seasonal menu']],pub:[[/quiz/,'Quiz night'],[/food|menu/,'Food spotlight']],services:[[/availability/,'Availability update'],[/story|guide/,'Helpful guide']]};
  return (matches[profile.id]||[]).find(([pattern])=>pattern.test(type))?.[1]||list[0];
 }
 
@@ -1321,9 +1322,9 @@ function instagramCTA(o){return instagramLink(o.postLink)?'Find out more via the
 // stock, appointments, events or offers have been verified by Studio.
 function businessCampaignGuidance(c){
  const id=campaignBusinessProfile(c).id,t=String(c?.type||'');
- if(!c?.businessType||id==='dtr'||id==='music'&&!['Other','Education course','Mentoring'].includes(t))return null;
+ if(!c?.businessType||id==='dtr'||id==='music'&&!['Other','Education course','Mentoring',...studioServiceTypes].includes(t))return null;
  const rows={
-  music:[['Education course|Mentoring','Course or session details','Ask us about learning or mentoring.','Confirm the course or session, what is included and the enquiry link.','Show a genuine lesson or studio demonstration.'],['','Studio booking details','Enquire about a studio session.','Confirm the real studio service, availability if known, and enquiry link.','Show the recording space or an approved session clip.']],
+  music:[['Mixing & mastering','Mixing and mastering details','Enquire about a mixing or mastering quote.','Confirm the actual service, deliverables, turnaround if known and quote link.','Show an approved studio mixing or mastering example.'],['Studio hire','Studio hire details','Enquire about studio hire.','Confirm studio facilities, any verified dates and hire enquiry link.','Show actual studio facilities.'],['Production workshop','Workshop details','Ask us about the production workshop.','Confirm the topic, instructor, date and booking link if available.','Show a genuine production demonstration.'],['Education course|Mentoring','Course or session details','Ask us about learning or mentoring.','Confirm the course or session, what is included and the enquiry link.','Show a genuine lesson or studio demonstration.'],['','Studio booking details','Enquire about a studio session.','Confirm the real studio service, availability if known, and enquiry link.','Show the recording space or an approved session clip.']],
   hair:[['New product','Product details','Ask us about the product.','Confirm the product, price and stock before mentioning them.','Show the actual haircare product.'],['Before & after','Salon service details','Ask us about this service.','Use a real result and confirm client permission.','Show the client-approved transformation.'],['','Appointment and service details','Enquire about an appointment.','Confirm the treatment, any actual appointment times, offer terms and booking link.','Show the salon, treatment or client-approved result.']],
   coffee:[['Local event','Event details','Ask us about the event.','Confirm the event, date, opening times and any booking requirements.','Show the café or actual event setup.'],['','Menu and café details','Ask us about the menu or visiting.','Confirm the actual drink or dish, opening times, price and availability if mentioned.','Show the real drink, cake or café.']],
   property:[['Valuation service','Valuation details','Enquire about a valuation.','Confirm the valuation service, service area and enquiry link.','Show a genuine property or approved valuation explainer.'],['Market update','Property market details','Ask us about the local property market.','Check the source, date and area of any market figures.','Show the area or verified market information.'],['','Property and viewing details','Enquire about a viewing.','Confirm the actual listing, current price and viewing arrangements.','Show approved photography of the actual property.']],
@@ -2395,7 +2396,7 @@ function relevantWebsiteType(row,profile){
  if(/\b(?:privacy|cookie|cookies|terms|policy|cart|checkout|account|login|register|password|thank you|unsubscribe|admin|dashboard|members only|private)\b/.test(text))return '';
  const rules={
   dtr:[[/\b(?:mentoring|coaching)\b/,'Mentoring'],[/\b(?:academy|course|courses|lessons|training|masterclass)\b/,'Education course'],[/\b(?:radio|mixcloud|broadcast)\b/,'Radio show'],[/\b(?:release|releases|album|remix|single)\b/,'Music release'],[/\b(?:merchandise|merch|clothing)\b/,'Merchandise'],[/\b(?:event|events|festivals|gigs)\b/,'Event']],
-  music:[[/\b(?:recording|mixing|mastering|studio|vocal|session|sessions|bookings)\b/,'Other'],[/\b(?:academy|course|courses|lessons|training)\b/,'Education course'],[/\b(?:release|album|remix|single)\b/,'Music release'],[/\b(?:event|events|gigs)\b/,'Event']],
+  music:[[/\b(?:mixing|mastering)\b/,'Mixing & mastering'],[/\b(?:workshop|workshops)\b/,'Production workshop'],[/\b(?:studio hire|studio rental|bookings)\b/,'Studio hire'],[/\b(?:recording|studio|vocal|session|sessions)\b/,'Recording session'],[/\b(?:academy|course|courses|lessons|training)\b/,'Education course'],[/\b(?:release|album|remix|single)\b/,'Music release'],[/\b(?:event|events|gigs)\b/,'Event']],
   hair:[[/\b(?:book|booking|appointments|consultation|consultations)\b/,'Appointments'],[/\b(?:before and after|transformations)\b/,'Before & after'],[/\b(?:shampoo|conditioner|haircare products)\b/,'New product'],[/\b(?:hair|colour|color|salon|styling|balayage|highlights|bridal|beauty|treatments|barber|cuts)\b/,'Salon service']],
   coffee:[[/\b(?:events|event|workshop|whats on)\b/,'Local event'],[/\b(?:seasonal|specials|limited menu)\b/,'Seasonal special'],[/\b(?:coffee|cafe|café|menu|brunch|bakes|bakery|cake|pastry|pastries|tea|teas|scones|lunch|breakfast)\b/,'Menu highlight']],
   property:[[/\b(?:valuation|valuations|appraisal|appraisals)\b/,'Valuation service'],[/\b(?:viewing|viewings|open house)\b/,'Open house'],[/\b(?:lettings|rental|rentals|to let)\b/,'Lettings promotion'],[/\b(?:market update|market report)\b/,'Market update'],[/\b(?:property|properties|estate|listing|listings|for sale)\b/,'Property listing']],
@@ -2413,7 +2414,7 @@ function businessWebsiteIdeas(state,site,products=[]){
  const profile=businessProfile(state.businessProfile),p=businessPreset(profile.id);
  const types={
   dtr:{'Courses':'Education course','Events':'Event','Studio sessions':'Mentoring','Offers':'Merchandise'},
-  music:{'Studio sessions':'Other','Bookings':'Other','Services':'Other','Courses':'Education course','Events':'Event'},
+  music:{'Studio sessions':'Recording session','Bookings':'Studio hire','Services':'Recording session','Courses':'Education course','Events':'Event'},
   hair:{'Bookings':'Appointments','Services':'Salon service','Offers':'Special offer','Events':'Event'},
   coffee:{'Menu':'Menu highlight','Events':'Local event','Offers':'Seasonal special','Bookings':'Other'},
   property:{'Property listings':'Property listing','Valuations':'Valuation service','Bookings':'Open house','Services':'Valuation service'},
@@ -2473,15 +2474,16 @@ function businessImportCollections(profile,target,choice='Auto'){
  if(choice!=='Auto')return [choice];
  if(target.kind==='shop'||target.kind==='product')return ['Products'];
  const p=profile&&businessProfile(profile);
- if(!p||isMusicBusiness(p)||['retail','online','custom'].includes(p.id))return ['Products','Pages','Posts'];
+ if(!p||p.id==='dtr'||['retail','online','custom'].includes(p.id))return ['Products','Pages','Posts'];
  return ['Pages','Posts'];
 }
 function businessImportType(title,link,collection,profile){
  const p=profile&&businessProfile(profile);
- if(!p||isMusicBusiness(p))return '';
+ if(!p||p.id==='dtr')return '';
  const t=(String(title||'')+' '+String(link||'')).toLowerCase();
  const product=collection==='Products';
  const rules={
+  music:[[/mixing|mastering/,'Mixing & mastering'],[/workshop/,'Production workshop'],[/studio.hire|studio.rental|book.studio/,'Studio hire'],[/recording.session|vocal.recording|recording.service/,'Recording session']],
   hair:[[/book|appointment|availability/,'Appointments'],[/before.*after/,'Before & after'],[/product|shampoo|conditioner|serum/,'New product']],
   coffee:[[/event/,'Local event'],[/seasonal/,'Seasonal special'],[/menu|dish|coffee|cake/,'Menu highlight']],
   property:[[/valuation/,'Valuation service'],[/viewing|open.house/,'Open house'],[/letting|rent/,'Lettings promotion'],[/market/,'Market update']],
@@ -2494,6 +2496,7 @@ function businessImportType(title,link,collection,profile){
  };
  const match=(rules[p.id]||[]).find(([pattern])=>pattern.test(t));
  if(match)return match[1];
+ if(p.id==='music')return ''; // retain release/product classification for other music content
  const fallback={hair:product?'New product':'Salon service',coffee:'Menu highlight',property:'Property listing',retail:'Product launch',online:'Product launch',restaurant:'Dish highlight',pub:'Other',services:'Service promotion',custom:product?'Product promotion':'Other'};
  return fallback[p.id]||'Other';
 }

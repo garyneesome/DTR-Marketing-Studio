@@ -207,6 +207,7 @@ module.exports=async function businessSetup(browser){
  assert.equal(await dialog.locator('[name=name]').inputValue(),'');
  assert.equal(await dialog.locator('[name=date]').inputValue(),'');
  assert.equal(await dialog.getByRole('button',{name:'Create campaign & draft posts'}).isDisabled(),true);
+  if(preset.id==='music'){assert.equal(ideas[0].type,'Recording session');assert.ok(!/darktrooperrecordings|drum & bass/i.test(await dialog.locator('[name=genre]').inputValue()));}
  await dialog.locator('[name=name]').fill('Cinnamon coffee cake');
  await dialog.locator('[name=date]').fill(M.offsetDate(M.today(),3));
  await dialog.locator('[name=type]').selectOption('Local event');
@@ -450,7 +451,7 @@ module.exports=async function businessSetup(browser){
   await page.getByRole('button',{name:'Ask Dex',exact:true}).click();
   await dialog.getByRole('heading',{name:'Ask Dex'}).waitFor();
   const placeholder=await dialog.locator('[name=query]').getAttribute('placeholder');
-  assert.equal(placeholder,'Create a Facebook and Instagram post for '+(M.isMusicBusiness(profile)?'my release':'my '+preset.types[0].toLowerCase()),preset.id+' Dex example');
+  assert.equal(placeholder,'Create a Facebook and Instagram post for '+(profile.id==='dtr'?'my release':'my '+preset.types[0].toLowerCase()),preset.id+' Dex example');
   // Inspect the actual artwork and reporting dropdowns for every business.
   await dialog.getByRole('button',{name:'Close guide',exact:true}).click();
   await page.getByText('Planning, research and outreach',{exact:true}).click();

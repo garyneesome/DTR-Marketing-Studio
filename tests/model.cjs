@@ -1290,7 +1290,7 @@ console.log('Verified website destinations, stock/backorder gating, existing cam
   ['restaurant','Sunday roast','our-kitchen','page','Seasonal menu'],
   ['pub',"What's on this weekend",'weekend','post','Pub event'],
   ['services','Boiler installation','heating','page','Service promotion'],
-  ['music','Vocal recording sessions','vocal-sessions','page','Other']
+  ['music','Vocal recording sessions','vocal-sessions','page','Recording session']
  ]){
   assert.equal(M.relevantWebsiteType({title,url:'https://example.test/'+slug+'/',contentType},{id}),expect,id);
  }
@@ -1500,3 +1500,20 @@ console.log('First-use channel guidance follows explicit email/social choices an
  assert.equal(M.firstBusinessStart(s,true,{...m,identityMatches:false,queueState:'queued'}).mode,'setup');
 }
 console.log('Email-first journey follows verified draft, test and queue state without cross-brand access');
+
+// Independent recording studios start with real studio services, not Mike’s DTR release workflow.
+{
+ const profile={id:'music'},studio={businessType:'Recording studio',businessBrand:'Independent Audio'};
+ assert.equal(M.businessPresets.find(p=>p.id==='music').types[0],'Recording session');
+ assert.ok(!M.businessPresets.find(p=>p.id==='dtr').types.includes('Studio hire'));
+ assert.deepEqual(M.businessImportCollections(profile,{kind:'site'}),['Pages','Posts']);
+ assert.equal(M.businessImportType('Recording sessions','https://studio.example.test/recording-sessions/','Pages',profile),'Recording session');
+ assert.equal(M.businessImportType('Mixing and mastering','https://studio.example.test/mixing/','Pages',profile),'Mixing & mastering');
+ for(const type of ['Recording session','Studio hire','Mixing & mastering','Production workshop']){
+  const c={...studio,type};assert.ok(M.isBusinessCampaign(c));assert.ok(M.businessCampaignGuidance(c));assert.notEqual(M.artworkLayoutForCampaign(c),'Release announcement');
+ }
+ assert.equal(M.isBusinessCampaign({...studio,type:'Music release'}),false);
+ assert.equal(M.isBusinessCampaign({businessType:'Dark Trooper Recordings',type:'Music release'}),false);
+ assert.equal(M.businessStarterPlan(profile)[0].type,'Recording session');
+}
+console.log('Independent recording studio service entry points and DTR music isolation passed');

@@ -332,7 +332,11 @@ foreach ([
  ['Pub & bar','Quiz night','Ask us about the event.'],
  ['Local services','Service promotion','Enquire about this service.'],
  ['Garden centre','Announcement','Get in touch to find out more.'],
- ['Recording studio','Other','Enquire about a studio session.']
+ ['Recording studio','Other','Enquire about a studio session.'],
+ ['Recording studio','Recording session','Enquire about a studio session.'],
+ ['Recording studio','Studio hire','Enquire about studio hire.'],
+ ['Recording studio','Mixing & mastering','Enquire about a mixing or mastering quote.'],
+ ['Recording studio','Production workshop','Ask us about the production workshop.']
 ] as $fixture){
  [$sector,$type,$action]=$fixture;
  $campaign=['businessType'=>$sector,'type'=>$type,'link'=>'https://example.test/details/'];

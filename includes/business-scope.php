@@ -12,9 +12,9 @@ final class DTRMS_Business_Scope {
         if(!is_string($type)||$type===''||in_array($type,['dtr','Dark Trooper Recordings'],true))return null;
         $labels=['Recording studio'=>'music','Hair & beauty'=>'hair','Coffee shop'=>'coffee','Property & real estate'=>'property','Local shops'=>'retail','Online shop'=>'online','Restaurant'=>'restaurant','Pub & bar'=>'pub','Local services'=>'services'];
         $id=$labels[$type]??$type;$promotion=$campaign['type']??'';
-        if($id==='music'&&!in_array($promotion,['Other','Education course','Mentoring'],true))return null;
+        if($id==='music'&&!in_array($promotion,['Other','Education course','Mentoring','Recording session','Studio hire','Mixing & mastering','Production workshop'],true))return null;
         $choices=[
-         'music'=>[['Education course|Mentoring','Course or session details','Ask us about learning or mentoring.'],['','Studio booking details','Enquire about a studio session.']],
+         'music'=>[['Mixing & mastering','Mixing and mastering details','Enquire about a mixing or mastering quote.'],['Studio hire','Studio hire details','Enquire about studio hire.'],['Production workshop','Workshop details','Ask us about the production workshop.'],['Education course|Mentoring','Course or session details','Ask us about learning or mentoring.'],['','Studio booking details','Enquire about a studio session.']],
          'hair'=>[['New product','Product details','Ask us about the product.'],['Before & after','Salon service details','Ask us about this service.'],['','Appointment and service details','Enquire about an appointment.']],
          'coffee'=>[['Local event','Event details','Ask us about the event.'],['','Menu and café details','Ask us about the menu or visiting.']],
          'property'=>[['Valuation service','Valuation details','Enquire about a valuation.'],['Market update','Property market details','Ask us about the local property market.'],['','Property and viewing details','Enquire about a viewing.']],
