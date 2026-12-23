@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),crypto=require('node:crypto'),path=re
 const M=require('../assets/model.js');
 module.exports=async function businessSetup(browser){
  const origin='https://business-setup.test',page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(12000);
- let shopReports=false,shopTracking=false,shopReportFail=false,healthBuffer=false,healthMail={signups:false,sending:false},websiteBrand=null,websiteLogoData='',nativeAvailable=false,nativeRows=[],saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'},requests=[],media=new Map(),errors=[];
+ let shopReports=false,shopTracking=false,shopReportFail=false,healthBuffer=false,healthMail={signups:false,sending:false},websiteBrand=null,websiteLogoData='',nativeAvailable=false,nativeRows=[],saved={revision:0,campaigns:[],welcome:false,brand:'Dark Trooper Recordings'},requests=[],trackingModes=[],media=new Map(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.route(origin+'/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main class="dtrms-wrap dtrms-front"><div id="dtrms-app"></div></main></body></html>'}));
  await page.route(origin+'/ajax',route=>{
@@ -23,8 +23,8 @@ module.exports=async function businessSetup(browser){
   if(action==='dtrms_business_website_ideas')data={site:websiteBrand,products:nativeRows};
   if(action==='dtrms_shop_campaign_tracking'){
    const id=p.get('campaign'),c=saved.campaigns.find(z=>z.id===id),source=p.get('source'),days=Number(p.get('days')),today=M.today(),tag='dtrms-'+'a'.repeat(32);
-   assert.ok(c);assert.ok(['all','facebook','instagram','tiktok'].includes(source));assert.ok([7,30].includes(days));
-   data={campaign:id,source,links:Object.fromEntries(['facebook','instagram','tiktok'].map(k=>[k,c.link+'?utm_source='+k+'&utm_medium=social&utm_campaign='+tag])),reason:shopReports?'':'Your role does not have WooCommerce report permission.',report:shopReports?{days,from:M.offsetDate(today,-days),to:M.offsetDate(today,-1),previousFrom:M.offsetDate(today,-2*days),previousTo:M.offsetDate(today,-days-1),paidOrders:source==='all'?5:2,previousPaidOrders:1,timezone:'Europe/London',checkedAt:new Date().toISOString()}:null};
+   assert.ok(c);assert.ok(['all','facebook','instagram','tiktok'].includes(source));assert.ok([7,30].includes(days));trackingModes.push(p.get('mode')||'report');
+   data={campaign:id,source,links:Object.fromEntries(['facebook','instagram','tiktok'].map(k=>[k,c.link+'?utm_source='+k+'&utm_medium=social&utm_campaign='+tag])),reason:shopReports?'':'Your role does not have WooCommerce report permission.',report:shopReports&&p.get('mode')!=='links'?{days,from:M.offsetDate(today,-days),to:M.offsetDate(today,-1),previousFrom:M.offsetDate(today,-2*days),previousTo:M.offsetDate(today,-days-1),paidOrders:source==='all'?5:2,previousPaidOrders:1,timezone:'Europe/London',checkedAt:new Date().toISOString()}:null};
   }
   if(action==='dtrms_shop_performance_report'){
    const days=Number(p.get('days')),today=M.today();assert.ok([7,30].includes(days));
@@ -641,6 +641,38 @@ module.exports=async function businessSetup(browser){
  assert.ok(!requests.slice(trackingStart).includes('dtrms_save'));
  assert.deepEqual(saved.campaigns[0].results,{});
  console.log('Mobile campaign-tag reporting: platform-specific links and counts, no campaign changes, report capability gate.');
+ // An existing editable draft can request links only, without order reads
+ // or saving. Verify the wrong destination, valid application and undo.
+ const originalLink=saved.campaigns[0].link,originalCaption='Try our cream tea.';
+ saved.campaigns[0].drafts=[{id:'cream-fb',kind:'Facebook post',text:originalCaption,approved:false,post:{postLink:originalLink,postPhase:'Launch day / available now'}}];
+ await open();
+ await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).click();
+ await page.locator('#ms-studio-campaign').selectOption(saved.campaigns[0].id);
+ await page.locator('[data-phone-thumb="cream-fb"]').click();
+ await page.getByRole('button',{name:'Review this draft',exact:true}).click();
+ const editor=page.locator('#ms-draft-form'),tags=editor.locator('[data-facebook-tags]'),draftLink=editor.locator('[name=postLink]'),draftCaption=editor.locator('[name=text]');
+ await tags.locator('summary').click();
+ const track=tags.getByRole('button',{name:'Track shop orders from this post'});
+ assert.ok((await track.boundingBox()).height>=44);
+ const before=trackingModes.length;
+ await draftLink.fill(origin+'/different/');
+ await track.click();
+ await tags.getByText('Use the saved campaign website link before adding shop tracking.').waitFor();
+ assert.equal(trackingModes.length,before);
+ await draftLink.fill(originalLink);
+ await track.click();
+ await tags.getByText('Shop tracking added to your draft. Review before saving; no post has been sent.').waitFor();
+ const tagged=originalLink+'?utm_source=facebook&utm_medium=social&utm_campaign=dtrms-'+'a'.repeat(32);
+ assert.equal(await draftLink.inputValue(),tagged);
+ assert.equal(await draftCaption.inputValue(),originalCaption+'\n\n'+tagged);
+ assert.equal(trackingModes.at(-1),'links');
+ await tags.getByRole('button',{name:'Undo tags'}).click();
+ assert.equal(await draftLink.inputValue(),originalLink);
+ assert.equal(await draftCaption.inputValue(),originalCaption);
+ assert.ok(!requests.slice(trackingStart).includes('dtrms_save'));
+ assert.equal(saved.campaigns[0].drafts[0].approved,false);
+ console.log('One-tap shop order tracking: correct saved destination, link-only request, caption update and undo without saving.');
+
 
 
 

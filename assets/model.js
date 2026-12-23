@@ -2383,6 +2383,14 @@ function shopStoredLink(value){
  if(typeof value!=='string'||!value||value.length>1000)return '';
  try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)&&!url.username&&!url.password&&url.href.length<=1000?url.href:'';}catch{return '';}
 }
+// Only recognise our exact local social tag shape. Other query parameters
+// can change a destination's meaning and are never silently removed.
+function shopTaggedBase(value){
+ const stored=shopStoredLink(value);if(!stored)return '';
+ const u=new URL(stored),p=u.searchParams;
+ if(u.protocol!=='https:'||u.hash||[...p].length!==3||!['facebook','instagram','tiktok'].includes(p.get('utm_source'))||p.get('utm_medium')!=='social'||!/^dtrms-[a-f0-9]{32}$/.test(p.get('utm_campaign')||''))return '';
+ u.search='';return u.href;
+}
 function shopLinkHistory(campaign,nextLink){
  if(!nativeProductId(campaign?.nativeProductId))return [];
  const current=shopStoredLink(nextLink),previous=shopStoredLink(campaign.link);
@@ -2395,13 +2403,13 @@ function shopDraftLinkIssues(campaign,nextLink=campaign?.link){
  if(!old.size)return out;
  for(const d of Array.isArray(campaign.drafts)?campaign.drafts:[]){
   if(!promotionProfile(d?.kind)||typeof d.id!=='string')continue;
-  const matched=new Set();
-  const destination=shopStoredLink(d.post?.postLink);if(old.has(destination))matched.add(destination);
+  const matched=new Set(),isOld=link=>old.has(link)||old.has(shopTaggedBase(link));
+  const destination=shopStoredLink(d.post?.postLink);if(isOld(destination))matched.add(destination);
   for(const token of String(publicCaption(d)||'').match(/https?:\/\/[^\s<>"']+/gi)||[]){
    const exact=shopStoredLink(token),trimmed=shopStoredLink(token.replace(/[.,;!?\])}]+$/g,''));
-   if(old.has(exact))matched.add(exact);else if(old.has(trimmed))matched.add(trimmed);
+   if(isOld(exact))matched.add(exact);else if(isOld(trimmed))matched.add(trimmed);
   }
-  if(matched.size)out.push({id:d.id,kind:d.kind,links:[...matched],destination:old.has(destination)});
+  if(matched.size)out.push({id:d.id,kind:d.kind,links:[...matched],destination:isOld(destination)});
  }
  return out;
 }

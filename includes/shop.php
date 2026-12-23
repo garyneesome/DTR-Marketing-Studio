@@ -216,9 +216,9 @@ final class DTRMS_Shop {
     }
     public static function campaign_tracking() {
         DTRMS_Access::guard_ajax(false);check_ajax_referer('dtrms_save','nonce');nocache_headers();
-        $uid=get_current_user_id();$id=$_POST['campaign']??'';$days=$_POST['days']??'7';$source=$_POST['source']??'all';
+        $uid=get_current_user_id();$id=$_POST['campaign']??'';$days=$_POST['days']??'7';$source=$_POST['source']??'all';$mode=$_POST['mode']??'report';
         $tag=self::campaign_tag($uid,$id);
-        if(!$tag||!is_string($days)||!in_array($days,['7','30'],true)||!is_string($source)||!in_array($source,['all','facebook','instagram','tiktok'],true))wp_send_json_error(['message'=>'Choose a saved campaign and reporting period.'],400);
+        if(!is_string($mode)||!in_array($mode,['report','links'],true)||!$tag||!is_string($days)||!in_array($days,['7','30'],true)||!is_string($source)||!in_array($source,['all','facebook','instagram','tiktok'],true))wp_send_json_error(['message'=>'Choose a saved campaign and reporting period.'],400);
         if(!function_exists('wc_get_orders')||!DTRMS_Business_Scope::native_shop($uid,true))wp_send_json_error(['message'=>'Select the local WooCommerce website first.'],403);
         $matching=array_values(array_filter(DTRMS_Business_Scope::current_campaigns($uid),static function($row)use($id){return ($row['id']??null)===$id;}));
         if(count($matching)!==1)wp_send_json_error(['message'=>'This campaign is not in the current business workspace.'],404);
@@ -228,6 +228,7 @@ final class DTRMS_Shop {
         $links=[];
         foreach(['facebook','instagram','tiktok'] as $platform)$links[$platform]=add_query_arg(['utm_source'=>$platform,'utm_medium'=>'social','utm_campaign'=>$tag],$destination);
         $report=null;$reason='';
+        if($mode==='links')wp_send_json_success(['campaign'=>$id,'source'=>$source,'links'=>$links,'report'=>null,'reason'=>'']);
         if(!self::report_access())$reason='Your role does not have WooCommerce report permission. You can still copy a campaign link.';
         elseif(!self::hpos_active())$reason='Campaign order counts require WooCommerce high-performance order storage. No storage settings have been changed.';
         else{

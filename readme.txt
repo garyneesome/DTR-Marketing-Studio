@@ -1,8 +1,10 @@
 === DTR Marketing Studio ===
-Stable tag: 0.275.153
+Stable tag: 0.275.154
 Requires at least: 6.4
 Requires PHP: 7.4
 License: GPL-2.0-or-later
+
+0.275.154: Add verified shop order tracking directly to an editable Facebook draft, update the caption with undo, and flag tagged old product destinations for review. No order report access needed for adding links; no publishing or changes to approved posts.
 
 0.275.153: Copy campaign-specific local social tracking links for Facebook, Instagram or TikTok and report the paid orders bearing the exact campaign, source and medium tags via existing WooCommerce Order Attribution and HPOS. No new tracking scripts, cookie changes, individual order data or campaign result overwrites.
 0.275.152: Read aggregate WooCommerce paid Processing/Completed order counts for seven or thirty complete days, compared with the previous equivalent window. Require existing WooCommerce reporting permission and the selected local website. No customer data, campaign attribution or result overwrites.

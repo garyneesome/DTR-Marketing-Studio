@@ -1361,3 +1361,21 @@ console.log('Shop-wide order totals, equal periods, zero and unknown validation 
  assert.equal(M.shopCampaignTrackingInfo(row,c,'https://another-business.test/',7,'all'),null);
 }
 console.log('Campaign tracking link scope, tags, platform and unavailable report validation passed');
+
+{
+ const old='https://example.com/product/old/',tagged=old+'?utm_source=facebook&utm_medium=social&utm_campaign=dtrms-'+'a'.repeat(32);
+ const c={nativeProductId:14,link:'https://example.com/product/new/',shopLinkHistory:[old],drafts:[
+  {id:'tagged',kind:'Facebook post',text:'Visit ('+tagged+').',post:{postLink:tagged},approved:true},
+  {id:'caption',kind:'Facebook post',text:'Visit '+tagged+'!'},
+  {id:'extra',kind:'Facebook post',text:tagged+'&variation=8'},
+  {id:'manual',kind:'Facebook post',text:tagged.replace('dtrms-'+'a'.repeat(32),'our-release')},
+  {id:'duplicate',kind:'Facebook post',text:tagged+'&utm_source=facebook'},
+  {id:'fragment',kind:'Facebook post',text:tagged+'#area'},
+  {id:'other',kind:'Facebook post',text:tagged.replace('example.com','other.test')}
+ ]};
+ const snapshot=JSON.stringify(c),issues=M.shopDraftLinkIssues(c);
+ assert.deepEqual(issues.map(i=>i.id),['tagged','caption']);
+ assert.deepEqual(issues[0].links,[tagged]);assert.equal(issues[0].destination,true);
+ assert.equal(issues[1].destination,false);assert.equal(JSON.stringify(c),snapshot);
+}
+console.log('Previous product links with exact campaign tags are flagged without changing approved posts');
