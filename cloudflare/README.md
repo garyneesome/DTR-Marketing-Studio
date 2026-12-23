@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.11.0
+# DTR Marketing Studio — Cloudflare preview 0.12.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -174,3 +174,7 @@ The AI binding uses a fixed low-cost Llama 3.1 8B fast model. Leave STUDIO_ENABL
 ## Dex weekly Autopilot
 
 Open Weekly marketing review → Review my week → Start weekly preparation. Dex checks up to three upcoming saved campaigns for the active business, preparing editable Facebook/Instagram captions and optional Story/TikTok wording. It excludes existing drafts and publishing receipts, remembers skips for the current UTC week, and never approves, sends or schedules posts. The hourly cron processes at most four opted-in business scopes and refreshes each due active scope roughly every five hours. Switching businesses preserves distinct preferences; inactive scopes are only rescheduled. Pausing clears suggestions, not saved drafts. The local review and background copy require no AI allowance.
+
+## Dex newsletter handoff
+
+From the weekly draft handoff, select Prepare a newsletter or combine saved promotions. Email home also offers Dex weekly roundup. Select up to five current-business saved feed posts from upcoming promotions, choose one optional featured artwork, then edit and save a separate email draft. Unapproved social posts are labelled; all email wording requires its own review and delivery approval. Exact links in a roundup remain clickable, while a single promotion retains its destination button. No sending, AI calls or changes to social drafts occur when opening or composing a newsletter.

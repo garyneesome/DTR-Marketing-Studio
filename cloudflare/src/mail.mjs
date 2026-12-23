@@ -12,9 +12,41 @@ export async function mailScope(uid,state){
  return {key:await digest(enc.encode(JSON.stringify([uid,key]))),brand:str(state.brand,120),profile:M.businessProfile(state.businessProfile)};
 }
 const stateFor=async(env,uid)=>{const r=await env.DB.prepare('SELECT body FROM workspaces WHERE user_id=?').bind(uid).first();return r?JSON.parse(r.body):null;};
-function sourcesFor(state){
+function allSources(state){
  const campaigns=M.businessCampaignGroups(state).active;
- return campaigns.slice(-30).reverse().flatMap(c=>c.drafts.filter(d=>str(M.publicCaption(d),8000)).map(d=>({id:d.id,campaign:c.id,batch:d.batchId||'',title:str(c.name,120)+' · '+str(d.kind,60),text:str(M.publicCaption(d),8000),link:cleanURL(c.link),imageId:mediaId(d.imageId)?d.imageId:''}))).slice(0,40);
+ return campaigns.slice().reverse().flatMap(c=>c.drafts.filter(d=>!d.contactId&&M.promotionProfile(d.kind)&&str(M.publicCaption(d),8000)).map(d=>({id:d.id,campaign:c.id,batch:d.batchId||'',title:str(c.name,120)+' · '+str(d.kind,60),name:str(c.name,120),kind:d.kind,text:str(M.publicCaption(d),8000),link:cleanURL(d.post?.postLink||c.link),imageId:mediaId(d.imageId)?d.imageId:'',approved:d.approved===true,date:str(d.packageDate,10),batchLabel:str(d.batchLabel,100),identified:!!str(c.businessBrand||c.identity?.name,120)})));
+}
+function sourcesFor(state){return allSources(state).slice(0,40);}
+const feed=s=>s.identified&&['Facebook post','Instagram post'].includes(s.kind)&&s.batch&&s.name&&s.text&&s.text.length<=2200;
+const dexLabels=['Dex weekly promotion','Dex weekly drafts','Dex shop suggestion','Dex monthly promotion'];
+const identifier=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(s);
+function emailCopy(s){
+ // Remove social-only hashtag lines and profile-link instructions, but never
+ // rewrite factual claims or infer availability. Preserve the real destination.
+ return s.text.split(/\n/).map(line=>line.trim()).filter(line=>!/^#[\w-]+(?:\s+#[\w-]+)*$/.test(line)&&!/^\s*(?:find (?:the|it) (?:link )?in (?:our|the|my) bio|link in (?:our|the|my) bio|check (?:our|the) profile link)[.!]?$/i.test(line)&&!(s.link&&line===s.link)).join('\n').trim();
+}
+async function dexSources(env,uid,state,data){
+ const mode=data.get('mode'),sources=allSources(state).filter(feed);
+ const pick=rows=>rows.sort((a,b)=>Number(b.approved)-Number(a.approved)||Number(!!b.imageId)-Number(!!a.imageId)||Number(b.kind==='Facebook post')-Number(a.kind==='Facebook post'))[0];
+ let selected=[];
+ if(mode==='pairs'){
+  let pairs;try{pairs=JSON.parse(String(data.get('pairs')||''));}catch{return error('That promotion link is invalid.');}
+  if(!Array.isArray(pairs)||pairs.length<1||pairs.length>5||pairs.some(p=>!Array.isArray(p)||p.length!==2||!identifier(p[0])||!identifier(p[1]))||new Set(pairs.map(p=>p[0])).size!==pairs.length)return error('Choose up to five different saved promotions.');
+  selected=pairs.map(([cid,bid])=>pick(sources.filter(s=>s.campaign===cid&&s.batch===bid)));
+  if(selected.some(s=>!s))return error('A selected promotion is unavailable in this business. Return to Dex to select it again.',409);
+ }else if(mode==='weekly'){
+  const day=new Date().toISOString().slice(0,10),end=M.offsetDate(day,6),groups=new Map();
+  for(const s of sources.filter(s=>dexLabels.includes(s.batchLabel)&&M.offsetDate(s.date,0)===s.date&&s.date>=day&&s.date<=end).sort((a,b)=>a.date.localeCompare(b.date))){
+   if(!groups.has(s.campaign))groups.set(s.campaign,{batch:s.batch,rows:[]});const g=groups.get(s.campaign);if(g.batch===s.batch)g.rows.push(s);
+  }
+  selected=[...groups.values()].slice(0,5).map(g=>pick(g.rows));
+ }else return error('Choose a weekly roundup or selected promotions.');
+ const rows=[];
+ for(const s of selected){
+  const image=s.imageId&&await env.DB.prepare('SELECT id FROM private_media WHERE user_id=? AND id=?').bind(uid,s.imageId).first()?s.imageId:'';
+  rows.push({campaign:s.campaign,batch:s.batch,name:s.name,date:s.date,kind:s.kind,approved:s.approved,text:emailCopy(s)||s.name,link:s.link,imageId:image});
+ }
+ return result({rows});
 }
 const draftRow=(r)=>({...JSON.parse(r.body),id:r.id,revision:r.revision,updatedAt:r.updated_at});
 export async function mailStatus(env,uid,state){
@@ -38,6 +70,7 @@ export async function mailAction(env,uid,data){
   if(!scope)return error('Complete your business setup before opening Email marketing.',409);
   if(data.get('scope')!==scope.key)return error('Your business workspace has changed. Reload Email marketing before saving.',409);
   const action=data.get('action');
+  if(action==='mail_dex_sources')return await dexSources(env,uid,state,data);
   if(action==='mail_home'){
    const {results:drafts}=await env.DB.prepare('SELECT * FROM mail_drafts WHERE user_id=? AND scope=? ORDER BY updated_at DESC LIMIT 50').bind(uid,scope.key).all();
    const {results:subscribers}=await env.DB.prepare('SELECT s.id,s.email,s.name,s.interest,s.consent_source,s.consent_at,s.status,s.withdrawn_at,m.reason suppression FROM mail_subscribers s LEFT JOIN mail_suppressions m ON m.user_id=s.user_id AND m.scope=s.scope AND m.email=s.email WHERE s.user_id=? AND s.scope=? ORDER BY consent_at DESC LIMIT 100').bind(uid,scope.key).all();
@@ -49,7 +82,7 @@ export async function mailAction(env,uid,data){
    if(!subject||!body||linkRaw&&!link||image&&!mediaId(image)||!Number.isSafeInteger(revision)||revision<0||existingId&&!rowId(existingId))return error('Enter a subject and email message, and check your optional link and image.');
    const previous=existingId?await env.DB.prepare('SELECT * FROM mail_drafts WHERE user_id=? AND scope=? AND id=?').bind(uid,scope.key,existingId).first():null;
    if(existingId&&(!previous||previous.revision!==revision))return error('This draft changed or belongs to another business. Reload it.',409);
-   if(image&&previous&&JSON.parse(previous.body).imageId===image){}else if(image&&!sourcesFor(state).some(s=>s.imageId===image))return error('Choose artwork from this business’s saved social content.',409);
+   if(image&&previous&&JSON.parse(previous.body).imageId===image){}else if(image&&!allSources(state).some(s=>s.imageId===image))return error('Choose artwork from this business’s saved social content.',409);
    if(image&&!await env.DB.prepare('SELECT id FROM private_media WHERE user_id=? AND id=?').bind(uid,image).first())return error('Saved artwork is missing. Select another image.',409);
    const value=JSON.stringify({subject,body,topic,link,cta,imageId:image,interest:str(data.get('interest'),120)});
    const id=existingId||crypto.randomUUID(),nextRevision=existingId?revision+1:1;

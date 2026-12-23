@@ -404,3 +404,39 @@ test('Dex weekly preparation is opt-in, scoped, review-only, background refreshe
  assert.equal(h.bufferCalls.length,0);assert.equal(h.mailCalls.length,0);
  h.sqlite.close();
 });
+
+test('Dex email handoff uses one current-business feed per campaign, preserves links and never sends',async()=>{
+ const {mailScope}=await import('../src/mail.mjs'),{renderMail}=await import('../src/mail-delivery.mjs'),h=await harness(),a=await token('dex-mail-owner'),b=await token('dex-mail-other');
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const send=(action,data={})=>post(a,action,{nonce:sa.nonce,...data});
+ const image=(await(await send('dtrms_media_store',{image:png})).json()).data.id;
+ const date=new Date(Date.now()+86400000).toISOString().slice(0,10);
+ const d=(id,batch,kind,text,approved=false,imageId='')=>({id,batchId:batch,batchLabel:'Dex weekly drafts',packageDate:date,kind,text,approved,imageId});
+ const c=(id,name,brand,drafts,link='https://cafe.example.test/'+id)=>({id,name,link,businessType:'Coffee shop',businessBrand:brand,drafts});
+ const state={revision:0,brand:'Cafe',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[
+  c('menu','Menu update','Cafe',[d('ig','batch-1','Instagram post','Discover our menu.\n#Cafe #Coffee',true,image),d('fb','batch-1','Facebook post','Discover our menu.',false),d('hidden','batch-1','Facebook post','Private contact note',true)] .map(x=>x.id==='hidden'?{...x,contactId:'private'}:x)),
+  c('event','Coffee tasting','Cafe',[d('fb2','batch-2','Facebook post','Join us for a tasting.',false)]),
+  c('other','Secret other brand','Other cafe',[d('other-feed','other-batch','Facebook post','Secret other copy.',true,image)]),
+  ...Array.from({length:40},(_,i)=>c('older-'+i,'Old campaign '+i,'Cafe',[{id:'old-'+i,kind:'Facebook post',text:'Older copy.'}]))
+ ]};
+ assert.equal((await send('dtrms_save',{state:JSON.stringify(state)})).status,200);
+ const scope=(await mailScope(sa.user,state)).key,get=(mode,pairs=[])=>send('mail_dex_sources',{scope,mode,pairs:JSON.stringify(pairs)});
+ let p=(await(await get('pairs',[['menu','batch-1'],['event','batch-2']])).json()).data.rows;
+ assert.equal(p.length,2);assert.equal(p[0].approved,true);assert.equal(p[0].text,'Discover our menu.');assert.equal(p[0].imageId,image);assert.equal(p[1].approved,false);
+ assert.equal(p[0].link,'https://cafe.example.test/menu');assert.equal(p[1].link,'https://cafe.example.test/event');
+ assert.doesNotMatch(JSON.stringify(p),/Private contact|Secret other/);
+ assert.equal((await get('pairs',[['menu','batch-1'],['other','other-batch']])).status,409);
+ assert.equal((await get('pairs',[['menu','batch-1'],['menu','batch-1']])).status,400);
+ assert.equal((await post(b,'mail_dex_sources',{scope,mode:'weekly',nonce:sb.nonce})).status,409);
+ p=(await(await get('weekly')).json()).data.rows;assert.deepEqual(new Set(p.map(x=>x.campaign)),new Set(['menu','event']));
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) AS n FROM mail_drafts').get().n,0);
+ const body='Menu update\n\nhttps://cafe.example.test/menu\n\nCoffee tasting\n\nhttps://cafe.example.test/event\n\n<script>bad()</script>\njavascript:alert(1)';
+ const saved=await send('mail_save_draft',{scope,subject:'Weekly news',body,imageId:image});assert.equal(saved.status,200);
+ const row=h.sqlite.prepare('SELECT body FROM mail_drafts').get(),rendered=await renderMail(h.env,sa.user,row,{brand:'Cafe',sender:'news@cafe.example.test'},{test:true});
+ assert.match(rendered.html,/<a href="https:\/\/cafe.example.test\/menu">/);assert.match(rendered.html,/<a href="https:\/\/cafe.example.test\/event">/);assert.doesNotMatch(rendered.html,/<script>|href="javascript:/);assert.match(rendered.html,/&lt;script&gt;/);assert.equal(rendered.attachments.length,1);
+ assert.equal(h.mailCalls.length,0);assert.equal(h.bufferCalls.length,0);
+ assert.equal((await send('dtrms_save',{state:JSON.stringify({...state,revision:1,brand:'Other cafe'})})).status,200);
+ assert.equal((await get('weekly')).status,409);
+ h.sqlite.close();
+});

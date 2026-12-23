@@ -248,6 +248,30 @@ try{
  assert.ok(weeklySaved.drafts.every(d=>!d.approved&&d.batchLabel==='Dex weekly drafts'));
  assert.equal(app.bufferCalls.filter(c=>c.query.includes('mutation')).length,mutationsBefore);
  assert.equal(aiCalls.length,1);
+
+ // Follow the real Dex handoff, review the selected feed and save a separate
+ // newsletter without triggering delivery or modifying the source drafts.
+ const mailBefore=app.mailCalls.length,draftsBefore=app.sqlite.prepare('SELECT COUNT(*) n FROM mail_drafts').get().n;
+ await page.locator('details.ms-dex-mail summary').click();
+ const handoff=await page.getByRole('link',{name:'Draft email for Weekly garden workshop',exact:true}).getAttribute('href');
+ assert.ok(handoff.includes('/mail?promotion='));
+ await page.goto(handoff);
+ await page.getByRole('heading',{name:'Prepare a newsletter',exact:true}).waitFor();
+ await page.getByText('Social draft not yet approved',{exact:false}).waitFor();
+ assert.equal(app.sqlite.prepare('SELECT COUNT(*) n FROM mail_drafts').get().n,draftsBefore);
+ await page.getByRole('button',{name:'Prepare my email'}).click();
+ assert.equal(await page.getByLabel('Subject',{exact:true}).inputValue(),'Weekly garden workshop');
+ assert.ok((await page.getByLabel('Your message',{exact:true}).inputValue()).includes('Weekly garden workshop'));
+ await page.getByRole('button',{name:'Save & preview'}).click();
+ await page.getByRole('heading',{name:'Your saved email'}).waitFor();
+ assert.equal(app.sqlite.prepare('SELECT COUNT(*) n FROM mail_drafts').get().n,draftsBefore+1);
+ assert.equal(app.mailCalls.length,mailBefore);
+ await page.getByRole('button',{name:'Email home',exact:true}).click();
+ await page.locator('[data-action="dex-weekly"]').click();
+ await page.getByRole('heading',{name:'Dex · Weekly newsletter'}).waitFor();
+ await page.getByText('Weekly garden workshop',{exact:true}).waitFor();
+ assert.equal(app.mailCalls.length,mailBefore);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  const second=await browser.newContext({extraHTTPHeaders:{'cf-access-jwt-assertion':await token('another-owner')}});
  const other=await second.newPage();await other.goto(app.origin);await other.getByRole('heading',{name:'Choose your business'}).waitFor();assert.equal(await other.evaluate(()=>window.DTRMS.state.campaigns.length),0);
  assert.deepEqual(errors,[]);

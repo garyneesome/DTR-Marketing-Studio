@@ -4,6 +4,16 @@ const enc=new TextEncoder(),dec=new TextDecoder(),now=()=>new Date().toISOString
 const str=(v,n=200)=>typeof v==='string'?v.trim().slice(0,n):'';
 const email=v=>{const s=str(v,254).toLowerCase();return /^[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+$/.test(s)?s:'';};
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Only standalone, valid HTTP(S) lines become clickable links. Escape all
+// editable wording and never interpret user-supplied HTML as markup.
+function emailBody(value){
+ return String(value||'').split('\n').map(line=>{
+  const text=line.trim();
+  try{const u=new URL(text);if(/^https?:\/\//i.test(text)&&!/[\s<>]/.test(text)&&['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=500)return '<a href="'+esc(u.href)+'">'+esc(text)+'</a>';}catch{}
+  return esc(line);
+ }).join('<br>');
+}
+
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
 const hash=v=>digest(enc.encode(v));
 const b64=a=>{let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s);};
@@ -47,7 +57,7 @@ export async function renderMail(env,uid,draft,row,{test=false,unsubscribe='',su
  }
  const footer=test?'PRIVATE TEST · No subscriber has received this email. Subscription actions in this test are not live.':'You subscribed to '+row.brand+'. '+contactAddress;
  const links=test?'':(unsubscribe?'<p><a href="'+esc(unsubscribe)+'">Unsubscribe</a>'+(subscribe?' · <a href="'+esc(subscribe)+'">Subscribe</a>':'')+'</p>':'');
- return {from:from(row),subject,...(unsubscribe?{headers:{'List-Unsubscribe':'<'+unsubscribe+'>','List-Unsubscribe-Post':'List-Unsubscribe=One-Click'}}:{}),text:v.body+(v.link?'\n\n'+v.cta+': '+v.link:'')+'\n\n'+footer+(unsubscribe?'\nUnsubscribe: '+unsubscribe:'')+(subscribe?'\nSubscribe: '+subscribe:''),html:'<main style="font:16px/1.5 Arial;color:#172333;max-width:600px;margin:auto"><h1>'+esc(v.subject)+'</h1>'+image+'<p>'+esc(v.body).replace(/\n/g,'<br>')+'</p>'+(v.link?'<p><a href="'+esc(v.link)+'">'+esc(v.cta||'Find out more')+'</a></p>':'')+'<hr><small>'+esc(footer)+'</small>'+links+'</main>',...(attachments.length?{attachments}:{})};
+ return {from:from(row),subject,...(unsubscribe?{headers:{'List-Unsubscribe':'<'+unsubscribe+'>','List-Unsubscribe-Post':'List-Unsubscribe=One-Click'}}:{}),text:v.body+(v.link?'\n\n'+v.cta+': '+v.link:'')+'\n\n'+footer+(unsubscribe?'\nUnsubscribe: '+unsubscribe:'')+(subscribe?'\nSubscribe: '+subscribe:''),html:'<main style="font:16px/1.5 Arial;color:#172333;max-width:600px;margin:auto"><h1>'+esc(v.subject)+'</h1>'+image+'<p>'+emailBody(v.body)+'</p>'+(v.link?'<p><a href="'+esc(v.link)+'">'+esc(v.cta||'Find out more')+'</a></p>':'')+'<hr><small>'+esc(footer)+'</small>'+links+'</main>',...(attachments.length?{attachments}:{})};
 }
 export async function deliveryAction(env,uid,identity,data,fetcher){
  try{
