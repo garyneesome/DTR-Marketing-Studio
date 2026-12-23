@@ -22,15 +22,18 @@ function sizeOf(a,mime){
  }
  return null;
 }
+export async function validateImageBytes(bytes,mime){
+ if(!(bytes instanceof Uint8Array)||!['image/png','image/jpeg','image/webp'].includes(mime)||!bytes.length||bytes.length>MAX)return null;
+ const size=sizeOf(bytes,mime);if(!size||!size[0]||!size[1]||size[0]*size[1]>16000000)return null;
+ return {bytes,mime,id:await digest(bytes)};
+}
 export async function parseImage(data){
  if(typeof data!=='string'||data.length>7400000)return null;
  const match=/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(data);
  if(!match)return null;
  try{
   const bytes=Uint8Array.from(atob(match[2]),c=>c.charCodeAt(0));
-  if(!bytes.length||bytes.length>MAX)return null;
-  const size=sizeOf(bytes,match[1]);if(!size||!size[0]||!size[1]||size[0]*size[1]>16000000)return null;
-  return {bytes,mime:match[1],id:await digest(bytes)};
+  return await validateImageBytes(bytes,match[1]);
  }catch{return null;}
 }
 export const mediaKey=(uid,id)=>'studio/'+uid+'/'+id;

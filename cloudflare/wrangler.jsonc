@@ -5,7 +5,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "build": { "command": "node build.mjs" },
-  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/", "/mail", "/api/*", "/brand-image/*", "/subscribe/*", "/confirm/*", "/unsubscribe/*", "/mail-webhook/*"] },
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/", "/mail", "/api/*", "/brand-image/*", "/website-image", "/subscribe/*", "/confirm/*", "/unsubscribe/*", "/mail-webhook/*"] },
   "ai": { "binding": "AI" },
   "vars": {
     "STUDIO_ENABLE_WORKERS_AI": "no",

@@ -51,12 +51,13 @@ export async function harness(){
   if(behavior.websiteRedirect)return new Response('',{status:302,headers:{Location:'https://unapproved.example.test/'}});
   if(behavior.websiteOversize)return new Response('x'.repeat(525000),{headers:{'Content-Type':'application/json'}});
   const path=u.searchParams.get('rest_route')||u.pathname;
+  if(path.startsWith('/wp-content/uploads/'))return new Response(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aV/0AAAAASUVORK5CYII=','base64'),{headers:{'Content-Type':behavior.artworkBad?'image/svg+xml':'image/png'}});
   if(path.endsWith('/products')){
    const p=Number(u.searchParams.get('page')||1),slug=u.searchParams.get('slug'),name=slug||('Fixture product page '+p);
-   return Response.json([{id:p,name,permalink:u.origin+'/product/'+(slug||'fixture-'+p)+'/',short_description:'Public item',is_in_stock:p===1,images:[]},{id:99,name:'Wrong host',permalink:'https://unapproved.example.test/product/secret/'}],{headers:{'X-WP-TotalPages':'2'}});
+   return Response.json([{id:p,name,permalink:u.origin+'/product/'+(slug||'fixture-'+p)+'/',short_description:'Public item',is_in_stock:p===1,images:[{src:u.origin+'/wp-content/uploads/fixture-'+p+'.png',thumbnail:u.origin+'/wp-content/uploads/fixture-'+p+'.png'}]},{id:99,name:'Wrong host',permalink:'https://unapproved.example.test/product/secret/'}],{headers:{'X-WP-TotalPages':'2'}});
   }
   if(path.endsWith('/pages')){
-   const slug=u.searchParams.get('slug')||'menu';return Response.json([{id:1,status:'publish',title:{rendered:'Menu and services'},link:u.origin+'/'+slug+'/',excerpt:{rendered:'Public menu',protected:false}},{id:2,status:'private',title:{rendered:'Private data'},link:u.origin+'/private/'},{id:3,status:'publish',title:{rendered:'Protected'},link:u.origin+'/protected/',excerpt:{protected:true}},{id:4,status:'publish',title:{rendered:'Account page'},link:u.origin+'/my-account/'}]);
+   const slug=u.searchParams.get('slug')||'menu';return Response.json([{id:1,status:'publish',title:{rendered:'Menu and services'},link:u.origin+'/'+slug+'/',excerpt:{rendered:'Public menu',protected:false},_embedded:{'wp:featuredmedia':[{source_url:u.origin+'/wp-content/uploads/menu.png'}]}},{id:2,status:'private',title:{rendered:'Private data'},link:u.origin+'/private/'},{id:3,status:'publish',title:{rendered:'Protected'},link:u.origin+'/protected/',excerpt:{protected:true}},{id:4,status:'publish',title:{rendered:'Account page'},link:u.origin+'/my-account/'}]);
   }
   if(path.endsWith('/posts'))return Response.json([]);
   if(path.endsWith('/public-events'))return Response.json([{id:1,status:'publish',title:{rendered:'Public event'},link:u.origin+'/event/public-event/',excerpt:{rendered:'Public event'}}]);

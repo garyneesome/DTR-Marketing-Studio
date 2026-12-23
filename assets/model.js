@@ -2650,7 +2650,7 @@ function websiteItems(payload,collection,base,profile){
   const summary=websiteText(products?v.short_description||v.description:v.excerpt?.rendered,500),image=websiteLink(products?v.images?.[0]?.src:v._embedded?.['wp:featuredmedia']?.[0]?.source_url,base,true);
   const hint=(title+' '+new URL(link).pathname).toLowerCase(),type=businessImportType(title,link,collection,profile)||(products?shopCampaignType(title):/\b(?:radio|podcast|mixcloud)\b/.test(hint)?'Radio show':/\b(?:course|academy|education|training)\b/.test(hint)?'Education course':/\bmentor(?:ing|ship)?\b/.test(hint)?'Mentoring':/\b(?:release|releases|single|album|ep)\b/.test(hint)?'Music release':'Other');
   const small=products?websiteLink(v.images?.[0]?.thumbnail,base,true):'',thumbnail=small||image;
-  const proof=(kind)=>products&&/^[a-f0-9]{64}$/.test(v.images?.[0]?.[kind+'_proof']||'')?v.images[0][kind+'_proof']:'';
+  const proof=(kind)=>{const value=products?v.images?.[0]?.[kind+'_proof']:v._embedded?.['wp:featuredmedia']?.[0]?.source_url_proof;return /^[a-f0-9]{64}$/.test(value||'')?value:'';};
   out.push({id:v.id,title,link,summary,image,thumbnail,imageProof:proof('src'),thumbProof:proof(small?'thumbnail':'src'),type,inStock:products&&typeof v.is_in_stock==='boolean'?v.is_in_stock:undefined});
  }return out;
 }

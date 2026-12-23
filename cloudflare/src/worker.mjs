@@ -10,8 +10,8 @@ import { avAction } from './av.mjs';
 import { publishingAction,publishingReady,collectScheduledMetrics } from './publishing.mjs';
 import { aiStatus,aiPreference,aiGenerate } from './ai.mjs';
 import {weeklyStatus,weeklyUpdate,runDexWeekly} from './dex-weekly.mjs';
-import {websiteAction,websiteHosts,websiteHome} from './website.mjs';
-export const VERSION='cloud-0.13.0';
+import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs';
+export const VERSION='cloud-0.14.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -130,7 +130,7 @@ async function shell(state,identity,uid,origin,cspNonce,env){
  const serviceStatus=await providers(env,uid);
  const logo=validMediaId(state.defaultLogoId)?'/brand-image/'+state.defaultLogoId:'';
  const splash=validMediaId(state.splashArtworkId)?'/brand-image/'+state.splashArtworkId:'';
- const config={cloudflare:true,bufferDiscovery:credentialReady(env),bufferPublishing:publishingReady(env),launchWizard:true,front:true,canConfigure:true,state,sessionUser:uid,name:identity.name,nonce:identity.nonce,version:VERSION,ajax:'/api/studio',siteHome:websiteHome(env,state),siteUrl:websiteHome(env,state),cloudWebsiteHosts:websiteHosts(env),studioUrl:origin+'/',nativeShop:false,shopReports:false,shopTracking:false,mailReports:!!state.businessProfile,mailDesk:origin+'/mail',aiReady:serviceStatus.cloudflare.ready,providers:serviceStatus,background:{},dexWeekly:await weeklyStatus(env,uid),stockReady:false,releaseCheck:false,pwaIcon:'/assets/login-mark.svg',loginUrl:origin+'/',logoutUrl:origin+'/cdn-cgi/access/logout'};
+ const config={cloudflare:true,bufferDiscovery:credentialReady(env),bufferPublishing:publishingReady(env),launchWizard:true,front:true,canConfigure:true,state,sessionUser:uid,name:identity.name,nonce:identity.nonce,version:VERSION,ajax:'/api/studio',siteHome:websiteHome(env,state),siteUrl:websiteHome(env,state),cloudWebsiteHosts:websiteHosts(env),publicShopImage:credentialReady(env)?'/website-image':'',studioUrl:origin+'/',nativeShop:false,shopReports:false,shopTracking:false,mailReports:!!state.businessProfile,mailDesk:origin+'/mail',aiReady:serviceStatus.cloudflare.ready,providers:serviceStatus,background:{},dexWeekly:await weeklyStatus(env,uid),stockReady:false,releaseCheck:false,pwaIcon:'/assets/login-mark.svg',loginUrl:origin+'/',logoutUrl:origin+'/cdn-cgi/access/logout'};
  if(logo)config.workspaceLogo={id:state.defaultLogoId,data:logo};
  const title=htmlEscape(state.welcome||state.businessProfile?state.brand||'Marketing Studio':'Marketing Studio');
  const css='--launch-accent:'+safeColour(state.studioTheme?.accent,'#137855')+';--launch-deep:#162333;--splash-bg:'+safeColour(state.splashBackground,'#162333');
@@ -144,13 +144,14 @@ export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fe
   if(url.pathname.startsWith('/mail-webhook/'))return receiveWebhook(req,env);
   if(/^\/(subscribe|confirm|unsubscribe)\//.test(url.pathname))return publicMail(req,env,mailFetch,boundedForm);
   if(url.pathname.startsWith('/assets/')||url.pathname==='/manifest.webmanifest')return env.ASSETS.fetch(req);
-  if(url.pathname!=='/'&&url.pathname!=='/mail'&&url.pathname!=='/api/studio'&&!url.pathname.startsWith('/brand-image/'))return fail('Not found.',404);
+  if(url.pathname!=='/'&&url.pathname!=='/mail'&&url.pathname!=='/api/studio'&&url.pathname!=='/website-image'&&!url.pathname.startsWith('/brand-image/'))return fail('Not found.',404);
   const identity=await verify(req,env);
   if(!identity)return fail('Sign in through the configured Cloudflare Access application.',401);
   try{
    const {id:uid}=await user(env,identity);
    if(url.pathname==='/api/studio')return await api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch);
    if(req.method!=='GET')return fail('Use GET.',405);
+   if(url.pathname==='/website-image'){const r=await websiteImage(env,uid,url,websiteFetch);if(r.status)return fail(r.message,r.status);return new Response(r.image.bytes,{headers:{...headers,'Content-Type':r.image.mime,'Content-Length':String(r.image.bytes.length)}});}
    const state=await workspace(env,uid);
    if(url.pathname.startsWith('/brand-image/')){
     const id=url.pathname.split('/').at(-1);

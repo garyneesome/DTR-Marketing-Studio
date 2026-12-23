@@ -1,4 +1,6 @@
 import M from '../../assets/model.js';
+import {hex} from './auth.mjs';
+import {validateImageBytes} from './media.mjs';
 const allow=env=>String(env.STUDIO_PUBLIC_WEBSITE_HOSTS||'').split(',').map(x=>x.trim().toLowerCase()).filter(x=>/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(x)&&M.websiteBase('https://'+x+'/')).slice(0,30);
 export const websiteHosts=allow;
 const result=data=>({data}),error=(message,status=400)=>({message,status});
@@ -17,8 +19,8 @@ const loadState=async(env,uid)=>JSON.parse((await env.DB.prepare('SELECT body FR
 const cleanURL=(v,base,external=false)=>{
  try{const u=new URL(v),b=new URL(base);if(u.protocol!=='https:'||u.username||u.password||u.port||u.hash||!M.websiteBase(u.origin)||u.href.length>1000||!external&&(u.origin!==b.origin||!M.localDestinationForCheck(u.href,base)||sensitive.test(u.pathname.replace(/[-_]/g,' '))))return '';return u.href;}catch{return '';}
 };
-async function reserve(env,uid){
- const day=new Date().toISOString().slice(0,10),provider='public-website';
+async function reserve(env,uid,provider='public-website'){
+ const day=new Date().toISOString().slice(0,10);
  const r=await env.DB.prepare('INSERT INTO provider_daily_usage(user_id,provider,day,attempts) SELECT ?,?,?,1 WHERE (SELECT COALESCE(SUM(attempts),0) FROM provider_daily_usage WHERE provider=? AND day=?)<240 ON CONFLICT(user_id,provider,day) DO UPDATE SET attempts=attempts+1 WHERE attempts<60').bind(uid,provider,day,provider,day).run();
  return r.meta.changes===1;
 }
@@ -46,6 +48,57 @@ function sanitize(rows,collection,home){
  }
  return items;
 }
+// Image previews are not an arbitrary fetching service. Only an exact public
+// WordPress uploads path returned by the trusted catalogue receives a short-lived
+// owner-and-business-bound capability. The signing key is domain-separated.
+const enc=new TextEncoder(),bucket=now=>Math.floor(now/900000);
+const imageCache=M.previewImageCache({limit:24,maxBytes:16*1024*1024,ttl:300000});
+function imageSource(value,home){
+ try{
+  const u=new URL(value);
+  if(u.origin!==new URL(home).origin||u.protocol!=='https:'||u.username||u.password||u.search||u.hash||u.href!==value||u.href.length>1000)return '';
+  if(!/^\/wp-content\/uploads\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:png|jpe?g|webp)$/i.test(u.pathname)||u.pathname.includes('..'))return '';
+  return u.href;
+ }catch{return '';}
+}
+async function signingKey(env){
+ if(!/^[a-f0-9]{64}$/i.test(env.STUDIO_CREDENTIAL_KEY||''))return null;
+ const key=await crypto.subtle.digest('SHA-256',enc.encode('dtrms:website-image:v1:'+env.STUDIO_CREDENTIAL_KEY));
+ return crypto.subtle.importKey('raw',key,{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
+}
+const message=(uid,scope,source,epoch)=>enc.encode(JSON.stringify(['website-image-v1',uid,scope,source,epoch]));
+async function addProofs(env,uid,state,home,items){
+ const key=await signingKey(env),scope=M.bufferBusinessKey(state);if(!key||!scope)return items;
+ const epoch=bucket(Date.now());
+ for(const item of items){
+  const entry=item.images?.[0]||item._embedded?.['wp:featuredmedia']?.[0];if(!entry)continue;
+  for(const prop of item.images?['src','thumbnail']:['source_url']){
+   const source=imageSource(entry[prop],home);if(source)entry[prop+'_proof']=hex(await crypto.subtle.sign('HMAC',key,message(uid,scope,source,epoch)));
+  }
+ }
+ return items;
+}
+async function loadArtwork(env,uid,source,fetcher){
+ if(!await reserve(env,uid,'public-artwork'))throw Error('limit');
+ const r=await fetcher(source,{method:'GET',redirect:'error',credentials:'omit',cache:'no-store',headers:{Accept:'image/png,image/jpeg,image/webp'},signal:AbortSignal.timeout(8000)});
+ const mime=(r.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
+ if(!r.ok||!['image/png','image/jpeg','image/webp'].includes(mime)||!r.body||Number(r.headers.get('content-length'))>5500000)throw Error('invalid');
+ const reader=r.body.getReader(),parts=[];let n=0;
+ try{for(;;){const {value,done}=await reader.read();if(done)break;n+=value.byteLength;if(n>5500000){await reader.cancel();throw Error('size');}parts.push(value);}}finally{reader.releaseLock();}
+ const bytes=new Uint8Array(await new Blob(parts).arrayBuffer()),image=await validateImageBytes(bytes,mime);
+ if(!image)throw Error('invalid');return image;
+}
+export async function websiteImage(env,uid,url,fetcher){
+ const state=await loadState(env,uid),home=homeFor(env,state),scope=M.bufferBusinessKey(state),source=url.searchParams.get('source')||'',proof=url.searchParams.get('proof')||'';
+ const key=await signingKey(env);
+ if(!home||!scope||!key||!imageSource(source,home)||!/^([a-f0-9]{64})$/.test(proof)||[...url.searchParams].length!==2)return error('Image unavailable.',404);
+ const sig=Uint8Array.from(proof.match(/../g),v=>parseInt(v,16)),epoch=bucket(Date.now());
+ let valid=false;
+ for(const e of [epoch,epoch-1])if(await crypto.subtle.verify('HMAC',key,sig,message(uid,scope,source,e))){valid=true;break;}
+ if(!valid)return error('Image preview expired. Find the item again.',404);
+ try{const image=await imageCache.get(JSON.stringify([uid,scope,source]),()=>loadArtwork(env,uid,source,fetcher),v=>v.bytes.length);return {image};}
+ catch(ex){return error(ex.message==='limit'?'Daily artwork preview limit reached.':'Website artwork unavailable or unsupported.',ex.message==='limit'?429:502);}
+}
 async function collection(env,uid,home,opts,fetcher){
  const {kind,query='',slug='',custom='',page=1}=opts;
  if(!['Pages','Posts','Products','Custom content','Types'].includes(kind)||kind==='Custom content'&&!customTypes(env).includes(custom))return error('This public collection is not enabled on this installation.');
@@ -71,7 +124,8 @@ export async function websiteAction(env,uid,data,fetcher){
  if(action==='dtrms_cloud_website_collection'){
   const target=M.websiteTarget(data.get('target')||'');
   if(!target||target.base!==home||target.preferredBase||sensitive.test(new URL(target.link).pathname.replace(/[-_]/g,' ')))return error('Choose a public link on the active business’s configured website.',403);
-  return collection(env,uid,home,{kind:data.get('collection'),query:text(data.get('query'),101),slug:text(data.get('slug'),201),custom:text(data.get('custom'),61),page:Number(data.get('page')||1)},fetcher);
+  const r=await collection(env,uid,home,{kind:data.get('collection'),query:text(data.get('query'),101),slug:text(data.get('slug'),201),custom:text(data.get('custom'),61),page:Number(data.get('page')||1)},fetcher);
+  if(Array.isArray(r.data?.items))r.data.items=await addProofs(env,uid,state,home,r.data.items);return r;
  }
  if(action==='dtrms_business_website_ideas'){
   const rows=await Promise.all(['Pages','Posts'].map(kind=>collection(env,uid,home,{kind},fetcher)));

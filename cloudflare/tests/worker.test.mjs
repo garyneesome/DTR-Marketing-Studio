@@ -473,3 +473,27 @@ test('public website importer is exact-host bounded, read-only and business-scop
  assert.ok(h.websiteCalls.every(c=>c.method==='GET'&&c.redirect==='error'&&c.url.startsWith('https://cafe.example.test/')));
  h.sqlite.close();
 });
+
+test('website artwork proof binds exact public upload to owner and business and caches without saving',async()=>{
+ const h=await harness(),a=await token('artwork-owner'),b=await token('artwork-other');
+ h.env.STUDIO_PUBLIC_WEBSITE_HOSTS='cafe.example.test';const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const state={revision:0,brand:'Artwork Cafe',businessProfile:{id:'coffee',label:'Coffee shop'},sourceWebsite:'https://cafe.example.test/',campaigns:[]};
+ const save=(jwt,s,v)=>post(jwt,'dtrms_save',{nonce:s.nonce,state:JSON.stringify(v)});
+ assert.equal((await save(a,sa,state)).status,200);assert.equal((await save(b,sb,state)).status,200);
+ const search=async(collection='Products',page='1')=>(await(await post(a,'dtrms_cloud_website_collection',{nonce:sa.nonce,target:'https://cafe.example.test/shop/',collection,page})).json()).data.items[0];
+ const product=await search(),im=product.images[0];assert.match(im.src_proof,/^[a-f0-9]{64}$/);assert.equal(im.thumbnail_proof,im.src_proof);
+ const get=(jwt,source,proof)=>h.worker.fetch(new Request(origin+'/website-image?'+new URLSearchParams({source,proof}),{headers:jwt?{'cf-access-jwt-assertion':jwt}:{}}),h.env);
+ const n=h.websiteCalls.length;assert.equal((await get('',im.src,im.src_proof)).status,401);assert.equal((await get(b,im.src,im.src_proof)).status,404);
+ assert.equal((await get(a,im.src.replace('fixture-1','forged'),im.src_proof)).status,404);
+ assert.equal((await get(a,'https://unapproved.example.test/wp-content/uploads/fixture-1.png',im.src_proof)).status,404);
+ assert.equal(h.websiteCalls.length,n);
+ const first=await get(a,im.src,im.src_proof);assert.equal(first.status,200);assert.match(first.headers.get('cache-control'),/no-store/);assert.equal(first.headers.get('content-type'),'image/png');await first.arrayBuffer();
+ assert.equal((await get(a,im.src,im.src_proof)).status,200);assert.equal(h.websiteCalls.length,n+1);
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM private_media').get().n,0);assert.equal(h.r2.size,0);
+ const page=await search('Pages'),media=page._embedded['wp:featuredmedia'][0];assert.match(media.source_url_proof,/^[a-f0-9]{64}$/);assert.equal((await get(a,media.source_url,media.source_url_proof)).status,200);
+ const second=(await search('Products','2')).images[0];h.behavior.artworkBad=true;assert.equal((await get(a,second.src,second.src_proof)).status,502);h.behavior.artworkBad=false;
+ assert.equal((await save(a,sa,{...state,revision:1,brand:'Other Cafe'})).status,200);
+ assert.equal((await get(a,im.src,im.src_proof)).status,404);
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM private_media').get().n,0);h.sqlite.close();
+});
