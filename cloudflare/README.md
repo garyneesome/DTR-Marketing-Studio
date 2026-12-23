@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.4.0
+# DTR Marketing Studio — Cloudflare preview 0.5.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -11,6 +11,10 @@ rewritten. The WordPress plugin and live website are not modified by this projec
 - All eleven business tiles, including Mike's DTR and a separate recording
   studio; custom model/offer/audience questions, tailored campaign choices,
   suggested colours and self-generated logo/splash; no AI setup required.
+- Resumable private video/audio R2 storage with full SHA-256 verification,
+  16 MB/video and 40 MB/audio, 160 MB/30 media per owner, saved reference
+  guards and explicit unused-file cleanup. Two MiB transfers reduce request
+  volume while the WordPress client still supports its original chunk size.
 - D1 campaign/state persistence with atomic revision checking and a no-store
   shell. R2 private image storage with format, dimension and per-owner quotas.
 - Dex local starter ideas and draft generation; manual copy/share workflows,
@@ -19,11 +23,12 @@ rewritten. The WordPress plugin and live website are not modified by this projec
 - Secure Buffer account connection, encrypted with an installation-specific
   AES-256-GCM secret and authenticated owner binding. Verify orgs/channels and
   remember explicit selections per business.
-- Optional Facebook Page and Instagram business image-post and Story scheduling: now,
+- Optional Facebook Page and Instagram business image-post, Story, TikTok video and Instagram Reel scheduling: now,
   future date or queue. Explicit review, private image upload, atomic D1 draft
   claim across channels, saved provider receipts, manual status refresh and
   recovery. A lost response locks the draft instead of resending it. No real
-  sends in CI. The deployment flag is off by default.
+  sends in CI. For large media operations, Workers Paid is recommended due to
+  CPU/memory/runtime constraints; check the actual instance before production. The deployment flag is off by default.
 - 30 Buffer API requests per signed-in account per UTC day. Read-only queue
   checks and verified performance figures are supported; optional hourly scan
   checks up to one opted-in owner and three due posts per UTC day per owner.
@@ -31,7 +36,7 @@ rewritten. The WordPress plugin and live website are not modified by this projec
   Zero/missing metrics are not assumed to be measured; timestamps are retained.
 
 This is a **development preview**, not a production-ready substitute for the
-WordPress edition. No real email, AI generation, video scheduling, background
+WordPress edition. No real email, AI generation, background
 automation, WooCommerce or website import integrations have been enabled. The
 API returns an explicit unavailable response for unsupported actions; no
 provider keys except the explicitly verified Buffer connection are
@@ -101,7 +106,7 @@ See [Access JWT verification](https://developers.cloudflare.com/cloudflare-one/a
 
 1. Cloudflare runtime rehearsal with dedicated D1/R2, account sign-in and
    persistence, data export and quota administration.
-2. Extend approved publishing to videos and deeper statistics,
+2. Extend video publishing to reminder-only accounts and deeper statistics,
    provider AI quotas and manual approval.
 3. Email composition, opt-in/out, per-business mailing lists, provider delivery,
    queues/limits, bounce suppression and verified test delivery.

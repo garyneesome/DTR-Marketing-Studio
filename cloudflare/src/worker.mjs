@@ -1,8 +1,9 @@
 import { authenticate } from './auth.mjs';
 import { parseImage,mediaKey,validMediaId,toData } from './media.mjs';
 import { bufferAction,credentialReady } from './buffer.mjs';
+import { avAction } from './av.mjs';
 import { publishingAction,publishingReady,collectScheduledMetrics } from './publishing.mjs';
-export const VERSION='cloud-0.4.0';
+export const VERSION='cloud-0.5.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -45,7 +46,7 @@ async function save(env,uid,raw){
   return fail('A newer version exists. Export your current changes, then reload this page.',409);
  }
  // The conditional update/insert is atomic even when two tabs save together.
- let result;try{result=await env.DB.prepare('INSERT INTO workspaces(user_id,revision,body) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision,body=excluded.body,updated_at=CURRENT_TIMESTAMP WHERE workspaces.revision=?').bind(uid,next.revision,body,requested).run();}catch(ex){if(String(ex?.message).includes('STUDIO_BUFFER_CLAIM'))return fail('A Buffer attempt already exists for this draft. Check the publishing calendar before using your phone.',409);throw ex;}
+ let result;try{result=await env.DB.prepare('INSERT INTO workspaces(user_id,revision,body) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision,body=excluded.body,updated_at=CURRENT_TIMESTAMP WHERE workspaces.revision=?').bind(uid,next.revision,body,requested).run();}catch(ex){if(String(ex?.message).includes('STUDIO_AV_REFERENCE'))return fail('A saved audio or video reference is not ready. Reopen the draft or upload the media again.',409);if(String(ex?.message).includes('STUDIO_BUFFER_CLAIM'))return fail('A Buffer attempt already exists for this draft. Check the publishing calendar before using your phone.',409);throw ex;}
  return result.meta.changes===1?ok({revision:next.revision}):fail('Another tab saved first. Export your changes and reload.',409);
 }
 async function mediaStore(env,uid,data){
@@ -81,6 +82,9 @@ async function api(req,env,uid,identity,bufferFetch){
  if(action==='dtrms_session')return ok({user:uid,nonce:identity.nonce,version:VERSION,revision:(await workspace(env,uid)).revision});
  if(data.get('nonce')!==identity.nonce)return fail('Your Cloudflare Access session changed. Sign in again and check your session.',401);
  switch(action){
+ case 'dtrms_av_begin':case 'dtrms_av_put':case 'dtrms_av_finish':case 'dtrms_av_info':case 'dtrms_av_read':case 'dtrms_av_cleanup':{
+  const result=await avAction(env,uid,action,data);return result.status?fail(result.message,result.status):ok(result.data);
+ }
  case 'dtrms_save':return save(env,uid,data.get('state'));
  case 'dtrms_media_store':return mediaStore(env,uid,data.get('image'));
  case 'dtrms_media_read':{

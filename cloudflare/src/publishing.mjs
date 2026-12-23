@@ -1,13 +1,15 @@
 import M from '../../assets/model.js';
 import { digest } from './auth.mjs';
 import { parseImage } from './media.mjs';
+import { readyVideo } from './av.mjs';
 import { credentialReady,readKey,reserve,readJSON,graph,channels,BufferError } from './buffer.mjs';
 const enc=new TextEncoder(),now=()=>new Date().toISOString();
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(v);
 const caption=v=>typeof v==='string'?v.replace(/\r\n?/g,'\n').trim():'';
 const hash=v=>digest(enc.encode(v));
 const statuses=['draft','error','needs_approval','scheduled','sending','sent'];
-const allowed=['Facebook post','Instagram post','Instagram / Facebook Story'];
+const videoKinds=['TikTok video','Short video idea'];
+const allowed=['Facebook post','Instagram post','Instagram / Facebook Story',...videoKinds];
 export const metricsReady=env=>credentialReady(env)&&env.STUDIO_ENABLE_AUTO_METRICS==='yes';
 export const publishingReady=env=>credentialReady(env)&&env.STUDIO_ENABLE_BUFFER_PUBLISHING==='yes';
 const result=data=>({data});
@@ -24,13 +26,13 @@ async function writeReceipt(env,uid,key,before,after){
  return (await env.DB.prepare('UPDATE buffer_receipts SET receipt=? WHERE user_id=? AND receipt_key=? AND receipt=?').bind(JSON.stringify(after),uid,key,JSON.stringify(before)).run()).meta.changes===1;
 }
 async function upload(key,org,image,fetcher){
- const ext={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[image.mime];
- const res=await fetcher('https://uploads.buffer.com/uploads',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+key,'Tus-Resumable':'1.0.0','Content-Type':'application/offset+octet-stream','Upload-Length':String(image.bytes.length),'Upload-Metadata':'filename '+btoa('promotion.'+ext)+',organizationId '+btoa(org)},body:image.bytes,signal:AbortSignal.timeout(25000)});
+ const video=image.mime.startsWith('video/'),ext={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','video/mp4':'mp4','video/webm':'webm'}[image.mime];
+ const res=await fetcher('https://uploads.buffer.com/uploads',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+key,'Tus-Resumable':'1.0.0','Content-Type':'application/offset+octet-stream','Upload-Length':String(image.bytes.length),'Upload-Metadata':'filename '+btoa('promotion.'+ext)+',organizationId '+btoa(org)},body:image.bytes,signal:AbortSignal.timeout(video?50000:25000)});
  if(res.status!==201)throw Error('media rejected');
- const asset=await readJSON(res);if(asset?.status!=='ready'||asset.type!=='image'||!id(asset.id))throw Error('media not ready');return asset.id;
+ const asset=await readJSON(res);if(asset?.status!=='ready'||asset.type!==(video?'video':'image')||!id(asset.id))throw Error('media not ready');return asset.id;
 }
 const storyKind='Instagram / Facebook Story';
-const matches=(kind,ch)=>(kind==='Facebook post'||kind===storyKind)&&ch.service==='facebook'&&ch.type==='page'||(kind==='Instagram post'||kind===storyKind)&&ch.service==='instagram'&&ch.type==='business'&&!ch.metadata?.defaultToReminders;
+const matches=(kind,ch)=>(kind==='Facebook post'||kind===storyKind)&&ch.service==='facebook'&&ch.type==='page'||(kind==='Instagram post'||kind===storyKind||kind==='Short video idea')&&ch.service==='instagram'&&ch.type==='business'&&!ch.metadata?.defaultToReminders||videoKinds.includes(kind)&&ch.service==='tiktok'&&!ch.metadata?.defaultToReminders;
 const CREATE='mutation CreatePost($input: CreatePostInput!) { createPost(input: $input) { ... on PostActionSuccess { post { id channelId text dueAt status assets { id } } } ... on MutationError { message } } }';
 async function send(env,uid,key,input,fetcher){
  // Caller has already reserved quota and durably recorded an attempt. Never retry this mutation.
@@ -49,21 +51,22 @@ async function schedule(env,uid,data,fetcher){
  const stored=await stateRow(env,uid);
  if(!stored||stored.revision!==Number(rev))return error('Your workspace changed. Reload and review the saved draft.',409,true);
  const state=JSON.parse(stored.body),campaign=state.campaigns.find(x=>x.id===c),draft=campaign?.drafts.find(x=>x.id===d);
- if(!draft||!allowed.includes(draft.kind)||draft.approved!==true||draft.manualHandoffAt||draft.manualPublishedOn||draft.manualReminderAt||M.draftCaptionIssue(draft))return error('Approve a saved Facebook or Instagram image post or Story with no manual publication or reminder.',409,true);
- const story=draft.kind===storyKind,reviewedText=caption(draft.text),text=story?'':reviewedText;
+ if(!draft||!allowed.includes(draft.kind)||!M.postReady(draft)||draft.manualHandoffAt||draft.manualPublishedOn||draft.manualReminderAt||M.draftCaptionIssue(draft))return error('Approve a saved image, Story or completed short video with no manual publication or reminder.',409,true);
+ const story=draft.kind===storyKind,video=videoKinds.includes(draft.kind),reviewedText=caption(video?draft.videoCaption:draft.text),text=story?'':reviewedText;
  if(story&&data.get('storyArtworkOnly')!=='yes')return error('Confirm the artwork is the complete Story; captions, links and music will not be sent.',400,true);
  if(!reviewedText||enc.encode(reviewedText).length>8800||caption(data.get('text'))!==reviewedText)return error('The reviewed wording differs from the saved caption. Reopen the draft.',409,true);
- const saved=M.savedBufferBusiness(state,campaign),services=story?['facebook','instagram']:[draft.kind==='Facebook post'?'facebook':'instagram'],selection=saved?.channels.find(ch=>ch.id===channel&&services.includes(ch.service)),service=selection?.service;
+ const saved=M.savedBufferBusiness(state,campaign),services=story?['facebook','instagram']:draft.kind==='TikTok video'?['tiktok']:draft.kind==='Short video idea'?['instagram','tiktok']:[draft.kind==='Facebook post'?'facebook':'instagram'],selection=saved?.channels.find(ch=>ch.id===channel&&services.includes(ch.service)),service=selection?.service;
  if(!saved||saved.org!==org||!selection)return error('Choose and save the correct Buffer account for this campaign’s business in Guided setup.',409,true);
  const due=data.get('due')||'',sendNow=data.get('sendNow')==='yes';
  if(!['','automatic'].includes(data.get('delivery')||'')||data.get('delivery')!=='automatic'||sendNow&&due||due&&(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(due)||!Number.isFinite(Date.parse(due))||Date.parse(due)<Date.now()+60000))return error('Choose automatic delivery and a valid future time, or the next available slot.',400,true);
- const image=await parseImage(data.get('image'));if(!image)return error('The reviewed artwork is invalid or exceeds the image limit.',400,true);
+ if(video&&(data.get('videoId')!==draft.videoId||draft.videoApproved!==true))return error('Reopen and approve this exact saved video.',409,true);
+ const image=video?await readyVideo(env,uid,draft.videoId):await parseImage(data.get('image'));if(!image)return error(video?'The reviewed private video is unavailable or invalid. Save it again.':'The reviewed artwork is invalid or exceeds the image limit.',400,true);
  let token,target;
- try{token=await readKey(env,uid);const rows=await channels(env,uid,token,org,fetcher);target=rows.find(ch=>ch.id===channel&&ch.service===service&&matches(draft.kind,ch));if(!target)return error('The saved destination is no longer a usable Facebook Page or Instagram business account.',409,true);}
+ try{token=await readKey(env,uid);const rows=await channels(env,uid,token,org,fetcher);target=rows.find(ch=>ch.id===channel&&ch.service===service&&matches(draft.kind,ch));if(!target)return error('The saved destination is no longer a supported automatic publishing account.',409,true);}
  catch(ex){return error(ex instanceof BufferError?ex.message:'Could not check the connection.',ex.status||502,true);}
  const key='dtrms_pub_'+await hash(JSON.stringify([uid,c,d])),at=now(),pending={state:'pending',at,channel:target.name,captionHash:await hash(text),delivery:'automatic'};
  const previewRaw=data.get('preview');let preview=null;
- if(typeof previewRaw==='string'&&previewRaw.length<=140000&&await parseImage(previewRaw)){preview=JSON.stringify({image:previewRaw,text,video:false});pending.hasPreview=true;}
+ if(typeof previewRaw==='string'&&previewRaw.length<=140000&&await parseImage(previewRaw)){preview=JSON.stringify({image:previewRaw,text,video});pending.hasPreview=true;}
  // Unique primary key and revision condition prevent different tabs/channels claiming the same draft.
  const claim=await env.DB.prepare('INSERT OR IGNORE INTO buffer_receipts(user_id,campaign,draft,receipt_key,channel_id,kind,channel_name,receipt,preview,created_at) SELECT ?,?,?,?,?,?,?,?,?,? FROM workspaces WHERE user_id=? AND revision=?').bind(uid,c,d,key,channel,draft.kind,target.name,JSON.stringify(pending),preview,at,uid,stored.revision).run();
  if(claim.meta.changes!==1){const r=await load(env,uid,c,d);return r?result(wrap(r)):error('Workspace changed before publishing. Review the latest saved draft.',409,true);}
@@ -79,7 +82,7 @@ async function schedule(env,uid,data,fetcher){
   return error('The existing attempt could not be cleared. Check the calendar before taking further action.',409);
  }
  const armed={...pending,assetId};if(!await writeReceipt(env,uid,key,pending,armed))return error('Could not record the submission. Check your calendar.',409);
- const input={text,channelId:channel,schedulingType:'automatic',mode:sendNow?'shareNow':due?'customScheduled':'addToQueue',assets:[{image:{id:assetId}}],metadata:service==='facebook'?{facebook:{type:story?'story':'post'}}:{instagram:{type:story?'story':'post',shouldShareToFeed:!story}},...(due?{dueAt:due}:{})};
+ const input={text,channelId:channel,schedulingType:'automatic',mode:sendNow?'shareNow':due?'customScheduled':'addToQueue',assets:[{[video?'video':'image']:{id:assetId}}],metadata:service==='facebook'?{facebook:{type:story?'story':'post'}}:service==='tiktok'?{tiktok:{isAiGenerated:data.get('aiGenerated')==='yes',isBrandOrganic:data.get('brandOrganic')==='yes',isBrandedContent:data.get('brandedContent')==='yes'}}:{instagram:{type:story?'story':video?'reel':'post',shouldShareToFeed:!story}},...(due?{dueAt:due}:{})};
  let response;
  try{response=await send(env,uid,token,input,fetcher);}catch{return error('Buffer did not confirm the post. The saved attempt prevents duplicates; check Buffer first.',502);}
  if(response.rejected){

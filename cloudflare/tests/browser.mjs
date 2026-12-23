@@ -33,6 +33,7 @@ try{
  assert.equal(await dialog.getByLabel('Facebook account',{exact:true}).inputValue(),'');
  await dialog.getByLabel('Facebook account',{exact:true}).selectOption('fixture-fb');
  await dialog.getByLabel('Instagram account',{exact:true}).selectOption('fixture-ig');
+ await dialog.getByLabel('TikTok account',{exact:true}).selectOption('fixture-tt');
  await dialog.getByRole('button',{name:'Save these accounts'}).click();
  await dialog.getByRole('button',{name:'Finish setup'}).click();
  await dialog.getByRole('heading',{name:'You’re ready to create a draft'}).waitFor();
@@ -47,7 +48,7 @@ try{
  await dialog.getByRole('heading',{name:'Your campaign is ready'}).waitFor();
  const row=app.sqlite.prepare('SELECT revision,body FROM workspaces').get(),saved=JSON.parse(row.body);
  assert.equal(saved.brand,'Fixture Garden Centre');assert.equal(saved.businessProfile.customSettings.offers[0],'Plants');assert.equal(saved.campaigns.length,1);assert.ok(saved.campaigns[0].drafts.length>=2);assert.ok(saved.campaigns[0].drafts.every(d=>!d.approved));assert.ok(saved.defaultLogoId&&saved.splashArtworkId);
- assert.ok(app.r2.size>=2);assert.equal(saved.bufferBusinessAccounts[0].channels.length,2);assert.equal(saved.launchSetup.socialMode,'phone');assert.doesNotMatch(row.body,/fixture-buffer-alice/);assert.ok(app.bufferCalls.every(c=>!c.query.includes('mutation')));
+ assert.ok(app.r2.size>=2);assert.equal(saved.bufferBusinessAccounts[0].channels.length,3);assert.equal(saved.launchSetup.socialMode,'phone');assert.doesNotMatch(row.body,/fixture-buffer-alice/);assert.ok(app.bufferCalls.every(c=>!c.query.includes('mutation')));
  await page.reload();
  await page.getByRole('navigation',{name:'Mobile navigation'}).waitFor();
  assert.equal(await page.evaluate(()=>window.DTRMS.state.campaigns[0].name),'Spring planting fixture');
@@ -55,16 +56,33 @@ try{
  // A deliberately enabled test installation: no real Buffer calls. Reuse the
  // exact saved business/account setup and prepare two already-reviewed drafts.
  app.env.STUDIO_ENABLE_BUFFER_PUBLISHING='yes';
- const seeded=await page.evaluate(async()=>{
+ const videoId=await page.evaluate(async()=>{
+  const c=document.createElement('canvas');c.width=160;c.height=284;const ctx=c.getContext('2d'),stream=c.captureStream(15);
+  const mime='video/webm',recorder=new MediaRecorder(stream,{mimeType:mime}),chunks=[];
+  const done=new Promise((resolve,reject)=>{recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};recorder.onstop=resolve;recorder.onerror=reject;});
+  recorder.start();
+  for(let i=0;i<8;i++){ctx.fillStyle=i%2?'#258757':'#136843';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='white';ctx.fillText('Studio fixture '+i,20,100);await new Promise(r=>setTimeout(r,90));}
+  recorder.stop();await done;stream.getTracks().forEach(t=>t.stop());
+  const blob=new Blob(chunks,{type:mime}),request=async(action,data)=>{
+   const r=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action,nonce:window.DTRMS.nonce,...data})});const j=await r.json();if(!j.success)throw Error(j.data.message);return j.data;
+  };
+  const id=await DTRMSAV.store(request,blob,'video'),loaded=await DTRMSAV.load(request,id);
+  const url=URL.createObjectURL(loaded),video=document.createElement('video');
+  await new Promise((resolve,reject)=>{video.onloadedmetadata=()=>video.videoWidth===160&&video.videoHeight===284?resolve():reject(Error('Wrong video dimensions'));video.onerror=()=>reject(Error('Saved video could not be decoded'));video.src=url;});
+  URL.revokeObjectURL(url);return id;
+ });
+ assert.match(videoId,/^[a-f0-9]{64}$/);
+ const seeded=await page.evaluate(async videoId=>{
   const s=window.DTRMS.state,M=window.DTRMSModel,c=s.campaigns[0];
   c.drafts=[
    {id:'instagram-fixture',kind:'Instagram post',text:'Explore our spring plants.',approved:true,packageDate:M.offsetDate(M.today(),3),batchId:'test-batch',batchLabel:'Spring planting'},
    {id:'facebook-fixture',kind:'Facebook post',text:'Visit our garden centre.',approved:true,packageDate:M.offsetDate(M.today(),3),batchId:'test-batch',batchLabel:'Spring planting'},
-   {id:'story-fixture',kind:'Instagram / Facebook Story',text:'Discover our spring plants.',approved:true,packageDate:M.offsetDate(M.today(),3),batchId:'story-batch',batchLabel:'Spring Story'}
+   {id:'story-fixture',kind:'Instagram / Facebook Story',text:'Discover our spring plants.',approved:true,packageDate:M.offsetDate(M.today(),3),batchId:'story-batch',batchLabel:'Spring Story'},
+   {id:'video-fixture',kind:'TikTok video',text:'See our garden centre.',videoCaption:'See our garden centre.',videoId,videoApproved:true,approved:true,packageDate:M.offsetDate(M.today(),3),batchId:'video-batch',batchLabel:'Spring video'}
   ];
-  s.businessPublishingSettings=M.rememberBusinessPublishing(s,'buffer',{instagram:'Schedule through Buffer',facebook:'Schedule through Buffer',story:'Schedule through Buffer'});
+  s.businessPublishingSettings=M.rememberBusinessPublishing(s,'buffer',{instagram:'Schedule through Buffer',facebook:'Schedule through Buffer',story:'Schedule through Buffer',tiktok:'Schedule through Buffer'});
   const r=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action:'dtrms_save',nonce:window.DTRMS.nonce,state:JSON.stringify(s)})});return r.status;
- });
+ },videoId);
  assert.equal(seeded,200);
  await page.reload();
  await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).click();
@@ -96,6 +114,19 @@ try{
  assert.equal(app.bufferPosts.size,2);
  assert.equal([...app.bufferPosts.values()].at(-1).text,'');
  assert.equal(app.sqlite.prepare('SELECT COUNT(*) AS count FROM buffer_receipts').get().count,2);
+ await page.reload();
+ await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).click();
+ await page.locator('.ms-phone-library [data-action="studio-filter:ready"]').click();
+ await page.locator('[data-phone-thumb="video-fixture"]').click();
+ await dialog.locator('[data-action^="preferred-publish:"]').click();
+ await dialog.getByRole('heading',{name:'Review and schedule your post'}).waitFor();
+ await dialog.getByRole('radio',{name:'Publish now',exact:true}).check();
+ await dialog.getByRole('checkbox',{name:/approve this exact caption/}).check();
+ await dialog.getByRole('button',{name:'Send to Buffer',exact:true}).click();
+ await dialog.getByRole('heading',{name:'Sent to Buffer',exact:true}).waitFor();
+ assert.equal(app.bufferPosts.size,3);
+ assert.equal([...app.bufferPosts.values()].at(-1).channelId,'fixture-tt');
+
 
 
  const second=await browser.newContext({extraHTTPHeaders:{'cf-access-jwt-assertion':await token('another-owner')}});

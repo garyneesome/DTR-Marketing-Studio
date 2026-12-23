@@ -56,7 +56,7 @@ test('Buffer credentials are encrypted, verified and isolated; discovery never s
  assert.equal((await ac('dtrms_pub_settings',{key:'wrong-key',free:'yes'})).status,400);
  assert.equal(h.sqlite.prepare('SELECT encrypted FROM provider_credentials WHERE user_id=?').get(sa.user).encrypted,row.encrypted);
  assert.equal((await ac('dtrms_pub_channels',{org:'unowned-workspace'})).status,403);
- const channels=(await(await ac('dtrms_pub_channels',{org:'fixture-org'})).json()).data.channels;assert.equal(channels.length,2);assert.equal(channels[1].service,'instagram');
+ const channels=(await(await ac('dtrms_pub_channels',{org:'fixture-org'})).json()).data.channels;assert.equal(channels.length,3);assert.equal(channels[1].service,'instagram');
  assert.equal((await ac('dtrms_pub_schedule')).status,501);
  assert.ok(h.bufferCalls.every(c=>!c.query.includes('mutation')));
  // A credential copied to another owner cannot decrypt under that owner's authenticated AAD.
@@ -143,5 +143,34 @@ test('Stories, verified queue times and opt-in bounded statistics',async()=>{
  assert.equal((await send('dtrms_pub_settings',{disconnect:'yes'})).status,200);
  assert.equal((await(await send('dtrms_pub_metrics_settings')).json()).data.enabled,false);
  assert.ok(h.bufferCalls.filter(c=>c.query.includes('mutation')).length===1);
+ h.sqlite.close();
+});
+
+test('private resumable AV storage, verified short-video submission and cleanup',async()=>{
+ const {default:av}=await import('../../assets/av.js');const {default:M}=await import('../../assets/model.js');
+ const h=await harness();h.env.STUDIO_ENABLE_BUFFER_PUBLISHING='yes';
+ const a=await token('av-owner'),b=await token('other-av-owner');
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const send=(action,data={})=>post(a,action,{nonce:sa.nonce,...data}),request=async(action,data)=>{const r=await send(action,data),j=await r.json();if(!j.success)throw Error(j.data.message);return j.data;};
+ // Container-header fixture tests transport/hash only; the browser test decodes real video.
+ const bin=new Uint8Array(2097152+24);bin.set([0,0,0,24,102,116,121,112,105,115,111,109]);const blob=new Blob([bin],{type:'video/mp4'});
+ const id=await av.store(request,blob,'video');assert.equal(id,await av.hash(await av.load(request,id)));
+ assert.equal((await post(b,'dtrms_av_info',{nonce:sb.nonce,id})).status,404);
+ assert.equal((await post(b,'dtrms_av_read',{nonce:sb.nonce,id,part:'0'})).status,404);
+ assert.equal((await send('dtrms_av_begin',{id,mime:'video/mp4',bytes:String(bin.length)})).status,200);
+ assert.equal((await send('dtrms_pub_settings',{key:'fixture-buffer-alice',free:'yes'})).status,200);
+ const draft={id:'short',kind:'TikTok video',approved:true,videoApproved:true,videoId:id,videoCaption:'A quick look at our spring menu.',text:'A quick look at our spring menu.'};
+ assert.ok(M.postReady(draft),'Fixture video is approved');
+ const state={revision:0,brand:'Cafe',businessProfile:{id:'coffee',label:'Coffee shop'},bufferBusinessAccounts:[{key:JSON.stringify(['coffee','','cafe']),org:'fixture-org',channels:[{service:'tiktok',id:'fixture-tt',name:'Fixture TikTok'}]}],campaigns:[{id:'campaign',businessType:'Coffee shop',businessBrand:'Cafe',drafts:[draft]}]};
+ assert.equal((await send('dtrms_save',{state:JSON.stringify(state)})).status,200);
+ const fields={campaign:'campaign',draft:'short',org:'fixture-org',channel:'fixture-tt',revision:'1',approved:'yes',delivery:'automatic',text:draft.videoCaption,videoId:id,due:new Date(Date.now()+3*86400000).toISOString(),brandOrganic:'yes'};
+ assert.equal((await send('dtrms_pub_schedule',{...fields,videoId:'a'.repeat(64)})).status,409);
+ const result=await send('dtrms_pub_schedule',fields);assert.equal(result.status,200);assert.equal((await result.json()).data.receipt.contentVerified,true);
+ const orphan=new Blob([bin.slice(0,18)],{type:'video/mp4'}),orphanId=await av.store(request,orphan,'video');
+ h.sqlite.exec("UPDATE av_media SET touched=datetime('now','-2 days')");
+ assert.equal((await request('dtrms_av_cleanup',{})).removed,1);assert.equal((await send('dtrms_av_info',{id:orphanId})).status,404);
+ assert.equal((await send('dtrms_av_info',{id})).status,200);
+ const bad={...state,revision:1,campaigns:[{...state.campaigns[0],drafts:[{...draft,videoId:orphanId}]}]};assert.equal((await send('dtrms_save',{state:JSON.stringify(bad)})).status,409);
  h.sqlite.close();
 });
