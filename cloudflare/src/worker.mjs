@@ -5,9 +5,10 @@ import { mailAction,mailScope,mailConfig,mailStatus,mailWeekly } from './mail.mj
 import { mailShell } from './mail-ui.mjs';
 import { deliveryAction,publicMail } from './mail-delivery.mjs';
 import { queueAction,runMailQueue,queueSummary } from './mail-queue.mjs';
+import { receiveWebhook,webhookSettings } from './mail-webhook.mjs';
 import { avAction } from './av.mjs';
 import { publishingAction,publishingReady,collectScheduledMetrics } from './publishing.mjs';
-export const VERSION='cloud-0.8.0';
+export const VERSION='cloud-0.9.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -85,6 +86,7 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch){
  const action=data.get('action');
  if(action==='dtrms_session')return ok({user:uid,nonce:identity.nonce,version:VERSION,revision:(await workspace(env,uid)).revision});
  if(data.get('nonce')!==identity.nonce)return fail('Your Cloudflare Access session changed. Sign in again and check your session.',401);
+ if(typeof action==='string'&&action.startsWith('mail_webhook_')){const r=await webhookSettings(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('mail_queue_')){const r=await queueAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&['mail_delivery_status','mail_delivery_config','mail_delivery_disconnect','mail_test_send','mail_test_received','mail_signup_toggle','mail_unsubscribe_link'].includes(action)){const r=await deliveryAction(env,uid,identity,data,mailFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('mail_')){const r=await mailAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
@@ -131,6 +133,7 @@ function shell(state,identity,uid,origin,cspNonce,env){
 export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fetch}={}){
  return {async scheduled(event,env){if(!event?.cron||event.cron==='37 * * * *')await collectScheduledMetrics(env,bufferFetch);if(!event?.cron||event.cron==='*/5 * * * *')await runMailQueue(env,mailFetch);},async fetch(req,env){
   const url=new URL(req.url);
+  if(url.pathname.startsWith('/mail-webhook/'))return receiveWebhook(req,env);
   if(/^\/(subscribe|confirm|unsubscribe)\//.test(url.pathname))return publicMail(req,env,mailFetch,boundedForm);
   if(url.pathname.startsWith('/assets/')||url.pathname==='/manifest.webmanifest')return env.ASSETS.fetch(req);
   if(url.pathname!=='/'&&url.pathname!=='/mail'&&url.pathname!=='/api/studio'&&!url.pathname.startsWith('/brand-image/'))return fail('Not found.',404);

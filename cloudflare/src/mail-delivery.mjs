@@ -59,23 +59,25 @@ export async function deliveryAction(env,uid,identity,data,fetcher){
    const t=row&&draft?await env.DB.prepare('SELECT state,created_at FROM mail_tests WHERE user_id=? AND scope=? AND draft_id=? AND draft_revision=? AND config_version=?').bind(uid,scope.key,draft.id,draft.revision,row.version).first():null;
    return result({available:mailEnabled(env),publicAvailable:publicReady(env),connected:!!row?.encrypted_key,sender:row?.sender||'',verified:row?.verified===1,signupEnabled:row?.signup_enabled===1&&publicReady(env),signupLink:row?.signup_enabled===1&&publicReady(env)?origin(env)+'/subscribe/'+row.slug:'',testState:t?.state||'none',testAt:t?.created_at||'',recipient:identity.email||''});
   }
-  if(action==='mail_delivery_disconnect'){if(data.get('confirm')!=='yes')return error('Confirm that you want to disconnect email delivery.');await env.DB.prepare("UPDATE mail_connections SET encrypted_key='',verified=0,signup_enabled=0,version=version+1 WHERE user_id=? AND scope=?").bind(uid,scope.key).run();return result({saved:true});}
+  if(action==='mail_delivery_disconnect'){if(data.get('confirm')!=='yes')return error('Confirm that you want to disconnect email delivery.');await env.DB.prepare("UPDATE mail_connections SET encrypted_key='',verified=0,signup_enabled=0,version=version+1 WHERE user_id=? AND scope=?").bind(uid,scope.key).run();await env.DB.prepare("UPDATE mail_webhooks SET verified_at='' WHERE user_id=? AND scope=?").bind(uid,scope.key).run();return result({saved:true});}
   if(!mailEnabled(env))return error('Email delivery has not been enabled by the Cloudflare administrator.',409);
   if(action==='mail_delivery_config'){
    const sender=email(data.get('sender')),key=str(data.get('key'),512);
    if(!sender||!/^re_[A-Za-z0-9_-]{8,500}$/.test(key)||data.get('confirm')!=='yes')return error('Enter a verified sender address and a Resend sending-only key.');
    const encrypted=await seal(env,uid,scope.key,key);
    await env.DB.prepare('INSERT INTO mail_connections(user_id,scope,slug,brand,sender,encrypted_key) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,scope) DO UPDATE SET brand=excluded.brand,sender=excluded.sender,encrypted_key=excluded.encrypted_key,version=mail_connections.version+1,verified=0,signup_enabled=0').bind(uid,scope.key,row?.slug||random(),scope.brand,sender,encrypted).run();
+   await env.DB.prepare("UPDATE mail_webhooks SET verified_at='' WHERE user_id=? AND scope=?").bind(uid,scope.key).run();
    return result({saved:true});
   }
   if(!row?.encrypted_key)return error('Connect your email provider first.',409);
   if(action==='mail_test_send'){
    const to=email(identity.email),id=str(data.get('id'),36),rev=Number(data.get('revision')),draft=await draftFor(env,uid,scope.key,id);
    if(!to||!draft||draft.revision!==rev||data.get('confirm')!=='yes')return error('Save and review your exact draft, then confirm your private test.',409);
-   const payload={...await renderMail(env,uid,draft,row,{test:true}),to:[to]};
-   const claim=await env.DB.prepare("INSERT OR IGNORE INTO mail_tests(user_id,scope,draft_id,draft_revision,config_version,state,created_at) VALUES(?,?,?,?,?,'pending',?)").bind(uid,scope.key,id,rev,row.version,now()).run();
+   const sendRef=await hash(JSON.stringify([uid,scope.key,id,rev,row.version]));
+   const payload={...await renderMail(env,uid,draft,row,{test:true}),to:[to],tags:[{name:'studio_scope',value:scope.key},{name:'studio_ref',value:sendRef}]};
+   const claim=await env.DB.prepare("INSERT OR IGNORE INTO mail_tests(user_id,scope,draft_id,draft_revision,config_version,state,created_at,recipient,send_ref) VALUES(?,?,?,?,?,'pending',?,?,?)").bind(uid,scope.key,id,rev,row.version,now(),to,sendRef).run();
    if(claim.meta.changes!==1)return error('A test for this exact saved version already exists. Check the inbox and test record first.',409);
-   let outcome;try{outcome=await resend(env,row,payload,'studio-test-'+await hash(JSON.stringify([uid,scope.key,id,rev,row.version])),fetcher);}catch{outcome={state:'uncertain'};}
+   let outcome;try{outcome=await resend(env,row,payload,'studio-test-'+sendRef,fetcher);}catch{outcome={state:'uncertain'};}
    await env.DB.prepare('UPDATE mail_tests SET state=?,provider_id=? WHERE user_id=? AND scope=? AND draft_id=? AND draft_revision=? AND config_version=?').bind(outcome.state,outcome.id||'',uid,scope.key,id,rev,row.version).run();
    return result({state:outcome.state});
   }
@@ -123,7 +125,7 @@ export async function publicMail(req,env,fetcher,readForm){
   }
   if(type==='confirm'){
    const row=await env.DB.prepare('SELECT * FROM mail_pending WHERE token_hash=?').bind(await hash(token)).first();
-   if(!row||row.consumed||Date.parse(row.expires_at)<=Date.now()||!(await connection(env,row.user_id,row.scope))?.signup_enabled)return publicPage('Link unavailable','<p>Request a fresh signup link from the business if needed.</p>',404);
+   if(!row||row.consumed||Date.parse(row.expires_at)<=Date.now()||!(await connection(env,row.user_id,row.scope))?.signup_enabled||await env.DB.prepare('SELECT email FROM mail_suppressions WHERE user_id=? AND scope=? AND email=?').bind(row.user_id,row.scope,row.email).first())return publicPage('Link unavailable','<p>Request a fresh signup link from the business if needed.</p>',404);
    if(!isPost)return publicPage('Confirm subscription','<p>Confirm that you want to receive marketing emails from this business.</p><form method="post"><button name="confirm" value="yes">Confirm subscription</button></form>');
    const form=await readForm(req,32000);if(req.headers.get('origin')!==url.origin||form.get('confirm')!=='yes')return publicPage('Confirmation required','<p>Use the confirmation button.</p>',400);
    const r=await env.DB.prepare('UPDATE mail_pending SET consumed=1 WHERE token_hash=? AND consumed=0 AND expires_at>?').bind(row.token_hash,now()).run();
@@ -137,14 +139,14 @@ export async function publicMail(req,env,fetcher,readForm){
   if(req.headers.get('origin')!==url.origin||!address||form.get('consent')!=='yes'||!challenge)return publicPage('Check the signup form','<p>Return to the form, consent and complete the verification.</p>',400);
   const verified=await fetcher('https://challenges.cloudflare.com/turnstile/v0/siteverify',{method:'POST',redirect:'error',body:new URLSearchParams({secret:env.STUDIO_TURNSTILE_SECRET,response:challenge}),signal:AbortSignal.timeout(10000)});
   const check=await verified.json();if(!verified.ok||check.success!==true||check.hostname!==url.hostname)return publicPage('Verification failed','<p>Open the signup form and try again.</p>',400);
-  const existing=await env.DB.prepare('SELECT status FROM mail_subscribers WHERE user_id=? AND scope=? AND email=?').bind(row.user_id,row.scope,address).first();if(existing?.status==='active')return generic();
+  const existing=await env.DB.prepare('SELECT status FROM mail_subscribers WHERE user_id=? AND scope=? AND email=?').bind(row.user_id,row.scope,address).first();if(existing?.status==='active'||await env.DB.prepare('SELECT email FROM mail_suppressions WHERE user_id=? AND scope=? AND email=?').bind(row.user_id,row.scope,address).first())return generic();
   const size=await env.DB.prepare('SELECT COUNT(*) count FROM mail_subscribers WHERE user_id=? AND scope=?').bind(row.user_id,row.scope).first();if(size.count>=5000&&!existing)return generic();
   await env.DB.prepare('DELETE FROM mail_pending WHERE user_id=? AND scope=? AND expires_at<?').bind(row.user_id,row.scope,now()).run();
   const confirmation=random(),tokenHash=await hash(confirmation),created=now(),expires=new Date(Date.now()+86400000).toISOString();
   const claim=await env.DB.prepare("INSERT INTO mail_pending(user_id,scope,email,subscriber_id,token_hash,created_at,expires_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id,scope,email) DO UPDATE SET token_hash=excluded.token_hash,created_at=excluded.created_at,expires_at=excluded.expires_at,consumed=0 WHERE mail_pending.created_at<?").bind(row.user_id,row.scope,address,crypto.randomUUID(),tokenHash,created,expires,new Date(Date.now()-86400000).toISOString()).run();
   if(claim.meta.changes!==1)return generic();
   const link=origin(env)+'/confirm/'+confirmation;
-  try{await resend(env,row,{from:from(row),to:[address],subject:'Confirm your subscription to '+row.brand,text:'Confirm your subscription: '+link+'\nIf you did not request this, ignore this email.',html:'<p>Confirm your subscription to '+esc(row.brand)+'.</p><p><a href="'+esc(link)+'">Confirm subscription</a></p><p>If you did not request this, ignore this email.</p>'},'studio-optin-'+tokenHash,fetcher);}catch{}
+  try{const sent=await resend(env,row,{from:from(row),to:[address],tags:[{name:'studio_scope',value:row.scope},{name:'studio_ref',value:tokenHash}],subject:'Confirm your subscription to '+row.brand,text:'Confirm your subscription: '+link+'\nIf you did not request this, ignore this email.',html:'<p>Confirm your subscription to '+esc(row.brand)+'.</p><p><a href="'+esc(link)+'">Confirm subscription</a></p><p>If you did not request this, ignore this email.</p>'},'studio-optin-'+tokenHash,fetcher);if(sent.id)await env.DB.prepare('UPDATE mail_pending SET provider_id=? WHERE token_hash=?').bind(sent.id,tokenHash).run();}catch{}
   return generic();
  }catch{return publicPage('Request unavailable','<p>Please try later.</p>',503);}
 }

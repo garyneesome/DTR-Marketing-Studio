@@ -168,7 +168,24 @@ try{
  await page.getByText(/You confirmed it arrived/).waitFor();
  assert.equal(app.mailCalls.length,1);
  assert.equal(app.mailCalls[0].payload.to[0],'studio-owner@example.test');
- Object.assign(app.env,{STUDIO_ENABLE_NEWSLETTERS:'yes',STUDIO_MAIL_PUBLIC_ORIGIN:'https://studio.example.test',STUDIO_TURNSTILE_SITE_KEY:'fixture-public-key',STUDIO_TURNSTILE_SECRET:'fixture-secret'});
+ Object.assign(app.env,{STUDIO_ENABLE_NEWSLETTERS:'yes',STUDIO_REQUIRE_EMAIL_WEBHOOK:'yes',STUDIO_MAIL_PUBLIC_ORIGIN:'https://studio.example.test',STUDIO_TURNSTILE_SITE_KEY:'fixture-public-key',STUDIO_TURNSTILE_SECRET:'fixture-secret'});
+ await page.locator('[data-action="home"]').click();
+ await page.locator('[data-action="delivery"]').click();
+ const secret='whsec_'+Buffer.alloc(32,7).toString('base64');
+ await page.getByLabel('Resend webhook signing secret',{exact:true}).fill(secret);
+ await page.getByRole('checkbox',{name:/secret belongs/}).check();
+ await page.getByRole('button',{name:'Save webhook secret'}).click();
+ await page.getByText(/Signing secret saved/).waitFor();
+ const hookURL=await page.getByLabel('Webhook URL in Resend',{exact:true}).inputValue();
+ const time=String(Math.floor(Date.now()/1000)),eventId='msg_browser_test',body=JSON.stringify({type:'email.delivered',created_at:new Date().toISOString(),data:{email_id:'fixture-email-1',to:['studio-owner@example.test']}});
+ const key=await crypto.subtle.importKey('raw',Buffer.alloc(32,7),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const sig=Buffer.from(await crypto.subtle.sign('HMAC',key,Buffer.from(eventId+'.'+time+'.'+body))).toString('base64');
+ const hook=await app.worker.fetch(new Request(hookURL,{method:'POST',headers:{'svix-id':eventId,'svix-timestamp':time,'svix-signature':'v1,'+sig},body}),app.env);
+ assert.equal(hook.status,200);
+ await page.locator('[data-action="home"]').click();
+ await page.locator('[data-action="drafts"]').click();
+ await page.getByRole('button',{name:'Open email'}).click();
+
  await page.evaluate(async()=>{
   const cfg=window.CLOUD_MAIL,post=async(action,fields={})=>{const r=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action,scope:cfg.scope,nonce:cfg.nonce,...fields})});if(!r.ok)throw Error(await r.text());};
   await post('mail_signup_toggle',{mode:'on',confirm:'yes'});

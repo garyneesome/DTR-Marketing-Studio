@@ -22,13 +22,14 @@ export async function mailStatus(env,uid,state){
  const draft=await env.DB.prepare('SELECT id,revision FROM mail_drafts WHERE user_id=? AND scope=? ORDER BY updated_at DESC LIMIT 1').bind(uid,scope.key).first();
  const conn=await env.DB.prepare('SELECT version,verified,signup_enabled FROM mail_connections WHERE user_id=? AND scope=?').bind(uid,scope.key).first();
  const test=conn&&draft?await env.DB.prepare('SELECT state FROM mail_tests WHERE user_id=? AND scope=? AND draft_id=? AND draft_revision=? AND config_version=?').bind(uid,scope.key,draft.id,draft.revision,conn.version).first():null;
+ const hook=await env.DB.prepare('SELECT verified_at FROM mail_webhooks WHERE user_id=? AND scope=?').bind(uid,scope.key).first();
  const campaign=await env.DB.prepare('SELECT state FROM mail_campaigns WHERE user_id=? AND scope=? ORDER BY created_at DESC LIMIT 1').bind(uid,scope.key).first();
- return {emailBrand:scope.brand,identityMatches:true,signups:env.STUDIO_ENABLE_EMAIL_DELIVERY==='yes'&&conn?.signup_enabled===1,sending:env.STUDIO_ENABLE_EMAIL_DELIVERY==='yes'&&env.STUDIO_ENABLE_NEWSLETTERS==='yes'&&!!env.STUDIO_MAIL_PUBLIC_ORIGIN&&!!env.STUDIO_TURNSTILE_SECRET&&!!env.STUDIO_TURNSTILE_SITE_KEY&&conn?.verified===1&&conn?.signup_enabled===1,deliveryCheck:test?.state==='received'?'receipt-confirmed':test?.state==='accepted'?'accepted':test?.state==='uncertain'?'uncertain':test?.state==='rejected'?'rejected':draft?'not-tested':'no-draft',queueState:campaign?.state||'none'};
+ return {emailBrand:scope.brand,identityMatches:true,signups:env.STUDIO_ENABLE_EMAIL_DELIVERY==='yes'&&conn?.signup_enabled===1,sending:env.STUDIO_ENABLE_EMAIL_DELIVERY==='yes'&&env.STUDIO_ENABLE_NEWSLETTERS==='yes'&&!!env.STUDIO_MAIL_PUBLIC_ORIGIN&&!!env.STUDIO_TURNSTILE_SECRET&&!!env.STUDIO_TURNSTILE_SITE_KEY&&conn?.verified===1&&conn?.signup_enabled===1&&(env.STUDIO_REQUIRE_EMAIL_WEBHOOK!=='yes'||!!hook?.verified_at),deliveryCheck:test?.state==='received'?'receipt-confirmed':test?.state==='accepted'?'accepted':test?.state==='uncertain'?'uncertain':test?.state==='rejected'?'rejected':draft?'not-tested':'no-draft',queueState:campaign?.state||'none'};
 }
 export async function mailWeekly(env,uid,state){
  const scope=await mailScope(uid,state);if(!scope)return error('Select a business first.',409);
  const from=new Date(Date.now()-7*86400000).toISOString().slice(0,10),to=new Date(Date.now()-86400000).toISOString().slice(0,10),until=new Date().toISOString().slice(0,10);
- const counts=await env.DB.prepare("SELECT COALESCE(SUM(CASE WHEN status='active' THEN 1 ELSE 0 END),0) active, COALESCE(SUM(CASE WHEN substr(consent_at,1,10)>=? AND substr(consent_at,1,10)<? THEN 1 ELSE 0 END),0) joined, COALESCE(SUM(CASE WHEN status='unsubscribed' AND substr(withdrawn_at,1,10)>=? AND substr(withdrawn_at,1,10)<? THEN 1 ELSE 0 END),0) withdrawn FROM mail_subscribers WHERE user_id=? AND scope=?").bind(from,until,from,until,uid,scope.key).first();
+ const counts=await env.DB.prepare("SELECT COALESCE(SUM(CASE WHEN status='active' THEN 1 ELSE 0 END),0) active, COALESCE(SUM(CASE WHEN substr(consent_at,1,10)>=? AND substr(consent_at,1,10)<? THEN 1 ELSE 0 END),0) joined, COALESCE(SUM(CASE WHEN status='unsubscribed' AND NOT EXISTS(SELECT 1 FROM mail_suppressions m WHERE m.user_id=mail_subscribers.user_id AND m.scope=mail_subscribers.scope AND m.email=mail_subscribers.email) AND substr(withdrawn_at,1,10)>=? AND substr(withdrawn_at,1,10)<? THEN 1 ELSE 0 END),0) withdrawn FROM mail_subscribers WHERE user_id=? AND scope=?").bind(from,until,from,until,uid,scope.key).first();
  return result({from,to,timezone:'UTC',checkedAt:now(),...counts,campaigns:[]});
 }
 export async function mailAction(env,uid,data){
@@ -39,7 +40,7 @@ export async function mailAction(env,uid,data){
   const action=data.get('action');
   if(action==='mail_home'){
    const {results:drafts}=await env.DB.prepare('SELECT * FROM mail_drafts WHERE user_id=? AND scope=? ORDER BY updated_at DESC LIMIT 50').bind(uid,scope.key).all();
-   const {results:subscribers}=await env.DB.prepare('SELECT id,email,name,interest,consent_source,consent_at,status,withdrawn_at FROM mail_subscribers WHERE user_id=? AND scope=? ORDER BY consent_at DESC LIMIT 100').bind(uid,scope.key).all();
+   const {results:subscribers}=await env.DB.prepare('SELECT s.id,s.email,s.name,s.interest,s.consent_source,s.consent_at,s.status,s.withdrawn_at,m.reason suppression FROM mail_subscribers s LEFT JOIN mail_suppressions m ON m.user_id=s.user_id AND m.scope=s.scope AND m.email=s.email WHERE s.user_id=? AND s.scope=? ORDER BY consent_at DESC LIMIT 100').bind(uid,scope.key).all();
    const counts=await env.DB.prepare("SELECT COUNT(*) total,COALESCE(SUM(CASE WHEN status='active' THEN 1 ELSE 0 END),0) active FROM mail_subscribers WHERE user_id=? AND scope=?").bind(uid,scope.key).first();
    return result({drafts:drafts.map(draftRow),subscribers,counts,sendEnabled:false});
   }
@@ -61,6 +62,7 @@ export async function mailAction(env,uid,data){
    const email=str(data.get('email'),254).toLowerCase(),name=str(data.get('name'),100),interest=str(data.get('interest'),120),source=str(data.get('source'),500);
    if(!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)||data.get('consent')!=='yes'||!source)return error('Record a valid email and evidence of genuine consent for this business.');
    const existing=await env.DB.prepare('SELECT status FROM mail_subscribers WHERE user_id=? AND scope=? AND email=?').bind(uid,scope.key,email).first();
+   if(await env.DB.prepare('SELECT email FROM mail_suppressions WHERE user_id=? AND scope=? AND email=?').bind(uid,scope.key,email).first())return error('This address is suppressed by a delivery event. It cannot be manually re-added.',409);
    if(existing?.status==='unsubscribed')return error('This address unsubscribed. It cannot be re-added manually; wait for a new verified signup.',409);
    if(existing)return error('This address is already on this business list.',409);
    const r=await env.DB.prepare("INSERT OR IGNORE INTO mail_subscribers(user_id,scope,id,email,name,interest,consent_source,consent_at,status) SELECT ?,?,?,?,?,?,?,?,'active' WHERE (SELECT COUNT(*) FROM mail_subscribers WHERE user_id=? AND scope=?)<5000").bind(uid,scope.key,crypto.randomUUID(),email,name,interest,source,now(),uid,scope.key).run();

@@ -1,5 +1,6 @@
 import { mailScope } from './mail.mjs';
 import { connection,draftFor,renderMail,resend,unsubscribeLink,origin,publicReady } from './mail-delivery.mjs';
+import { webhookReady } from './mail-webhook.mjs';
 import { digest } from './auth.mjs';
 const enc=new TextEncoder(),now=()=>new Date().toISOString(),hash=x=>digest(enc.encode(x));
 const result=data=>({data}),error=(message,status=400)=>({message,status});
@@ -15,10 +16,11 @@ async function review(env,uid,scope,id){
  const version=await env.DB.prepare('SELECT revision FROM mail_audience_revision WHERE user_id=? AND scope=?').bind(uid,scope.key).first();
  const test=conn?await env.DB.prepare('SELECT state FROM mail_tests WHERE user_id=? AND scope=? AND draft_id=? AND draft_revision=? AND config_version=?').bind(uid,scope.key,id,draft.revision,conn.version).first():null;
  const existing=conn?await env.DB.prepare('SELECT id,state FROM mail_campaigns WHERE user_id=? AND scope=? AND draft_id=? AND draft_revision=? AND config_version=?').bind(uid,scope.key,id,draft.revision,conn.version).first():null;
- return {draft,conn,body,interest,count:audience.count,audienceRevision:version?.revision||0,testReceived:test?.state==='received',existing,ready:queueEnabled(env)&&conn?.verified===1&&conn?.signup_enabled===1&&test?.state==='received'&&!existing&&audience.count>0&&audience.count<=100};
+ const hookReady=env.STUDIO_REQUIRE_EMAIL_WEBHOOK!=='yes'||await webhookReady(env,uid,scope.key);
+ return {hookReady,draft,conn,body,interest,count:audience.count,audienceRevision:version?.revision||0,testReceived:test?.state==='received',existing,ready:hookReady&&queueEnabled(env)&&conn?.verified===1&&conn?.signup_enabled===1&&test?.state==='received'&&!existing&&audience.count>0&&audience.count<=100};
 }
 export async function queueSummary(env,uid,scope,from='',until=''){
- const {results}=await env.DB.prepare("SELECT c.id,c.state,c.due_at,c.created_at,c.expected_count,c.interest,json_extract(c.body,'$.subject') subject, COALESCE(SUM(CASE WHEN r.status='accepted' THEN 1 ELSE 0 END),0) accepted,COALESCE(SUM(CASE WHEN r.status='rejected' THEN 1 ELSE 0 END),0) failed,COALESCE(SUM(CASE WHEN r.status='uncertain' THEN 1 ELSE 0 END),0) uncertain,COALESCE(SUM(CASE WHEN r.status='skipped' THEN 1 ELSE 0 END),0) skipped,COALESCE(SUM(CASE WHEN r.status IN ('pending','sending') THEN 1 ELSE 0 END),0) pending FROM mail_campaigns c LEFT JOIN mail_recipients r ON r.campaign_id=c.id WHERE c.user_id=? AND c.scope=? AND (?='' OR substr(c.created_at,1,10)>=?) AND (?='' OR substr(c.created_at,1,10)<?) GROUP BY c.id ORDER BY c.created_at DESC LIMIT 50").bind(uid,scope,from,from,until,until).all();
+ const {results}=await env.DB.prepare("SELECT c.id,c.state,c.due_at,c.created_at,c.expected_count,c.interest,json_extract(c.body,'$.subject') subject, COALESCE(SUM(CASE WHEN r.status='accepted' THEN 1 ELSE 0 END),0) accepted,COALESCE(SUM(CASE WHEN r.status='rejected' THEN 1 ELSE 0 END),0) failed,COALESCE(SUM(CASE WHEN r.status='uncertain' THEN 1 ELSE 0 END),0) uncertain,COALESCE(SUM(CASE WHEN r.status='skipped' THEN 1 ELSE 0 END),0) skipped,COALESCE(SUM(CASE WHEN r.status IN ('pending','sending') THEN 1 ELSE 0 END),0) pending,COUNT(CASE WHEN r.delivered_at<>'' THEN 1 END) delivered,COUNT(CASE WHEN r.opened_at<>'' THEN 1 END) opened,COUNT(CASE WHEN r.clicked_at<>'' THEN 1 END) clicked,COUNT(CASE WHEN r.bounced_at<>'' THEN 1 END) bounced,COUNT(CASE WHEN r.complained_at<>'' THEN 1 END) complained,COUNT(CASE WHEN r.suppressed_at<>'' THEN 1 END) suppressed FROM mail_campaigns c LEFT JOIN mail_recipients r ON r.campaign_id=c.id WHERE c.user_id=? AND c.scope=? AND (?='' OR substr(c.created_at,1,10)>=?) AND (?='' OR substr(c.created_at,1,10)<?) GROUP BY c.id ORDER BY c.created_at DESC LIMIT 50").bind(uid,scope,from,from,until,until).all();
  return results.map(r=>({...r,total:r.expected_count,start:r.created_at.slice(0,10),visits:null}));
 }
 export async function queueAction(env,uid,data){
@@ -29,7 +31,7 @@ export async function queueAction(env,uid,data){
   if(action==='mail_queue_review'||action==='mail_queue_approve'){
    if(!uuid(id))return error('Select a saved newsletter.');
    const p=await review(env,uid,scope,id);if(!p)return error('Saved newsletter not found.',404);
-   if(action==='mail_queue_review')return result({available:queueEnabled(env),ready:p.ready,subject:p.body.subject,interest:p.interest,count:p.count,audienceRevision:p.audienceRevision,draftRevision:p.draft.revision,configVersion:p.conn?.version||0,testReceived:p.testReceived,senderVerified:p.conn?.verified===1,signupEnabled:p.conn?.signup_enabled===1,existing:p.existing||null});
+   if(action==='mail_queue_review')return result({available:queueEnabled(env),ready:p.ready,hookReady:p.hookReady,subject:p.body.subject,interest:p.interest,count:p.count,audienceRevision:p.audienceRevision,draftRevision:p.draft.revision,configVersion:p.conn?.version||0,testReceived:p.testReceived,senderVerified:p.conn?.verified===1,signupEnabled:p.conn?.signup_enabled===1,existing:p.existing||null});
    if(p.count>100)return error('Select an interest with 100 or fewer active subscribers for this preview.',409);
    if(!p.ready||data.get('confirm')!=='yes')return error('Complete the exact draft inbox test, enable verified signup, and confirm your audience.',409);
    if(Number(data.get('count'))!==p.count||Number(data.get('audienceRevision'))!==p.audienceRevision||Number(data.get('draftRevision'))!==p.draft.revision||Number(data.get('configVersion'))!==p.conn.version)return error('The audience, sender or draft changed. Review the latest version.',409);
@@ -42,7 +44,7 @@ export async function queueAction(env,uid,data){
   if(!uuid(id))return error('Choose a scheduled newsletter.');
   const campaign=await env.DB.prepare('SELECT * FROM mail_campaigns WHERE id=? AND user_id=? AND scope=?').bind(id,uid,scope.key).first();
   if(!campaign)return error('Choose a newsletter from this business.',404);
-  if(action==='mail_queue_details'){const {results}=await env.DB.prepare('SELECT email,status,attempt_at,provider_id FROM mail_recipients WHERE campaign_id=? ORDER BY email LIMIT 100').bind(id).all();return result({subject:JSON.parse(campaign.body).subject,recipients:results});}
+  if(action==='mail_queue_details'){const {results}=await env.DB.prepare('SELECT email,status,attempt_at,provider_id,delivered_at,opened_at,clicked_at,bounced_at,complained_at,suppressed_at,failed_at FROM mail_recipients WHERE campaign_id=? ORDER BY email LIMIT 100').bind(id).all();return result({subject:JSON.parse(campaign.body).subject,recipients:results});}
   if(data.get('confirm')!=='yes')return error('Confirm a newsletter from this business.',409);
   if(action==='mail_queue_pause'){
    await env.DB.prepare("UPDATE mail_campaigns SET state='paused' WHERE id=? AND state='queued'").bind(id).run();return result({saved:true});
@@ -65,7 +67,7 @@ const setRecipient=(env,id,sub,status,providerId='',notBefore='')=>env.DB.prepar
 const finish=(env,id)=>env.DB.prepare("UPDATE mail_campaigns SET state='complete' WHERE id=? AND state='queued' AND NOT EXISTS(SELECT 1 FROM mail_recipients WHERE campaign_id=? AND status IN ('pending','sending'))").bind(id,id).run();
 async function liveConsent(env,c,r){
  const s=await env.DB.prepare("SELECT email,status,consent_at,interest FROM mail_subscribers WHERE user_id=? AND scope=? AND id=?").bind(c.user_id,c.scope,r.subscriber_id).first();
- return s?.status==='active'&&s.email===r.email&&s.consent_at===r.consent_at&&(!c.interest||s.interest===c.interest);
+ return s?.status==='active'&&s.email===r.email&&s.consent_at===r.consent_at&&(!c.interest||s.interest===c.interest)&&!await env.DB.prepare('SELECT email FROM mail_suppressions WHERE user_id=? AND scope=? AND email=?').bind(c.user_id,c.scope,r.email).first();
 }
 export async function runMailQueue(env,fetcher){
  if(!queueEnabled(env))return;
@@ -78,27 +80,28 @@ export async function runMailQueue(env,fetcher){
  const {results:jobs}=await env.DB.prepare("SELECT c.*,r.subscriber_id,r.email,r.consent_at FROM mail_campaigns c JOIN mail_recipients r ON r.campaign_id=c.id WHERE c.state='queued' AND c.due_at<=? AND r.status='pending' AND (r.not_before='' OR r.not_before<=?) ORDER BY c.due_at,c.created_at,r.subscriber_id LIMIT 3").bind(now(),now()).all();
  for(const c of jobs){
   const conn=await connection(env,c.user_id,c.scope);
-  if(!conn||conn.version!==c.config_version||conn.verified!==1||conn.signup_enabled!==1){await pause(env,c.id);continue;}
+  if(!conn||conn.version!==c.config_version||conn.verified!==1||conn.signup_enabled!==1||env.STUDIO_REQUIRE_EMAIL_WEBHOOK==='yes'&&!await webhookReady(env,c.user_id,c.scope)){await pause(env,c.id);continue;}
   // State/consent rechecked immediately before dispatch too. No network send
   // can be undone once started, so an unsubscribe during in-flight delivery
   // is honoured for every subsequent recipient/campaign.
-  const claim=await env.DB.prepare("UPDATE mail_recipients SET status='sending',attempt_at=? WHERE campaign_id=? AND subscriber_id=? AND status='pending' AND EXISTS(SELECT 1 FROM mail_campaigns WHERE id=? AND state='queued')").bind(now(),c.id,c.subscriber_id,c.id).run();
+  const sendRef=await hash(JSON.stringify([c.id,c.subscriber_id]));
+  const claim=await env.DB.prepare("UPDATE mail_recipients SET status='sending',attempt_at=?,send_ref=? WHERE campaign_id=? AND subscriber_id=? AND status='pending' AND EXISTS(SELECT 1 FROM mail_campaigns WHERE id=? AND state='queued')").bind(now(),sendRef,c.id,c.subscriber_id,c.id).run();
   if(claim.meta.changes!==1)continue;
   try{
    if(!await liveConsent(env,c,c)){await setRecipient(env,c.id,c.subscriber_id,'skipped');await finish(env,c.id);continue;}
    const unsubscribe=await unsubscribeLink(env,c.user_id,c.scope,c.subscriber_id),subscribe=origin(env)+'/subscribe/'+conn.slug;
    if(!unsubscribe)throw Error('Missing unsubscribe');
-   const payload={...await renderMail(env,c.user_id,{body:c.body},conn,{unsubscribe,subscribe,contactAddress:c.contact_address}),to:[c.email]};
+   const payload={...await renderMail(env,c.user_id,{body:c.body},conn,{unsubscribe,subscribe,contactAddress:c.contact_address}),to:[c.email],tags:[{name:'studio_scope',value:c.scope},{name:'studio_ref',value:sendRef}]};
    const latest=await connection(env,c.user_id,c.scope),state=await env.DB.prepare('SELECT state FROM mail_campaigns WHERE id=?').bind(c.id).first();
    if(!await liveConsent(env,c,c)||state?.state==='cancelled'){await setRecipient(env,c.id,c.subscriber_id,'skipped');await finish(env,c.id);continue;}
    if(state?.state!=='queued'||latest?.version!==c.config_version||latest?.verified!==1||latest?.signup_enabled!==1){await setRecipient(env,c.id,c.subscriber_id,'pending');await pause(env,c.id);continue;}
-   const sent=await resend(env,latest,payload,'studio-campaign-'+await hash(JSON.stringify([c.id,c.subscriber_id])),fetcher);
+   const sent=await resend(env,latest,payload,'studio-campaign-'+sendRef,fetcher);
    if(sent.state==='deferred'){
     const next=new Date();next.setUTCDate(next.getUTCDate()+1);next.setUTCHours(0,0,0,0);
     await setRecipient(env,c.id,c.subscriber_id,'pending','',next.toISOString());continue;
    }
    await setRecipient(env,c.id,c.subscriber_id,sent.state,sent.id||'');
-   if(sent.state!=='accepted'){await pause(env,c.id);continue;}
+   if(sent.state!=='accepted'){const after=await env.DB.prepare('SELECT status FROM mail_recipients WHERE campaign_id=? AND subscriber_id=?').bind(c.id,c.subscriber_id).first();if(after?.status!=='accepted'){await pause(env,c.id);continue;}}
    await finish(env,c.id);
   }catch{await setRecipient(env,c.id,c.subscriber_id,'uncertain');await pause(env,c.id);}
  }

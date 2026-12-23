@@ -976,7 +976,8 @@ function weeklyMailSummary(row){
  for(const r of row.campaigns){
   if(!r||!offsetDate(r.start,0)||!['queued','paused','complete','cancelled'].includes(r.state)||typeof r.subject!=='string'||r.subject.length>150||
    ![r.total,r.accepted,r.failed,r.skipped,r.uncertain].every(n=>count(n)&&n<=500)||r.accepted+r.failed+r.skipped+r.uncertain>r.total||!(r.visits===null||count(r.visits)))return null;
-  campaigns.push({start:r.start,state:r.state,subject:r.subject,visits:r.visits,total:r.total,accepted:r.accepted,failed:r.failed,skipped:r.skipped,uncertain:r.uncertain});
+  const reported={};for(const k of ['delivered','opened','clicked','bounced','complained','suppressed'])if(count(r[k])&&r[k]>0&&r[k]<=r.total)reported[k]=r[k];
+  campaigns.push({start:r.start,state:r.state,subject:r.subject,visits:r.visits,total:r.total,accepted:r.accepted,failed:r.failed,skipped:r.skipped,uncertain:r.uncertain,...(Object.keys(reported).length?{reported}: {})});
  }
  const advice=campaigns.some(r=>r.state==='paused'||r.failed||r.uncertain)?'Check the email queue and mailer logs for failed or uncertain messages. Do not resend the entire campaign.':campaigns.some(r=>r.accepted&&r.visits>0)?'Review which newsletter content recorded website visits and consider a relevant follow-up to subscribers who chose those interests.':row.active===0?'Build your list with the consent-based signup form before creating a newsletter.':'Prepare a useful newsletter for a selected subscriber interest, and send yourself a test before queueing.';
  return {from:row.from,to:row.to,timezone:row.timezone,checkedAt:row.checkedAt,active:row.active,joined:row.joined,withdrawn:row.withdrawn,campaigns,advice};
