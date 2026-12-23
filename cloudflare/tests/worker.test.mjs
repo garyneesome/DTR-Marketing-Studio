@@ -34,9 +34,37 @@ test('auth, isolated workspaces, revision conflicts, media and unavailable integ
  assert.equal((await get(b,'/brand-image/'+id)).status,404);
  assert.equal((await post(a,'dtrms_media_store',{nonce:sa.nonce,image:'data:image/svg+xml;base64,PHN2Zz4='})).status,400);
  assert.equal((await post(a,'dtrms_pub_schedule',{nonce:sa.nonce})).status,501);
- assert.equal((await post(a,'dtrms_pub_settings',{nonce:sa.nonce,key:'dummy'})).status,501);
+ assert.equal((await post(a,'dtrms_pub_settings',{nonce:sa.nonce,key:'dummy'})).status,400);
  assert.equal((await post(a,'dtrms_ai',{nonce:sa.nonce})).status,501);
  assert.equal((await post(a,'dtrms_mail_send',{nonce:sa.nonce})).status,501);
  const calendar=await (await post(a,'dtrms_pub_calendar',{nonce:sa.nonce})).json();assert.deepEqual(calendar.data,{items:[],limited:false,bufferConfigured:false});
+ h.sqlite.close();
+});
+
+test('Buffer credentials are encrypted, verified and isolated; discovery never schedules',async()=>{
+ const h=await harness(),a=await token('alice'),b=await token('bob');
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const ac=(action,fields={})=>post(a,action,{nonce:sa.nonce,...fields}),bc=(action,fields={})=>post(b,action,{nonce:sb.nonce,...fields});
+ assert.equal((await(await ac('dtrms_pub_settings')).json()).data.connected,false);
+ assert.equal(h.bufferCalls.length,0);
+ const connected=await ac('dtrms_pub_settings',{key:'fixture-buffer-alice',free:'yes'});assert.equal(connected.status,200);assert.doesNotMatch(await connected.text(),/fixture-buffer-alice/);
+ const row=h.sqlite.prepare('SELECT encrypted FROM provider_credentials WHERE user_id=?').get(sa.user);assert.match(row.encrypted,/^v1\./);assert.doesNotMatch(row.encrypted,/fixture-buffer-alice/);
+ assert.equal((await(await ac('dtrms_pub_settings')).json()).data.connected,true);
+ assert.equal((await(await bc('dtrms_pub_settings')).json()).data.connected,false);
+ assert.equal((await bc('dtrms_pub_orgs')).status,400);
+ assert.equal((await ac('dtrms_pub_settings',{key:'wrong-key',free:'yes'})).status,400);
+ assert.equal(h.sqlite.prepare('SELECT encrypted FROM provider_credentials WHERE user_id=?').get(sa.user).encrypted,row.encrypted);
+ assert.equal((await ac('dtrms_pub_channels',{org:'unowned-workspace'})).status,403);
+ const channels=(await(await ac('dtrms_pub_channels',{org:'fixture-org'})).json()).data.channels;assert.equal(channels.length,2);assert.equal(channels[1].service,'instagram');
+ assert.equal((await ac('dtrms_pub_schedule')).status,501);
+ assert.ok(h.bufferCalls.every(c=>!c.query.includes('mutation')));
+ // A credential copied to another owner cannot decrypt under that owner's authenticated AAD.
+ h.sqlite.prepare('INSERT INTO provider_credentials(user_id,provider,encrypted) VALUES(?,?,?)').run(sb.user,'buffer',row.encrypted);
+ assert.equal((await bc('dtrms_pub_orgs')).status,503);
+ assert.equal((await bc('dtrms_pub_settings',{disconnect:'yes'})).status,200);
+ assert.equal((await(await ac('dtrms_pub_settings')).json()).data.connected,true);
+ h.sqlite.prepare('UPDATE provider_daily_usage SET attempts=30 WHERE user_id=?').run(sa.user);const before=h.bufferCalls.length;assert.equal((await ac('dtrms_pub_orgs')).status,429);assert.equal(h.bufferCalls.length,before);
+ assert.equal((await ac('dtrms_pub_settings',{disconnect:'yes'})).status,200);assert.equal((await(await ac('dtrms_pub_settings')).json()).data.connected,false);
  h.sqlite.close();
 });

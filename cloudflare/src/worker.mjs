@@ -1,6 +1,7 @@
 import { authenticate } from './auth.mjs';
 import { parseImage,mediaKey,validMediaId,toData } from './media.mjs';
-export const VERSION='cloud-0.1.0';
+import { bufferAction,credentialReady } from './buffer.mjs';
+export const VERSION='cloud-0.2.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -71,7 +72,7 @@ async function boundedForm(req){
  try{for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();throw Error('Request is too large.');}chunks.push(value);}}finally{reader.releaseLock();}
  return await new Response(new Blob(chunks),{headers:{'content-type':req.headers.get('content-type')||''}}).formData();
 }
-async function api(req,env,uid,identity){
+async function api(req,env,uid,identity,bufferFetch){
  if(req.method!=='POST')return fail('Use POST.',405);
  if(req.headers.get('origin')!==new URL(req.url).origin)return fail('This request must come from your Studio.',403);
  let data;try{data=await boundedForm(req);}catch{return fail('Invalid or oversized request.',413);}
@@ -87,8 +88,11 @@ async function api(req,env,uid,identity){
  }
  case 'dtrms_pub_calendar':return ok({items:[],limited:false,bufferConfigured:false});
  case 'dtrms_pub_settings':
-  if(data.has('key')||data.has('disconnect'))return fail('Buffer configuration is not yet available in the Cloudflare edition.',501);
-  return ok({connected:false});
+ case 'dtrms_pub_orgs':
+ case 'dtrms_pub_channels':{
+  const result=await bufferAction(env,uid,action,data,bufferFetch);
+  return result.status?fail(result.message,result.status):ok(result.data);
+ }
  case 'dtrms_provider_status':return ok({providers:providers()});
  case 'dtrms_launch_status':return ok({signups:false,sending:false,identityMatches:false});
  case 'dtrms_diagnostics':return ok({version:VERSION,platform:'Cloudflare Workers',revision:(await workspace(env,uid)).revision,https:true,providers:providers()});
@@ -96,10 +100,10 @@ async function api(req,env,uid,identity){
  default:return fail('This integration is not yet available in the Cloudflare preview. Your drafts remain saved; no external action was taken.',501);
  }
 }
-function shell(state,identity,uid,origin,cspNonce){
+function shell(state,identity,uid,origin,cspNonce,env){
  const logo=validMediaId(state.defaultLogoId)?'/brand-image/'+state.defaultLogoId:'';
  const splash=validMediaId(state.splashArtworkId)?'/brand-image/'+state.splashArtworkId:'';
- const config={cloudflare:true,launchWizard:true,front:true,canConfigure:true,state,sessionUser:uid,name:identity.name,nonce:identity.nonce,version:VERSION,ajax:'/api/studio',siteHome:'',siteUrl:'',studioUrl:origin+'/',nativeShop:false,shopReports:false,shopTracking:false,mailReports:false,mailDesk:'',aiReady:false,providers:providers(),background:{},dexWeekly:{enabled:false},stockReady:false,releaseCheck:false,pwaIcon:'/assets/login-mark.svg',loginUrl:origin+'/',logoutUrl:origin+'/cdn-cgi/access/logout'};
+ const config={cloudflare:true,bufferDiscovery:credentialReady(env),launchWizard:true,front:true,canConfigure:true,state,sessionUser:uid,name:identity.name,nonce:identity.nonce,version:VERSION,ajax:'/api/studio',siteHome:'',siteUrl:'',studioUrl:origin+'/',nativeShop:false,shopReports:false,shopTracking:false,mailReports:false,mailDesk:'',aiReady:false,providers:providers(),background:{},dexWeekly:{enabled:false},stockReady:false,releaseCheck:false,pwaIcon:'/assets/login-mark.svg',loginUrl:origin+'/',logoutUrl:origin+'/cdn-cgi/access/logout'};
  if(logo)config.workspaceLogo={id:state.defaultLogoId,data:logo};
  const title=htmlEscape(state.welcome||state.businessProfile?state.brand||'Marketing Studio':'Marketing Studio');
  const css='--launch-accent:'+safeColour(state.studioTheme?.accent,'#137855')+';--launch-deep:#162333;--splash-bg:'+safeColour(state.splashBackground,'#162333');
@@ -107,7 +111,7 @@ function shell(state,identity,uid,origin,cspNonce){
 }
 // Injection is available to tests via module import only; deployed fetch always
 // uses real Access verification, never an environment flag or test header.
-export function createWorker({verify=authenticate}={}){
+export function createWorker({verify=authenticate,bufferFetch=fetch}={}){
  return {async fetch(req,env){
   const url=new URL(req.url);
   if(url.pathname.startsWith('/assets/')||url.pathname==='/manifest.webmanifest')return env.ASSETS.fetch(req);
@@ -116,7 +120,7 @@ export function createWorker({verify=authenticate}={}){
   if(!identity)return fail('Sign in through the configured Cloudflare Access application.',401);
   try{
    const {id:uid}=await user(env,identity);
-   if(url.pathname==='/api/studio')return await api(req,env,uid,identity);
+   if(url.pathname==='/api/studio')return await api(req,env,uid,identity,bufferFetch);
    if(req.method!=='GET')return fail('Use GET.',405);
    const state=await workspace(env,uid);
    if(url.pathname.startsWith('/brand-image/')){
@@ -126,7 +130,7 @@ export function createWorker({verify=authenticate}={}){
     return new Response(found.media.body,{headers:{...headers,'Content-Type':found.mime}});
    }
    const cspNonce=crypto.randomUUID().replace(/-/g,'');
-   return new Response(shell(state,identity,uid,url.origin,cspNonce),{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; script-src 'self' 'nonce-"+cspNonce+"'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});
+   return new Response(shell(state,identity,uid,url.origin,cspNonce,env),{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; script-src 'self' 'nonce-"+cspNonce+"'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});
   }catch{ return fail('Studio storage is unavailable. Your earlier saved work has not been replaced by an empty workspace.',503);}
  }};
 }

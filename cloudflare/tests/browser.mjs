@@ -25,7 +25,15 @@ try{
  await dialog.getByRole('heading',{name:'How do you want to promote?'}).waitFor();
  assert.equal(await dialog.getByRole('checkbox',{name:/Email marketing/}).isDisabled(),true);
  await dialog.getByRole('button',{name:'Continue',exact:true}).click();
- await dialog.getByRole('button',{name:'Use my phone instead'}).click();
+ await dialog.getByText('New to Buffer? Connect in three steps',{exact:true}).click();
+ await dialog.getByLabel('Buffer API key',{exact:true}).fill('fixture-buffer-alice');
+ await dialog.getByRole('checkbox',{name:/checked my Buffer plan/}).check();
+ await dialog.getByRole('button',{name:'Save key & check accounts'}).click();
+ await dialog.getByLabel('Facebook account',{exact:true}).waitFor();
+ assert.equal(await dialog.getByLabel('Facebook account',{exact:true}).inputValue(),'');
+ await dialog.getByLabel('Facebook account',{exact:true}).selectOption('fixture-fb');
+ await dialog.getByLabel('Instagram account',{exact:true}).selectOption('fixture-ig');
+ await dialog.getByRole('button',{name:'Save these accounts'}).click();
  await dialog.getByRole('button',{name:'Finish setup'}).click();
  await dialog.getByRole('heading',{name:'You’re ready to create a draft'}).waitFor();
  await dialog.getByRole('button',{name:'Get first ideas from Dex'}).click();
@@ -39,7 +47,7 @@ try{
  await dialog.getByRole('heading',{name:'Your campaign is ready'}).waitFor();
  const row=app.sqlite.prepare('SELECT revision,body FROM workspaces').get(),saved=JSON.parse(row.body);
  assert.equal(saved.brand,'Fixture Garden Centre');assert.equal(saved.businessProfile.customSettings.offers[0],'Plants');assert.equal(saved.campaigns.length,1);assert.ok(saved.campaigns[0].drafts.length>=2);assert.ok(saved.campaigns[0].drafts.every(d=>!d.approved));assert.ok(saved.defaultLogoId&&saved.splashArtworkId);
- assert.ok(app.r2.size>=2);
+ assert.ok(app.r2.size>=2);assert.equal(saved.bufferBusinessAccounts[0].channels.length,2);assert.equal(saved.launchSetup.socialMode,'phone');assert.doesNotMatch(row.body,/fixture-buffer-alice/);assert.ok(app.bufferCalls.every(c=>!c.query.includes('mutation')));
  await page.reload();
  await page.getByRole('navigation',{name:'Mobile navigation'}).waitFor();
  assert.equal(await page.evaluate(()=>window.DTRMS.state.campaigns[0].name),'Spring planting fixture');
@@ -47,5 +55,5 @@ try{
  const second=await browser.newContext({extraHTTPHeaders:{'cf-access-jwt-assertion':await token('another-owner')}});
  const other=await second.newPage();await other.goto(app.origin);await other.getByRole('heading',{name:'Choose your business'}).waitFor();assert.equal(await other.evaluate(()=>window.DTRMS.state.campaigns.length),0);
  assert.deepEqual(errors,[]);
- console.log('Cloudflare mobile setup, real API saves, R2 artwork, Dex drafts, reload and owner isolation passed.');
+ console.log('Cloudflare mobile setup, encrypted Buffer discovery, real API saves, R2 artwork, Dex drafts, reload and owner isolation passed.');
 }catch(error){console.error(error);throw error;}finally{await browser.close();await app.close();}

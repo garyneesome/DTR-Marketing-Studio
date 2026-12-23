@@ -1,10 +1,10 @@
-# DTR Marketing Studio — Cloudflare preview 0.1.0
+# DTR Marketing Studio — Cloudflare preview 0.2.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
 rewritten. The WordPress plugin and live website are not modified by this project.
 
-## What works in this first development build
+## What works in this development build
 
 - Private sign-in using Cloudflare Zero Trust Access (each signed-in identity has
   a separate D1 workspace and R2 media namespace). No WordPress server required.
@@ -16,12 +16,17 @@ rewritten. The WordPress plugin and live website are not modified by this projec
 - Dex local starter ideas and draft generation; manual copy/share workflows,
   campaign planning, manual results and practice tools from the shared client.
 - Phone-first UI, themed navigation and basic standalone manifest.
+- Read-only Buffer account connection, encrypted with an installation-specific
+  AES-256-GCM secret and authenticated owner binding. Verify orgs/channels and
+  remember explicit selections per business; no scheduling enabled.
+- 30 Buffer discovery attempts per signed-in account per UTC day; no polling.
 
 This is a **development preview**, not a production-ready substitute for the
 WordPress edition. No real email, AI generation, Buffer scheduling, background
 automation, WooCommerce or website import integrations have been enabled. The
 API returns an explicit unavailable response for unsupported actions; no
-provider keys are accepted or saved. Some inherited settings still link to
+provider keys except the explicitly verified read-only Buffer connection are
+accepted or saved. Some inherited settings still link to
 future functionality. Existing WordPress data is not automatically migrated.
 
 ## Build and test
@@ -33,7 +38,7 @@ node --test cloudflare/tests/worker.test.mjs
 node tests/model.cjs
 ```
 Browser CI exercises the actual UI and Worker handler using Node SQLite and R2
-fixtures, and separately validates Wrangler's deploy bundle. No credentials,
+fixtures (including simulated Buffer read queries), and separately validates Wrangler's deploy bundle. No credentials,
 real provider calls, or live sends are used. The production runtime requires
 actual D1 and R2 bindings and signed Access tokens.
 
@@ -51,12 +56,18 @@ actual D1 and R2 bindings and signed Access tokens.
    Copy its team URL and AUD tag into `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` in
    Wrangler/dashboard. The API independently checks issuer, audience,
    expiration and RSA signature; missing configuration denies access.
-5. From `cloudflare/`, run `node build.mjs` and
+5. To enable Buffer discovery, generate a dedicated random 32-byte hex secret
+   (e.g. `openssl rand -hex 32`) and store it through
+   `npx wrangler secret put STUDIO_CREDENTIAL_KEY` or the Worker secret dashboard.
+   Never commit it or include it in workspace backups. Keep a secure backup of
+   the secret; changing it without re-encrypting stored keys requires users to
+   disconnect and reconnect. Without it, setup offers phone sharing only.
+6. From `cloudflare/`, run `node build.mjs` and
    `npx wrangler d1 migrations apply DB --remote` against the new database only.
    Then `npx wrangler deploy --dry-run`; deploy only after reviewing the project
    and Access policy. Check the actual Access login, two approved test identities,
    setup, save/reload, logo/splash persistence and mobile layout.
-6. Monitor Workers, D1 and R2 usage. Configure spending controls before enabling
+7. Monitor Workers, D1 and R2 usage. Configure spending controls before enabling
    metered integrations. Do not enable public registration or customer data
    imports until production readiness and export/deletion have been reviewed.
 
@@ -69,7 +80,7 @@ See [Access JWT verification](https://developers.cloudflare.com/cloudflare-one/a
 
 1. Cloudflare runtime rehearsal with dedicated D1/R2, account sign-in and
    persistence, data export and quota administration.
-2. Provider settings and encrypted credentials, Buffer publishing with idempotent
+2. Extend secure provider credential storage and implement Buffer publishing with idempotent
    receipts and duplicate prevention, AI quotas and manual approval.
 3. Email composition, opt-in/out, per-business mailing lists, provider delivery,
    queues/limits, bounce suppression and verified test delivery.
