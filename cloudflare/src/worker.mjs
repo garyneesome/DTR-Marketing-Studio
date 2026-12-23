@@ -8,6 +8,7 @@ import {cleanupPreview,cleanupArtwork} from './media-cleanup.mjs';
 import { bufferAction,credentialReady } from './buffer.mjs';
 import { mailAction,mailScope,mailConfig,mailStatus,mailWeekly } from './mail.mjs';
 import { mailShell } from './mail-ui.mjs';
+import {publicPreferences} from './mail-preferences.mjs';
 import {checkoutAction,receiveCheckout} from './mail-checkout.mjs';
 import { deliveryAction,publicMail } from './mail-delivery.mjs';
 import {welcomeAction,runWelcome} from './mail-welcome.mjs';
@@ -24,7 +25,7 @@ import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
 import {pilotSafe,pilotHost} from './pilot.mjs';
 import {pilotReadiness,pilotReadinessPage} from './pilot-readiness.mjs';
-export const VERSION='cloud-0.46.0';
+export const VERSION='cloud-0.47.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -201,8 +202,9 @@ export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fe
   const url=new URL(req.url);
   if(env.STUDIO_PILOT==='yes'){
    if(!pilotSafe(env)||!pilotHost(env.STUDIO_PILOT_HOST)||url.hostname!==env.STUDIO_PILOT_HOST||url.protocol!=='https:')return fail('Pilot configuration is not ready.',503);
-   if(/^\/(mail-webhook|mail-forward-webhook|checkout-signup|subscribe|confirm|unsubscribe)\//.test(url.pathname))return fail('Public endpoints are disabled in the private pilot.',404);
+   if(/^\/(mail-webhook|mail-forward-webhook|checkout-signup|preferences|preferences-confirm|subscribe|confirm|unsubscribe)\//.test(url.pathname))return fail('Public endpoints are disabled in the private pilot.',404);
   }
+  if(/^\/(preferences|preferences-confirm)\//.test(url.pathname))return publicPreferences(req,env,mailFetch,boundedForm);
   if(url.pathname.startsWith('/checkout-signup/'))return receiveCheckout(req,env,mailFetch);
   if(url.pathname.startsWith('/mail-forward-webhook/'))return receiveForwardWebhook(req,env);
   if(url.pathname.startsWith('/mail-webhook/'))return receiveWebhook(req,env);

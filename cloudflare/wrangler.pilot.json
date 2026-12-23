@@ -25,7 +25,7 @@
       "/subscribe/*",
       "/confirm/*",
       "/unsubscribe/*",
-      "/mail-webhook/*", "/mail-forward-webhook/*", "/checkout-signup/*"
+      "/mail-webhook/*", "/mail-forward-webhook/*", "/checkout-signup/*", "/preferences/*", "/preferences-confirm/*"
     ]
   },
   "vars": {

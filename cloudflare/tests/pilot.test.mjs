@@ -32,7 +32,7 @@ test('pilot runtime refuses wrong hostname, public routes, configured credential
  assert.equal((await get('/',{...env,STUDIO_ENABLE_EMAIL_DELIVERY:'yes'})).status,503);
  assert.equal((await get('/',{...env,STUDIO_CREDENTIAL_KEY:'a'.repeat(64)})).status,503);
  assert.equal((await get('/',{...env,STUDIO_GEMINI_KEY:'fixture-secret-key'})).status,503);
- for(const path of ['/subscribe/test','/confirm/test','/unsubscribe/test','/mail-webhook/test'])assert.equal((await get(path)).status,404);
+ for(const path of ['/subscribe/test','/confirm/test','/unsubscribe/test','/mail-webhook/test','/preferences/test','/preferences-confirm/test','/checkout-signup/test'])assert.equal((await get(path)).status,404);
  // A scheduled invocation must do nothing even without any database or provider bindings.
  for(const cron of template.triggers.crons.concat(['17 * * * *','*/5 * * * *']))await h.worker.scheduled({cron},{STUDIO_PILOT:'yes'});
  h.sqlite.close();

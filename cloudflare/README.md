@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.46.0
+# DTR Marketing Studio — Cloudflare preview 0.47.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -348,3 +348,6 @@ On newsletter approval, optionally tag eligible untagged same-shop HTTPS links (
 
 ### Direct WooCommerce checkout opt-in
 Set STUDIO_ENABLE_CHECKOUT_SIGNUP=yes only after the exact shop and verified public signup are configured. Email marketing → Checkout signup creates a revocable private pairing code for companion 0.7.0. In WordPress, save and confirm the public signup link, paste the code and enable the optional unchecked newsletter checkbox. Classic and supported Checkout Blocks use order-specific consent (no account default); an asynchronous WordPress event submits only the email/site/affirmative consent from a paid order, with a timestamped HMAC. The existing confirmation flow, suppressions and provider limits still apply. Never enables signup automatically, never imports order details; no retries on uncertain submission. Pause signup/sender/shop or rotate the key to revoke. Review site consent/privacy before real activation. Actual WordPress/Cloudflare testing remains required.
+
+### Customer preference recovery
+Share the preference form from Email delivery alongside the public signup link. Existing subscribers request a 30-minute private one-use link via their own inbox and Turnstile. The form never confirms whether an address is subscribed. Explicit consent replaces topics and invalidates pending old-consent sends; unsubscribe is always available through existing links. Unsubscribed/suppressed addresses cannot be reactivated by recovery. One attempt per hour per subscriber and common provider caps apply. Companion 0.8.0 optionally adds the link to WooCommerce My Account, newsletter invitations or an Elementor shortcode; no customer details are passed in URLs.

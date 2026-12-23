@@ -210,6 +210,10 @@ try{
  await page.getByRole('button',{name:'Copy signup link'}).waitFor();
  assert.equal(await page.getByRole('link',{name:'Download WordPress signup companion'}).getAttribute('href'),'/assets/dtr-studio-signup.zip');
  const publicSignup=await page.getByLabel('Share this signup link',{exact:true}).inputValue();
+ const preferences=await page.getByLabel('Share preference recovery link',{exact:true}).inputValue();
+ const preferencePage=await app.worker.fetch(new Request(preferences),app.env);
+ assert.equal(preferencePage.status,200);assert.match(await preferencePage.text(),/Send private preference link/);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  const publicForm=await app.worker.fetch(new Request(publicSignup),app.env);
  assert.equal(publicForm.status,200);
  assert.match(await publicForm.text(),/Plants/);
@@ -446,8 +450,8 @@ try{
  await page.getByRole('button',{name:'Generate pairing code',exact:true}).waitFor();
  page.once('dialog',d=>d.accept());
  await page.getByRole('button',{name:'Generate pairing code',exact:true}).click();
- await page.getByLabel('Private pairing code (copy now)',{exact:true}).waitFor();
- const paired=JSON.parse(await page.getByLabel('Private pairing code (copy now)',{exact:true}).inputValue());
+ await page.locator('#checkout-code').waitFor();
+ const paired=JSON.parse(await page.locator('#checkout-code').inputValue());
  assert.equal(paired.site,'https://gardencentre.example.test/');assert.match(paired.key,/^[a-f0-9]{64}$/);
  assert.equal(app.mailCalls.length,callsBeforePair);
  page.once('dialog',d=>d.accept());

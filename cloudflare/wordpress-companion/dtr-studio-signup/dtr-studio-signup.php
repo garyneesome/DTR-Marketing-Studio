@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Studio Newsletter Signup
  * Description: Connect the Cloudflare Marketing Studio newsletter form to a WordPress website and WooCommerce order confirmation, with optional confirmed checkout consent.
- * Version: 0.7.0
+ * Version: 0.8.0
  * Requires PHP: 7.4
  * Requires at least: 6.4
  * Text Domain: dtr-studio-signup
@@ -30,6 +30,7 @@ final class DTR_Cloud_Signup {
         add_action('woocommerce_order_status_completed', array(__CLASS__, 'queue_checkout'));
         add_action('dtr_cloud_checkout_submit', array(__CLASS__, 'send_checkout'), 10, 2);
         add_action('woocommerce_thankyou', array(__CLASS__, 'thankyou'), 30);
+        add_action('woocommerce_account_dashboard', array(__CLASS__, 'account_preferences'));
         add_action('wp_footer', array(__CLASS__, 'footer'), 5);
         add_action('before_woocommerce_init', array(__CLASS__, 'compatibility'));
     }
@@ -62,7 +63,8 @@ final class DTR_Cloud_Signup {
             'confirmed' => !empty($v['confirmed']),
             'reports' => !empty($v['reports']),
             'pair' => self::valid_pair($v['pair'] ?? null, self::valid_link($v['link'] ?? '')),
-            'direct' => !empty($v['direct'])
+            'direct' => !empty($v['direct']),
+            'preferences' => !empty($v['preferences'])
         );
     }
 
@@ -92,7 +94,8 @@ final class DTR_Cloud_Signup {
             'footer' => $confirmed && ($input['footer'] ?? '') === '1',
             'confirmed' => $confirmed,
             'reports' => ($input['reports'] ?? '') === '1',
-            'pair' => $pair, 'direct' => $confirmed && $pair && ($input['direct'] ?? '') === '1'
+            'pair' => $pair, 'direct' => $confirmed && $pair && ($input['direct'] ?? '') === '1',
+            'preferences' => $confirmed && ($input['preferences'] ?? '') === '1'
         );
     }
 
@@ -123,6 +126,8 @@ final class DTR_Cloud_Signup {
         <p><label><input type="checkbox" name="<?php echo esc_attr(self::OPTION); ?>[checkout]" value="1" <?php checked($v['checkout']); ?>> Invite customers to sign up after placing a successful WooCommerce order</label></p>
         <p><label><input type="checkbox" name="<?php echo esc_attr(self::OPTION); ?>[footer]" value="1" <?php checked($v['footer']); ?>> Show a small newsletter invitation at the bottom of public pages (skip checkout)</label></p>
         <p>For a designed Elementor footer, leave automatic footer off and place <code>[dtr_cloud_newsletter]</code> in a Shortcode widget instead. No existing templates are modified.</p>
+        <p><label><input type="checkbox" name="<?php echo esc_attr(self::OPTION); ?>[preferences]" value="1" <?php checked($v['preferences']); ?>> Offer customers a Manage email preferences link in My Account and in the newsletter invitation.</label></p>
+        <p>For Elementor use <code>[dtr_cloud_preferences]</code> separately if you prefer. No customer email is sent to Studio until the customer enters it and asks for a private link.</p>
         <h2>3. Optional direct checkout signup</h2>
         <p>In Studio, choose Email marketing → Checkout signup. Generate a private pairing code for this website. Paste it below, review the business identity and enable the optional unchecked box. No email is sent unless a paid order has explicitly opted in; subscription still requires email confirmation.</p>
         <p><label>Private pairing code<br><textarea name="<?php echo esc_attr(self::OPTION); ?>[pair_code]" rows="3" class="large-text" maxlength="1800" autocomplete="off" placeholder="Paste a new code only"></textarea></label></p>
@@ -342,7 +347,7 @@ final class DTR_Cloud_Signup {
     private static function render() {
         $v = self::settings();
         if (!$v['link'] || !$v['confirmed']) return '';
-        return '<aside class="dtr-cloud-newsletter" aria-label="Newsletter" style="box-sizing:border-box;max-width:38rem;margin:1rem auto;padding:1rem;text-align:center;border:1px solid currentColor;border-radius:.75rem"><p style="margin:0 0 .65rem">Choose the updates you want to receive. Unsubscribe at any time.</p><a class="button dtr-cloud-newsletter-link" href="' . esc_url($v['link']) . '" referrerpolicy="no-referrer" rel="noreferrer noopener" style="display:inline-block;padding:.65rem 1rem;font-weight:600;max-width:100%;overflow-wrap:anywhere">' . esc_html($v['label'] ?: 'Join our newsletter') . '</a></aside>';
+        return '<aside class="dtr-cloud-newsletter" aria-label="Newsletter" style="box-sizing:border-box;max-width:38rem;margin:1rem auto;padding:1rem;text-align:center;border:1px solid currentColor;border-radius:.75rem"><p style="margin:0 0 .65rem">Choose the updates you want to receive. Unsubscribe at any time.</p><a class="button dtr-cloud-newsletter-link" href="' . esc_url($v['link']) . '" referrerpolicy="no-referrer" rel="noreferrer noopener" style="display:inline-block;padding:.65rem 1rem;font-weight:600;max-width:100%;overflow-wrap:anywhere">' . esc_html($v['label'] ?: 'Join our newsletter') . '</a>' . self::preferences_html() . '</aside>';
     }
     private static function once() {
         if (self::$shown) return '';
@@ -350,7 +355,18 @@ final class DTR_Cloud_Signup {
         if ($html) self::$shown = true;
         return $html;
     }
-    public static function shortcode() { add_shortcode('dtr_cloud_newsletter', array(__CLASS__, 'shortcode_html')); }
+    public static function shortcode() {
+        add_shortcode('dtr_cloud_newsletter', array(__CLASS__, 'shortcode_html'));
+        add_shortcode('dtr_cloud_preferences', array(__CLASS__, 'preferences_html'));
+    }
+    public static function preferences_html() {
+        $v=self::settings();
+        if(!$v['confirmed']||!$v['preferences']||!$v['link']||is_admin()||(function_exists('is_checkout')&&is_checkout()&&!(function_exists('is_order_received_page')&&is_order_received_page())))return '';
+        $link=str_replace('/subscribe/','/preferences/',$v['link']);
+        return '<p><a class="dtr-cloud-preferences-link" href="'.esc_url($link).'" referrerpolicy="no-referrer" rel="noreferrer noopener">Manage email preferences</a></p>';
+    }
+    public static function account_preferences(){echo self::preferences_html();}
+
     public static function shortcode_html() {
         if (is_admin() || (function_exists('is_checkout') && is_checkout() && !(function_exists('is_order_received_page') && is_order_received_page()))) return '';
         return self::once();

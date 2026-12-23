@@ -115,4 +115,8 @@ check(array_keys($body)===array('site','email','consent')&&$body['consent']==='y
 check(hash_hmac('sha256',$req[1]['headers']['X-Studio-Timestamp'].'.'.$req[1]['body'],$pair['key'])===$req[1]['headers']['X-Studio-Signature'],'exact body HMAC');
 DTR_Cloud_Signup::send_checkout(...$scheduled[0][1]);check(count($checkout_posts)===1,'no repeated attempt');
 $fixture_order=new FixtureOrder();$fixture_order->update_meta_data('_wc_other/'.$block_field['id'],'1');DTR_Cloud_Signup::queue_checkout(2);check(count($scheduled)===2,'block order-specific consent queues');
+$settings=DTR_Cloud_Signup::sanitize(array_merge($input,array('preferences'=>'1')));
+$pref=DTR_Cloud_Signup::preferences_html();check(strpos($pref,'/preferences/')!==false&&strpos($pref,'email=')===false,'optional private preferences recovery link');
+$checkout=true;$received=false;check(DTR_Cloud_Signup::preferences_html()==='','preferences link not in active checkout');
+$checkout=false;
 echo "WordPress companion contract fixtures passed.\n";
