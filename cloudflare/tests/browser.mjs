@@ -531,6 +531,33 @@ try{
  await target.getByRole('button',{name:'Confirm reconciled list'}).click();
  await target.getByText(/Reconciliation current until/).waitFor();
  assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ // Prepare two upcoming fictional promotions through the real workspace
+ // API in the isolated restored account. Selecting a month is read-only.
+ await target.goto(app.origin);
+ await target.waitForFunction(()=>!!window.DTRMS?.nonce);
+ const month=await target.evaluate(async()=>{
+  const cfg=window.DTRMS,st=structuredClone(cfg.state),d=new Date();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+1);
+  const when=d.toISOString().slice(0,10);
+  for(const [id,name] of [['monthly-a','Spring plants'],['monthly-b','Garden design workshop']])st.campaigns.push({id,name,date:when,businessType:st.businessProfile.label,businessBrand:st.brand,link:'https://gardencentre.example.test/'+id,drafts:[{id:id+'-post',kind:'Facebook post',text:'Explore '+name,batchId:id+'-batch',batchLabel:'Dex monthly promotion',packageDate:when,approved:false}]});
+  const r=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action:'dtrms_save',nonce:cfg.nonce,state:JSON.stringify(st)})});
+  if(!r.ok)throw Error('Fixture save failed '+r.status);return new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(d);
+ });
+ const beforeMonthly=app.sqlite.prepare('SELECT COUNT(*) n FROM mail_drafts').get().n,mailBeforeMonthly=app.mailCalls.length;
+ await target.goto(app.origin+'/mail');
+ await target.getByRole('button',{name:/Dex newsletters/}).click();
+ await target.getByRole('button',{name:'Monthly roundup',exact:true}).click();
+ await target.getByRole('heading',{name:'Dex · Monthly newsletter'}).waitFor();
+ await target.getByText('Spring plants',{exact:true}).waitFor();
+ await target.getByText('Garden design workshop',{exact:true}).waitFor();
+ assert.equal(app.sqlite.prepare('SELECT COUNT(*) n FROM mail_drafts').get().n,beforeMonthly);
+ await target.getByRole('button',{name:'Prepare my email'}).click();
+ assert.equal(await target.getByLabel('Subject',{exact:true}).inputValue(),'Fixture Garden Centre | '+month);
+ assert.match(await target.locator('textarea[name=body]').inputValue(),/https:\/\/gardencentre.example.test\/monthly-a/);
+ await target.getByRole('button',{name:'Save & preview'}).click();
+ await target.getByRole('heading',{name:'Your saved email'}).waitFor();
+ assert.equal(app.sqlite.prepare('SELECT COUNT(*) n FROM mail_drafts').get().n,beforeMonthly+1);
+ assert.equal(app.mailCalls.length,mailBeforeMonthly);
+ assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.deepEqual(errors,[]);
  console.log('Cloudflare mobile setup, encrypted Buffer discovery, real API saves, R2 artwork, Dex drafts, simulated image and Story scheduling, receipt persistence, reload and owner isolation passed.');
 }catch(error){console.error(error);throw error;}finally{await browser.close();await app.close();}

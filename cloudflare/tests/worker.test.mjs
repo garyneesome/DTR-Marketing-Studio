@@ -800,3 +800,26 @@ test('WordPress subscriber migration keeps same-business consent, suppression an
  const isolated=(await(await post(a,'mail_migration_preview',{nonce:sa.nonce,scope:scope2,brand:otherState.brand,csv})).json()).data;assert.equal(isolated.stats.eligible,1);assert.equal(isolated.stats.mismatch,5);assert.equal(h.sqlite.prepare("SELECT COUNT(*) n FROM mail_subscribers WHERE scope=?").get(scope2).n,0);
  assert.equal(h.mailCalls.length,0);assert.equal(h.bufferCalls.length,0);h.sqlite.close();
 });
+
+test('Dex monthly newsletter picks remaining month or next, excludes stale and product-linked promotions, and never saves automatically',async()=>{
+ const {mailScope}=await import('../src/mail.mjs'),h=await harness(),jwt=await token('monthly-news');
+ const post=(action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const session=(await(await post('dtrms_session')).json()).data;
+ const send=(action,fields={})=>post(action,{nonce:session.nonce,...fields});
+ const day=new Date().toISOString().slice(0,10),nextDate=new Date(day.slice(0,7)+'-01T00:00:00Z');nextDate.setUTCMonth(nextDate.getUTCMonth()+1);
+ const next=nextDate.toISOString().slice(0,10);nextDate.setUTCMonth(nextDate.getUTCMonth()+1);const later=nextDate.toISOString().slice(0,10);
+ const yesterday=new Date(Date.now()-86400000).toISOString().slice(0,10);
+ const campaign=(id,date,extra={})=>({id,name:'Campaign '+id,date,businessType:'Coffee shop',businessBrand:'Cafe',link:'https://cafe.example.test/'+id,drafts:[{id:id+'-fb',kind:'Facebook post',text:'Public '+id,batchId:id+'-batch',batchLabel:'Dex monthly promotion',packageDate:date,approved:false},{id:id+'-ig',kind:'Instagram post',text:'Reviewed '+id,batchId:id+'-batch',batchLabel:'Dex monthly promotion',packageDate:date,approved:true}],...extra});
+ const state={revision:0,brand:'Cafe',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[campaign('current',day),...Array.from({length:10},(_,i)=>campaign('next-'+i,next)),campaign('far',later),campaign('stale',yesterday),campaign('product',next,{publicCatalogue:{id:1}}),campaign('private',next,{businessBrand:'Other cafe'}),campaign('expired',next,{date:yesterday})]};
+ assert.equal((await send('dtrms_save',{state:JSON.stringify(state)})).status,200);
+ const scope=(await mailScope(session.user,state)).key,monthly=async()=> (await(await send('mail_dex_sources',{scope,mode:'monthly'})).json()).data;
+ let r=await monthly();assert.equal(r.period,next.slice(0,7));assert.equal(r.rows.length,8);assert.ok(r.rows.every(x=>x.campaign.startsWith('next-')&&x.approved&&x.kind==='Instagram post'));
+ assert.equal(new Set(r.rows.map(x=>x.campaign)).size,8);assert.ok(r.rows.every(x=>x.link.startsWith('https://cafe.example.test/')));
+ state.revision=1;state.campaigns.push(campaign('current-2',day));assert.equal((await send('dtrms_save',{state:JSON.stringify(state)})).status,200);
+ r=await monthly();assert.equal(r.period,day.slice(0,7));assert.deepEqual(r.rows.map(x=>x.campaign),['current','current-2']);
+ state.revision=2;state.campaigns=[campaign('only',day),campaign('later-only',next)];assert.equal((await send('dtrms_save',{state:JSON.stringify(state)})).status,200);
+ r=await monthly();assert.deepEqual(r,{rows:[],period:''});
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM mail_drafts').get().n,0);
+ assert.equal(h.mailCalls.length,0);assert.equal(h.bufferCalls.length,0);
+ h.sqlite.close();
+});

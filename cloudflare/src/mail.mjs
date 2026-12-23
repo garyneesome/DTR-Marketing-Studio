@@ -15,7 +15,7 @@ export async function mailScope(uid,state){
 const stateFor=async(env,uid)=>{const r=await env.DB.prepare('SELECT body FROM workspaces WHERE user_id=?').bind(uid).first();return r?JSON.parse(r.body):null;};
 function allSources(state){
  const campaigns=M.businessCampaignGroups(state).active;
- return campaigns.slice().reverse().flatMap(c=>c.drafts.filter(d=>!d.contactId&&M.promotionProfile(d.kind)&&str(M.publicCaption(d),8000)).map(d=>({id:d.id,campaign:c.id,batch:d.batchId||'',title:str(c.name,120)+' · '+str(d.kind,60),name:str(c.name,120),kind:d.kind,text:str(M.publicCaption(d),8000),link:cleanURL(d.post?.postLink||c.link),imageId:mediaId(d.imageId)?d.imageId:'',approved:d.approved===true,date:str(d.packageDate,10),batchLabel:str(d.batchLabel,100),identified:!!str(c.businessBrand||c.identity?.name,120)})));
+ return campaigns.slice().reverse().flatMap(c=>c.drafts.filter(d=>!d.contactId&&M.promotionProfile(d.kind)&&str(M.publicCaption(d),8000)).map(d=>({id:d.id,campaign:c.id,batch:d.batchId||'',title:str(c.name,120)+' · '+str(d.kind,60),name:str(c.name,120),kind:d.kind,text:str(M.publicCaption(d),8000),link:cleanURL(d.post?.postLink||c.link),imageId:mediaId(d.imageId)?d.imageId:'',approved:d.approved===true,date:str(d.packageDate,10),batchLabel:str(d.batchLabel,100),identified:!!str(c.businessBrand||c.identity?.name,120),product:!!(c.nativeProductId||c.publicCatalogue),campaignDate:str(c.date,10)})));
 }
 function sourcesFor(state){return allSources(state).slice(0,40);}
 const feed=s=>s.identified&&['Facebook post','Instagram post'].includes(s.kind)&&s.batch&&s.name&&s.text&&s.text.length<=2200;
@@ -29,7 +29,7 @@ function emailCopy(s){
 async function dexSources(env,uid,state,data){
  const mode=data.get('mode'),sources=allSources(state).filter(feed);
  const pick=rows=>rows.sort((a,b)=>Number(b.approved)-Number(a.approved)||Number(!!b.imageId)-Number(!!a.imageId)||Number(b.kind==='Facebook post')-Number(a.kind==='Facebook post'))[0];
- let selected=[];
+ let selected=[],period='';
  if(mode==='pairs'){
   let pairs;try{pairs=JSON.parse(String(data.get('pairs')||''));}catch{return error('That promotion link is invalid.');}
   if(!Array.isArray(pairs)||pairs.length<1||pairs.length>5||pairs.some(p=>!Array.isArray(p)||p.length!==2||!identifier(p[0])||!identifier(p[1]))||new Set(pairs.map(p=>p[0])).size!==pairs.length)return error('Choose up to five different saved promotions.');
@@ -41,13 +41,30 @@ async function dexSources(env,uid,state,data){
    if(!groups.has(s.campaign))groups.set(s.campaign,{batch:s.batch,rows:[]});const g=groups.get(s.campaign);if(g.batch===s.batch)g.rows.push(s);
   }
   selected=[...groups.values()].slice(0,5).map(g=>pick(g.rows));
- }else return error('Choose a weekly roundup or selected promotions.');
+ }else if(mode==='monthly'){
+  // Use the remaining current UTC month, falling forward one month only if
+  // it contains at least two different eligible promotions. No shop-stock
+  // inference from old drafts; linked products require a separate fresh review.
+  const today=new Date().toISOString().slice(0,10),start=today.slice(0,7);
+  const next=new Date(today.slice(0,7)+'-01T00:00:00Z');next.setUTCMonth(next.getUTCMonth()+1);
+  const nextMonth=next.toISOString().slice(0,7);
+  const due=sources.filter(s=>!s.product&&dexLabels.includes(s.batchLabel)&&M.offsetDate(s.date,0)===s.date&&s.date>=today&&(!s.campaignDate||M.offsetDate(s.campaignDate,0)===s.campaignDate&&s.campaignDate>=today)).sort((a,b)=>a.date.localeCompare(b.date)||a.campaign.localeCompare(b.campaign)||a.batch.localeCompare(b.batch));
+  for(const month of [start,nextMonth]){
+   const groups=new Map();
+   for(const s of due.filter(s=>s.date.slice(0,7)===month)){
+    if(!groups.has(s.campaign))groups.set(s.campaign,{batch:s.batch,date:s.date,rows:[]});
+    const g=groups.get(s.campaign);if(g.batch===s.batch&&g.date===s.date)g.rows.push(s);
+   }
+   if(groups.size<2)continue;
+   selected=[...groups.values()].slice(0,8).map(g=>pick(g.rows));period=month;break;
+  }
+ }else return error('Choose a weekly or monthly roundup or selected promotions.');
  const rows=[];
  for(const s of selected){
   const image=s.imageId&&await env.DB.prepare('SELECT id FROM private_media WHERE user_id=? AND id=?').bind(uid,s.imageId).first()?s.imageId:'';
   rows.push({campaign:s.campaign,batch:s.batch,name:s.name,date:s.date,kind:s.kind,approved:s.approved,text:emailCopy(s)||s.name,link:s.link,imageId:image});
  }
- return result({rows});
+ return result({rows,period});
 }
 const draftRow=(r)=>({...JSON.parse(r.body),id:r.id,revision:r.revision,updatedAt:r.updated_at});
 export async function mailStatus(env,uid,state){

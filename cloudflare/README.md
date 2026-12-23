@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.24.0
+# DTR Marketing Studio — Cloudflare preview 0.25.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -230,3 +230,16 @@ Help & settings → Backup & support → Portable backup with media prepares one
 Export the actual subscriber CSV in WordPress newsletter administration, for the same business. Cloudflare Email marketing → My subscribers → Import or reconcile WordPress list accepts the original nine-column Studio CSV, and requires the exact business name and confirmation that it is the same list. Preview counts before applying. Only active rows with the original exact business-specific Studio consent wording, valid requested/confirmed UTC dates and source are eligible. Pending, invalid or mismatched records are excluded; duplicates are conservative, opt-outs override active rows, and existing suppressed/unsubscribed contacts cannot be reactivated by a stale import. Original consent date, wording and source are retained for eligible rows; opt-outs keep only the minimum evidence needed. Original topic values are retained without broadening their consent.
 
 Every import pauses the current business’s newsletter queue and starts a sending hold. An in-flight recipient prevents import until delivery has finished. Keep the original WordPress unsubscribe links working and stop old-system sending. Export the latest source list again after late opt-outs, import it and explicitly confirm the handover within 30 minutes of that import. The release lasts 24 hours while legacy links remain in use, after which subscriber sending pauses until fresh reconciliation. It never resumes an old queue automatically; reopen the queue and review before resuming. Existing legacy links are not automatically redirected or synchronised. The private opt-out CSV report can be used to compare against the WordPress list before rollback; it does not write to WordPress. No source data is accessed or moved by CI, and no emails are sent by import. Refer to ICO guidance on respecting preferences: https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/direct-marketing-guidance/respect-peoples-preferences/.
+
+## Dex monthly newsletter preparation
+
+Email marketing → Dex newsletters → Monthly roundup assembles a private
+review from saved current-business Dex feed promotions. It prefers the remaining
+current UTC month, or next month if the current month has fewer than two eligible
+distinct campaigns. It selects at most eight, one feed per campaign; previously
+planned dates, unapproved copy and exact links remain visible for review. Linked
+shop products are excluded until a separate fresh stock and visibility review.
+Choose at least two promotions, optionally one saved image and edit the subject
+and copy before explicit save. An oversized email must be shortened, not
+silently truncated. No AI, external services, automatic save, queue or send;
+this prepares suggestions on opening the screen, not a background monthly send.
