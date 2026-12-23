@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.14.0
+# DTR Marketing Studio — Cloudflare preview 0.15.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -186,3 +186,7 @@ Set STUDIO_PUBLIC_WEBSITE_HOSTS to a comma-separated list of exact trusted, publ
 ## Website artwork previews and import
 
 Same-origin public WordPress uploads discovered in the configured catalogue get a signed image capability tied to the authenticated owner and business, expiring in 15–30 minutes. The installation credential secret is needed for signing. The Worker checks the proof before fetching only the exact allowlisted PNG/JPEG/WebP URL, with no redirects, a bounded 5.5 MB response and 16 million pixel limit. Preview attempts are bounded separately from catalogue requests. Public preview bytes are cached briefly within a Worker isolate and in the current browser tab (12 MB, up to 24 items); this is not persistent or offline storage. Only explicit artwork permission and saving copy an image into the private media library. External CDN images may display directly; if direct importing is blocked, download/upload artwork you have permission to use.
+
+## Stock-aware public product ideas
+
+Dex reads visible simple products using the public WooCommerce Store API filters for in-stock products. Recommendations require explicit purchasable, in-stock, unprotected and no-options response fields; unknown/variable/backorder products are excluded from automated suggestions. The public sale flag is only a suggestion to review the actual price and terms. No invented price, stock quantity, discount or end date. Exact business URL and external product ID are rechecked before creating a campaign and before automatic Buffer scheduling; future stock is not guaranteed. Product-linked campaigns are kept out of unattended repeat/weekly preparation until a fresh product-specific check is implemented. Public product IDs are never stored as native WordPress IDs. Manual import still supports separate restock and coming-soon campaigns.

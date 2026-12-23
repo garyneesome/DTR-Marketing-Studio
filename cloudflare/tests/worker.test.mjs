@@ -497,3 +497,32 @@ test('website artwork proof binds exact public upload to owner and business and 
  assert.equal((await get(a,im.src,im.src_proof)).status,404);
  assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM private_media').get().n,0);h.sqlite.close();
 });
+
+test('public WooCommerce ideas recheck exact sellability and sale status before Buffer, without native IDs',async()=>{
+ const h=await harness(),a=await token('shop-idea-owner');
+ h.env.STUDIO_PUBLIC_WEBSITE_HOSTS='cafe.example.test';h.env.STUDIO_ENABLE_BUFFER_PUBLISHING='yes';
+ const post=(action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':a,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const session=(await(await post('dtrms_session')).json()).data,send=(action,data={})=>post(action,{nonce:session.nonce,...data});
+ const link='https://cafe.example.test/product/fixture-1/',date=new Date(Date.now()+3*86400000).toISOString().slice(0,10);
+ const state={revision:0,brand:'Fixture Cafe',sourceWebsite:'https://cafe.example.test/',businessProfile:{id:'coffee',label:'Coffee shop'},bufferBusinessAccounts:[{key:JSON.stringify(['coffee','','fixture cafe']),org:'fixture-org',channels:[{id:'fixture-fb',name:'Fixture Facebook',service:'facebook'}]}],campaigns:[]};
+ assert.equal((await send('dtrms_save',{state:JSON.stringify(state)})).status,200);
+ const ideas=(await(await send('dtrms_business_website_ideas')).json()).data;
+ assert.deepEqual(ideas.publicProducts.map(r=>r.publicProductId),[1,6]);assert.equal(ideas.publicProducts[0].onSale,true);assert.equal(ideas.publicProducts[0].nativeProductId,undefined);
+ assert.doesNotMatch(JSON.stringify(ideas.publicProducts),/Variable product|Protected product|Unknown stock|Wrong host/);
+ assert.ok(h.websiteCalls.some(c=>c.url.includes('stock_status%5B%5D=instock')&&c.url.includes('type=simple')));
+ const docs=await send('dtrms_business_website_ideas',{pages_only:'1'});assert.deepEqual((await docs.json()).data.publicProducts,[]);
+ const check=extra=>send('dtrms_cloud_product_check',{productId:'1',link,...extra});
+ assert.equal((await check({})).status,200);assert.equal((await check({productId:'99'})).status,409);assert.equal((await check({link:'https://gardencentre.example.test/product/fixture-1/'})).status,409);
+ h.behavior.shopOutOfStock=true;assert.equal((await check({})).status,409);h.behavior.shopOutOfStock=false;
+ const caption='Take a look at this product.',draft={id:'draft',kind:'Facebook post',text:caption,approved:true};
+ const campaign={id:'c',name:'Fixture product page 1',date,type:'Product promotion',businessType:'Coffee shop',businessBrand:'Fixture Cafe',link,publicCatalogue:{id:1,link,onSale:true},drafts:[draft]};
+ assert.equal((await send('dtrms_pub_settings',{key:'fixture-buffer-alice',free:'yes'})).status,200);
+ assert.equal((await send('dtrms_save',{state:JSON.stringify({...state,revision:1,campaigns:[campaign]})})).status,200);
+ const fields={campaign:'c',draft:'draft',channel:'fixture-fb',org:'fixture-org',revision:'2',approved:'yes',delivery:'automatic',text:caption,image:png,preview:png,due:new Date(Date.now()+3*86400000).toISOString()};
+ const mutations=()=>h.bufferCalls.filter(c=>c.query.includes('mutation')).length;
+ h.behavior.shopOutOfStock=true;assert.equal((await send('dtrms_pub_schedule',fields)).status,409);assert.equal(mutations(),0);
+ h.behavior.shopOutOfStock=false;h.behavior.shopSaleEnded=true;assert.equal((await send('dtrms_pub_schedule',fields)).status,409);assert.equal(mutations(),0);
+ h.behavior.shopSaleEnded=false;
+ assert.equal((await send('dtrms_pub_schedule',fields)).status,200);assert.equal(mutations(),1);
+ h.sqlite.close();
+});

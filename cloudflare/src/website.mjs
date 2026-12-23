@@ -36,11 +36,11 @@ function sanitize(rows,collection,home){
  for(const v of rows.slice(0,12)){
   if(!v||!Number.isSafeInteger(v.id)||v.id<1)continue;
   const product=collection==='Products',link=cleanURL(product?v.permalink:v.link,home);
-  if(!link||(!product&&(v.status!=='publish'||v.excerpt?.protected===true||v.content?.protected===true)))continue;
+  if(!link||product&&v.is_password_protected===true||(!product&&(v.status!=='publish'||v.excerpt?.protected===true||v.content?.protected===true)))continue;
   const title=M.websiteText(product?v.name:v.title?.rendered,120);if(!title)continue;
   if(product){
    const im=v.images?.[0]||{},image=cleanURL(im.src,home,true),thumbnail=cleanURL(im.thumbnail,home,true);
-   items.push({id:v.id,name:title,permalink:link,short_description:M.websiteText(v.short_description||v.description,500),images:image||thumbnail?[{src:image||thumbnail,thumbnail:thumbnail||image}]:[],...(typeof v.is_in_stock==='boolean'?{is_in_stock:v.is_in_stock}:{})});
+   items.push({id:v.id,name:title,permalink:link,short_description:M.websiteText(v.short_description||v.description,500),images:image||thumbnail?[{src:image||thumbnail,thumbnail:thumbnail||image}]:[],...Object.fromEntries(['is_in_stock','is_purchasable','is_password_protected','has_options','on_sale'].filter(k=>typeof v[k]==='boolean').map(k=>[k,v[k]]))});
   }else{
    const image=cleanURL(v._embedded?.['wp:featuredmedia']?.[0]?.source_url,home,true);
    items.push({id:v.id,status:'publish',title:{rendered:title},link,excerpt:{rendered:M.websiteText(v.excerpt?.rendered,500),protected:false},...(image?{_embedded:{'wp:featuredmedia':[{source_url:image}]}}:{})});
@@ -100,12 +100,13 @@ export async function websiteImage(env,uid,url,fetcher){
  catch(ex){return error(ex.message==='limit'?'Daily artwork preview limit reached.':'Website artwork unavailable or unsupported.',ex.message==='limit'?429:502);}
 }
 async function collection(env,uid,home,opts,fetcher){
- const {kind,query='',slug='',custom='',page=1}=opts;
+ const {kind,query='',slug='',custom='',page=1,recommend=false}=opts;
  if(!['Pages','Posts','Products','Custom content','Types'].includes(kind)||kind==='Custom content'&&!customTypes(env).includes(custom))return error('This public collection is not enabled on this installation.');
  if(query.length>100||slug&&!/^[a-zA-Z0-9_-]{1,200}$/.test(slug)||!Number.isSafeInteger(page)||page<1||page>100)return error('Choose a shorter search or valid product page.');
  if(kind==='Types')return result({items:Object.fromEntries(customTypes(env).map(t=>[t,{rest_namespace:'wp/v2',rest_base:t,name:t.replace(/[-_]/g,' ')}])),totalPages:null});
  for(const plain of [false,true]){
-  const endpoint=M.websiteEndpoint(home,kind,query,custom,slug,plain,page);
+  let endpoint=M.websiteEndpoint(home,kind,query,custom,slug,plain,page);
+  if(endpoint&&kind==='Products'){const u=new URL(endpoint);u.searchParams.set('_fields','id,name,permalink,short_description,description,images,is_in_stock,is_purchasable,is_password_protected,has_options,on_sale');if(recommend){u.searchParams.set('catalog_visibility','visible');u.searchParams.set('type','simple');u.searchParams.set('stock_status[]','instock');}endpoint=u.href;}
   if(!endpoint||new URL(endpoint).origin!==new URL(home).origin)return error('Unsupported public website endpoint.');
   // No arbitrary URL proxy: only the canonical REST paths constructed from
   // fixed collection routes and an operator-allowlisted HTTPS origin.
@@ -118,6 +119,26 @@ async function collection(env,uid,home,opts,fetcher){
  }
  return error('The public API could not be found.',502);
 }
+const recommendable=v=>v?.is_in_stock===true&&v.is_purchasable===true&&v.is_password_protected===false&&v.has_options===false&&typeof v.on_sale==='boolean';
+const canonical=v=>String(v||'').replace(/\/$/,'');
+function publicRows(state,home,items){
+ const profile=M.businessProfile(state.businessProfile);
+ const raw=(Array.isArray(items)?items:[]).filter(recommendable);
+ return M.websiteItems(raw,'Products',home,profile).map(row=>{
+  const src=raw.find(v=>v.id===row.id);
+  return {...row,websiteIdeaKind:'public-product',publicProductId:row.id,onSale:src.on_sale,checkedAt:new Date().toISOString(),reason:src.on_sale?'Public shop reports a sale now. Confirm the actual price and terms before mentioning an offer.':'Public shop reports an in-stock, purchasable product. Check the price and availability before publishing.'};
+ });
+}
+export async function checkPublicProduct(env,uid,state,reference,fetcher){
+ const home=homeFor(env,state),target=M.websiteTarget(reference?.link||''),id=reference?.id;
+ if(!home||!target||target.base!==home||target.preferredBase||!target.slug||!Number.isSafeInteger(id)||id<=0||canonical(reference.link)!==canonical(target.link)||sensitive.test(new URL(target.link).pathname.replace(/[-_]/g,' ')))return error('Choose the verified product from the active business website.',409);
+ const r=await collection(env,uid,home,{kind:'Products',slug:target.slug,recommend:true},fetcher);
+ if(r.status)return r;
+ const items=await addProofs(env,uid,state,home,r.data.items);
+ const row=publicRows(state,home,items).find(v=>v.publicProductId===id&&canonical(v.link)===canonical(reference.link));
+ if(!row)return error('The shop no longer reports this exact visible product as in stock and purchasable. Review the product before continuing.',409);
+ return result({product:row});
+}
 export async function websiteAction(env,uid,data,fetcher){
  const state=await loadState(env,uid),home=homeFor(env,state),action=data.get('action');
  if(!home)return error('Save your public website in Guided setup. The Cloudflare administrator must allow this exact HTTPS domain first; manual promotion links still work.',409);
@@ -127,13 +148,15 @@ export async function websiteAction(env,uid,data,fetcher){
   const r=await collection(env,uid,home,{kind:data.get('collection'),query:text(data.get('query'),101),slug:text(data.get('slug'),201),custom:text(data.get('custom'),61),page:Number(data.get('page')||1)},fetcher);
   if(Array.isArray(r.data?.items))r.data.items=await addProofs(env,uid,state,home,r.data.items);return r;
  }
+ if(action==='dtrms_cloud_product_check'){const id=Number(data.get('productId'));return checkPublicProduct(env,uid,state,{id,link:text(data.get('link'),1000)},fetcher);}
  if(action==='dtrms_business_website_ideas'){
-  const rows=await Promise.all(['Pages','Posts'].map(kind=>collection(env,uid,home,{kind},fetcher)));
-  if(rows.every(r=>r.status))return error('No public website pages could be verified. Try the importer or use your own link.',502);
+  const [rows,shop]=await Promise.all([Promise.all(['Pages','Posts'].map(kind=>collection(env,uid,home,{kind},fetcher))),data.get('pages_only')==='1'?Promise.resolve(null):collection(env,uid,home,{kind:'Products',recommend:true},fetcher)]);
+  if(rows.every(r=>r.status)&&(!shop||shop.status))return error('No public website pages could be verified. Try the importer or use your own link.',502);
   const pages=rows.flatMap((r,i)=>(r.data?.items||[]).map(x=>({title:x.title.rendered,url:x.link,contentType:i?'post':'page'})));
   const source=M.websiteTarget(state.sourceWebsite||state.defaultPromotionUrl||'');
   const links=pages.filter(x=>source&&x.url.replace(/\/$/,'')===source.link.replace(/\/$/,'')).map(x=>({url:x.url,title:x.title,label:''}));
-  return result({site:{home,pages,links},products:[]});
+  const publicProducts=shop?.data?.items?publicRows(state,home,await addProofs(env,uid,state,home,shop.data.items)).sort((a,b)=>Number(b.onSale)-Number(a.onSale)):[];
+  return result({site:{home,pages,links},products:[],publicProducts});
  }
  if(action==='dtrms_business_destination_check'){
   const link=text(data.get('link'),301),target=M.websiteTarget(link);

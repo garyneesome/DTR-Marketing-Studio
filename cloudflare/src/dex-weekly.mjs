@@ -16,7 +16,7 @@ function pack(row,stored,now){
  return {enabled:row?.enabled===1,week:week(now),prepared,items:prepared?JSON.parse(row.items):[],storyEnabled:row?.story===1,tiktokEnabled:row?.tiktok===1,shopAvailable:false,shopEnabled:false,shop:null,shopReplacementKey:'',skipped:row?.week===week(now)?JSON.parse(row.skipped):[]};
 }
 function eligible(c,now){
- return obj(c)&&validId(c.id)&&label(c.name,120)&&c.name.length<=120&&label(c.type,100)&&M.offsetDate(c.date,0)===c.date&&c.date>=day(now)&&c.date<M.offsetDate(day(now),7)&&!c.nativeProductId&&Array.isArray(c.drafts)&&c.drafts.length<100;
+ return obj(c)&&validId(c.id)&&label(c.name,120)&&c.name.length<=120&&label(c.type,100)&&M.offsetDate(c.date,0)===c.date&&c.date>=day(now)&&c.date<M.offsetDate(day(now),7)&&!c.nativeProductId&&!c.publicCatalogue&&Array.isArray(c.drafts)&&c.drafts.length<100;
 }
 // No AI, remote lookup, guessed availability or publication. Only saved title,
 // date, sector, intended destination and brand are used for audience wording.

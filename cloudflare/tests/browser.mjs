@@ -312,6 +312,31 @@ try{
  assert.ok(imported.drafts.length>0&&imported.drafts.every(d=>d.imageId&&!d.approved));
  assert.equal(app.websiteCalls.filter(c=>c.url.includes('/uploads/fixture-2.png')).length,previewsBefore);
 
+
+ // Actual Dex starter ideas surface public sellable products and block a
+ // stock change before creating a new campaign.
+ await page.getByRole('button',{name:'Close guide'}).click();
+ await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Ask Dex'}).click();
+ await page.getByRole('button',{name:'Get campaign ideas',exact:true}).click();
+ await page.getByRole('button',{name:'Find real website promotions'}).click();
+ await page.getByRole('button',{name:/^Fixture product page 1/}).waitFor();
+ assert.equal(await page.getByRole('button',{name:/^Variable product/}).count(),0);
+ assert.equal(await page.getByRole('button',{name:/^Protected product/}).count(),0);
+ await page.getByRole('button',{name:/^Fixture product page 1/}).click();
+ await page.getByRole('heading',{name:'Prepare my campaign'}).waitFor();
+ await page.locator('#ms-marketing-campaign [name=date]').fill(await page.evaluate(()=>DTRMSModel.offsetDate(DTRMSModel.today(),3)));
+ const campaignCount=JSON.parse(app.sqlite.prepare('SELECT body FROM workspaces').get().body).campaigns.length;
+ app.behavior.shopOutOfStock=true;
+ await page.getByRole('button',{name:'Create campaign & draft posts'}).click();
+ await page.getByText(/no longer reports this exact visible product/).waitFor();
+ assert.equal(JSON.parse(app.sqlite.prepare('SELECT body FROM workspaces').get().body).campaigns.length,campaignCount);
+ app.behavior.shopOutOfStock=false;
+ await page.getByRole('button',{name:'Create campaign & draft posts'}).click();
+ await page.getByRole('heading',{name:'Your campaign is ready'}).waitFor();
+ const stockCampaign=JSON.parse(app.sqlite.prepare('SELECT body FROM workspaces').get().body).campaigns.find(c=>c.name==='Fixture product page 1');
+ assert.equal(stockCampaign.publicCatalogue.id,1);assert.equal(stockCampaign.nativeProductId,undefined);
+ assert.ok(stockCampaign.drafts.every(d=>!d.approved));
+ assert.equal(app.bufferCalls.filter(c=>c.query.includes('mutation')).length,mutationsBefore);
  const second=await browser.newContext({extraHTTPHeaders:{'cf-access-jwt-assertion':await token('another-owner')}});
  const other=await second.newPage();await other.goto(app.origin);await other.getByRole('heading',{name:'Choose your business'}).waitFor();assert.equal(await other.evaluate(()=>window.DTRMS.state.campaigns.length),0);
  assert.deepEqual(errors,[]);

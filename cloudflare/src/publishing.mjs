@@ -1,4 +1,5 @@
 import M from '../../assets/model.js';
+import {checkPublicProduct} from './website.mjs';
 import { digest } from './auth.mjs';
 import { parseImage } from './media.mjs';
 import { readyVideo } from './av.mjs';
@@ -43,7 +44,7 @@ async function send(env,uid,key,input,fetcher){
  if(action&&typeof action.message==='string'&&!action.post)return {rejected:true};
  return id(action?.post?.id)?{post:action.post}:{unknown:true};
 }
-async function schedule(env,uid,data,fetcher){
+async function schedule(env,uid,data,fetcher,websiteFetch){
  if(!publishingReady(env))return error('Enable Buffer publishing on your Cloudflare installation after testing.',501,true);
  const c=data.get('campaign'),d=data.get('draft'),org=data.get('org'),channel=data.get('channel'),rev=data.get('revision');
  if(!id(c)||!id(d)||!id(org)||!id(channel)||!/^\d+$/.test(String(rev))||data.get('approved')!=='yes')return error('Review the saved draft, destination and timing before sending.',400,true);
@@ -52,6 +53,7 @@ async function schedule(env,uid,data,fetcher){
  if(!stored||stored.revision!==Number(rev))return error('Your workspace changed. Reload and review the saved draft.',409,true);
  const state=JSON.parse(stored.body),campaign=state.campaigns.find(x=>x.id===c),draft=campaign?.drafts.find(x=>x.id===d);
  if(!draft||!allowed.includes(draft.kind)||!M.postReady(draft)||draft.manualHandoffAt||draft.manualPublishedOn||draft.manualReminderAt||M.draftCaptionIssue(draft))return error('Approve a saved image, Story or completed short video with no manual publication or reminder.',409,true);
+ if(campaign.publicCatalogue){const ref=campaign.publicCatalogue;if(ref.link!==campaign.link)return error('The product destination changed. Review the campaign before scheduling.',409,true);const check=await checkPublicProduct(env,uid,state,ref,websiteFetch);if(check.status)return error(check.message,check.status,true);if(ref.onSale===true&&check.data.product.onSale!==true)return error('The shop no longer reports the selected sale. Review the wording and artwork before scheduling.',409,true);}
  const story=draft.kind===storyKind,video=videoKinds.includes(draft.kind),reviewedText=caption(video?draft.videoCaption:draft.text),text=story?'':reviewedText;
  if(story&&data.get('storyArtworkOnly')!=='yes')return error('Confirm the artwork is the complete Story; captions, links and music will not be sent.',400,true);
  if(!reviewedText||enc.encode(reviewedText).length>8800||caption(data.get('text'))!==reviewedText)return error('The reviewed wording differs from the saved caption. Reopen the draft.',409,true);
@@ -168,7 +170,7 @@ export async function collectScheduledMetrics(env,fetcher=fetch){
   await env.DB.prepare('UPDATE buffer_metrics_settings SET last_checked=?,checked_count=?,outcome=? WHERE user_id=? AND last_day=? AND enabled=1').bind(now(),checked,outcome,uid,day).run();
  }
 }
-export async function publishingAction(env,uid,action,data,fetcher){
+export async function publishingAction(env,uid,action,data,fetcher,websiteFetch=fetch){
  try{
   if(action==='dtrms_pub_calendar'){
    const row=await stateRow(env,uid),revision=data.get('revision');
@@ -178,7 +180,7 @@ export async function publishingAction(env,uid,action,data,fetcher){
    return result({items:results.slice(0,250).map(rec),limited:results.length>250,bufferConfigured:connected});
   }
   if(action==='dtrms_pub_receipt')return result(wrap(await load(env,uid,data.get('campaign'),data.get('draft'))));
-  if(action==='dtrms_pub_schedule')return await schedule(env,uid,data,fetcher);
+  if(action==='dtrms_pub_schedule')return await schedule(env,uid,data,fetcher,websiteFetch);
   if(action==='dtrms_pub_slots')return await slots(env,uid,data,fetcher);
   if(action==='dtrms_pub_metrics_settings')return await metricSettings(env,uid,data);
   const row=await keyRow(env,uid,data.get('key'));if(!row)return error('Publishing record unavailable.',404);

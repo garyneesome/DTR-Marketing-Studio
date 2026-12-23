@@ -11,7 +11,7 @@ import { publishingAction,publishingReady,collectScheduledMetrics } from './publ
 import { aiStatus,aiPreference,aiGenerate } from './ai.mjs';
 import {weeklyStatus,weeklyUpdate,runDexWeekly} from './dex-weekly.mjs';
 import {websiteAction,websiteHosts,websiteHome,websiteImage} from './website.mjs';
-export const VERSION='cloud-0.14.0';
+export const VERSION='cloud-0.15.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -94,7 +94,7 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch){
  if(typeof action==='string'&&['mail_delivery_status','mail_delivery_config','mail_delivery_disconnect','mail_test_send','mail_test_received','mail_signup_toggle','mail_unsubscribe_link'].includes(action)){const r=await deliveryAction(env,uid,identity,data,mailFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('mail_')){const r=await mailAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  switch(action){
- case 'dtrms_cloud_website_collection':case 'dtrms_business_website_ideas':case 'dtrms_business_destination_check':{const r=await websiteAction(env,uid,data,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
+ case 'dtrms_cloud_website_collection':case 'dtrms_cloud_product_check':case 'dtrms_business_website_ideas':case 'dtrms_business_destination_check':{const r=await websiteAction(env,uid,data,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  case 'dtrms_av_begin':case 'dtrms_av_put':case 'dtrms_av_finish':case 'dtrms_av_info':case 'dtrms_av_read':case 'dtrms_av_cleanup':{
   const result=await avAction(env,uid,action,data);return result.status?fail(result.message,result.status):ok(result.data);
  }
@@ -106,7 +106,7 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch){
  }
  case 'dtrms_pub_calendar':case 'dtrms_pub_receipt':case 'dtrms_pub_schedule':
  case 'dtrms_pub_preview':case 'dtrms_pub_refresh':case 'dtrms_pub_resolve':case 'dtrms_pub_slots':case 'dtrms_pub_metrics_settings':{
-  const result=await publishingAction(env,uid,action,data,bufferFetch);
+  const result=await publishingAction(env,uid,action,data,bufferFetch,websiteFetch);
   return result.status?json(false,{message:result.message,retrySafe:result.retrySafe===true},result.status):ok(result.data);
  }
  case 'dtrms_pub_settings':

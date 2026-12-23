@@ -412,7 +412,7 @@ async function publishingDisconnect(){if(publishingBusy||!await studioConfirm('R
 
 async function renewStudioSession(){if(!front||!cfg.sessionUser||sessionChecking)return;sessionChecking=true;connectionStatus();try{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);let response,result;try{response=await fetch(cfg.ajax,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action:'dtrms_session'}),signal:controller.signal});result=await response.json();}finally{clearTimeout(timer);}if(!response.ok||!result.success)throw Error('Sign in with your original Studio account, then check the session again.');if(Number(result.data?.user)!==Number(cfg.sessionUser)){sessionMismatch=true;recentBufferReceipts.clear();calendarRecords=[];calendarLoaded=false;clearPrivatePreviewImages();throw Error('A different Studio account is signed in. Sign in with the original account before saving.');}if(typeof result.data?.nonce!=='string'||!result.data.nonce)throw Error('The session could not be renewed.');cfg.nonce=result.data.nonce;sessionMismatch=false;sessionIssue='';connectionNote='Session restored. Retry your save or the interrupted action. No publishing request has been repeated.';}catch(ex){sessionIssue=ex.message||'Session check failed. Keep your work open.';}finally{sessionChecking=false;status();}}
 function sessionError(message){clearPrivatePreviewImages();sessionIssue=message;status();return Error(message);}
-async function request(action,data){if(workspaceStale){const ex=Error('Open the latest saved workspace before continuing.');ex.httpStatus=409;throw ex;}if(front&&sessionMismatch)throw sessionError('A different Studio account is signed in. Sign in with the original account and check your session.');if(front&&navigator.onLine===false)throw Error('You are offline. Reconnect, then retry.');if(view==='training'&&action!=='dtrms_save')throw Error('External services are disabled in practice mode.');const geminiLong=(action==='dtrms_ai'&&JSON.parse(data.context||'{}').provider==='gemini')||(action==='dtrms_config_test'&&data.provider==='gemini'&&data.generation==='yes');const safeRead=['dtrms_launch_status','dtrms_pub_settings','dtrms_dex_weekly_status','dtrms_shop_products','dtrms_shop_product_review','dtrms_shop_performance_report','dtrms_shop_campaign_tracking','dtrms_shop_weekly_campaign_tracking','dtrms_business_destination_check','dtrms_business_website_ideas','dtrms_cloud_website_collection','dtrms_mail_weekly_report','dtrms_public_shop_products','dtrms_provider_status','dtrms_stock_search','dtrms_diagnostics','dtrms_config_read','dtrms_pub_calendar','dtrms_pub_refresh','dtrms_pub_preview','dtrms_pub_receipt','dtrms_pub_orgs','dtrms_pub_channels','dtrms_pub_slots','dtrms_media_read','dtrms_av_info','dtrms_av_read'].includes(action),privateTransfer=['dtrms_media_store','dtrms_av_begin','dtrms_av_put','dtrms_av_finish'].includes(action);const deadline=action==='dtrms_artwork'?100000:geminiLong?35000:privateTransfer?45000:action==='dtrms_public_shop_products'?12000:safeRead?30000:18000;const controller=(safeRead||privateTransfer||['dtrms_artwork','dtrms_ai','dtrms_config_test','dtrms_save','dtrms_install_icon_save'].includes(action))?new AbortController():null;const timer=controller?setTimeout(()=>controller.abort(),deadline):null;let res,raw;try{res=await fetch(cfg.ajax,{method:'POST',credentials:'same-origin',...(['dtrms_media_store','dtrms_pub_schedule','dtrms_install_icon_save'].includes(action)?{body:mediaFormData(action,data)}:{headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,nonce:cfg.nonce,...data})}),...(controller?{signal:controller.signal}:{})});raw=await res.text();}catch(error){if(controller?.signal.aborted){const ex=Error('The server request exceeded the '+deadline/1000+'-second browser limit. It may still be processed by the server.');ex.tryNext=action==='dtrms_ai';ex.retryTransfer=privateTransfer||safeRead;throw ex;}if((privateTransfer||safeRead)&&error instanceof TypeError){const ex=Error('The connection was interrupted. Retry this private transfer or read.');ex.retryTransfer=true;throw ex;}if(action==='dtrms_ai'&&error instanceof TypeError){const ex=Error('The connection ended before a response arrived. The provider may have processed the request.');ex.tryNext=true;throw ex;}throw error;}finally{if(timer!==null)clearTimeout(timer);}let r;try{r=JSON.parse(raw);}catch{}if(raw.trim()==='-1'){if(front&&cfg.sessionUser)throw sessionError('Your WordPress session or security token has expired. Sign in again in a separate tab, then check your session here. Keep this editor open.');throw Error('WordPress rejected the security token (HTTP '+res.status+'). Reload the page and try once more.');}if(raw.trim()==='0'){if(front&&cfg.sessionUser)throw sessionError('WordPress did not recognise the request. Check your login session before retrying.');throw Error('WordPress AJAX action is unavailable (HTTP '+res.status+'). Check the installed plugin version.');}if(!r||typeof r!=='object'||typeof r.success!=='boolean'){const hint=res.status===403||res.status===406?' A firewall or security plugin may have blocked the request.':res.status>=500?' Check the hosting PHP error log or gateway timeout.':res.status===200?' PHP warnings, login HTML or a security challenge may have interrupted the response.':'';const ex=Error('WordPress returned a non-JSON response (HTTP '+res.status+').'+hint+' No response body or credentials are displayed.');ex.tryNext=action==='dtrms_ai'&&[500,502,503,504].includes(res.status);ex.retryTransfer=(privateTransfer||safeRead)&&[502,503,504].includes(res.status);throw ex;}updateProviders(r.data);if(!res.ok||!r.success){if(front&&cfg.sessionUser&&res.status===401)throw sessionError('Sign in again in a separate tab, then check your session.');const ex=Error(r.data?.message||'Request failed (HTTP '+res.status+').');ex.httpStatus=res.status;ex.retrySafe=r.data?.retrySafe===true;ex.tryNext=r.data?.tryNext===true;ex.retryTransfer=(privateTransfer||safeRead)&&[502,503,504].includes(res.status);throw ex;}return r.data;}
+async function request(action,data){if(workspaceStale){const ex=Error('Open the latest saved workspace before continuing.');ex.httpStatus=409;throw ex;}if(front&&sessionMismatch)throw sessionError('A different Studio account is signed in. Sign in with the original account and check your session.');if(front&&navigator.onLine===false)throw Error('You are offline. Reconnect, then retry.');if(view==='training'&&action!=='dtrms_save')throw Error('External services are disabled in practice mode.');const geminiLong=(action==='dtrms_ai'&&JSON.parse(data.context||'{}').provider==='gemini')||(action==='dtrms_config_test'&&data.provider==='gemini'&&data.generation==='yes');const safeRead=['dtrms_launch_status','dtrms_pub_settings','dtrms_dex_weekly_status','dtrms_shop_products','dtrms_shop_product_review','dtrms_shop_performance_report','dtrms_shop_campaign_tracking','dtrms_shop_weekly_campaign_tracking','dtrms_business_destination_check','dtrms_business_website_ideas','dtrms_cloud_website_collection','dtrms_cloud_product_check','dtrms_mail_weekly_report','dtrms_public_shop_products','dtrms_provider_status','dtrms_stock_search','dtrms_diagnostics','dtrms_config_read','dtrms_pub_calendar','dtrms_pub_refresh','dtrms_pub_preview','dtrms_pub_receipt','dtrms_pub_orgs','dtrms_pub_channels','dtrms_pub_slots','dtrms_media_read','dtrms_av_info','dtrms_av_read'].includes(action),privateTransfer=['dtrms_media_store','dtrms_av_begin','dtrms_av_put','dtrms_av_finish'].includes(action);const deadline=action==='dtrms_artwork'?100000:geminiLong?35000:privateTransfer?45000:action==='dtrms_public_shop_products'?12000:safeRead?30000:18000;const controller=(safeRead||privateTransfer||['dtrms_artwork','dtrms_ai','dtrms_config_test','dtrms_save','dtrms_install_icon_save'].includes(action))?new AbortController():null;const timer=controller?setTimeout(()=>controller.abort(),deadline):null;let res,raw;try{res=await fetch(cfg.ajax,{method:'POST',credentials:'same-origin',...(['dtrms_media_store','dtrms_pub_schedule','dtrms_install_icon_save'].includes(action)?{body:mediaFormData(action,data)}:{headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,nonce:cfg.nonce,...data})}),...(controller?{signal:controller.signal}:{})});raw=await res.text();}catch(error){if(controller?.signal.aborted){const ex=Error('The server request exceeded the '+deadline/1000+'-second browser limit. It may still be processed by the server.');ex.tryNext=action==='dtrms_ai';ex.retryTransfer=privateTransfer||safeRead;throw ex;}if((privateTransfer||safeRead)&&error instanceof TypeError){const ex=Error('The connection was interrupted. Retry this private transfer or read.');ex.retryTransfer=true;throw ex;}if(action==='dtrms_ai'&&error instanceof TypeError){const ex=Error('The connection ended before a response arrived. The provider may have processed the request.');ex.tryNext=true;throw ex;}throw error;}finally{if(timer!==null)clearTimeout(timer);}let r;try{r=JSON.parse(raw);}catch{}if(raw.trim()==='-1'){if(front&&cfg.sessionUser)throw sessionError('Your WordPress session or security token has expired. Sign in again in a separate tab, then check your session here. Keep this editor open.');throw Error('WordPress rejected the security token (HTTP '+res.status+'). Reload the page and try once more.');}if(raw.trim()==='0'){if(front&&cfg.sessionUser)throw sessionError('WordPress did not recognise the request. Check your login session before retrying.');throw Error('WordPress AJAX action is unavailable (HTTP '+res.status+'). Check the installed plugin version.');}if(!r||typeof r!=='object'||typeof r.success!=='boolean'){const hint=res.status===403||res.status===406?' A firewall or security plugin may have blocked the request.':res.status>=500?' Check the hosting PHP error log or gateway timeout.':res.status===200?' PHP warnings, login HTML or a security challenge may have interrupted the response.':'';const ex=Error('WordPress returned a non-JSON response (HTTP '+res.status+').'+hint+' No response body or credentials are displayed.');ex.tryNext=action==='dtrms_ai'&&[500,502,503,504].includes(res.status);ex.retryTransfer=(privateTransfer||safeRead)&&[502,503,504].includes(res.status);throw ex;}updateProviders(r.data);if(!res.ok||!r.success){if(front&&cfg.sessionUser&&res.status===401)throw sessionError('Sign in again in a separate tab, then check your session.');const ex=Error(r.data?.message||'Request failed (HTTP '+res.status+').');ex.httpStatus=res.status;ex.retrySafe=r.data?.retrySafe===true;ex.tryNext=r.data?.tryNext===true;ex.retryTransfer=(privateTransfer||safeRead)&&[502,503,504].includes(res.status);throw ex;}return r.data;}
 let saveFlight=null,pendingSave=null,saveErrorCode=0,saveConflict=false;
 function save(){M.applyContactRestrictions(state.campaigns);dirty=true;clearReceiptPreviews();if(saveConflict){status();return Promise.resolve(false);}if(saveFlight){status();return saveFlight;}busy=true;err='';saveErrorCode=0;status();saveFlight=(async()=>{try{while(dirty||pendingSave){dirty=false;const latest=JSON.stringify(state);if(!pendingSave)pendingSave={raw:latest,revision:Number(state.revision||0)+1};const attempt=pendingSave;const changed=latest!==attempt.raw;const r=await request('dtrms_save',{state:attempt.raw});if(r.revision!==attempt.revision){const ex=Error('The server did not confirm the expected workspace revision. Export your work before reloading.');ex.revisionConflict=true;throw ex;}state.revision=r.revision;pendingSave=null;if(changed)dirty=true;}return true;}catch(ex){saveErrorCode=ex.httpStatus||0;saveConflict=saveErrorCode===409||ex.revisionConflict===true;if([400,413].includes(ex.httpStatus))pendingSave=null;dirty=true;err=ex.message||'The connection failed. Your work is still in this tab.';return false;}finally{busy=false;saveFlight=null;status();}})();return saveFlight;}
 function change(){const pending=save();render();return pending;}
@@ -1347,7 +1347,7 @@ function dexNext(w,records=calendarRecords,limited=calendarLimited,day=M.today()
  if(!w.loaded||limited)return {calendar:'all',text:'Check the full publishing calendar first.'};
  if(w.issues.length)return {calendar:'check',text:'Check outstanding publishing issues before planning another post.'};
  const scope=cloud?M.weeklyBusinessScope(state,records):{campaigns:state.campaigns,records};
- const plans=M.autopilotPlan(scope.campaigns,[],scope.records,{start:day,days:7},savedCreationDefaults(null),day);
+ const plans=M.autopilotPlan(cloud?scope.campaigns.filter(c=>!c.publicCatalogue):scope.campaigns,[],scope.records,{start:day,days:7},savedCreationDefaults(null),day);
  const p=M.weeklyPick(plans,M.weeklyBuffer(scope.campaigns,scope.records,w.start).wins,day);
  if(!p)return {text:'Check your shop or add a campaign. No suitable gap found for a saved non-shop campaign.'};
  const kind=p.learned||p.platforms[0],timing=M.weeklyPromotionTiming(p);
@@ -1964,6 +1964,16 @@ function businessWebsiteIdeaLocal(){
 function weeklyWebsiteEligible(opts){
  return !!state.businessProfile&&!opts.weekPick&&!opts.shopQuery&&!opts.products&&!opts.type&&!opts.ids?.length&&!opts.repeatDue;
 }
+function websiteIdeaRows(data,planned=null){
+ const pages=planned?M.weeklyWebsiteIdeas(state,data?.site,data?.products,planned):M.businessWebsiteIdeas(state,data?.site,data?.products);
+ if(!cloud)return pages;
+ const key=v=>String(v||'').replace(/\/$/,'');
+ const occupied=new Set([...dexScopedCampaigns().map(c=>key(c.link)),...(planned||[]).map(c=>key(c.link))]);
+ const products=(data?.publicProducts||[]).filter(r=>r.websiteIdeaKind==='public-product'&&Number.isSafeInteger(r.publicProductId)&&r.inStock===true&&safeUrl(r.link)&&!occupied.has(key(r.link))).slice(0,4);
+ const used=new Set(),unique=products.filter(r=>!used.has(key(r.link))&&used.add(key(r.link)));
+ return [...unique.filter(r=>r.onSale),...pages.slice(0,3),...unique.filter(r=>!r.onSale)].slice(0,6);
+}
+function publicProductDuplicate(row){const key=v=>String(v||'').replace(/\/$/,'');return dexScopedCampaigns().some(c=>key(c.link)===key(row.link));}
 function websiteIdeaCards(rows){
  return '<div class="ms-flow-picker">'+rows.map((r,i)=>'<button type="button" class="ms-flow-campaign" data-action="dex-real-pick:'+i+'"><strong>'+e(r.title)+'</strong><small>'+e(r.reason)+'</small></button>').join('')+'</div>';
 }
@@ -1983,7 +1993,7 @@ async function businessWebsiteIdeaCheck(pick=null){
  try{
   const data=await request('dtrms_business_website_ideas',{});
   if(modal!==ref||!host.isConnected)return;
-  const rows=ref.weeklyWebsite?M.weeklyWebsiteIdeas(state,data?.site,data?.products,ref.autopilotRows):M.businessWebsiteIdeas(state,data?.site,data?.products);
+  const rows=websiteIdeaRows(data,ref.weeklyWebsite?ref.autopilotRows||[]:null);
   ref.realIdeas=rows;
   if(chosen){
    const current=rows.find(r=>r.websiteIdeaKind===chosen.websiteIdeaKind&&r.link===chosen.link&&(!chosen.nativeProductId||chosen.nativeProductId===r.nativeProductId));
@@ -2104,15 +2114,15 @@ async function autopilotOpen(options={}){
    }catch(ex){if(modal!==ref)return;products=[];shopNote='Shop check unavailable. Product promotions were excluded; other saved campaigns can still be considered.';}
   }
   if(modal!==ref)return;
-  const rows=M.autopilotPlan(state.campaigns,products,snapshot.items,opts,savedCreationDefaults(null));
+  const rows=M.autopilotPlan(cloud?dexScopedCampaigns().filter(c=>!c.publicCatalogue):state.campaigns,products,snapshot.items,opts,savedCreationDefaults(null));
   let realIdeas=[],realStatus='';
   // Manual, general planning is an explicit request to find opportunities.
   // Repeated background draft preparation and narrow searches remain unchanged.
-  if(weeklyWebsiteEligible(opts)&&businessWebsiteIdeaLocal()&&workspaceBusiness().id!=='dtr'){
+  if(weeklyWebsiteEligible(opts)&&businessWebsiteIdeaLocal()&&(cloud||workspaceBusiness().id!=='dtr')){
    try{
     const data=await request('dtrms_business_website_ideas',{});
     if(modal!==ref)return;
-    realIdeas=M.weeklyWebsiteIdeas(state,data?.site,data?.products,rows);
+    realIdeas=websiteIdeaRows(data,rows);
     realStatus=realIdeas.length?'Choose an idea to confirm the promotion and date.':'No additional relevant public destinations found.';
    }catch{if(modal!==ref)return;realStatus='Website check unavailable. Try again or continue with saved promotions.';}
   }
@@ -2468,7 +2478,7 @@ async function applyAutopilot(f){
    if(!M.autopilotProduct(p)||p.id!==row.productId||p.link!==row.link||p.visibility!==row.visibility)throw Error('A selected shop product changed or is no longer eligible. Close and regenerate the plan. Nothing was created.');
    const i=products.findIndex(z=>z.id===p.id);if(i<0)throw Error('Product could not be verified. Regenerate the plan.');products[i]=p;
   }
-  const fresh=M.autopilotPlan(state.campaigns,products,snapshot.items,ref.autopilotOptions,savedCreationDefaults(null));
+  const fresh=M.autopilotPlan(cloud?dexScopedCampaigns().filter(c=>!c.publicCatalogue):state.campaigns,products,snapshot.items,ref.autopilotOptions,savedCreationDefaults(null));
   if(chosen.some(r=>!fresh.some(n=>JSON.stringify(n)===JSON.stringify(r))))throw Error('Your plan has changed. Close and regenerate it before preparing drafts.');
   if(modal!==ref||!f.isConnected||busy||dirty||err||mediaSaving||publishingBusy)return;
   const prepared=[];
@@ -2522,7 +2532,7 @@ async function applyAutopilot(f){
     if(!M.autopilotProduct(checked)||['id','title','link','visibility','image','onSale','saleEndsOn'].some(k=>checked[k]!==p.product[k]))throw Error('A selected product changed while preparing artwork. Regenerate the plan before saving.');
    }
    const latest=M.calendarSnapshot(await request('dtrms_pub_calendar',{}));
-   if(!latest||latest.limited||chosen.some(r=>!M.autopilotPlan(state.campaigns,products,latest.items,ref.autopilotOptions,savedCreationDefaults(null)).some(n=>JSON.stringify(n)===JSON.stringify(r))))throw Error('Your plan changed while preparing artwork. Regenerate the plan before saving.');
+   if(!latest||latest.limited||chosen.some(r=>!M.autopilotPlan(cloud?dexScopedCampaigns().filter(c=>!c.publicCatalogue):state.campaigns,products,latest.items,ref.autopilotOptions,savedCreationDefaults(null)).some(n=>JSON.stringify(n)===JSON.stringify(r))))throw Error('Your plan changed while preparing artwork. Regenerate the plan before saving.');
   }
   if(modal!==ref||!f.isConnected||busy||dirty||err||mediaSaving||publishingBusy)return;
   for(const p of prepared){
@@ -2982,20 +2992,31 @@ async function saveMarketingCampaign(f){
   if(ref.realBusy)return;
   if(!String(v.sourceDetail||'').trim()||v.date<weekly.start||v.date>M.offsetDate(weekly.start,weekly.days-1)||v.link!==source?.link){st.textContent='Confirm the actual details, choose a date inside this plan and keep the verified website link.';return;}
   if(!businessWebsiteIdeaLocal()){st.textContent='The selected website has changed. Return to the plan.';return;}
-  ref.realBusy=true;lockMediaForm(f,true);st.textContent='Rechecking the website source…';
+  if(!(cloud&&source?.publicProductId)){ref.realBusy=true;lockMediaForm(f,true);st.textContent='Rechecking the website source…';
   try{
    const fresh=await request('dtrms_business_website_ideas',{});
    if(modal!==ref||!f.isConnected)return;
-   if(!M.businessWebsiteIdeas(state,fresh?.site,fresh?.products).some(r=>r.link===source.link&&r.websiteIdeaKind===source.websiteIdeaKind&&(!source.nativeProductId||r.nativeProductId===source.nativeProductId))){st.textContent='This source is no longer eligible, or already has a campaign. Return to the plan and select another.';return;}
+   if(!websiteIdeaRows(fresh).some(r=>r.link===source.link&&r.websiteIdeaKind===source.websiteIdeaKind&&(!source.nativeProductId||r.nativeProductId===source.nativeProductId))){st.textContent='This source is no longer eligible, or already has a campaign. Return to the plan and select another.';return;}
   }catch{if(modal===ref)st.textContent='Could not recheck this website source. Try again. Nothing was created.';return;}
   finally{ref.realBusy=false;if(f.isConnected)lockMediaForm(f,false);}
-  if(modal!==ref||!f.isConnected||busy||dirty||err||mediaSaving||publishingBusy)return;
+  if(modal!==ref||!f.isConnected||busy||dirty||err||mediaSaving||publishingBusy)return;}
+ }
+ if(cloud&&modal.websiteSource?.publicProductId){
+  const ref=modal,source=ref.websiteSource;if(ref.realBusy)return;
+  if(v.link!==source.link||publicProductDuplicate(source)){st.textContent='The product link changed or this product already has a promotion. Reopen Dex to choose another.';return;}
+  ref.realBusy=true;lockMediaForm(f,true);st.textContent='Rechecking stock and product availability…';
+  try{const r=await request('dtrms_cloud_product_check',{productId:String(source.publicProductId),link:source.link});if(modal!==ref||!f.isConnected)return;
+   if(r.product?.publicProductId!==source.publicProductId||r.product.link!==source.link||r.product.title!==source.title||r.product.onSale!==source.onSale)throw Error('Product details changed. Reopen Dex and review the current information.');
+   ref.websiteSource={...source,...r.product};
+  }catch(ex){if(modal===ref)st.textContent=ex.message+' No campaign was created.';return;}
+  finally{ref.realBusy=false;if(f.isConnected)lockMediaForm(f,false);}
  }
  if(modal.verifiedCampaignPage&&!(await recheckCampaignPage(f,v)))return;
  if(!f.isConnected||busy||dirty||err||mediaSaving||publishingBusy)return;
  const {platforms,sourceDetail,sourceArtwork,sourceRights,sourceFile,...data}=v;
  const x=M.newCampaign(identityForNewCampaign({...data,budget:'0',goal:data.goal||'Awareness',audience:data.audience||''})),prefs=M.campaignCreationDefaults(x,state.creationDefaults);
  const productId=M.nativeProductId(modal.websiteSource?.nativeProductId);if(productId)x.nativeProductId=productId;
+ if(cloud&&modal.websiteSource?.publicProductId)x.publicCatalogue={id:modal.websiteSource.publicProductId,link:modal.websiteSource.link,onSale:modal.websiteSource.onSale===true,checkedAt:modal.websiteSource.checkedAt};
  x.drafts=M.marketingCampaignDrafts(x,brand(x),platforms,prefs);
  if(sourceDetail){const detail=String(sourceDetail).trim().slice(0,300);for(const d of x.drafts){d.post=M.promotionOptions(x,{post:{...d.post,postDetail:detail}},d.kind);d.text=M.promotionText(x,brand(x),d.kind,d.post);if(isMusicKind(d.kind)){const caption=d.text.split(/\n\nCaption:\s*/).at(-1);d.videoCaption=String(caption||'').slice(0,2200);d.videoApproved=false;}}}
  if(!x.drafts.length){st.textContent='No drafts could be prepared. Check the dates and platforms.';return;}
