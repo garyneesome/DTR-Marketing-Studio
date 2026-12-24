@@ -1,0 +1,58 @@
+DTR MARKETING STUDIO — PRIVATE CLOUDFLARE PILOT 0.66.0
+24 December 2026 - guided domain installer revision
+
+The underlying 0.66.0 runtime passed GitHub Actions (run 51475369711). This standalone installation pack
+contains the private pilot template only, not the production configuration.
+No resources, provider credentials or customer records are included.
+
+BEFORE RUNNING THE SETUP
+1. Extract the entire ZIP into a new folder. Install Node.js 24 and npm if
+   not already installed. You do not need to install WordPress.
+2. In your own Cloudflare dashboard choose a domain you control and an unused
+   hostname beginning studio-pilot. (for example, studio-pilot.your-domain.co.uk).
+   Run 0-CHECK-DOMAIN.cmd for guided public DNS checks and registrar instructions.
+   If Cloudflare already manages this zone, no registrar changes are necessary.
+   Otherwise follow the relevant registrar guide, review and preserve all DNS,
+   and wait for the zone to be Active. Do not assign the Worker route or create
+   an A/CNAME record for this hostname. Leave all existing sites and records alone.
+3. In Zero Trust Access create a Self-hosted application for the whole new
+   hostname. Allow only YOUR verified email initially (and another tester only
+   when you explicitly approve them). No Bypass policy. Note the team URL and
+   that application's AUD tag. Do not share a password, API token or secret.
+4. Under Workers & Pages / D1, create a NEW EMPTY database named
+   dtr-marketing-studio-pilot. Copy its UUID. Confirm it is not an existing
+   database/production resource.
+5. In R2, confirm whether the account already has an appropriate subscription
+   and sufficient allowance. If it asks you to subscribe, supply payment details,
+   or accept new paid terms, STOP. Do not enable a subscription here. Otherwise
+   create a new Standard bucket named dtr-marketing-studio-pilot-media.
+   Leave public access and public development URLs disabled.
+
+PREPARE THE SOFTWARE LOCALLY
+Double-click 1-PREPARE-PILOT.cmd. It asks the four non-secret configuration
+values (hostname, team URL, AUD and database UUID), checks public DNS, validates the private
+template, builds assets, runs local backend checks and prepares a Wrangler
+DRY RUN. It must not deploy the app or change DNS or cloud resources.
+It will download Wrangler 4 through npm if needed. It will not overwrite an
+existing pilot configuration. If anything fails, stop and retain the messages.
+
+DEPLOY ONLY WHEN READY
+First run npx wrangler@4 login in your own Windows terminal if Wrangler is not
+already signed in. Never paste API credentials into a chat.
+Double-click 2-DEPLOY-PILOT.cmd only once you have verified the dedicated
+Access policy, database UUID, private R2 bucket, unused hostname and account.
+It requires an explicit confirmation before applying the migrations and then
+deploying to the ONE private pilot hostname (this creates the dedicated
+custom-domain route and Cloudflare-managed DNS and certificate). It never creates a paid plan, sends messages or migrates
+production data. If account or resource details are uncertain, stop.
+
+Run 3-CHECK-CONNECTION.cmd to check DNS, trusted HTTPS and the signed-out
+Access redirect without signing in. If the test fails, wait for propagation
+or review the dashboard, and retry the check only. Do not re-deploy blindly.
+
+The app should then appear at https://<your-pilot-host>/pilot-check after
+Cloudflare Access authentication. Verify the signed-out denial in a private
+window, the five readiness checks, and the actual dashboard settings.
+Read cloudflare/PILOT.md and RELEASE-GATES.md for testing and rollback.
+Real providers, public signups, live posts, real email sends, and automation are
+disabled in this private configuration. Only use fictional data.

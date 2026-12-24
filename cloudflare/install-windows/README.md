@@ -1,0 +1,2 @@
+# Windows pilot launcher templates
+Copy the numbered .cmd files and START-HERE.txt to the root of an isolated pilot-only bundle (beside the cloudflare/ and assets/ folders). Do not run from this nested source directory. 0-CHECK-DOMAIN is read-only; 1 prepares locally; 2 requires an explicit deployment decision; 3 performs signed-out DNS/HTTPS/Access checks. See ../PILOT.md. Runtime remains 0.66.0; this revision adds local domain installation guidance only.

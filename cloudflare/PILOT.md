@@ -24,7 +24,34 @@ correctness, not edge-runtime performance. Check actual CPU/requests and errors
 in the dashboard before deciding whether Workers Paid is required. Do not
 upgrade automatically.
 
-## 1. Create a dedicated private environment (only after approval)
+## 1. Guided domain setup (before creating resources)
+
+Run `node cloudflare/domain-setup.mjs` from the repository root (Windows ZIP:
+`0-CHECK-DOMAIN.cmd`). Enter an unused `studio-pilot.<your-domain>`.
+The guide reads public DNS and identifies standard Cloudflare nameservers,
+summarises visible root/www and email DNS records and flags conflicting
+pilot-host records or incomplete lookups. It never changes DNS or asks
+for registrar credentials. A public lookup cannot prove ownership,
+inventory all DNS records, or detect every wildcard, redirect or Worker route.
+Confirm the zone is Active in the correct account and inspect the dashboard.
+
+If already managed by Cloudflare, no registrar change is needed. For an
+external DNS provider, choose the actual registrar (Namecheap, GoDaddy,
+IONOS or other) for instructions and official links. Existing sites and
+email are not migrated automatically. Prefer an existing Active Cloudflare
+zone; if moving a zone, export its full existing DNS and review Cloudflare's
+import, including MX, SPF, DKIM, DMARC, service and verification records,
+DNSSEC and other dependencies before manually changing nameservers.
+Only use the precise nameservers Cloudflare assigns to that zone. Wait for
+activation, and rerun the guide. Never guess addresses or delete conflicting
+records. Custom/partial DNS setups require separate review; this pilot
+intentionally expects the standard Cloudflare nameservers.
+
+The Worker uses a Custom Domain, so Cloudflare creates its record and SSL
+certificate on deployment. Do not create a placeholder A or CNAME record.
+[Cloudflare setup guidance](https://developers.cloudflare.com/dns/zone-setups/full-setup/setup/).
+
+## 2. Create a dedicated private environment (only after approval)
 
 - Reserve a new hostname such as `studio-pilot.your-domain.example` in a zone
   you control. Do not replace any existing DNS record, live Worker or site.
@@ -38,11 +65,11 @@ upgrade automatically.
   `dtr-marketing-studio-pilot-media`. Keep public access and public development
   URL off; do not assign a public media hostname. No existing bucket reuse.
 
-## 2. Check configuration before deploying
+## 3. Check configuration before deploying
 
 In the repository root use Node 24 and Wrangler 4. From `cloudflare/`, run
 `node pilot-configure.mjs` for a guided four-question local file generator.
-It does not create resources, deploy, or overwrite an existing local configuration.
+It checks public DNS, asks you to confirm the zone and unused hostname, and does not create resources, deploy, or overwrite an existing local configuration.
 Alternatively copy `wrangler.pilot.json` to `wrangler.pilot.local.json` (ignored by Git).
 Change only these values:
 
@@ -59,6 +86,7 @@ Run only local checks first:
 
 ```sh
 node pilot-preflight.mjs wrangler.pilot.local.json
+node domain-setup.mjs --before wrangler.pilot.local.json
 node build.mjs
 npx wrangler@4 deploy --config wrangler.pilot.local.json --dry-run
 ```
@@ -74,12 +102,14 @@ npx wrangler@4 d1 migrations apply DB --remote --config wrangler.pilot.local.jso
 npx wrangler@4 deploy --config wrangler.pilot.local.json
 ```
 
+After deployment, run `node domain-setup.mjs --after wrangler.pilot.local.json` (Windows: `3-CHECK-CONNECTION.cmd`). It checks public DNS, valid HTTPS and signed-out redirects to the configured Access team on the root and /pilot-check; it does not follow redirects or sign in. A failure is not permission to open the app. Wait for certificate/DNS propagation or inspect dashboard settings, then retry. An observed redirect does not prove the intended audience or tester allowlist; use the acceptance steps below.
+
 Check the dashboard's actual Worker hostname, routes, bindings, secret list,
 Access policy and empty schedule. Do not run plain `wrangler deploy` or use the
 full integration configuration. CI runs just the dry-run, not these remote
 operations.
 
-## 3. Acceptance test (no sends)
+## 4. Acceptance test (no sends)
 
 Use the [release acceptance gates](RELEASE-GATES.md) to record each real-world check separately from CI.
 
@@ -101,7 +131,7 @@ First open `/pilot-check` on the private pilot hostname while signed in. The rea
    If 1102 or resource-limit errors appear, investigate and retest; do not
    assume paid service is necessary or change subscriptions without approval.
 
-## 4. Stop or expand
+## 5. Stop or expand
 
 If anything fails, leave WordPress untouched, withdraw pilot access and
 remove the dedicated hostname route or disable the pilot Worker. Retain
@@ -112,5 +142,5 @@ Legacy WordPress unsubscribe links need a verified reconciliation process
 before any real newsletter migration.
 
 
-## 5. Offline recovery rehearsal
+## 6. Offline recovery rehearsal
 After the fictional pilot journey succeeds, pause both accounts and stop writes before exporting a consistent D1 snapshot and downloading the complete corresponding private R2 object set. Use the offline recovery instructions in README. The recovery utility validates the SQLite copy and matching media hashes, creates a separate local rehearsal copy and removes provider credentials while preserving consent/opt-outs and history. It never connects, imports remotely or deploys. Do not substitute this local rehearsal for a real isolated Cloudflare recovery test; use only fictional pilot data and review any actual remote steps separately.
