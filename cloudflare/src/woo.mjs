@@ -169,7 +169,7 @@ export async function runWooReports(env,fetcher,websiteFetch,at=new Date()){
  }
 }
 const platforms=['facebook','instagram','tiktok'];
-const trackingTag=async(uid,scope,id)=>'dtrms-'+(await digest(enc.encode(JSON.stringify(['cloud-shop-tracking-v1',uid,scope,id])))).slice(0,32);
+export const trackingTag=async(uid,scope,id)=>'dtrms-'+(await digest(enc.encode(JSON.stringify(['cloud-shop-tracking-v1',uid,scope,id])))).slice(0,32);
 function campaignAdvice(rows){
  if(!rows?.length)return 'No eligible saved campaign links in this business yet.';
  const verified=rows.filter(x=>x.report);
@@ -195,7 +195,7 @@ function trackingDestination(link,home){
   return u.href;
  }catch{return '';}
 }
-function trackingCampaigns(c){return M.businessCampaignGroups(c.state).active.filter(x=>typeof x.id==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(x.id)).slice().reverse().slice(0,100).map(x=>({id:x.id,name:str(x.name,120),destination:trackingDestination(x.link,c.home)}));}
+export function trackingCampaigns(c){return M.businessCampaignGroups(c.state).active.filter(x=>typeof x.id==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(x.id)).slice().reverse().slice(0,100).map(x=>({id:x.id,name:str(x.name,120),destination:trackingDestination(x.link,c.home)}));}
 // Tag only explicitly reviewed existing, untagged public shop links. Never
 // add recipient identifiers or modify unsubscribe/preferences or other sites.
 function newsletterLinks(body,home,tag=''){
@@ -214,7 +214,7 @@ export async function newsletterTracking(env,uid,scope,body,campaign=''){
  const out=newsletterLinks(body,c.home,tag);if(!out.count)return null;
  return {count:out.count,home:c.home,workspaceRevision:c.stored.revision,version:row.version,...(campaign?{body:{...out.body,emailAttribution:{home:c.home,tag,links:out.count}}}:{})};
 }
-async function trackingEmails(env,uid,c){
+export async function trackingEmails(env,uid,c){
  const {results}=await env.DB.prepare("SELECT id,json_extract(body,'$.subject') subject,json_extract(body,'$.emailAttribution.tag') tag FROM mail_campaigns WHERE user_id=? AND scope=? AND json_extract(body,'$.emailAttribution.home')=? AND EXISTS(SELECT 1 FROM mail_recipients WHERE campaign_id=mail_campaigns.id AND status='accepted') ORDER BY created_at DESC LIMIT 50").bind(uid,c.scope.key,c.home).all();
  return results.filter(x=>/^dtrms-[a-f0-9]{32}$/.test(x.tag)).map(x=>({id:x.id,name:'Email · '+str(x.subject,120),destination:c.home,tag:x.tag,kind:'email'}));
 }
@@ -224,7 +224,7 @@ function reportShape(v,tag,source,days){
  if(![v.from,v.to,v.previousFrom,v.previousTo].every(date)||M.offsetDate(v.from,days-1)!==v.to||M.offsetDate(v.previousFrom,days-1)!==v.previousTo||M.offsetDate(v.previousTo,1)!==v.from||typeof v.timezone!=='string'||v.timezone.length>100||typeof v.checkedAt!=='string'||!Number.isFinite(Date.parse(v.checkedAt)))return null;
  return {days,from:v.from,to:v.to,previousFrom:v.previousFrom,previousTo:v.previousTo,paidOrders:v.paidOrders,previousPaidOrders:v.previousPaidOrders,timezone:v.timezone,checkedAt:v.checkedAt};
 }
-function visitShape(v,tag,source,days){
+export function visitShape(v,tag,source,days){
  if(!v||!['requests','previousRequests'].every(k=>v[k]===null||count(v[k])!==null&&v[k]<=1000000000)||typeof v.trackingSince!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v.trackingSince)||M.offsetDate(v.trackingSince,0)!==v.trackingSince)return null;
  const dates=reportShape({...v,paidOrders:0,previousPaidOrders:0},tag,source,days);
  if(!dates)return null;

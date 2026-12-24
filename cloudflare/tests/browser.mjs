@@ -926,6 +926,18 @@ try{
   const brandOwner=await bp.evaluate(async()=>{const r=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action:'dtrms_session'})});return (await r.json()).data.user;});
   const saved=JSON.parse(app.sqlite.prepare('SELECT body FROM workspaces WHERE user_id=?').get(brandOwner).body);
   assert.equal(saved.brand,'Fixture website name');assert.ok(saved.defaultLogoId);assert.equal(saved.sourceWebsite,'https://gardencentre.example.test/');
+  app.env.STUDIO_ENABLE_SITE_REPORTS='yes';
+  await bp.goto(app.origin+'/website-stats');
+  await bp.getByRole('button',{name:'Generate reporting key',exact:true}).waitFor();
+  bp.once('dialog',d=>d.accept());
+  await bp.getByRole('button',{name:'Generate reporting key',exact:true}).click();
+  const siteKey=bp.getByLabel('Private website reporting key',{exact:true});await siteKey.waitFor();
+  app.behavior.siteReportKey=await siteKey.inputValue();assert.match(app.behavior.siteReportKey,/^[a-f0-9]{64}$/);
+  bp.once('dialog',d=>d.accept());await bp.getByRole('button',{name:'Check website connection',exact:true}).click();
+  await bp.getByRole('heading',{name:'Website verified',exact:true}).waitFor();
+  assert.doesNotMatch(await bp.locator('body').innerText(),new RegExp(app.behavior.siteReportKey));
+  assert.equal(await bp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+
   assert.equal(await bp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await bp.goto(app.origin+'/account');
   await bp.getByRole('link',{name:'Recover a consent register',exact:true}).click();

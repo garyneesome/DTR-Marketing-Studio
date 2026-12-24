@@ -40,7 +40,7 @@ class_alias('WooOrderUtil','Automattic\\WooCommerce\\Utilities\\OrderUtil');
 class WP_Error { public $code; function __construct($code,$message,$data) { $this->code=$code; } }
 class FixtureResponse { public $data; public $headers=array(); function __construct($data){$this->data=$data;} function header($name,$value){$this->headers[$name]=$value;} }
 function rest_ensure_response($data){return new FixtureResponse($data);}
-class FixtureRequest { private $params; function __construct($params){$this->params=$params;}function get_param($key){return $this->params[$key]??null;} }
+class FixtureRequest { private $params; function __construct($params){$this->params=$params;}function get_param($key){return $this->params[$key]??null;}function get_header($key){return $this->params['_headers'][$key]??'';} }
 function home_url($path,$scheme) { return 'https://cafe.example.test/'; }
 function esc_attr($v) { return htmlspecialchars($v,ENT_QUOTES); }
 function woocommerce_form_field($key,$args,$value) { $GLOBALS['classic_field']=array($key,$args,$value); }
@@ -188,4 +188,14 @@ $front_page=false;check(!DTR_Cloud_Signup::popup_eligible(),'homepage only');$fr
 $preview=true;check(!DTR_Cloud_Signup::popup_eligible(),'no preview popup');$preview=false;
 $settings=DTR_Cloud_Signup::sanitize(array_merge($input,array('link'=>'https://other.example.test/subscribe/'.str_repeat('b',64),'popup'=>'1')));
 check(!$settings['popup'],'new signup destination resets popup');
+$report_key=str_repeat('e',64);$settings=DTR_Cloud_Signup::sanitize(array('link'=>'','visits'=>'1','report_key'=>$report_key));
+check($settings['report_key_hash']===hash('sha256',$report_key)&&strpos(json_encode($settings),$report_key)===false,'only standalone key digest saved');
+$logged_in=false;$can_report=false;
+$settings['visit_start']='2026-11-01';
+$req=new FixtureRequest(array('tag'=>$tag,'source'=>'facebook','days'=>'7','_headers'=>array('x-dtr-report-key'=>$report_key)));
+check(DTR_Cloud_Signup::standalone_visit_permission($req)&&!DTR_Cloud_Signup::visit_permission(),'separate key requires no Woo user');
+$vr=DTR_Cloud_Signup::standalone_visit_report($req);check($vr instanceof FixtureResponse&&$vr->data['requests']===12,'standalone aggregate only');
+check(!DTR_Cloud_Signup::standalone_visit_permission(new FixtureRequest(array('_headers'=>array('x-dtr-report-key'=>str_repeat('f',64))))),'wrong key denied');
+$settings=DTR_Cloud_Signup::sanitize(array('link'=>'','visits'=>'1','revoke_report_key'=>'1'));
+check(!DTR_Cloud_Signup::standalone_visit_permission($req),'revocation blocks immediately');
 echo "WordPress companion contract fixtures passed.\n";

@@ -111,8 +111,9 @@ function quarantine(db){
    UPDATE discovery_preferences SET tavily=0,pexels=0;
    DELETE FROM provider_credentials;
    DELETE FROM ai_owner_connections;
+   DELETE FROM site_report_connections;
   `);
-  if(scalar(db,"SELECT COUNT(*) FROM mail_connections WHERE verified<>0 OR signup_enabled<>0 OR encrypted_key<>''")+scalar(db,'SELECT COUNT(*) FROM provider_credentials')+scalar(db,'SELECT COUNT(*) FROM ai_owner_connections')+scalar(db,"SELECT COUNT(*) FROM woo_connections WHERE encrypted<>''")+scalar(db,"SELECT COUNT(*) FROM mail_campaigns WHERE state='queued'"))fail('Quarantine verification failed.');
+  if(scalar(db,"SELECT COUNT(*) FROM mail_connections WHERE verified<>0 OR signup_enabled<>0 OR encrypted_key<>''")+scalar(db,'SELECT COUNT(*) FROM provider_credentials')+scalar(db,'SELECT COUNT(*) FROM ai_owner_connections')+scalar(db,'SELECT COUNT(*) FROM site_report_connections')+scalar(db,"SELECT COUNT(*) FROM woo_connections WHERE encrypted<>''")+scalar(db,"SELECT COUNT(*) FROM mail_campaigns WHERE state='queued'"))fail('Quarantine verification failed.');
   db.exec('COMMIT');
  }catch(e){db.exec('ROLLBACK');throw e;}
 }

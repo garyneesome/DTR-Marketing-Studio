@@ -1805,3 +1805,29 @@ test('optional retention runs once per day in bounded batches, preserving consen
  await h.worker.scheduled({cron:RETENTION_CRON},h.env);assert.equal(h.mailCalls.length,0);
  h.sqlite.close();
 });
+
+test('website-only reports use a dedicated encrypted key, exact host, scoped campaigns and no WooCommerce credentials',async()=>{
+ const {mailScope}=await import('../src/mail.mjs'),h=await harness(),a=await token('site-only-owner'),b=await token('site-only-other');
+ h.env.STUDIO_PUBLIC_WEBSITE_HOSTS='cafe.example.test';h.env.STUDIO_ENABLE_SITE_REPORTS='yes';
+ const post=(jwt,action,data={})=>h.worker.fetch(new Request(origin+'/api/studio',{method:'POST',headers:{'cf-access-jwt-assertion':jwt,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action,...data})}),h.env);
+ const sa=(await(await post(a,'dtrms_session')).json()).data,sb=(await(await post(b,'dtrms_session')).json()).data;
+ const state={revision:0,brand:'Fixture Cafe',sourceWebsite:'https://cafe.example.test/',businessProfile:{id:'coffee',label:'Coffee shop'},campaigns:[{id:'cake',name:'Cake offer',businessType:'Coffee shop',businessBrand:'Fixture Cafe',link:'https://cafe.example.test/menu/',drafts:[]}]};
+ for(const [jwt,s] of [[a,sa],[b,sb]])assert.equal((await post(jwt,'dtrms_save',{nonce:s.nonce,state:JSON.stringify(state)})).status,200);
+ const scope=(await mailScope(sa.user,state)).key,other=(await mailScope(sb.user,state)).key,send=(action,fields={})=>post(a,action,{nonce:sa.nonce,scope,revision:'1',version:'0',...fields});
+ assert.equal((await(await send('site_report_status')).json()).data.available,true);
+ const generated=await send('site_report_generate',{confirm:'yes'});assert.equal(generated.status,200,await generated.clone().text());
+ const key=(await generated.json()).data.key;assert.match(key,/^[a-f0-9]{64}$/);assert.equal(h.websiteCalls.length,0);
+ const row=h.sqlite.prepare('SELECT * FROM site_report_connections').get();assert.match(row.encrypted,/^v1\./);assert.doesNotMatch(row.encrypted,new RegExp(key));
+ assert.doesNotMatch(await(await send('site_report_status')).text(),new RegExp(key));
+ assert.equal((await send('site_report_campaign',{version:'1',campaign:'cake',kind:'social'})).status,409);
+ assert.equal((await send('site_report_verify',{version:'1',confirm:'yes'})).status,409);
+ h.behavior.siteReportKey=key;
+ assert.equal((await send('site_report_verify',{version:'1',confirm:'yes'})).status,200);
+ assert.equal((await(await post(b,'site_report_status',{scope:other,nonce:sb.nonce})).json()).data.connected,false);
+ const report=await send('site_report_campaign',{version:'1',campaign:'cake',kind:'social',source:'facebook',days:'7'});assert.equal(report.status,200,await report.clone().text());const v=(await report.json()).data;
+ assert.equal(v.report.requests,8);assert.equal(v.report.previousRequests,3);assert.match(v.links.facebook,/utm_source=facebook/);assert.doesNotMatch(JSON.stringify(v),/never-return/);
+ assert.ok(h.websiteCalls.every(x=>!x.url.includes(key)&&x.method==='GET'));assert.equal(h.wooCalls.length,0);
+ h.behavior.siteReportWrongTag=true;assert.equal((await(await send('site_report_campaign',{version:'1',campaign:'cake',kind:'social'})).json()).data.report,null);h.behavior.siteReportWrongTag=false;
+ assert.equal((await send('site_report_remove',{version:'1',confirm:'yes'})).status,200);assert.equal((await(await send('site_report_status')).json()).data.connected,false);
+ h.sqlite.close();
+});

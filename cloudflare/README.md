@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.60.0
+# DTR Marketing Studio — Cloudflare preview 0.61.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -418,3 +418,7 @@ After saving and confirming the business signup address, enable the homepage inv
 
 ### Automatic website response in Dex
 In Shop intelligence, enable automatic shop reports and then separately choose Enable website reports, after enabling the companion's tagged public page request option. A daily collection reads the latest seven complete shop-local dates and the preceding seven for up to three social campaigns and two tagged sent newsletters. This is independent of the optional paid-order report. Dex displays the verified request counts, unknown periods and a cautious recommendation in the weekly results view; cached figures remain scoped to the selected business and exact shop connection. Pausing either reporting preference, changing credentials, account pause or retirement clears/disables the relevant cached work. The reports use the existing bounded read-only WooCommerce allowance. No user identity, IP address or tracking-cookie data is retrieved. Page requests are not unique visitors, provider clicks or purchases; scanners, reloads and caching can affect them.
+
+
+### Website-only response reporting (companion 0.12.0)
+For a WordPress business without WooCommerce, the administrator enables `STUDIO_ENABLE_SITE_REPORTS=yes` and the exact HTTPS website host. Open Shop intelligence → Website response without WooCommerce (or the private /website-stats page). Generate a random private reporting key; copy it once. In WordPress Settings → Studio newsletter, enable tagged page request collection after reviewing privacy/caching and paste the key into Website-only reporting. WordPress stores only its SHA-256 digest. Studio encrypts the key under the existing credential master, tied to the business and source URL; backups omit it. Verify the dedicated read-only endpoint, choose a social campaign and copy platform-tagged links, then compare seven or thirty complete dates. Tagged sent newsletters already present can also be checked. No WooCommerce key or general WordPress login is needed; no customer records or credentials are included in reports. Revoking or replacing the key requires explicit actions on both sides. Twelve Studio attempts per owner per day, sixty installation-wide, no redirects or query-string credentials. Pilot disabled. Real WordPress testing and daily non-shop Dex report integration remain outstanding.

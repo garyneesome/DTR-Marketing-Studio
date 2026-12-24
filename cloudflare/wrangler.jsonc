@@ -5,9 +5,10 @@
   "workers_dev": true,
   "preview_urls": false,
   "build": { "command": "node build.mjs" },
-  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/", "/mail", "/shop", "/account", "/pilot-check", "/api/*", "/brand-image/*", "/manifest.webmanifest", "/app-icon/*", "/studio-worker.js", "/website-image", "/subscribe/*", "/confirm/*", "/unsubscribe/*", "/mail-webhook/*", "/mail-forward-webhook/*", "/checkout-signup/*", "/preferences/*", "/preferences-confirm/*"] },
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/", "/mail", "/shop", "/website-stats", "/account", "/pilot-check", "/api/*", "/brand-image/*", "/manifest.webmanifest", "/app-icon/*", "/studio-worker.js", "/website-image", "/subscribe/*", "/confirm/*", "/unsubscribe/*", "/mail-webhook/*", "/mail-forward-webhook/*", "/checkout-signup/*", "/preferences/*", "/preferences-confirm/*"] },
   "ai": { "binding": "AI" },
   "vars": {
+    "STUDIO_ENABLE_SITE_REPORTS": "no",
     "STUDIO_ENABLE_TEMP_RETENTION": "no",
     "STUDIO_ENABLE_WORKERS_AI": "no",
     "STUDIO_ALLOW_OWNER_AI_KEYS": "no", "STUDIO_ENABLE_GEMINI": "no",

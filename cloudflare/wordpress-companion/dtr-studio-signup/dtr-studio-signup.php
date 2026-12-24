@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Studio Newsletter Signup
  * Description: Connect the Cloudflare Marketing Studio newsletter form to a WordPress website and WooCommerce order confirmation, with optional confirmed checkout consent.
- * Version: 0.11.0
+ * Version: 0.12.0
  * Requires PHP: 7.4
  * Requires at least: 6.4
  * Text Domain: dtr-studio-signup
@@ -72,6 +72,7 @@ final class DTR_Cloud_Signup {
             'confirmed' => !empty($v['confirmed']),
             'reports' => !empty($v['reports']),
             'visits' => !empty($v['visits']),
+            'report_key_hash' => is_string($v['report_key_hash']??null)&&preg_match('/^[a-f0-9]{64}$/D',$v['report_key_hash'])?$v['report_key_hash']:'',
             'visit_start' => is_string($v['visit_start'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D',$v['visit_start']) ? $v['visit_start'] : '',
             'pair' => self::valid_pair($v['pair'] ?? null, self::valid_link($v['link'] ?? '')),
             'direct' => !empty($v['direct']),
@@ -89,6 +90,10 @@ final class DTR_Cloud_Signup {
             return self::settings();
         }
         $previous = self::settings();
+        $report_hash=$previous['report_key_hash'];
+        $report_key=is_string($input['report_key']??null)?trim($input['report_key']):'';
+        if (($input['revoke_report_key']??'')==='1') $report_hash='';
+        elseif ($report_key!=='') {if(preg_match('/^[a-f0-9]{64}$/D',$report_key)) $report_hash=hash('sha256',$report_key);else add_settings_error(self::OPTION,'report_key_invalid','Reporting key was not valid; previous key retained.');}
         // A new destination is stored disabled until the administrator has
         // opened the saved form and explicitly confirmed the matching business.
         $pair = $previous['link'] === $link ? $previous['pair'] : null;
@@ -108,6 +113,7 @@ final class DTR_Cloud_Signup {
             'confirmed' => $confirmed,
             'reports' => ($input['reports'] ?? '') === '1',
             'visits' => ($input['visits'] ?? '') === '1',
+            'report_key_hash' => $report_hash,
             'visit_start' => ($input['visits'] ?? '') === '1' ? ($previous['visits'] && $previous['visit_start'] ? $previous['visit_start'] : current_datetime()->format('Y-m-d')) : '',
             'pair' => $pair, 'direct' => $confirmed && $pair && ($input['direct'] ?? '') === '1',
             'preferences' => $confirmed && ($input['preferences'] ?? '') === '1'
@@ -203,7 +209,7 @@ final class DTR_Cloud_Signup {
         <p>Requires WooCommerce Order Attribution and high-performance order storage. The endpoint returns counts only, not order IDs, values, emails or other customer details. Keep it off until your consent and shop settings have been reviewed. It works independently of newsletter signup.</p>
         <p><label><input type="checkbox" name="<?php echo esc_attr(self::OPTION); ?>[visits]" value="1" <?php checked($v['visits']); ?>> Count tagged public campaign page requests</label></p>
         <p>Optional and separate from order attribution. Records only day, campaign tag, channel and aggregate request count; no customer identity, IP address, cookie or browser identifier is stored by this feature. Review your privacy notice and caching configuration before enabling. Cache hits may bypass WordPress; reloads and automated link scanners may be counted. Results are not unique visitors.</p>
-        <h2>5. Make it your own</h2>
+        <h3>Website-only reporting (no WooCommerce required)</h3><p>In Cloudflare Studio, open Website response and generate a private reporting key for this exact site. Paste it below and save. The key only authorises aggregate campaign page request counts, not WordPress administration or customer records.</p><p><label>Private website reporting key<br><input type="password" name="<?php echo esc_attr(self::OPTION); ?>[report_key]" maxlength="64" autocomplete="new-password" placeholder="Paste a new key only"></label></p><p><?php echo $v['report_key_hash']?'A reporting key is saved; its value is hidden.':'No website-only reporting key configured.'; ?></p><p><label><input type="checkbox" name="<?php echo esc_attr(self::OPTION); ?>[revoke_report_key]" value="1"> Revoke the previous website reporting key</label></p><p>Keep the key private. Only enable counts above after reviewing your privacy notice and website cache.</p><h2>5. Make it your own</h2>
         <p><label for="dtr-cloud-label">Link wording</label><br><input id="dtr-cloud-label" name="<?php echo esc_attr(self::OPTION); ?>[label]" class="regular-text" maxlength="100" value="<?php echo esc_attr($v['label']); ?>"></p>
         <?php submit_button('Save newsletter setup'); ?>
         </form>
@@ -361,6 +367,7 @@ final class DTR_Cloud_Signup {
         $order->update_meta_data('_dtr_cloud_newsletter_attempt',!is_wp_error($response)&&(int)wp_remote_retrieve_response_code($response)===202?'submitted':'not_confirmed');$order->save();
     }
     public static function report_route() {
+        register_rest_route('dtr-studio/v1', '/visits', array('methods'=>'GET','permission_callback'=>array(__CLASS__,'standalone_visit_permission'),'callback'=>array(__CLASS__,'standalone_visit_report')));
         register_rest_route('wc/v3', '/dtr-studio-visits', array('methods'=>'GET','permission_callback'=>array(__CLASS__,'visit_permission'),'callback'=>array(__CLASS__,'visit_report')));
         register_rest_route('wc/v3', '/dtr-studio-attribution', array(
             'methods' => 'GET', 'permission_callback' => array(__CLASS__, 'report_permission'),
@@ -408,8 +415,13 @@ final class DTR_Cloud_Signup {
     public static function visit_permission() {
         return is_ssl() && self::settings()['visits'] && is_user_logged_in() && current_user_can('view_woocommerce_reports');
     }
-    public static function visit_report($request) {
-        if (!self::visit_permission()) return new WP_Error('studio_visits_denied','Visit counts are disabled or unavailable to this account.',array('status'=>403));
+    public static function standalone_visit_permission($request) {
+        $v=self::settings();$key=$request->get_header('x-dtr-report-key');
+        return is_ssl() && $v['visits'] && $v['report_key_hash'] && is_string($key) && preg_match('/^[a-f0-9]{64}$/D',$key) && hash_equals($v['report_key_hash'],hash('sha256',$key));
+    }
+    public static function standalone_visit_report($request){return self::visit_report($request,true);}
+    public static function visit_report($request,$standalone=false) {
+        if (!($standalone?self::standalone_visit_permission($request):self::visit_permission())) return new WP_Error('studio_visits_denied','Visit counts are disabled or unavailable to this account.',array('status'=>403));
         $tag=$request->get_param('tag'); $source=$request->get_param('source'); $days=$request->get_param('days');
         if (!is_string($tag)||!preg_match('/^dtrms-[a-f0-9]{32}$/D',$tag)||!in_array($source,array('all','facebook','instagram','tiktok','email'),true)||!in_array($days,array('7','30'),true)) return new WP_Error('studio_visits_input','Choose a valid campaign and period.',array('status'=>400));
         $start=self::settings()['visit_start'];

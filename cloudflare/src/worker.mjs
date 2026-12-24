@@ -1,3 +1,4 @@
+import {siteReportAction,siteReportShell} from './site-reports.mjs';
 import {runRetention,RETENTION_CRON} from './retention.mjs';
 import {retirementFor,retirementBlockedIdentity,retirementAllows,retirementAction} from './account-retirement.mjs';
 import M from '../../assets/model.js';
@@ -28,7 +29,7 @@ import {websiteAction,websiteHosts,websiteHome,websiteImage,websiteBrandAction} 
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
 import {pilotSafe,pilotHost} from './pilot.mjs';
 import {pilotReadiness,pilotReadinessPage} from './pilot-readiness.mjs';
-export const VERSION='cloud-0.60.0';
+export const VERSION='cloud-0.61.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -128,6 +129,7 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFe
  if(typeof action==='string'&&action.startsWith('mail_queue_')){const r=await queueAction(env,uid,data);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&['mail_delivery_status','mail_delivery_config','mail_delivery_disconnect','mail_test_send','mail_test_received','mail_signup_toggle','mail_unsubscribe_link'].includes(action)){const r=await deliveryAction(env,uid,identity,data,mailFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('mail_')){const r=await mailAction(env,uid,data,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
+ if(typeof action==='string'&&action.startsWith('site_report_')){const r=await siteReportAction(env,uid,data,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  if(typeof action==='string'&&action.startsWith('woo_')){const r=await wooAction(env,uid,data,wooFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  switch(action){
  case 'cloud_account_consent_export':{const r=await consentExport(env,uid,await workspace(env,uid),data,new URL(req.url).origin);return r.status?fail(r.message,r.status):new Response(r.body,{headers:{...headers,'Content-Type':'application/json; charset=utf-8','Content-Disposition':'attachment; filename="studio-consent-register.json"'}});}
@@ -220,7 +222,7 @@ export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fe
   if(url.pathname.startsWith('/assets/'))return env.ASSETS.fetch(req);
   if(url.pathname==='/studio-worker.js'){const asset=await env.ASSETS.fetch(req);return new Response(asset.body,{status:asset.status,headers:{...headers,'Content-Type':'application/javascript; charset=utf-8','Service-Worker-Allowed':'/'}});}
   if(url.pathname==='/pilot-check'&&env.STUDIO_PILOT!=='yes')return fail('Not found.',404);
-  if(url.pathname!=='/'&&url.pathname!=='/pilot-check'&&url.pathname!=='/account'&&url.pathname!=='/mail'&&url.pathname!=='/shop'&&url.pathname!=='/api/studio'&&url.pathname!=='/website-image'&&url.pathname!=='/manifest.webmanifest'&&!url.pathname.startsWith('/app-icon/')&&!url.pathname.startsWith('/brand-image/'))return fail('Not found.',404);
+  if(url.pathname!=='/'&&url.pathname!=='/pilot-check'&&url.pathname!=='/account'&&url.pathname!=='/mail'&&url.pathname!=='/shop'&&url.pathname!=='/website-stats'&&url.pathname!=='/api/studio'&&url.pathname!=='/website-image'&&url.pathname!=='/manifest.webmanifest'&&!url.pathname.startsWith('/app-icon/')&&!url.pathname.startsWith('/brand-image/'))return fail('Not found.',404);
   const identity=await verify(req,env);
   if(!identity)return fail('Sign in through the configured Cloudflare Access application.',401);
   try{
@@ -250,6 +252,7 @@ export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fe
    }
    if(url.pathname==='/account')return new Response(accountPage(state,identity,await accountSummary(env,uid,state),env.STUDIO_PILOT==='yes'),{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});
    const cspNonce=crypto.randomUUID().replace(/-/g,'');
+   if(url.pathname==='/website-stats')return new Response(siteReportShell(await mailScope(uid,state),identity,cspNonce),{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; script-src 'self' 'nonce-"+cspNonce+"'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});
    if(url.pathname==='/shop'){return new Response(wooShell(await wooConfig(env,uid,state,identity),cspNonce),{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; script-src 'self' 'nonce-"+cspNonce+"'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});}
    if(url.pathname==='/mail'){
     const scope=await mailScope(uid,state),config=scope?mailConfig(state,scope,identity):null;
