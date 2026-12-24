@@ -2,6 +2,7 @@ import M from '../../assets/model.js';
 import {digest} from './auth.mjs';
 import {websiteHosts} from './website.mjs';
 import {accountPaused} from './account-activity.mjs';
+import {mailScope} from './mail.mjs';
 const enc=new TextEncoder(),now=()=>new Date().toISOString();
 const error=(message,status=400)=>({message,status}),result=data=>({data});
 const header=['Email','First name','Status','Topics','Source','Requested UTC','Confirmed UTC','Withdrawn UTC','Consent wording'];
@@ -110,34 +111,24 @@ async function cloudRecovery(env,uid,scope,data){
  }catch{return error('The audience or source changed, the list exceeded its limit, or a newsletter is in flight. No records were imported.',409);}
  return result({stats,held:true});
 }
-export async function migrationOpen(env,uid,scope){const r=await env.DB.prepare('SELECT hold,reviewed_until FROM mail_migration_state WHERE user_id=? AND scope=?').bind(uid,scope).first();return !r||r.hold===0&&r.reviewed_until>now();}
+export async function migrationOpen(env,uid,scope){const r=await bridgeRow(env,uid,scope);return !r||r.hold===0&&r.reviewed_until>now()&&(!r.bridge_auto_enabled||bridgeReady(env,r)&&bridgeFresh(r)&&r.bridge_state==='complete');}
+export async function migrationChecking(env,uid,scope){const r=await bridgeRow(env,uid,scope);return !!(r?.bridge_auto_enabled&&r.hold===0&&r.bridge_state==='checking'&&bridgeFresh(r)&&bridgeReady(env,r));}
 const revision=async(env,uid,scope)=> (await env.DB.prepare('SELECT revision FROM mail_audience_revision WHERE user_id=? AND scope=?').bind(uid,scope).first())?.revision||0;
 const csvCell=v=>{let s=String(v??'').replace(/[\r\n\t]/g,' ');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
 // Fetch only from the exact deliberately reconciled original installation.
 const bridgeReady=(env,r)=>{try{const u=new URL(r?.source_site);return env.STUDIO_PILOT!=='yes'&&env.STUDIO_ENABLE_LEGACY_OPTOUT_BRIDGE==='yes'&&/^[a-f0-9]{64}$/i.test(env.STUDIO_CREDENTIAL_KEY||'')&&u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&!u.search&&!u.hash&&u.pathname.endsWith('/')&&websiteHosts(env).includes(u.hostname);}catch{return false;}};
+const BRIDGE_INTERVAL=15*60000,BRIDGE_MAX_AGE=20*60000;
+const bridgeFresh=r=>!!r?.bridge_checked_at&&Date.parse(r.bridge_checked_at)>=Date.now()-BRIDGE_MAX_AGE&&Date.parse(r.bridge_checked_at)<=Date.now();
 const bridgeRow=(env,uid,scope)=>env.DB.prepare('SELECT * FROM mail_migration_state WHERE user_id=? AND scope=?').bind(uid,scope).first();
 const hex=a=>Array.from(new Uint8Array(a),b=>b.toString(16).padStart(2,'0')).join(''),unhex=v=>Uint8Array.from(v.match(/../g),x=>parseInt(x,16)),decoder=new TextDecoder();
 const bridgeAAD=(uid,scope,site,v)=>enc.encode(JSON.stringify(['legacy-optouts-v1',uid,scope,site,v]));
 async function bridgeCipher(env){return crypto.subtle.importKey('raw',unhex(env.STUDIO_CREDENTIAL_KEY),'AES-GCM',false,['encrypt','decrypt']);}
 async function sealBridge(env,uid,scope,site,v,key){const iv=crypto.getRandomValues(new Uint8Array(12)),ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:bridgeAAD(uid,scope,site,v)},await bridgeCipher(env),enc.encode(key));return hex(iv)+'.'+hex(ct);}
 async function openBridge(env,uid,scope,r){const [iv,ct]=r.bridge_key.split('.');return decoder.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unhex(iv),additionalData:bridgeAAD(uid,scope,r.source_site,r.bridge_version)},await bridgeCipher(env),unhex(ct)));}
-async function bridgeAction(env,uid,scope,data,fetcher){
- const r=await bridgeRow(env,uid,scope.key),action=data.get('action');
- if(!r||data.get('confirm')!=='yes'||data.get('version')!==String(r.bridge_version))return error('Review the original list and current pairing before continuing.',409);
- if(action==='mail_migration_bridge_remove'){const removed=await env.DB.prepare("UPDATE mail_migration_state SET bridge_key='',bridge_version=bridge_version+1,bridge_checked_at='' WHERE user_id=? AND scope=? AND bridge_version=?").bind(uid,scope.key,r.bridge_version).run();return removed.meta.changes===1?result({removed:true}):error('Pairing changed. Reopen the settings.',409);}
- if(!bridgeReady(env,r))return error('First reconcile a fresh original WordPress file and ask the administrator to allow that exact HTTPS source.',409);
- if(action==='mail_migration_bridge_generate'){
-  const key=hex(crypto.getRandomValues(new Uint8Array(32))),v=r.bridge_version+1,sealed=await sealBridge(env,uid,scope.key,r.source_site,v,key);
-  const saved=await env.DB.prepare("UPDATE mail_migration_state SET bridge_key=?,bridge_version=?,bridge_checked_at='' WHERE user_id=? AND scope=? AND bridge_version=? AND source_site=?").bind(sealed,v,uid,scope.key,r.bridge_version,r.source_site).run();
-  return saved.meta.changes===1?result({pair:{format:'dtr-optout-bridge-v1',site:r.source_site,brand:scope.brand,profile:scope.profile.id,key}}):error('The original connection changed.',409);
- }
- if(action!=='mail_migration_bridge_fetch'||!r.bridge_key)return error('Generate and save the dedicated opt-out pairing first.',409);
- const stored=await env.DB.prepare('SELECT revision FROM workspaces WHERE user_id=?').bind(uid).first(),attempts='legacy-optout',day=now().slice(0,10);
- const hold=await env.DB.prepare("UPDATE mail_migration_state SET hold=1,reviewed_until='' WHERE user_id=? AND scope=? AND digest=? AND bridge_version=? AND bridge_key=?").bind(uid,scope.key,r.digest,r.bridge_version,r.bridge_key).run();
- if(hold.meta.changes!==1)return error('Connection changed before the check.',409);
- await env.DB.prepare("UPDATE mail_campaigns SET state='paused' WHERE user_id=? AND scope=? AND state='queued'").bind(uid,scope.key).run();
- const quota=await env.DB.prepare('INSERT INTO provider_daily_usage(user_id,provider,day,attempts) SELECT ?,?,?,1 WHERE (SELECT COALESCE(SUM(attempts),0) FROM provider_daily_usage WHERE provider=? AND day=?)<30 ON CONFLICT(user_id,provider,day) DO UPDATE SET attempts=attempts+1 WHERE attempts<6').bind(uid,attempts,day,attempts,day).run();
- if(quota.meta.changes!==1)return error('Daily reconciliation check limit reached. Sending is held; use the private file method.',429);
+async function readBridgeSnapshot(env,uid,scope,r,fetcher,automatic){
+ const day=now().slice(0,10),attempts=automatic?'legacy-optout-auto':'legacy-optout';
+ const quota=await env.DB.prepare('INSERT INTO provider_daily_usage(user_id,provider,day,attempts) SELECT ?,?,?,1 WHERE (SELECT COALESCE(SUM(attempts),0) FROM provider_daily_usage WHERE provider=? AND day=?)<? ON CONFLICT(user_id,provider,day) DO UPDATE SET attempts=attempts+1 WHERE attempts<?').bind(uid,attempts,day,attempts,day,automatic?300:30,automatic?100:6).run();
+ if(quota.meta.changes!==1)return null;
  const challenge=hex(crypto.getRandomValues(new Uint8Array(16)));let raw;
  try{
   const key=await openBridge(env,uid,scope.key,r),u=new URL('wp-json/dtr-studio/v1/legacy-optouts',r.source_site);u.searchParams.set('challenge',challenge);
@@ -146,21 +137,69 @@ async function bridgeAction(env,uid,scope,data,fetcher){
   if(!response.ok||!response.body||!/^application\/json(?:;|$)/i.test(response.headers.get('content-type')||'')||Number(response.headers.get('content-length'))>1500000)throw Error();
   const reader=response.body.getReader(),chunks=[];let bytes=0;try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>1500000){await reader.cancel();throw Error();}chunks.push(value);}}finally{reader.releaseLock();}
   raw=await new Blob(chunks).text();if(JSON.parse(raw).challenge!==challenge)throw Error();
- }catch{return error('The original opt-out connection could not be verified. Check the key or use a fresh private file. Sending remains held; no permission was renewed.',409);}
+ }catch{return null;}
  const plan=parseOptouts(raw,scope);
- if(!plan||plan.site!==r.source_site||plan.at<r.last_snapshot_at)return error('The snapshot was incomplete, stale or belonged to a different source. Sending remains held; no permission was renewed.',409);
+ if(!plan||plan.site!==r.source_site||plan.at<r.last_snapshot_at||automatic&&Date.parse(plan.at)<Date.now()-BRIDGE_MAX_AGE)return null;
+ return {raw,plan};
+}
+async function pauseBridge(env,row,state='failed'){
+ const stopped=await env.DB.prepare("UPDATE mail_migration_state SET bridge_auto_enabled=0,bridge_auto_generation=bridge_auto_generation+1,bridge_state=?,hold=1,reviewed_until='' WHERE user_id=? AND scope=? AND bridge_version=? AND bridge_auto_generation=? AND bridge_auto_enabled=1").bind(state,row.user_id,row.scope,row.bridge_version,row.bridge_auto_generation).run();
+ if(stopped.meta.changes===1)await env.DB.prepare("UPDATE mail_campaigns SET state='paused' WHERE user_id=? AND scope=? AND state='queued'").bind(row.user_id,row.scope).run();
+}
+export async function runLegacyOptoutBridge(env,fetcher,at=new Date()){
+ if(env.STUDIO_PILOT==='yes'||env.STUDIO_ENABLE_LEGACY_OPTOUT_BRIDGE!=='yes')return;
+ const row=await env.DB.prepare("SELECT * FROM mail_migration_state WHERE bridge_auto_enabled=1 AND bridge_next_at<=? ORDER BY bridge_next_at,user_id,scope LIMIT 1").bind(at.getTime()).first();
+ if(!row)return;
+ const uid=row.user_id,stored=await env.DB.prepare('SELECT body,revision FROM workspaces WHERE user_id=?').bind(uid).first(),scope=stored&&await mailScope(uid,JSON.parse(stored.body));
+ if(!bridgeReady(env,row)||!row.bridge_key||scope?.key!==row.scope||row.hold!==0||row.reviewed_until<=now()||await accountPaused(env,uid)){await pauseBridge(env,row,'paused');return;}
+ const next=at.getTime()+BRIDGE_INTERVAL,lease=await env.DB.prepare("UPDATE mail_migration_state SET bridge_next_at=?,bridge_state='checking' WHERE user_id=? AND scope=? AND bridge_auto_enabled=1 AND bridge_auto_generation=? AND bridge_version=? AND bridge_next_at<=? AND hold=0").bind(next,uid,row.scope,row.bridge_auto_generation,row.bridge_version,at.getTime()).run();
+ if(lease.meta.changes!==1)return;
+ try{
+  const fetched=await readBridgeSnapshot(env,uid,scope,row,fetcher,true);if(!fetched)throw Error();
+  const {raw,plan}=fetched,audienceRevision=await revision(env,uid,scope.key),review=await digest(enc.encode(JSON.stringify([uid,scope.key,audienceRevision,row.digest,raw])));
+  if(await accountPaused(env,uid))throw Error();
+  const write=await env.DB.prepare("INSERT INTO mail_migration_jobs(user_id,scope,digest,imported_at,rows,audience_revision,snapshot_at,source_site,bridge_auto) SELECT ?,?,?,?,?,?,?,?,1 WHERE EXISTS(SELECT 1 FROM mail_migration_state WHERE user_id=? AND scope=? AND digest=? AND bridge_version=? AND bridge_key=? AND source_site=? AND bridge_auto_enabled=1 AND bridge_auto_generation=? AND bridge_next_at=? AND hold=0) AND EXISTS(SELECT 1 FROM workspaces WHERE user_id=? AND revision=?)").bind(uid,scope.key,review,now(),JSON.stringify(plan.rows),audienceRevision,plan.at,plan.site,uid,scope.key,row.digest,row.bridge_version,row.bridge_key,row.source_site,row.bridge_auto_generation,next,uid,stored.revision).run();
+  if(write.meta.changes!==1)throw Error();
+ }catch{await pauseBridge(env,row);}
+}
+async function bridgeAction(env,uid,scope,data,fetcher){
+ const r=await bridgeRow(env,uid,scope.key),action=data.get('action');
+ if(!r||data.get('confirm')!=='yes'||data.get('version')!==String(r.bridge_version))return error('Review the original list and current pairing before continuing.',409);
+ if(action==='mail_migration_bridge_remove'){if(r.bridge_auto_enabled)await pauseBridge(env,r,'paused');const removed=await env.DB.prepare("UPDATE mail_migration_state SET bridge_key='',bridge_version=bridge_version+1,bridge_checked_at='',bridge_auto_enabled=0,bridge_auto_generation=bridge_auto_generation+1 WHERE user_id=? AND scope=? AND bridge_version=?").bind(uid,scope.key,r.bridge_version).run();return removed.meta.changes===1?result({removed:true}):error('Pairing changed. Reopen the settings.',409);}
+ if(action==='mail_migration_bridge_auto_off'){await pauseBridge(env,r,'paused');return result({enabled:false});}
+ if(await accountPaused(env,uid))return error('Unlock the account before checking the original site.',409);
+ if(action==='mail_migration_bridge_auto_on'){
+  if(!bridgeReady(env,r)||!r.bridge_key||!bridgeFresh(r)||r.bridge_state!=='complete'||r.hold!==0||r.reviewed_until<=now())return error('Fetch a fresh matched opt-out snapshot and confirm the sending handover first.',409);
+  const saved=await env.DB.prepare("UPDATE mail_migration_state SET bridge_auto_enabled=1,bridge_auto_generation=bridge_auto_generation+1,bridge_next_at=0,bridge_state='complete' WHERE user_id=? AND scope=? AND bridge_version=? AND digest=? AND hold=0 AND bridge_auto_enabled=0").bind(uid,scope.key,r.bridge_version,r.digest).run();
+  return saved.meta.changes===1?result({enabled:true}):error('Sync settings changed. Reopen the page.',409);
+ }
+ if(!bridgeReady(env,r))return error('First reconcile a fresh original WordPress file and ask the administrator to allow that exact HTTPS source.',409);
+ if(action==='mail_migration_bridge_generate'){
+  if(r.bridge_auto_enabled)await pauseBridge(env,r,'paused');
+  const key=hex(crypto.getRandomValues(new Uint8Array(32))),v=r.bridge_version+1,sealed=await sealBridge(env,uid,scope.key,r.source_site,v,key);
+  const saved=await env.DB.prepare("UPDATE mail_migration_state SET bridge_key=?,bridge_version=?,bridge_checked_at='',bridge_auto_enabled=0,bridge_auto_generation=bridge_auto_generation+1 WHERE user_id=? AND scope=? AND bridge_version=? AND source_site=?").bind(sealed,v,uid,scope.key,r.bridge_version,r.source_site).run();
+  return saved.meta.changes===1?result({pair:{format:'dtr-optout-bridge-v1',site:r.source_site,brand:scope.brand,profile:scope.profile.id,key}}):error('The original connection changed.',409);
+ }
+ if(action!=='mail_migration_bridge_fetch'||!r.bridge_key)return error('Generate and save the dedicated opt-out pairing first.',409);
+ const stored=await env.DB.prepare('SELECT revision FROM workspaces WHERE user_id=?').bind(uid).first();
+ const hold=await env.DB.prepare("UPDATE mail_migration_state SET hold=1,reviewed_until='',bridge_auto_enabled=0,bridge_auto_generation=bridge_auto_generation+1,bridge_state='failed' WHERE user_id=? AND scope=? AND digest=? AND bridge_version=? AND bridge_key=?").bind(uid,scope.key,r.digest,r.bridge_version,r.bridge_key).run();
+ if(hold.meta.changes!==1)return error('Connection changed before the check.',409);
+ await env.DB.prepare("UPDATE mail_campaigns SET state='paused' WHERE user_id=? AND scope=? AND state='queued'").bind(uid,scope.key).run();
+ const fetched=await readBridgeSnapshot(env,uid,scope,r,fetcher,false);
+ if(!fetched)return error('Original opt-out check failed or reached its limit. Sending remains held. Check the key or import a fresh private file.',409);
+ const {raw,plan}=fetched;
  const audienceRevision=await revision(env,uid,scope.key),review=await digest(enc.encode(JSON.stringify([uid,scope.key,audienceRevision,r.digest,raw])));
  if(await accountPaused(env,uid))return error('Account paused. Nothing imported.',409);
  try{
   const write=await env.DB.prepare("INSERT INTO mail_migration_jobs(user_id,scope,digest,imported_at,rows,audience_revision,snapshot_at,source_site) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM mail_migration_state WHERE user_id=? AND scope=? AND digest=? AND bridge_version=? AND bridge_key=? AND source_site=?) AND EXISTS(SELECT 1 FROM workspaces WHERE user_id=? AND revision=?)").bind(uid,scope.key,review,now(),JSON.stringify(plan.rows),audienceRevision,plan.at,plan.site,uid,scope.key,r.digest,r.bridge_version,r.bridge_key,r.source_site,uid,stored.revision).run();
   if(write.meta.changes!==1)throw Error();
-  await env.DB.prepare('UPDATE mail_migration_state SET bridge_checked_at=? WHERE user_id=? AND scope=? AND digest=? AND bridge_version=?').bind(plan.at,uid,scope.key,review,r.bridge_version).run();
+  await env.DB.prepare("UPDATE mail_migration_state SET bridge_checked_at=?,bridge_state='complete' WHERE user_id=? AND scope=? AND digest=? AND bridge_version=?").bind(plan.at,uid,scope.key,review,r.bridge_version).run();
  }catch{return error('The audience, connection or workspace changed, or a newsletter is in flight. No snapshot was applied; sending remains held. Retry.',409);}
  return result({count:plan.rows.length,held:true,exportedAt:plan.at});
 }
 export async function mailMigration(env,uid,scope,data,fetcher=fetch){
  const action=data.get('action');
- if(action==='mail_migration_status'){const r=await env.DB.prepare('SELECT hold,imported_at,reviewed_until,snapshot_required,snapshot_at,source_site,bridge_key,bridge_version,bridge_checked_at FROM mail_migration_state WHERE user_id=? AND scope=?').bind(uid,scope.key).first();return result({exists:!!r,blocked:!await migrationOpen(env,uid,scope.key),importedAt:r?.imported_at||'',reviewedUntil:r?.reviewed_until||'',snapshotRequired:r?.snapshot_required===1,snapshotAt:r?.snapshot_at||'',sourceSite:r?.source_site?.startsWith('cloud:')?r.source_site.split('|')[0].slice(6):r?.source_site||'',cloudSource:!!r?.source_site?.startsWith('cloud:'),bridgeAvailable:bridgeReady(env,r),bridgeSaved:!!r?.bridge_key,bridgeVersion:r?.bridge_version||0,bridgeCheckedAt:r?.bridge_checked_at||''});}
+ if(action==='mail_migration_status'){const r=await env.DB.prepare('SELECT hold,imported_at,reviewed_until,snapshot_required,snapshot_at,source_site,bridge_key,bridge_version,bridge_checked_at,bridge_auto_enabled,bridge_state FROM mail_migration_state WHERE user_id=? AND scope=?').bind(uid,scope.key).first();return result({exists:!!r,blocked:!await migrationOpen(env,uid,scope.key),importedAt:r?.imported_at||'',reviewedUntil:r?.reviewed_until||'',snapshotRequired:r?.snapshot_required===1,snapshotAt:r?.snapshot_at||'',sourceSite:r?.source_site?.startsWith('cloud:')?r.source_site.split('|')[0].slice(6):r?.source_site||'',cloudSource:!!r?.source_site?.startsWith('cloud:'),bridgeAvailable:bridgeReady(env,r),bridgeSaved:!!r?.bridge_key,bridgeVersion:r?.bridge_version||0,bridgeCheckedAt:r?.bridge_checked_at||'',bridgeAuto:!!r?.bridge_auto_enabled,bridgeState:r?.bridge_state||'',bridgeAutoReady:bridgeReady(env,r)&&!!r?.bridge_key&&r?.hold===0&&r?.reviewed_until>now()&&bridgeFresh(r)&&r?.bridge_state==='complete'});}
  if(action==='mail_migration_suppressions'){
   const {results:rows}=await env.DB.prepare("SELECT email,withdrawn_at AS at,'unsubscribe' reason FROM mail_subscribers WHERE user_id=? AND scope=? AND status='unsubscribed' UNION SELECT email,created_at AS at,reason FROM mail_suppressions WHERE user_id=? AND scope=? ORDER BY email LIMIT 10001").bind(uid,scope.key,uid,scope.key).all();
   if(rows.length>10000)return error('Too many suppression records to export in one file.',413);
@@ -173,9 +212,9 @@ export async function mailMigration(env,uid,scope,data,fetcher=fetch){
  if(action==='mail_migration_cloud_preview'||action==='mail_migration_cloud_apply')return cloudRecovery(env,uid,scope,data);
  if(action==='mail_migration_release'){
   if(data.get('confirm')!=='yes')return error('Confirm the cutover safeguards.');
-  const current=await env.DB.prepare('SELECT digest,snapshot_required,snapshot_at FROM mail_migration_state WHERE user_id=? AND scope=?').bind(uid,scope.key).first();
+  const current=await env.DB.prepare('SELECT digest,snapshot_required,snapshot_at,bridge_state FROM mail_migration_state WHERE user_id=? AND scope=?').bind(uid,scope.key).first();
   const cutoff=new Date(Date.now()-1800000).toISOString();
-  if(!current||current.snapshot_required===1&&(!current.snapshot_at||current.snapshot_at<cutoff))return error('Download and import a fresh opt-out snapshot or consent register from the original source first.',409);
+  if(!current||['failed','paused','checking'].includes(current.bridge_state)||current.snapshot_required===1&&(!current.snapshot_at||current.snapshot_at<cutoff))return error('Download and import a fresh opt-out snapshot or consent register from the original source first.',409);
   const until=new Date((current.snapshot_required===1?Date.parse(current.snapshot_at):Date.now())+86400000).toISOString();
   const r=await env.DB.prepare("UPDATE mail_migration_state SET hold=0,reviewed_until=? WHERE user_id=? AND scope=? AND imported_at>=? AND digest=?").bind(until,uid,scope.key,cutoff,current.digest).run();
   return r.meta.changes===1?result({reviewedUntil:until}):error('Reconcile a fresh original-source export first. The previous review is too old.',409);

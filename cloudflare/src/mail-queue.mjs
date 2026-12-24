@@ -2,7 +2,7 @@ import {matchingTopics,selectedSections,topicList} from './mail-topics.mjs';
 import {newsletterTracking} from './woo.mjs';
 import {siteNewsletterTracking} from './site-reports.mjs';
 const newsletterPlan=async(env,uid,scope,body,campaign='')=>await newsletterTracking(env,uid,scope,body,campaign)||await siteNewsletterTracking(env,uid,scope,body,campaign);
-import {migrationOpen} from './mail-migration.mjs';
+import {migrationOpen,migrationChecking} from './mail-migration.mjs';
 import { mailScope } from './mail.mjs';
 import { connection,draftFor,renderMail,resend,unsubscribeLink,origin,publicReady,campaignProviderReady,forwardWebhookReady } from './mail-delivery.mjs';
 import { webhookReady } from './mail-webhook.mjs';
@@ -93,6 +93,7 @@ export async function runMailQueue(env,fetcher){
  await env.DB.prepare("UPDATE mail_recipients SET status='uncertain' WHERE status='sending' AND attempt_at<?").bind(cutoff).run();
  const {results:jobs}=await env.DB.prepare("SELECT c.*,r.subscriber_id,r.email,r.consent_at,r.topics_json FROM mail_campaigns c JOIN mail_recipients r ON r.campaign_id=c.id WHERE c.state='queued' AND c.due_at<=? AND r.status='pending' AND (r.not_before='' OR r.not_before<=?) ORDER BY c.due_at,c.created_at,r.subscriber_id LIMIT 3").bind(now(),now()).all();
  for(const c of jobs){
+  if(await migrationChecking(env,c.user_id,c.scope))continue;
   const conn=await connection(env,c.user_id,c.scope);
   if(!await migrationOpen(env,c.user_id,c.scope)||!conn||!campaignProviderReady(env,conn)||!await forwardWebhookReady(env,conn)||conn.version!==c.config_version||conn.verified!==1||conn.signup_enabled!==1||conn.provider!=='forwardemail'&&env.STUDIO_REQUIRE_EMAIL_WEBHOOK==='yes'&&!await webhookReady(env,c.user_id,c.scope)){await pause(env,c.id);continue;}
   // State/consent rechecked immediately before dispatch too. No network send
@@ -108,7 +109,7 @@ export async function runMailQueue(env,fetcher){
    const payload={...await renderMail(env,c.user_id,{body:c.body},conn,{unsubscribe,subscribe,contactAddress:c.contact_address,topics}),to:[c.email],tags:[{name:'studio_scope',value:c.scope},{name:'studio_ref',value:sendRef}]};
    const latest=await connection(env,c.user_id,c.scope),state=await env.DB.prepare('SELECT state FROM mail_campaigns WHERE id=?').bind(c.id).first();
    const latestTopics=await liveConsent(env,c,c);if(!latestTopics||state?.state==='cancelled'||JSON.stringify(latestTopics)!==JSON.stringify(topics)){await setRecipient(env,c.id,c.subscriber_id,'skipped');await finish(env,c.id);continue;}
-   if(!await migrationOpen(env,c.user_id,c.scope)||state?.state!=='queued'||latest?.version!==c.config_version||latest?.verified!==1||latest?.signup_enabled!==1){await setRecipient(env,c.id,c.subscriber_id,'pending');await pause(env,c.id);continue;}
+   if(!await migrationOpen(env,c.user_id,c.scope)||state?.state!=='queued'||latest?.version!==c.config_version||latest?.verified!==1||latest?.signup_enabled!==1){await setRecipient(env,c.id,c.subscriber_id,'pending');if(!await migrationChecking(env,c.user_id,c.scope))await pause(env,c.id);continue;}
    const sent=await resend(env,latest,payload,'studio-campaign-'+sendRef,fetcher);
    if(sent.state==='deferred'){
     const next=new Date();next.setUTCDate(next.getUTCDate()+1);next.setUTCHours(0,0,0,0);

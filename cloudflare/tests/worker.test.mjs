@@ -1209,6 +1209,26 @@ test('fresh legacy opt-out snapshots never activate subscribers and old files ca
  assert.equal(await migrationOpen(h.env,sa.user,scope),false);
  assert.ok(h.websiteCalls.every(x=>!x.url.includes(code.key)&&x.method==='GET'&&x.redirect==='error'));
  assert.equal((await send('mail_migration_release',{confirm:'yes'})).status,200);
+ assert.equal((await bridge('auto_on',{version:'1',confirm:'no'})).status,409);
+ assert.equal((await bridge('auto_on',{version:'1'})).status,200);
+ const autoLate='automatic-optout@example.test';assert.equal((await send('mail_confirm_contact',{email:autoLate,consent:'yes',source:'Fixture evidence',interest:'Breakfast'})).status,200);
+ h.behavior.optoutSnapshot={...archive,exportedAt:Math.floor(Date.now()/1000),records:[{email:autoLate,status:'unsubscribed',withdrawn:Math.floor(Date.now()/1000)-1}]};
+ const reads=h.websiteCalls.length;
+ await Promise.all([h.worker.scheduled({cron:'*/5 * * * *'},h.env),h.worker.scheduled({cron:'*/5 * * * *'},h.env)]);
+ assert.equal(h.websiteCalls.length,reads+1);assert.equal(h.sqlite.prepare('SELECT status FROM mail_subscribers WHERE email=?').get(autoLate).status,'unsubscribed');
+ let current=h.sqlite.prepare('SELECT * FROM mail_migration_state WHERE scope=?').get(scope);
+ assert.equal(current.bridge_auto_enabled,1);assert.equal(current.bridge_state,'complete');assert.equal(current.hold,0);assert.equal(await migrationOpen(h.env,sa.user,scope),true);
+ assert.equal(h.sqlite.prepare("SELECT COUNT(*) n FROM mail_suppressions WHERE scope=?").get(scope).n,4);
+ // Delayed or failed checks fail closed; never resume an old queue.
+ h.sqlite.prepare("UPDATE mail_migration_state SET bridge_checked_at='2000-01-01T00:00:00.000Z',bridge_next_at=0 WHERE scope=?").run(scope);
+ assert.equal(await migrationOpen(h.env,sa.user,scope),false);
+ h.behavior.optoutWrongChallenge=true;await h.worker.scheduled({cron:'*/5 * * * *'},h.env);
+ current=h.sqlite.prepare('SELECT * FROM mail_migration_state WHERE scope=?').get(scope);assert.equal(current.bridge_auto_enabled,0);assert.equal(current.bridge_state,'failed');assert.equal(current.hold,1);
+ assert.equal((await send('mail_migration_release',{confirm:'yes'})).status,409);assert.equal((await bridge('auto_on',{version:'1'})).status,409);
+ h.behavior.optoutWrongChallenge=false;
+ assert.equal((await bridge('fetch',{version:'1'})).status,200);assert.equal((await send('mail_migration_release',{confirm:'yes'})).status,200);
+ assert.equal((await bridge('auto_on',{version:'1'})).status,200);
+ assert.equal((await bridge('auto_off',{version:'1'})).status,200);assert.equal(await migrationOpen(h.env,sa.user,scope),false);
  assert.equal((await bridge('remove',{version:'1'})).status,200);assert.equal((await bridge('fetch',{version:'1'})).status,409);
  h.sqlite.prepare("UPDATE mail_migration_state SET snapshot_at='2000-01-01T00:00:00.000Z' WHERE scope=?").run(scope);
  assert.equal((await send('mail_migration_release',{confirm:'yes'})).status,409);

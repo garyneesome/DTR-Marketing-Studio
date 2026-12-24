@@ -97,7 +97,7 @@ function quarantine(db){
    ON CONFLICT(user_id) DO UPDATE SET paused=1,version=version+1,changed_at=excluded.changed_at;
    UPDATE mail_campaigns SET state='paused' WHERE state='queued';
    UPDATE mail_connections SET encrypted_key='',verified=0,signup_enabled=0,version=version+1;
-   UPDATE mail_migration_state SET bridge_key='',bridge_version=bridge_version+1,bridge_checked_at='',hold=1,reviewed_until='';
+   UPDATE mail_migration_state SET bridge_key='',bridge_version=bridge_version+1,bridge_checked_at='',bridge_auto_enabled=0,bridge_auto_generation=bridge_auto_generation+1,bridge_state='paused',hold=1,reviewed_until='';
    UPDATE mail_webhooks SET encrypted_secret='',verified_at='';
    UPDATE mail_forward_webhooks SET encrypted_secret='',verified_at='';
    UPDATE mail_welcome_settings SET enabled=0,version=version+1;

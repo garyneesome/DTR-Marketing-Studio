@@ -1,5 +1,5 @@
 import {accountPaused} from './account-activity.mjs';
-import {migrationOpen} from './mail-migration.mjs';
+import {migrationOpen,migrationChecking} from './mail-migration.mjs';
 import {mailScope} from './mail.mjs';
 import {connection,publicReady,campaignProviderReady,forwardWebhookReady,renderMail,resend,unsubscribeLink,origin} from './mail-delivery.mjs';
 import {webhookReady} from './mail-webhook.mjs';
@@ -39,14 +39,15 @@ export async function runWelcome(env,fetcher){
  await env.DB.prepare("UPDATE mail_welcome_jobs SET status='skipped' WHERE status='pending' AND created_at<?").bind(new Date(Date.now()-86400000).toISOString()).run();
  const {results}=await env.DB.prepare("SELECT * FROM mail_welcome_jobs WHERE status='pending' AND (not_before='' OR not_before<=?) ORDER BY created_at LIMIT 1").bind(now()).all();
  for(const j of results){
+  if(await migrationChecking(env,j.user_id,j.scope))continue;
   const ref=await digest(new TextEncoder().encode(JSON.stringify(['welcome',j.user_id,j.scope,j.subscriber_id])));
   const claimed=await env.DB.prepare("UPDATE mail_welcome_jobs SET status='sending',attempt_at=?,send_ref=? WHERE user_id=? AND scope=? AND subscriber_id=? AND status='pending' AND (not_before='' OR not_before<=?)").bind(now(),ref,j.user_id,j.scope,j.subscriber_id,now()).run();
   if(claimed.meta.changes!==1)continue;
   try{
-   const live=await current(env,j);if(!live){await set(env,j,'skipped');continue;}
+   const live=await current(env,j);if(!live){await set(env,j,await migrationChecking(env,j.user_id,j.scope)?'pending':'skipped');continue;}
    const {c,w}=live,unsubscribe=await unsubscribeLink(env,j.user_id,j.scope,j.subscriber_id);
    const payload={...await renderMail(env,j.user_id,{body:JSON.stringify({subject:w.subject,body:w.body})},c,{unsubscribe,subscribe:origin(env)+'/subscribe/'+c.slug,contactAddress:w.contact_address}),to:[j.email],tags:[{name:'studio_scope',value:j.scope},{name:'studio_ref',value:ref}]};
-   if(!unsubscribe||!await current(env,j)){await set(env,j,'skipped');continue;}
+   if(!unsubscribe||!await current(env,j)){await set(env,j,await migrationChecking(env,j.user_id,j.scope)?'pending':'skipped');continue;}
    const sent=await resend(env,c,payload,'studio-welcome-'+ref,fetcher);
    // Only a known quota denial is safe to retry; unknown sends stay held.
    if(sent.state==='deferred'&&sent.retryAt){await env.DB.prepare("UPDATE mail_welcome_jobs SET status='pending',not_before=? WHERE user_id=? AND scope=? AND subscriber_id=? AND status='sending'").bind(sent.retryAt,j.user_id,j.scope,j.subscriber_id).run();continue;}
