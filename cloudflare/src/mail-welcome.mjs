@@ -37,10 +37,10 @@ export async function runWelcome(env,fetcher){
  if(env.STUDIO_ENABLE_NEWSLETTERS!=='yes'||!publicReady(env))return;
  await env.DB.prepare("UPDATE mail_welcome_jobs SET status='uncertain' WHERE status='sending' AND attempt_at<?").bind(new Date(Date.now()-180000).toISOString()).run();
  await env.DB.prepare("UPDATE mail_welcome_jobs SET status='skipped' WHERE status='pending' AND created_at<?").bind(new Date(Date.now()-86400000).toISOString()).run();
- const {results}=await env.DB.prepare("SELECT * FROM mail_welcome_jobs WHERE status='pending' ORDER BY created_at LIMIT 1").bind().all();
+ const {results}=await env.DB.prepare("SELECT * FROM mail_welcome_jobs WHERE status='pending' AND (not_before='' OR not_before<=?) ORDER BY created_at LIMIT 1").bind(now()).all();
  for(const j of results){
   const ref=await digest(new TextEncoder().encode(JSON.stringify(['welcome',j.user_id,j.scope,j.subscriber_id])));
-  const claimed=await env.DB.prepare("UPDATE mail_welcome_jobs SET status='sending',attempt_at=?,send_ref=? WHERE user_id=? AND scope=? AND subscriber_id=? AND status='pending'").bind(now(),ref,j.user_id,j.scope,j.subscriber_id).run();
+  const claimed=await env.DB.prepare("UPDATE mail_welcome_jobs SET status='sending',attempt_at=?,send_ref=? WHERE user_id=? AND scope=? AND subscriber_id=? AND status='pending' AND (not_before='' OR not_before<=?)").bind(now(),ref,j.user_id,j.scope,j.subscriber_id,now()).run();
   if(claimed.meta.changes!==1)continue;
   try{
    const live=await current(env,j);if(!live){await set(env,j,'skipped');continue;}
@@ -48,7 +48,8 @@ export async function runWelcome(env,fetcher){
    const payload={...await renderMail(env,j.user_id,{body:JSON.stringify({subject:w.subject,body:w.body})},c,{unsubscribe,subscribe:origin(env)+'/subscribe/'+c.slug,contactAddress:w.contact_address}),to:[j.email],tags:[{name:'studio_scope',value:j.scope},{name:'studio_ref',value:ref}]};
    if(!unsubscribe||!await current(env,j)){await set(env,j,'skipped');continue;}
    const sent=await resend(env,c,payload,'studio-welcome-'+ref,fetcher);
-   // No busy-loop, later retry, or provider fallback on uncertain or held sends.
+   // Only a known quota denial is safe to retry; unknown sends stay held.
+   if(sent.state==='deferred'&&sent.retryAt){await env.DB.prepare("UPDATE mail_welcome_jobs SET status='pending',not_before=? WHERE user_id=? AND scope=? AND subscriber_id=? AND status='sending'").bind(sent.retryAt,j.user_id,j.scope,j.subscriber_id).run();continue;}
    await set(env,j,sent.state==='deferred'?'skipped':sent.state,sent.id||'');
   }catch{await set(env,j,'uncertain');}
  }

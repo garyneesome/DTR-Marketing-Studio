@@ -390,6 +390,11 @@ test('newsletter audience snapshot, queued delivery, suppression and ambiguous s
  const queuedRows=h.sqlite.prepare('SELECT * FROM mail_recipients').all();assert.equal(queuedRows.length,4);
  await get('mail_queue_pause',{id:queued.id,confirm:'yes'});await h.worker.scheduled({cron:'*/5 * * * *'},h.env);assert.equal(h.mailCalls.length,1);
  await get('mail_queue_resume',{id:queued.id,confirm:'yes'});
+ h.sqlite.prepare('UPDATE mail_connections SET hourly_limit=1 WHERE user_id=? AND scope=?').run(sa.user,scope);
+ await h.worker.scheduled({cron:'*/5 * * * *'},h.env);assert.equal(h.mailCalls.length,1);
+ const deferred=h.sqlite.prepare("SELECT not_before FROM mail_recipients WHERE status='pending' AND not_before<>''").all();assert.ok(deferred.length>0);assert.ok(deferred.every(x=>Date.parse(x.not_before)>Date.now()));
+ h.sqlite.prepare('UPDATE mail_connections SET hourly_limit=10 WHERE user_id=? AND scope=?').run(sa.user,scope);
+ h.sqlite.prepare("UPDATE mail_recipients SET not_before='' WHERE campaign_id=?").run(queued.id);
  await h.worker.scheduled({cron:'*/5 * * * *'},h.env);await h.worker.scheduled({cron:'*/5 * * * *'},h.env);
  const summary=(await get('mail_queue_list')).campaigns[0];assert.equal(summary.state,'complete');assert.equal(summary.accepted,3);assert.equal(summary.skipped,1);
  const calls=h.mailCalls.slice(1);assert.equal(calls.length,3);assert.ok(calls.every(x=>x.payload.headers['List-Unsubscribe-Post']==='List-Unsubscribe=One-Click'&&x.payload.html.includes('Unsubscribe')));
@@ -1292,10 +1297,11 @@ test('Forward Email dedicated alias, signed bounce gate, scoped campaign and no 
  assert.equal((await send('mail_delivery_config',config)).status,400);
  h.env.STUDIO_ENABLE_FORWARD_EMAIL='yes';
  assert.equal((await send('mail_delivery_config',{...config,dailyLimit:'300'})).status,400);
+ assert.equal((await send('mail_delivery_config',{...config,hourlyLimit:'31'})).status,400);
  assert.equal((await send('mail_delivery_config',config)).status,200);
  assert.equal(h.mailCalls.length,0);
  const saved=h.sqlite.prepare('SELECT * FROM mail_connections WHERE user_id=?').get(sa.user);assert.equal(saved.provider,'forwardemail');assert.equal(saved.daily_limit,150);assert.doesNotMatch(saved.encrypted_key,/fixture-forward-password/);
- const status=(await(await send('mail_delivery_status')).json()).data;assert.equal(status.provider,'forwardemail');assert.equal(status.publicAvailable,false);assert.equal(status.forwardEmailAvailable,true);assert.equal(status.dailyLimit,150);
+ const status=(await(await send('mail_delivery_status')).json()).data;assert.equal(status.provider,'forwardemail');assert.equal(status.publicAvailable,false);assert.equal(status.forwardEmailAvailable,true);assert.equal(status.dailyLimit,150);assert.equal(status.hourlyLimit,30);
  assert.equal((await(await post(b,'mail_delivery_status',{nonce:sb.nonce,scope:other})).json()).data.connected,false);
  const draft=(await(await send('mail_save_draft',{subject:'Forward fixture',body:'Private test only'})).json()).data.draft;
  const testFields={id:draft.id,revision:'1',confirm:'yes'};
@@ -1306,6 +1312,10 @@ test('Forward Email dedicated alias, signed bounce gate, scoped campaign and no 
  assert.equal((await send('mail_signup_toggle',{mode:'on',confirm:'yes'})).status,409);
  assert.equal((await(await send('mail_queue_review',{id:draft.id})).json()).data.ready,false);
  const next=(await(await send('mail_save_draft',{subject:'Next fixture',body:'Another private test'})).json()).data.draft;
+ h.sqlite.prepare('UPDATE mail_connections SET hourly_limit=1 WHERE user_id=? AND scope=?').run(sa.user,scope);
+ const held=await send('mail_test_send',{id:next.id,revision:'1',confirm:'yes'});assert.equal(held.status,429);assert.equal(h.mailCalls.length,1);
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM mail_tests WHERE draft_id=?').get(next.id).n,0);
+ h.sqlite.prepare('UPDATE mail_connections SET hourly_limit=30 WHERE user_id=? AND scope=?').run(sa.user,scope);
  h.behavior.mailUnknown=true;assert.equal((await(await send('mail_test_send',{id:next.id,revision:'1',confirm:'yes'})).json()).data.state,'uncertain');
  assert.equal((await send('mail_test_send',{id:next.id,revision:'1',confirm:'yes'})).status,409);assert.equal(h.mailCalls.length,2);
  assert.equal(h.sqlite.prepare("SELECT attempts FROM mail_send_usage WHERE bucket='forward-installation'").get().attempts,2);
@@ -1370,6 +1380,11 @@ test('welcome automation is reviewed, new confirmed signup only, scoped and neve
  await signup('new-welcome@example.test');
  assert.equal(h.sqlite.prepare('SELECT status FROM mail_welcome_jobs').get().status,'pending');
  assert.equal(h.mailCalls.length,2);
+ h.sqlite.prepare('UPDATE mail_connections SET hourly_limit=1 WHERE user_id=? AND scope=?').run(sa.user,scope);
+ await h.worker.scheduled({cron:'*/5 * * * *'},h.env);assert.equal(h.mailCalls.length,2);
+ const held=h.sqlite.prepare('SELECT status,not_before FROM mail_welcome_jobs').get();assert.equal(held.status,'pending');assert.ok(Date.parse(held.not_before)>Date.now());
+ h.sqlite.prepare('UPDATE mail_connections SET hourly_limit=10 WHERE user_id=? AND scope=?').run(sa.user,scope);
+ h.sqlite.prepare("UPDATE mail_welcome_jobs SET not_before=''").run();
  await h.worker.scheduled({cron:'*/5 * * * *'},h.env);
  assert.equal(h.mailCalls.length,3);assert.equal(h.mailCalls[2].payload.subject,config.subject);assert.deepEqual(h.mailCalls[2].payload.to,['new-welcome@example.test']);assert.match(h.mailCalls[2].payload.headers['List-Unsubscribe'],/unsubscribe/);
  assert.equal(h.sqlite.prepare('SELECT status FROM mail_welcome_jobs').get().status,'accepted');
@@ -1861,4 +1876,25 @@ test('website-only reports use a dedicated encrypted key, exact host, scoped cam
 
  assert.equal((await send('site_report_remove',{version:'1',confirm:'yes'})).status,200);assert.equal((await(await send('site_report_status')).json()).data.connected,false);
  h.sqlite.close();
+});
+
+test('hourly email pacing reserves all buckets atomically, respects daily caps, and resets on UTC boundaries',async()=>{
+ const {reserveMailAttempt}=await import('../src/mail-delivery.mjs'),h=await harness(),row={user_id:7,scope:'scope-a',provider:'forwardemail',daily_limit:3,hourly_limit:1};
+ const at=new Date('2026-12-24T10:21:00Z'),next=new Date('2026-12-24T11:00:00Z');
+ const results=await Promise.all([reserveMailAttempt(h.env,row,at),reserveMailAttempt(h.env,row,at),reserveMailAttempt(h.env,row,at)]);
+ assert.equal(results.filter(x=>x.allowed).length,1);
+ for(const x of results.filter(x=>!x.allowed)){assert.equal(x.retryAt,next.toISOString());assert.match(x.message,/hourly/);}
+ assert.equal(h.sqlite.prepare("SELECT attempts FROM mail_send_usage WHERE bucket='forward-installation' AND day='2026-12-24'").get().attempts,1);
+ assert.equal((await reserveMailAttempt(h.env,{...row,scope:'scope-b'},at)).allowed,true);
+ assert.equal((await reserveMailAttempt(h.env,row,next)).allowed,true);
+ assert.equal((await reserveMailAttempt(h.env,row,new Date('2026-12-24T12:00:00Z'))).allowed,true);
+ const capped=await reserveMailAttempt(h.env,row,new Date('2026-12-24T13:00:00Z'));
+ assert.equal(capped.retryAt,'2026-12-25T00:00:00.000Z');assert.match(capped.message,/daily/);
+ assert.equal((await reserveMailAttempt(h.env,row,new Date(capped.retryAt))).allowed,true);
+ // Installation-hour cap cannot be evaded by switching business/owner.
+ for(let i=0;i<28;i++)assert.equal((await reserveMailAttempt(h.env,{...row,user_id:100+i,scope:'new-business'},at)).allowed,true);
+ assert.equal((await reserveMailAttempt(h.env,{...row,user_id:999},at)).allowed,false);
+ assert.equal(h.sqlite.prepare("SELECT attempts FROM mail_send_usage WHERE bucket='forward-installation:hour:10' AND day='2026-12-24'").get().attempts,30);
+ assert.equal(h.sqlite.prepare("SELECT COUNT(*) count FROM mail_send_usage WHERE bucket='forward-owner:999'").get().count,0);
+ assert.equal((await reserveMailAttempt(h.env,{...row,provider:'resend'},at)).allowed,true);
 });

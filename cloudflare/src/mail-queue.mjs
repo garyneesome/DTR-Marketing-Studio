@@ -54,7 +54,7 @@ export async function queueAction(env,uid,data){
   if(!uuid(id))return error('Choose a scheduled newsletter.');
   const campaign=await env.DB.prepare('SELECT * FROM mail_campaigns WHERE id=? AND user_id=? AND scope=?').bind(id,uid,scope.key).first();
   if(!campaign)return error('Choose a newsletter from this business.',404);
-  if(action==='mail_queue_details'){const {results}=await env.DB.prepare('SELECT email,status,attempt_at,provider_id,delivered_at,opened_at,clicked_at,bounced_at,complained_at,suppressed_at,failed_at FROM mail_recipients WHERE campaign_id=? ORDER BY email LIMIT 100').bind(id).all();return result({subject:JSON.parse(campaign.body).subject,recipients:results});}
+  if(action==='mail_queue_details'){const {results}=await env.DB.prepare('SELECT email,status,attempt_at,not_before,provider_id,delivered_at,opened_at,clicked_at,bounced_at,complained_at,suppressed_at,failed_at FROM mail_recipients WHERE campaign_id=? ORDER BY email LIMIT 100').bind(id).all();return result({subject:JSON.parse(campaign.body).subject,recipients:results});}
   if(data.get('confirm')!=='yes')return error('Confirm a newsletter from this business.',409);
   if(action==='mail_queue_pause'){
    await env.DB.prepare("UPDATE mail_campaigns SET state='paused' WHERE id=? AND state='queued'").bind(id).run();return result({saved:true});
@@ -99,7 +99,7 @@ export async function runMailQueue(env,fetcher){
   // can be undone once started, so an unsubscribe during in-flight delivery
   // is honoured for every subsequent recipient/campaign.
   const sendRef=await hash(JSON.stringify([c.id,c.subscriber_id]));
-  const claim=await env.DB.prepare("UPDATE mail_recipients SET status='sending',attempt_at=?,send_ref=? WHERE campaign_id=? AND subscriber_id=? AND status='pending' AND EXISTS(SELECT 1 FROM mail_campaigns WHERE id=? AND state='queued')").bind(now(),sendRef,c.id,c.subscriber_id,c.id).run();
+  const claim=await env.DB.prepare("UPDATE mail_recipients SET status='sending',attempt_at=?,send_ref=? WHERE campaign_id=? AND subscriber_id=? AND status='pending' AND (not_before='' OR not_before<=?) AND EXISTS(SELECT 1 FROM mail_campaigns WHERE id=? AND state='queued')").bind(now(),sendRef,c.id,c.subscriber_id,now(),c.id).run();
   if(claim.meta.changes!==1)continue;
   try{
    const topics=await liveConsent(env,c,c);if(!topics){await setRecipient(env,c.id,c.subscriber_id,'skipped');await finish(env,c.id);continue;}
@@ -112,7 +112,7 @@ export async function runMailQueue(env,fetcher){
    const sent=await resend(env,latest,payload,'studio-campaign-'+sendRef,fetcher);
    if(sent.state==='deferred'){
     const next=new Date();next.setUTCDate(next.getUTCDate()+1);next.setUTCHours(0,0,0,0);
-    await setRecipient(env,c.id,c.subscriber_id,'pending','',next.toISOString());continue;
+    await setRecipient(env,c.id,c.subscriber_id,'pending','',sent.retryAt||next.toISOString());continue;
    }
    await setRecipient(env,c.id,c.subscriber_id,sent.state,sent.id||'');
    if(sent.state!=='accepted'){const after=await env.DB.prepare('SELECT status FROM mail_recipients WHERE campaign_id=? AND subscriber_id=?').bind(c.id,c.subscriber_id).first();if(after?.status!=='accepted'){await pause(env,c.id);continue;}}

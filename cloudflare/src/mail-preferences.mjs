@@ -4,7 +4,7 @@ import {digest} from './auth.mjs';
 import {topicList} from './mail-topics.mjs';
 const enc=new TextEncoder(),now=()=>new Date().toISOString(),hex=x=>Array.from(x,v=>v.toString(16).padStart(2,'0')).join(''),hash=s=>digest(enc.encode(s));
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const generic=()=>publicPage('Check your inbox','<p>If the address belongs to an eligible subscription, a private preference link will arrive. No subscription changes have been made.</p>');
+const generic=()=>publicPage('Check your inbox','<p>If the address belongs to an eligible subscription, a private preference link will arrive. No subscription changes have been made. If nothing arrives, check spam and try again later.</p>');
 const missing=()=>publicPage('Link unavailable','<p>This link expired, was already used or no longer matches your subscription. Request a fresh preference link.</p>',404);
 const canSend=async(env,c)=>!!(publicReady(env)&&c?.signup_enabled===1&&c.verified===1&&campaignProviderReady(env,c)&&await forwardWebhookReady(env,c)&&!await accountPaused(env,c.user_id));
 export async function publicPreferences(req,env,fetcher,readForm){
@@ -27,7 +27,7 @@ export async function publicPreferences(req,env,fetcher,readForm){
    if(claim.meta.changes!==1)return generic();
    const link=origin(env)+'/preferences-confirm/'+key,from=c.brand.replace(/[<>\r\n"]/g,' ').slice(0,120)+' <'+c.sender+'>';
    const sent=await resend(env,c,{from,to:[address],subject:'Your email preferences for '+c.brand,text:'Open this private link to manage your email subscription: '+link+'\nIt expires in 30 minutes. If you did not request it, ignore this email.',html:'<p>Manage your subscription to '+e(c.brand)+'.</p><p><a href="'+e(link)+'">Manage my email preferences</a></p><p>This private link expires in 30 minutes. If you did not request it, ignore this email.</p>',tags:[{name:'studio_scope',value:c.scope},{name:'studio_ref',value:ref}]},'studio-preferences-'+ref,fetcher);
-   if(sent.id)await env.DB.prepare('UPDATE mail_preference_requests SET provider_id=? WHERE token_hash=?').bind(sent.id,ref).run();
+   if(sent.id)await env.DB.prepare('UPDATE mail_preference_requests SET provider_id=? WHERE token_hash=?').bind(sent.id,ref).run();else if(sent.state==='deferred'&&sent.retryAt)await env.DB.prepare("DELETE FROM mail_preference_requests WHERE token_hash=? AND consumed=0 AND provider_id=''").bind(ref).run();
    return generic();
   }
   if(type!=='preferences-confirm')return missing();

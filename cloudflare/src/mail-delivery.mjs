@@ -40,13 +40,23 @@ async function seal(env,uid,scope,key,provider,sender){const iv=crypto.getRandom
 async function openKey(env,row){const p=row.encrypted_key.split('.');if(p.length!==3||p[0]!=='v1')throw Error();return dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(p[1]),additionalData:shaKey(row.user_id,row.scope,row.provider,row.sender)},await cipher(env),unb64(p[2])));}
 export const connection=(env,uid,scope)=>env.DB.prepare('SELECT * FROM mail_connections WHERE user_id=? AND scope=?').bind(uid,scope).first();
 export const draftFor=(env,uid,scope,id)=>env.DB.prepare('SELECT * FROM mail_drafts WHERE user_id=? AND scope=? AND id=?').bind(uid,scope,id).first();
-async function quota(env,row){
- const day=now().slice(0,10),uid=row.user_id,scope=row.scope,forward=row.provider==='forwardemail';
- const buckets=forward?[['forward-scope:'+uid+':'+scope,Math.min(150,Math.max(1,row.daily_limit||20))],['forward-owner:'+uid,150],['forward-installation',150]]:[['scope:'+uid+':'+scope,20],['installation',80]];
- for(const [bucket,limit] of buckets){
-  const r=await env.DB.prepare('INSERT INTO mail_send_usage(bucket,day,attempts) VALUES(?,?,1) ON CONFLICT(bucket,day) DO UPDATE SET attempts=attempts+1 WHERE attempts<?').bind(bucket,day,limit).run();
-  if(r.meta.changes!==1)return false;
- }return true;
+export async function reserveMailAttempt(env,row,at=new Date()){
+ const stamp=at.toISOString(),day=stamp.slice(0,10),hour=stamp.slice(11,13),uid=row.user_id,scope=row.scope,forward=row.provider==='forwardemail';
+ const scopeBucket=(forward?'forward-scope:':'scope:')+uid+':'+scope,installation=forward?'forward-installation':'installation',maximum=forward?30:10;
+ const daily=forward?[[scopeBucket,Math.min(150,Math.max(1,row.daily_limit||20))],['forward-owner:'+uid,150],[installation,150]]:[[scopeBucket,20],[installation,80]];
+ const hourly=[[scopeBucket+':hour:'+hour,Math.min(maximum,Math.max(1,row.hourly_limit||maximum))],[installation+':hour:'+hour,maximum]];
+ const buckets=[...daily,...hourly];
+ // Reserve every bucket together, or none. A deferred attempt must not
+ // consume an otherwise available daily slot, even across concurrent workers.
+ const sql='WITH limits(bucket,cap) AS (VALUES '+buckets.map(()=>'(?,?)').join(',')+') INSERT INTO mail_send_usage(bucket,day,attempts) SELECT bucket,?,1 FROM limits WHERE NOT EXISTS(SELECT 1 FROM limits l JOIN mail_send_usage u ON u.bucket=l.bucket AND u.day=? WHERE u.attempts>=l.cap) ON CONFLICT(bucket,day) DO UPDATE SET attempts=attempts+1';
+ const r=await env.DB.prepare(sql).bind(...buckets.flat(),day,day).run();
+ if(r.meta.changes===buckets.length)return {allowed:true};
+ // A quota-denied request caused no provider call. The queue may safely
+ // retry at the next UTC hour, or next UTC day when any daily cap is full.
+ let dailyFull=false;
+ for(const [bucket,limit] of daily){const used=await env.DB.prepare('SELECT attempts FROM mail_send_usage WHERE bucket=? AND day=?').bind(bucket,day).first();if((used?.attempts||0)>=limit)dailyFull=true;}
+ const next=new Date(at);if(dailyFull){next.setUTCDate(next.getUTCDate()+1);next.setUTCHours(0,0,0,0);}else{next.setUTCHours(next.getUTCHours()+1,0,0,0);}
+ return {allowed:false,retryAt:next.toISOString(),message:dailyFull?'Studio daily email limit reached.':'Studio hourly email limit reached.'};
 }
 export async function resend(env,row,payload,idempotency,fetcher){
  if(await accountPaused(env,row.user_id))return {state:'deferred',message:'Account activity paused.'};
@@ -54,7 +64,7 @@ export async function resend(env,row,payload,idempotency,fetcher){
  const latest=await connection(env,row.user_id,row.scope);
  if(!latest||latest.version!==row.version||latest.provider!==row.provider||latest.encrypted_key!==row.encrypted_key)return {state:'rejected',message:'Sender connection changed.'};
  const key=await openKey(env,row);
- if(!await quota(env,row))return {state:'deferred',message:'Studio daily email limit reached.'};
+ const reserved=await reserveMailAttempt(env,row);if(!reserved.allowed)return {state:'deferred',retryAt:reserved.retryAt,message:reserved.message};
  if(await accountPaused(env,row.user_id))return {state:'deferred',message:'Account activity paused.'};
  try{
   if(row.provider==='forwardemail'){
@@ -98,16 +108,16 @@ export async function deliveryAction(env,uid,identity,data,fetcher){
   if(action==='mail_delivery_status'){
    const draft=await draftFor(env,uid,scope.key,str(data.get('id'),36));
    const t=row&&draft?await env.DB.prepare('SELECT state,created_at FROM mail_tests WHERE user_id=? AND scope=? AND draft_id=? AND draft_revision=? AND config_version=?').bind(uid,scope.key,draft.id,draft.revision,row.version).first():null;
-   return result({available:mailEnabled(env),forwardEmailAvailable:forwardEmailEnabled(env),provider:row?.provider||'resend',forwardEmailCampaignsEnabled:env.STUDIO_ENABLE_FORWARD_EMAIL_NEWSLETTERS==='yes',dailyLimit:row?.daily_limit||20,publicAvailable:publicReady(env)&&campaignProviderReady(env,row)&&await forwardWebhookReady(env,row),connected:!!row?.encrypted_key&&providerAvailable(env,row),sender:row?.sender||'',verified:row?.verified===1,signupEnabled:row?.signup_enabled===1&&publicReady(env),signupTopics:topicList(row?.signup_topics_json),availableTopics:M.businessPreset(scope.profile).topics.slice(0,12),signupLink:row?.signup_enabled===1&&publicReady(env)?origin(env)+'/subscribe/'+row.slug:'',preferencesLink:row?.signup_enabled===1&&publicReady(env)?origin(env)+'/preferences/'+row.slug:'',testState:t?.state||'none',testAt:t?.created_at||'',recipient:identity.email||''});
+   return result({available:mailEnabled(env),forwardEmailAvailable:forwardEmailEnabled(env),provider:row?.provider||'resend',forwardEmailCampaignsEnabled:env.STUDIO_ENABLE_FORWARD_EMAIL_NEWSLETTERS==='yes',dailyLimit:row?.daily_limit||20,hourlyLimit:Math.min(row?.provider==='forwardemail'?30:10,row?.hourly_limit||(row?.provider==='forwardemail'?30:10)),publicAvailable:publicReady(env)&&campaignProviderReady(env,row)&&await forwardWebhookReady(env,row),connected:!!row?.encrypted_key&&providerAvailable(env,row),sender:row?.sender||'',verified:row?.verified===1,signupEnabled:row?.signup_enabled===1&&publicReady(env),signupTopics:topicList(row?.signup_topics_json),availableTopics:M.businessPreset(scope.profile).topics.slice(0,12),signupLink:row?.signup_enabled===1&&publicReady(env)?origin(env)+'/subscribe/'+row.slug:'',preferencesLink:row?.signup_enabled===1&&publicReady(env)?origin(env)+'/preferences/'+row.slug:'',testState:t?.state||'none',testAt:t?.created_at||'',recipient:identity.email||''});
   }
   if(action==='mail_delivery_disconnect'){if(data.get('confirm')!=='yes')return error('Confirm that you want to disconnect email delivery.');await env.DB.prepare("UPDATE mail_connections SET encrypted_key='',verified=0,signup_enabled=0,version=version+1 WHERE user_id=? AND scope=?").bind(uid,scope.key).run();await env.DB.prepare("UPDATE mail_webhooks SET verified_at='' WHERE user_id=? AND scope=?").bind(uid,scope.key).run();await env.DB.prepare("UPDATE mail_forward_webhooks SET verified_at='' WHERE user_id=? AND scope=?").bind(uid,scope.key).run();return result({saved:true});}
   if(!mailEnabled(env))return error('Email delivery has not been enabled by the Cloudflare administrator.',409);
   if(action==='mail_delivery_config'){
-   const sender=email(data.get('sender')),key=str(data.get('key'),512),provider=data.get('provider')||'resend',limit=provider==='forwardemail'?Number(data.get('dailyLimit')||150):20;
-   if(!sender||!['resend','forwardemail'].includes(provider)||data.get('confirm')!=='yes'||provider==='resend'&&!/^re_[A-Za-z0-9_-]{8,500}$/.test(key)||provider==='forwardemail'&&(!forwardEmailEnabled(env)||!/^[\x21-\x7e]{12,128}$/.test(key)||!Number.isInteger(limit)||limit<1||limit>150))return error('Choose an enabled provider, verified sender, dedicated sending credential and valid limit.');
+   const sender=email(data.get('sender')),key=str(data.get('key'),512),provider=data.get('provider')||'resend',limit=provider==='forwardemail'?Number(data.get('dailyLimit')||150):20,hourly=Number(data.get('hourlyLimit')||(provider==='forwardemail'?30:10));
+   if(!sender||!Number.isInteger(hourly)||hourly<1||hourly>(provider==='forwardemail'?30:10)||!['resend','forwardemail'].includes(provider)||data.get('confirm')!=='yes'||provider==='resend'&&!/^re_[A-Za-z0-9_-]{8,500}$/.test(key)||provider==='forwardemail'&&(!forwardEmailEnabled(env)||!/^[\x21-\x7e]{12,128}$/.test(key)||!Number.isInteger(limit)||limit<1||limit>150))return error('Choose an enabled provider, verified sender, dedicated sending credential and valid limit.');
    if(row?.provider!==provider&&row&&await env.DB.prepare("SELECT id FROM mail_campaigns WHERE user_id=? AND scope=? AND state IN ('queued','paused') LIMIT 1").bind(uid,scope.key).first())return error('Cancel or finish existing queued newsletters before changing provider.',409);
    const encrypted=await seal(env,uid,scope.key,key,provider,sender);
-   await env.DB.prepare('INSERT INTO mail_connections(user_id,scope,slug,brand,sender,encrypted_key,provider,daily_limit) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(user_id,scope) DO UPDATE SET brand=excluded.brand,sender=excluded.sender,encrypted_key=excluded.encrypted_key,provider=excluded.provider,daily_limit=excluded.daily_limit,version=mail_connections.version+1,verified=0,signup_enabled=0').bind(uid,scope.key,row?.slug||random(),scope.brand,sender,encrypted,provider,limit).run();
+   await env.DB.prepare('INSERT INTO mail_connections(user_id,scope,slug,brand,sender,encrypted_key,provider,daily_limit,hourly_limit) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,scope) DO UPDATE SET brand=excluded.brand,sender=excluded.sender,encrypted_key=excluded.encrypted_key,provider=excluded.provider,daily_limit=excluded.daily_limit,hourly_limit=excluded.hourly_limit,version=mail_connections.version+1,verified=0,signup_enabled=0').bind(uid,scope.key,row?.slug||random(),scope.brand,sender,encrypted,provider,limit,hourly).run();
    await env.DB.prepare("UPDATE mail_webhooks SET verified_at='' WHERE user_id=? AND scope=?").bind(uid,scope.key).run();await env.DB.prepare("UPDATE mail_forward_webhooks SET verified_at='' WHERE user_id=? AND scope=?").bind(uid,scope.key).run();
    return result({saved:true});
   }
@@ -121,6 +131,10 @@ export async function deliveryAction(env,uid,identity,data,fetcher){
    const claim=await env.DB.prepare("INSERT OR IGNORE INTO mail_tests(user_id,scope,draft_id,draft_revision,config_version,state,created_at,recipient,send_ref) VALUES(?,?,?,?,?,'pending',?,?,?)").bind(uid,scope.key,id,rev,row.version,now(),to,sendRef).run();
    if(claim.meta.changes!==1)return error('A test for this exact saved version already exists. Check the inbox and test record first.',409);
    let outcome;try{outcome=await resend(env,row,payload,'studio-test-'+sendRef,fetcher);}catch{outcome={state:'uncertain'};}
+   if(outcome.state==='deferred'&&outcome.retryAt){
+    await env.DB.prepare("DELETE FROM mail_tests WHERE user_id=? AND scope=? AND draft_id=? AND draft_revision=? AND config_version=? AND state='pending'").bind(uid,scope.key,id,rev,row.version).run();
+    return error(outcome.message+' No message was sent. Try again after '+outcome.retryAt.slice(11,16)+' UTC.',429);
+   }
    await env.DB.prepare('UPDATE mail_tests SET state=?,provider_id=? WHERE user_id=? AND scope=? AND draft_id=? AND draft_revision=? AND config_version=?').bind(outcome.state,outcome.id||'',uid,scope.key,id,rev,row.version).run();
    return result({state:outcome.state});
   }
@@ -155,7 +169,7 @@ export function publicPage(title,body,status=200,turnstile=false){
  const script=turnstile?'<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>':'';
  return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>'+esc(title)+'</title><style>body{font:17px/1.5 system-ui;color:#162333;background:#edf5f1;margin:0;padding:24px}main{max-width:500px;margin:auto;background:white;border-radius:18px;padding:22px}input:not([type=checkbox]),button{font:inherit;padding:12px;width:100%;box-sizing:border-box;border:1px solid #abc;border-radius:8px}button{background:#137855;color:white;border:0;font-weight:bold;margin:12px 0}label{display:block;margin:14px 0}fieldset{border:1px solid #c6d8cd;border-radius:12px;padding:12px}fieldset label{margin:4px 0;padding:9px;background:#f1f7f3;border-radius:8px}input[type=checkbox]{width:20px;height:20px;vertical-align:middle;margin-right:8px}legend{font-weight:bold}</style>'+script+'</head><body><main><h1>'+esc(title)+'</h1>'+body+'</main></body></html>',{status,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private,no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex,nofollow','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; script-src https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src https://challenges.cloudflare.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
 }
-const generic=()=>publicPage('Check your inbox','<p>If this address is eligible, a confirmation email will arrive. You are not subscribed until you confirm it.</p>');
+const generic=()=>publicPage('Check your inbox','<p>If this address is eligible, a confirmation email will arrive. You are not subscribed until you confirm it. If nothing arrives, check spam and try again later.</p>');
 export async function publicMail(req,env,fetcher,readForm){
  const url=new URL(req.url),parts=url.pathname.split('/'),type=parts[1],token=parts[2];
  if(url.origin!==origin(env)||parts.length!==3||!/^[a-f0-9]{64}$/.test(token||''))return publicPage('Link unavailable','<p>This link is unavailable.</p>',404);
@@ -211,6 +225,6 @@ export async function requestSignup(env,row,address,topics,fetcher,checkout=fals
   const claim=await env.DB.prepare("INSERT INTO mail_pending(user_id,scope,email,subscriber_id,token_hash,created_at,expires_at,topics_json,config_version) SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM mail_connections WHERE user_id=? AND scope=? AND version=? AND signup_enabled=1 AND verified=1 AND signup_topics_json=?) ON CONFLICT(user_id,scope,email) DO UPDATE SET token_hash=excluded.token_hash,created_at=excluded.created_at,expires_at=excluded.expires_at,topics_json=excluded.topics_json,config_version=excluded.config_version,consumed=0 WHERE mail_pending.created_at<?").bind(row.user_id,row.scope,address,crypto.randomUUID(),tokenHash,created,expires,JSON.stringify(topics),row.version,row.user_id,row.scope,row.version,row.signup_topics_json,new Date(Date.now()-86400000).toISOString()).run();
   if(claim.meta.changes!==1)return;
   const link=origin(env)+'/confirm/'+confirmation;
-  try{const sent=await resend(env,row,{from:from(row),to:[address],tags:[{name:'studio_scope',value:row.scope},{name:'studio_ref',value:tokenHash}],subject:'Confirm your subscription to '+row.brand,text:(checkout?'You requested marketing emails at checkout.\n':'')+'Confirm your subscription to '+row.brand+': '+link+(topics.length?'\nSelected interests: '+topics.join(', '):'')+'\nIf you did not request this, ignore this email.',html:(checkout?'<p>You requested marketing emails at checkout.</p>':'')+'<p>Confirm your subscription to '+esc(row.brand)+'.</p>'+(topics.length?'<p>Selected interests:</p><ul>'+topics.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>':'')+'<p><a href="'+esc(link)+'">Confirm subscription</a></p><p>If you did not request this, ignore this email.</p>'},'studio-optin-'+tokenHash,fetcher);if(sent.id)await env.DB.prepare('UPDATE mail_pending SET provider_id=? WHERE token_hash=?').bind(sent.id,tokenHash).run();}catch{}
+  try{const sent=await resend(env,row,{from:from(row),to:[address],tags:[{name:'studio_scope',value:row.scope},{name:'studio_ref',value:tokenHash}],subject:'Confirm your subscription to '+row.brand,text:(checkout?'You requested marketing emails at checkout.\n':'')+'Confirm your subscription to '+row.brand+': '+link+(topics.length?'\nSelected interests: '+topics.join(', '):'')+'\nIf you did not request this, ignore this email.',html:(checkout?'<p>You requested marketing emails at checkout.</p>':'')+'<p>Confirm your subscription to '+esc(row.brand)+'.</p>'+(topics.length?'<p>Selected interests:</p><ul>'+topics.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>':'')+'<p><a href="'+esc(link)+'">Confirm subscription</a></p><p>If you did not request this, ignore this email.</p>'},'studio-optin-'+tokenHash,fetcher);if(sent.id)await env.DB.prepare('UPDATE mail_pending SET provider_id=? WHERE token_hash=?').bind(sent.id,tokenHash).run();else if(sent.state==='deferred'&&sent.retryAt)await env.DB.prepare("DELETE FROM mail_pending WHERE token_hash=? AND consumed=0 AND provider_id=''").bind(tokenHash).run();}catch{}
   return;
 }
