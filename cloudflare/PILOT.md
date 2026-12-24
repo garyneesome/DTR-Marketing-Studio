@@ -1,4 +1,4 @@
-# First private Cloudflare test (0.42.0)
+# First private Cloudflare test (0.58.0)
 
 Keep the existing WordPress edition running. This is a separate Workers + Static Assets pilot, not a production migration. Start with two approved testers, fictional businesses and images only. No subscriber lists, real campaigns, provider credentials, publication or newsletter sending.
 
@@ -108,3 +108,7 @@ Even when the pilot passes, connecting providers, sending test messages,
 enabling automation and migrating real data are separate approval decisions.
 Legacy WordPress unsubscribe links need a verified reconciliation process
 before any real newsletter migration.
+
+
+## 5. Offline recovery rehearsal
+After the fictional pilot journey succeeds, pause both accounts and stop writes before exporting a consistent D1 snapshot and downloading the complete corresponding private R2 object set. Use the offline recovery instructions in README. The recovery utility validates the SQLite copy and matching media hashes, creates a separate local rehearsal copy and removes provider credentials while preserving consent/opt-outs and history. It never connects, imports remotely or deploys. Do not substitute this local rehearsal for a real isolated Cloudflare recovery test; use only fictional pilot data and review any actual remote steps separately.

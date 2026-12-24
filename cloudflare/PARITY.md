@@ -3,7 +3,7 @@
 
 Reference: WordPress business setup branch `feature/business-setup-wizard`,
 version 0.275.174, commit `a2abc61ff00f84e61a851bdfe9a4af2b00cb95e9`.
-Cloudflare reference: `feature/cloudflare-studio`, 0.57.0
+Cloudflare reference: `feature/cloudflare-studio`, 0.58.0
 (current development branch).
 
 **Conclusion: substantial functional parity, not a complete one-to-one port.**
@@ -13,7 +13,7 @@ not been deployed. Automated browser/Worker tests use test fixtures. Live
 delivery, physical phones, runtime limits, real provider accounts and WordPress
 companion installation still need real-world validation.
 
-| Area | WordPress 0.275.174 | Cloudflare 0.57.0 | Assessment |
+| Area | WordPress 0.275.174 | Cloudflare 0.58.0 | Assessment |
 |---|---|---|---|
 | Business wizard | 11 presets, separate Mike/DTR and independent studio, custom questions | Shared business model, tailored dropdowns/defaults, branding and guided screens | Core implemented |
 | Mobile/PWA | Large themed tiles, icon, splash, colours, cache, guided publishing | Shared interface, private business icons/splash, offline protection, temporary memory caching | Core implemented; physical phone tests outstanding |
@@ -32,7 +32,7 @@ companion installation still need real-world validation.
 | Welcome automation | Editable business-specific welcome email automatically after confirmation | Editable reviewed welcome after new confirmed signup, scoped queue, receipt, opt-out and provider limits | Core implemented; real email test outstanding |
 | Consent, unsubscribes | Local records, unsubscribe/preferences recovery, exports | Isolated lists, suppression, unsubscribe and interests, private consent export and legacy reconciliation | Partial: self-requested preferences recovery implemented; old WordPress links require manual reconciliation |
 | Email results | Mailer acceptance, failed/skipped, opt-in image loads and visits, Woo attributed sales | Resend signed delivery/open/click/bounce/complaint events; Forward Email signed bounce only; historical aggregate import | Partial: email-tagged Woo paid orders implemented; optional companion aggregate tagged page requests, distinct from provider events; caching and scanners limit accuracy |
-| Storage/backup | Local image/AV storage, workspace JSON and plugin update | Private bounded R2, cleanup, portable media, checksum review, per-draft transfer, subscriber migration, aggregate history | Cloudflare adds recovery features; reviewed fresh consent-register recovery implemented; not a complete full-install history restore |
+| Storage/backup | Local image/AV storage, workspace JSON and plugin update | Private bounded R2, cleanup, portable media, checksum review, per-draft transfer, subscriber migration, aggregate history | Cloudflare adds recovery features; reviewed fresh consent-register recovery implemented; offline installation-level D1 and R2 mirror recovery rehearsal implemented; real Cloudflare snapshot/restore testing pending |
 | Administration | WordPress roles, plugins, FluentSMTP and one-click plugin update | Access-managed private identities, account/data screen and pause guard | Platform-specific replacement; owner retirement request and guarded administrator SQL purge implemented; real retirement/recovery and production load tests remain |
 | Deployment | Running WordPress plugin | Dedicated private pilot, local configuration wizard and readiness screen | Not yet live or production validated |
 
@@ -40,7 +40,7 @@ companion installation still need real-world validation.
 1. Validate the optional aggregate website request counts on an actual WordPress shop and its caching setup.
 2. Rehearse guided Elementor footer placement on a staging website and consider optional popup parity.
 3. Rehearse all personal free-plan provider connections with actual test accounts.
-4. Protected full-install backup/recovery rehearsal; test operator retirement and optional temporary-data retention on staging.
+4. Run the offline recovery rehearsal against a real isolated pilot export, then test retirement and optional retention on staging.
 5. Test a dedicated private Cloudflare installation, two identities, mobile
    portrait/landscape, real provider private tests, actual storage/CPU and free-plan limits.
    Production sends, connections, migration or paid plan changes require separate approval.

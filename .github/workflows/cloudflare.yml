@@ -25,7 +25,7 @@ jobs:
           node tests/training.cjs
           node tests/music.cjs
           node tests/preview.cjs
-          node --test cloudflare/tests/worker.test.mjs cloudflare/tests/pilot.test.mjs
+          node --test cloudflare/tests/worker.test.mjs cloudflare/tests/pilot.test.mjs cloudflare/tests/backup.test.mjs
           node cloudflare/pilot-preflight.mjs --template
       - name: WordPress signup companion lint and contract tests
         run: |

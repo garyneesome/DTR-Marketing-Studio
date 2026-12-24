@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.57.0
+# DTR Marketing Studio — Cloudflare preview 0.58.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -395,3 +395,18 @@ Provider records, external schedules, database backups, snapshots, logs and rete
 
 ### Optional temporary-data retention
 The installation administrator can enable `STUDIO_ENABLE_TEMP_RETENTION=yes` after reviewing retention needs. Default and private pilot are off. A dedicated 03:10 UTC daily scheduled pass removes at most 250 eligible rows per fixed table, once per UTC date. Expired stock selections have a 24-hour grace period; expired signup requests have 90 days; expired preference recovery requests have 30 days; historical daily provider, discovery, writing and email usage counters have 90 days. Current daily/monthly quotas remain intact. Malformed timestamps are skipped. The last checked time and complete/partial status appear in Account & data; a failed table can be retried on the next day. This does **not** delete active subscriptions, consent evidence, suppressions, unsubscribe links, provider delivery events, publication receipts, artwork job idempotency records, campaigns, saved media, or retirement tombstones. Existing provider-specific request handling has its own expiry rules. No live data or storage was cleaned during fixture testing.
+
+
+### Offline installation backup and recovery rehearsal
+Pause every account, resolve in-flight sends/unfinished uploads/deletions, review pending external Buffer schedules, and quiesce ALL writers before obtaining both snapshots. Keep the original backup protected; it includes personal records and encrypted credentials. Use the authorized [D1 export](https://developers.cloudflare.com/d1/best-practices/import-export-data/) and [private R2 object download](https://developers.cloudflare.com/r2/objects/download-objects/) procedures on the exact source installation. A D1 SQL export must first be imported **locally** into a new standalone SQLite database using a trusted copy; never execute a random SQL file or use a live D1 binding. Close/checkpoint the local SQLite database before checking it. If using D1 CLI, verify account and target explicitly; this utility never calls that CLI.
+
+From the repository root (Node 24):
+```sh
+node cloudflare/backup-rehearsal.mjs plan source.sqlite
+node cloudflare/backup-rehearsal.mjs check source.sqlite private-mirror
+node cloudflare/backup-rehearsal.mjs rehearse source.sqlite private-mirror NEW-local-folder
+```
+
+The plan lists exact required R2 keys and expected local mirror filenames. Download each object to that relative filename. For example `studio/17/<hash>` maps to `studio/17/<hash>.bin`; assembled `studio-av/17/<hash>` maps to `studio-av/17/<hash>/object.bin`. Completed upload part rows remain cleanup evidence, not separate required objects. Reconcile leftover unmapped objects separately and keep the mirror dedicated to the plan; no symbolic links or extra files are accepted. Check all R2 inventory pages. The utility refuses incomplete uploads, pending deletions, in-flight jobs, unpaused source accounts, missing records, broken schema or inconsistent hashes. It prints metadata/counts, never actual subscriber content or provider secrets.
+
+Rehearse creates a new private local folder (never overwrites), verifies source and copied SHA-256, removes provider credentials from the **copy**, pauses all accounts and queue activity, and preserves consent, unsubscribe tokens, content, and historical receipts. It produces a local verification report with counts and fingerprints. If interrupted, INCOMPLETE.txt remains; never deploy an incomplete copy. This is a deliberately disconnected copy, not a production-restoration command. An original protected database snapshot, separately protected credential master material and Access settings are still needed for full disaster recovery; reconfigure and review every service before enabling it. Reconcile all opt-outs and external activity that happened after the snapshot. No provider or actual Cloudflare account was contacted in the fictional CI rehearsal.
