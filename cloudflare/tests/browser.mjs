@@ -805,6 +805,8 @@ try{
  await target.locator('[data-action="nav:settings"]').click();
  await target.getByRole('link',{name:'Account & data',exact:true}).click();
  await target.getByRole('heading',{name:'Account & data',exact:true}).waitFor();
+ await target.getByRole('heading',{name:'Temporary data cleanup',exact:true}).waitFor();
+ await target.getByText('Off · your administrator can enable the daily cleanup.',{exact:true}).waitFor();
  await target.getByText('portable-owner@example.test',{exact:true}).waitFor();
  assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.doesNotMatch(await target.locator('body').innerText(),/garden-active@example.test/);

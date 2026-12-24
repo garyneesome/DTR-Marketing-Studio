@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.56.0
+# DTR Marketing Studio — Cloudflare preview 0.57.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -391,3 +391,7 @@ It lists the exact account ID and both private object prefixes, not content or c
 In the matching private R2 bucket, list **both complete exact prefixes** returned by inspect, including every paginated object and upload part. Review the list and delete only those objects after the owner-approved retirement; never delete a bucket or a broader prefix. Re-list until both exact prefixes are empty. Only then generate the finalization SQL using `finalize REQUEST_REFERENCE --reviewed --access-revoked --media-empty`. The script generates SQL only; it never connects or deletes anything itself. The operator must confirm that only the intended request and database are affected. The database trigger atomically removes live owner-scoped rows while preserving a minimal hashed Access subject, request reference and retirement timestamps to prevent accidental recreation. Installation-wide aggregate quota counters are retained. Actual R2 deletion is an independently verified operator step, not part of the SQL transaction.
 
 Provider records, external schedules, database backups, snapshots, logs and retention obligations require separate administrator review. A successful D1 purge is not proof that all backups or external records are erased; honour historical unsubscribe obligations before sealing. The retirement workflow has been exercised only with fictional fixture accounts, not a deployment.
+
+
+### Optional temporary-data retention
+The installation administrator can enable `STUDIO_ENABLE_TEMP_RETENTION=yes` after reviewing retention needs. Default and private pilot are off. A dedicated 03:10 UTC daily scheduled pass removes at most 250 eligible rows per fixed table, once per UTC date. Expired stock selections have a 24-hour grace period; expired signup requests have 90 days; expired preference recovery requests have 30 days; historical daily provider, discovery, writing and email usage counters have 90 days. Current daily/monthly quotas remain intact. Malformed timestamps are skipped. The last checked time and complete/partial status appear in Account & data; a failed table can be retried on the next day. This does **not** delete active subscriptions, consent evidence, suppressions, unsubscribe links, provider delivery events, publication receipts, artwork job idempotency records, campaigns, saved media, or retirement tombstones. Existing provider-specific request handling has its own expiry rules. No live data or storage was cleaned during fixture testing.

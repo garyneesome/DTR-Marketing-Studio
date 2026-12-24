@@ -3,7 +3,7 @@
 
 Reference: WordPress business setup branch `feature/business-setup-wizard`,
 version 0.275.174, commit `a2abc61ff00f84e61a851bdfe9a4af2b00cb95e9`.
-Cloudflare reference: `feature/cloudflare-studio`, 0.56.0
+Cloudflare reference: `feature/cloudflare-studio`, 0.57.0
 (current development branch).
 
 **Conclusion: substantial functional parity, not a complete one-to-one port.**
@@ -13,7 +13,7 @@ not been deployed. Automated browser/Worker tests use test fixtures. Live
 delivery, physical phones, runtime limits, real provider accounts and WordPress
 companion installation still need real-world validation.
 
-| Area | WordPress 0.275.174 | Cloudflare 0.56.0 | Assessment |
+| Area | WordPress 0.275.174 | Cloudflare 0.57.0 | Assessment |
 |---|---|---|---|
 | Business wizard | 11 presets, separate Mike/DTR and independent studio, custom questions | Shared business model, tailored dropdowns/defaults, branding and guided screens | Core implemented |
 | Mobile/PWA | Large themed tiles, icon, splash, colours, cache, guided publishing | Shared interface, private business icons/splash, offline protection, temporary memory caching | Core implemented; physical phone tests outstanding |
@@ -40,7 +40,7 @@ companion installation still need real-world validation.
 1. Validate the optional aggregate website request counts on an actual WordPress shop and its caching setup.
 2. Rehearse guided Elementor footer placement on a staging website and consider optional popup parity.
 3. Rehearse all personal free-plan provider connections with actual test accounts.
-4. Retention of temporary records and protected full-install backup/recovery rehearsal; test operator retirement on staging.
+4. Protected full-install backup/recovery rehearsal; test operator retirement and optional temporary-data retention on staging.
 5. Test a dedicated private Cloudflare installation, two identities, mobile
    portrait/landscape, real provider private tests, actual storage/CPU and free-plan limits.
    Production sends, connections, migration or paid plan changes require separate approval.

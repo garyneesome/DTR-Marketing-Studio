@@ -8,6 +8,7 @@
   "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/", "/mail", "/shop", "/account", "/pilot-check", "/api/*", "/brand-image/*", "/manifest.webmanifest", "/app-icon/*", "/studio-worker.js", "/website-image", "/subscribe/*", "/confirm/*", "/unsubscribe/*", "/mail-webhook/*", "/mail-forward-webhook/*", "/checkout-signup/*", "/preferences/*", "/preferences-confirm/*"] },
   "ai": { "binding": "AI" },
   "vars": {
+    "STUDIO_ENABLE_TEMP_RETENTION": "no",
     "STUDIO_ENABLE_WORKERS_AI": "no",
     "STUDIO_ALLOW_OWNER_AI_KEYS": "no", "STUDIO_ENABLE_GEMINI": "no",
     "STUDIO_ENABLE_GROQ": "no",
@@ -40,7 +41,7 @@
     "database_id": "00000000-0000-0000-0000-000000000000",
     "migrations_dir": "migrations"
   }],
-  "triggers": { "crons": ["37 * * * *", "*/5 * * * *", "17 * * * *", "47 * * * *"] },
+  "triggers": { "crons": ["37 * * * *", "*/5 * * * *", "17 * * * *", "47 * * * *", "10 3 * * *"] },
   "r2_buckets": [{
     "binding": "MEDIA",
     "bucket_name": "dtr-marketing-studio-private-media"
