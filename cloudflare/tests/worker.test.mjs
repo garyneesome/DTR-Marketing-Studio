@@ -1191,6 +1191,25 @@ test('fresh legacy opt-out snapshots never activate subscribers and old files ca
  assert.equal(p.count,0);assert.equal((await send('mail_migration_optouts_apply',{archive:empty,review:p.review,confirm:'yes'})).status,200);
  assert.equal(h.sqlite.prepare("SELECT COUNT(*) n FROM mail_suppressions WHERE scope=?").get(scope).n,2);
  assert.equal((await send('mail_migration_release',{confirm:'yes'})).status,200);
+ // Dedicated opt-out-only connection requires a reviewed original source and explicit configuration.
+ const bridge=(action,fields={})=>send('mail_migration_bridge_'+action,{confirm:'yes',version:'0',...fields});
+ assert.equal((await bridge('generate')).status,409);
+ Object.assign(h.env,{STUDIO_ENABLE_LEGACY_OPTOUT_BRIDGE:'yes',STUDIO_PUBLIC_WEBSITE_HOSTS:'cafe.example.test'});
+ const paired=await bridge('generate');assert.equal(paired.status,200,await paired.clone().text());const code=(await paired.json()).data.pair;
+ assert.equal(code.site,source);assert.equal(code.brand,brand);assert.match(code.key,/^[a-f0-9]{64}$/);
+ assert.doesNotMatch(JSON.stringify(h.sqlite.prepare('SELECT bridge_key FROM mail_migration_state WHERE scope=?').get(scope)),new RegExp(code.key));
+ assert.doesNotMatch(await(await send('mail_migration_status')).text(),new RegExp(code.key));
+ assert.equal((await post(b,'mail_migration_bridge_fetch',{nonce:sb.nonce,scope:other,confirm:'yes',version:'1'})).status,409);
+ const late='late-optout@example.test';assert.equal((await send('mail_confirm_contact',{email:late,consent:'yes',source:'Fixture evidence',interest:'Breakfast'})).status,200);
+ h.behavior.optoutKey=code.key;h.behavior.optoutSnapshot={...archive,exportedAt:Math.floor(Date.now()/1000),records:[{email:late,status:'unsubscribed',withdrawn:Math.floor(Date.now()/1000)-1}]};
+ h.behavior.optoutWrongChallenge=true;assert.equal((await bridge('fetch',{version:'1'})).status,409);assert.equal(await migrationOpen(h.env,sa.user,scope),false);
+ h.behavior.optoutWrongChallenge=false;const pulled=await bridge('fetch',{version:'1'});assert.equal(pulled.status,200,await pulled.clone().text());const outcome=(await pulled.json()).data;assert.equal(outcome.count,1);assert.equal(outcome.held,true);assert.doesNotMatch(JSON.stringify(outcome),new RegExp(late));
+ assert.equal(h.sqlite.prepare('SELECT status FROM mail_subscribers WHERE email=?').get(late).status,'unsubscribed');
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM mail_suppressions WHERE scope=?').get(scope).n,3);
+ assert.equal(await migrationOpen(h.env,sa.user,scope),false);
+ assert.ok(h.websiteCalls.every(x=>!x.url.includes(code.key)&&x.method==='GET'&&x.redirect==='error'));
+ assert.equal((await send('mail_migration_release',{confirm:'yes'})).status,200);
+ assert.equal((await bridge('remove',{version:'1'})).status,200);assert.equal((await bridge('fetch',{version:'1'})).status,409);
  h.sqlite.prepare("UPDATE mail_migration_state SET snapshot_at='2000-01-01T00:00:00.000Z' WHERE scope=?").run(scope);
  assert.equal((await send('mail_migration_release',{confirm:'yes'})).status,409);
  assert.equal(h.mailCalls.length,0);h.sqlite.close();

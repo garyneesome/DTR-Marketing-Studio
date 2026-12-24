@@ -97,6 +97,7 @@ function quarantine(db){
    ON CONFLICT(user_id) DO UPDATE SET paused=1,version=version+1,changed_at=excluded.changed_at;
    UPDATE mail_campaigns SET state='paused' WHERE state='queued';
    UPDATE mail_connections SET encrypted_key='',verified=0,signup_enabled=0,version=version+1;
+   UPDATE mail_migration_state SET bridge_key='',bridge_version=bridge_version+1,bridge_checked_at='',hold=1,reviewed_until='';
    UPDATE mail_webhooks SET encrypted_secret='',verified_at='';
    UPDATE mail_forward_webhooks SET encrypted_secret='',verified_at='';
    UPDATE mail_welcome_settings SET enabled=0,version=version+1;
@@ -113,7 +114,7 @@ function quarantine(db){
    DELETE FROM ai_owner_connections;
    DELETE FROM site_report_connections;
   `);
-  if(scalar(db,"SELECT COUNT(*) FROM mail_connections WHERE verified<>0 OR signup_enabled<>0 OR encrypted_key<>''")+scalar(db,'SELECT COUNT(*) FROM provider_credentials')+scalar(db,'SELECT COUNT(*) FROM ai_owner_connections')+scalar(db,'SELECT COUNT(*) FROM site_report_connections')+scalar(db,"SELECT COUNT(*) FROM woo_connections WHERE encrypted<>''")+scalar(db,"SELECT COUNT(*) FROM mail_campaigns WHERE state='queued'"))fail('Quarantine verification failed.');
+  if(scalar(db,"SELECT COUNT(*) FROM mail_connections WHERE verified<>0 OR signup_enabled<>0 OR encrypted_key<>''")+scalar(db,'SELECT COUNT(*) FROM provider_credentials')+scalar(db,'SELECT COUNT(*) FROM ai_owner_connections')+scalar(db,'SELECT COUNT(*) FROM site_report_connections')+scalar(db,"SELECT COUNT(*) FROM mail_migration_state WHERE bridge_key<>''")+scalar(db,"SELECT COUNT(*) FROM woo_connections WHERE encrypted<>''")+scalar(db,"SELECT COUNT(*) FROM mail_campaigns WHERE state='queued'"))fail('Quarantine verification failed.');
   db.exec('COMMIT');
  }catch(e){db.exec('ROLLBACK');throw e;}
 }

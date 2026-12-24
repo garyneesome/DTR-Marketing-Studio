@@ -1,5 +1,7 @@
 import M from '../../assets/model.js';
 import {digest} from './auth.mjs';
+import {websiteHosts} from './website.mjs';
+import {accountPaused} from './account-activity.mjs';
 const enc=new TextEncoder(),now=()=>new Date().toISOString();
 const error=(message,status=400)=>({message,status}),result=data=>({data});
 const header=['Email','First name','Status','Topics','Source','Requested UTC','Confirmed UTC','Withdrawn UTC','Consent wording'];
@@ -111,9 +113,54 @@ async function cloudRecovery(env,uid,scope,data){
 export async function migrationOpen(env,uid,scope){const r=await env.DB.prepare('SELECT hold,reviewed_until FROM mail_migration_state WHERE user_id=? AND scope=?').bind(uid,scope).first();return !r||r.hold===0&&r.reviewed_until>now();}
 const revision=async(env,uid,scope)=> (await env.DB.prepare('SELECT revision FROM mail_audience_revision WHERE user_id=? AND scope=?').bind(uid,scope).first())?.revision||0;
 const csvCell=v=>{let s=String(v??'').replace(/[\r\n\t]/g,' ');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
-export async function mailMigration(env,uid,scope,data){
+// Fetch only from the exact deliberately reconciled original installation.
+const bridgeReady=(env,r)=>{try{const u=new URL(r?.source_site);return env.STUDIO_PILOT!=='yes'&&env.STUDIO_ENABLE_LEGACY_OPTOUT_BRIDGE==='yes'&&/^[a-f0-9]{64}$/i.test(env.STUDIO_CREDENTIAL_KEY||'')&&u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&!u.search&&!u.hash&&u.pathname.endsWith('/')&&websiteHosts(env).includes(u.hostname);}catch{return false;}};
+const bridgeRow=(env,uid,scope)=>env.DB.prepare('SELECT * FROM mail_migration_state WHERE user_id=? AND scope=?').bind(uid,scope).first();
+const hex=a=>Array.from(new Uint8Array(a),b=>b.toString(16).padStart(2,'0')).join(''),unhex=v=>Uint8Array.from(v.match(/../g),x=>parseInt(x,16)),decoder=new TextDecoder();
+const bridgeAAD=(uid,scope,site,v)=>enc.encode(JSON.stringify(['legacy-optouts-v1',uid,scope,site,v]));
+async function bridgeCipher(env){return crypto.subtle.importKey('raw',unhex(env.STUDIO_CREDENTIAL_KEY),'AES-GCM',false,['encrypt','decrypt']);}
+async function sealBridge(env,uid,scope,site,v,key){const iv=crypto.getRandomValues(new Uint8Array(12)),ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:bridgeAAD(uid,scope,site,v)},await bridgeCipher(env),enc.encode(key));return hex(iv)+'.'+hex(ct);}
+async function openBridge(env,uid,scope,r){const [iv,ct]=r.bridge_key.split('.');return decoder.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unhex(iv),additionalData:bridgeAAD(uid,scope,r.source_site,r.bridge_version)},await bridgeCipher(env),unhex(ct)));}
+async function bridgeAction(env,uid,scope,data,fetcher){
+ const r=await bridgeRow(env,uid,scope.key),action=data.get('action');
+ if(!r||data.get('confirm')!=='yes'||data.get('version')!==String(r.bridge_version))return error('Review the original list and current pairing before continuing.',409);
+ if(action==='mail_migration_bridge_remove'){const removed=await env.DB.prepare("UPDATE mail_migration_state SET bridge_key='',bridge_version=bridge_version+1,bridge_checked_at='' WHERE user_id=? AND scope=? AND bridge_version=?").bind(uid,scope.key,r.bridge_version).run();return removed.meta.changes===1?result({removed:true}):error('Pairing changed. Reopen the settings.',409);}
+ if(!bridgeReady(env,r))return error('First reconcile a fresh original WordPress file and ask the administrator to allow that exact HTTPS source.',409);
+ if(action==='mail_migration_bridge_generate'){
+  const key=hex(crypto.getRandomValues(new Uint8Array(32))),v=r.bridge_version+1,sealed=await sealBridge(env,uid,scope.key,r.source_site,v,key);
+  const saved=await env.DB.prepare("UPDATE mail_migration_state SET bridge_key=?,bridge_version=?,bridge_checked_at='' WHERE user_id=? AND scope=? AND bridge_version=? AND source_site=?").bind(sealed,v,uid,scope.key,r.bridge_version,r.source_site).run();
+  return saved.meta.changes===1?result({pair:{format:'dtr-optout-bridge-v1',site:r.source_site,brand:scope.brand,profile:scope.profile.id,key}}):error('The original connection changed.',409);
+ }
+ if(action!=='mail_migration_bridge_fetch'||!r.bridge_key)return error('Generate and save the dedicated opt-out pairing first.',409);
+ const stored=await env.DB.prepare('SELECT revision FROM workspaces WHERE user_id=?').bind(uid).first(),attempts='legacy-optout',day=now().slice(0,10);
+ const hold=await env.DB.prepare("UPDATE mail_migration_state SET hold=1,reviewed_until='' WHERE user_id=? AND scope=? AND digest=? AND bridge_version=? AND bridge_key=?").bind(uid,scope.key,r.digest,r.bridge_version,r.bridge_key).run();
+ if(hold.meta.changes!==1)return error('Connection changed before the check.',409);
+ await env.DB.prepare("UPDATE mail_campaigns SET state='paused' WHERE user_id=? AND scope=? AND state='queued'").bind(uid,scope.key).run();
+ const quota=await env.DB.prepare('INSERT INTO provider_daily_usage(user_id,provider,day,attempts) SELECT ?,?,?,1 WHERE (SELECT COALESCE(SUM(attempts),0) FROM provider_daily_usage WHERE provider=? AND day=?)<30 ON CONFLICT(user_id,provider,day) DO UPDATE SET attempts=attempts+1 WHERE attempts<6').bind(uid,attempts,day,attempts,day).run();
+ if(quota.meta.changes!==1)return error('Daily reconciliation check limit reached. Sending is held; use the private file method.',429);
+ const challenge=hex(crypto.getRandomValues(new Uint8Array(16)));let raw;
+ try{
+  const key=await openBridge(env,uid,scope.key,r),u=new URL('wp-json/dtr-studio/v1/legacy-optouts',r.source_site);u.searchParams.set('challenge',challenge);
+  if(!/^[a-f0-9]{64}$/.test(key))throw Error();
+  const response=await fetcher(u.href,{method:'GET',redirect:'error',credentials:'omit',cache:'no-store',headers:{Accept:'application/json','X-DTR-Optout-Key':key},signal:AbortSignal.timeout(12000)});
+  if(!response.ok||!response.body||!/^application\/json(?:;|$)/i.test(response.headers.get('content-type')||'')||Number(response.headers.get('content-length'))>1500000)throw Error();
+  const reader=response.body.getReader(),chunks=[];let bytes=0;try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>1500000){await reader.cancel();throw Error();}chunks.push(value);}}finally{reader.releaseLock();}
+  raw=await new Blob(chunks).text();if(JSON.parse(raw).challenge!==challenge)throw Error();
+ }catch{return error('The original opt-out connection could not be verified. Check the key or use a fresh private file. Sending remains held; no permission was renewed.',409);}
+ const plan=parseOptouts(raw,scope);
+ if(!plan||plan.site!==r.source_site||plan.at<r.last_snapshot_at)return error('The snapshot was incomplete, stale or belonged to a different source. Sending remains held; no permission was renewed.',409);
+ const audienceRevision=await revision(env,uid,scope.key),review=await digest(enc.encode(JSON.stringify([uid,scope.key,audienceRevision,r.digest,raw])));
+ if(await accountPaused(env,uid))return error('Account paused. Nothing imported.',409);
+ try{
+  const write=await env.DB.prepare("INSERT INTO mail_migration_jobs(user_id,scope,digest,imported_at,rows,audience_revision,snapshot_at,source_site) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM mail_migration_state WHERE user_id=? AND scope=? AND digest=? AND bridge_version=? AND bridge_key=? AND source_site=?) AND EXISTS(SELECT 1 FROM workspaces WHERE user_id=? AND revision=?)").bind(uid,scope.key,review,now(),JSON.stringify(plan.rows),audienceRevision,plan.at,plan.site,uid,scope.key,r.digest,r.bridge_version,r.bridge_key,r.source_site,uid,stored.revision).run();
+  if(write.meta.changes!==1)throw Error();
+  await env.DB.prepare('UPDATE mail_migration_state SET bridge_checked_at=? WHERE user_id=? AND scope=? AND digest=? AND bridge_version=?').bind(plan.at,uid,scope.key,review,r.bridge_version).run();
+ }catch{return error('The audience, connection or workspace changed, or a newsletter is in flight. No snapshot was applied; sending remains held. Retry.',409);}
+ return result({count:plan.rows.length,held:true,exportedAt:plan.at});
+}
+export async function mailMigration(env,uid,scope,data,fetcher=fetch){
  const action=data.get('action');
- if(action==='mail_migration_status'){const r=await env.DB.prepare('SELECT hold,imported_at,reviewed_until,snapshot_required,snapshot_at,source_site FROM mail_migration_state WHERE user_id=? AND scope=?').bind(uid,scope.key).first();return result({exists:!!r,blocked:!await migrationOpen(env,uid,scope.key),importedAt:r?.imported_at||'',reviewedUntil:r?.reviewed_until||'',snapshotRequired:r?.snapshot_required===1,snapshotAt:r?.snapshot_at||'',sourceSite:r?.source_site?.startsWith('cloud:')?r.source_site.split('|')[0].slice(6):r?.source_site||'',cloudSource:!!r?.source_site?.startsWith('cloud:')});}
+ if(action==='mail_migration_status'){const r=await env.DB.prepare('SELECT hold,imported_at,reviewed_until,snapshot_required,snapshot_at,source_site,bridge_key,bridge_version,bridge_checked_at FROM mail_migration_state WHERE user_id=? AND scope=?').bind(uid,scope.key).first();return result({exists:!!r,blocked:!await migrationOpen(env,uid,scope.key),importedAt:r?.imported_at||'',reviewedUntil:r?.reviewed_until||'',snapshotRequired:r?.snapshot_required===1,snapshotAt:r?.snapshot_at||'',sourceSite:r?.source_site?.startsWith('cloud:')?r.source_site.split('|')[0].slice(6):r?.source_site||'',cloudSource:!!r?.source_site?.startsWith('cloud:'),bridgeAvailable:bridgeReady(env,r),bridgeSaved:!!r?.bridge_key,bridgeVersion:r?.bridge_version||0,bridgeCheckedAt:r?.bridge_checked_at||''});}
  if(action==='mail_migration_suppressions'){
   const {results:rows}=await env.DB.prepare("SELECT email,withdrawn_at AS at,'unsubscribe' reason FROM mail_subscribers WHERE user_id=? AND scope=? AND status='unsubscribed' UNION SELECT email,created_at AS at,reason FROM mail_suppressions WHERE user_id=? AND scope=? ORDER BY email LIMIT 10001").bind(uid,scope.key,uid,scope.key).all();
   if(rows.length>10000)return error('Too many suppression records to export in one file.',413);
@@ -121,6 +168,7 @@ export async function mailMigration(env,uid,scope,data){
   const csv=[['Email','Status','Withdrawn UTC','Reason'],...[...map.values()].map(r=>[r.email,'unsubscribed',r.at,r.reason])].map(r=>r.map(csvCell).join(',')).join('\r\n');
   return result({csv,count:map.size});
  }
+ if(action?.startsWith('mail_migration_bridge_'))return bridgeAction(env,uid,scope,data,fetcher);
  if(normalize(data.get('brand'))!==normalize(scope.brand))return error('Type the name of the current business exactly. Do not import a different business’s list.');
  if(action==='mail_migration_cloud_preview'||action==='mail_migration_cloud_apply')return cloudRecovery(env,uid,scope,data);
  if(action==='mail_migration_release'){

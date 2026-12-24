@@ -198,4 +198,33 @@ $vr=DTR_Cloud_Signup::standalone_visit_report($req);check($vr instanceof Fixture
 check(!DTR_Cloud_Signup::standalone_visit_permission(new FixtureRequest(array('_headers'=>array('x-dtr-report-key'=>str_repeat('f',64))))),'wrong key denied');
 $settings=DTR_Cloud_Signup::sanitize(array('link'=>'','visits'=>'1','revoke_report_key'=>'1'));
 check(!DTR_Cloud_Signup::standalone_visit_permission($req),'revocation blocks immediately');
+// Original plugin identity is evaluated against the administrator's saved
+// workspace even on anonymous REST requests; only the dedicated digest is stored.
+function get_current_user_id(){return 17;}
+function user_can($id,$cap){return $id===17&&$cap==='manage_options'&&($GLOBALS['legacy_admin']??false);}
+function get_user_meta($id,$key,$single){return $GLOBALS['legacy_workspace'];}
+class DTR_Marketing_Studio { const META='fixture_workspace'; }
+class DTRMS_Access { static function allowed(){return $GLOBALS['legacy_admin']??false;} }
+class DTRMS_Newsletter {
+ static function identity_status($workspace){return array('identityMatches'=>($workspace['brand']??'')==='Fixture Cafe','emailBrand'=>'Fixture Cafe');}
+ static function table(){return 'fixture_newsletter';}
+}
+$legacy_admin=true;$manage_options=true;$legacy_workspace=array('brand'=>'Fixture Cafe','businessProfile'=>array('id'=>'coffee'));
+$legacy_key=str_repeat('d',64);$legacy_pair=array('format'=>'dtr-optout-bridge-v1','site'=>home_url('/','https'),'brand'=>'Fixture Cafe','profile'=>'coffee','key'=>$legacy_key);
+check(DTR_Cloud_Signup::optout_pair_for_admin(array_merge($legacy_pair,array('brand'=>'Other Cafe')))===null,'wrong legacy identity rejected');
+$settings=DTR_Cloud_Signup::sanitize(array('link'=>'','optout_code'=>json_encode($legacy_pair)));
+check($settings['optout_pair']['key_hash']===hash('sha256',$legacy_key)&&strpos(json_encode($settings),$legacy_key)===false,'only legacy key digest saved');
+$legacy_request=new FixtureRequest(array('challenge'=>str_repeat('a',32),'_headers'=>array('x-dtr-optout-key'=>$legacy_key)));
+check(DTR_Cloud_Signup::optout_permission($legacy_request),'dedicated old list key');
+if(!defined('ARRAY_A'))define('ARRAY_A','ARRAY_A');
+class LegacyFixtureDB { public $last_error=''; public $sql=''; function get_results($sql,$format){$this->sql=$sql;return $GLOBALS['withdrawals'];} }
+$wpdb=new LegacyFixtureDB();
+$legacy_response=DTR_Cloud_Signup::optout_report($legacy_request);
+check($legacy_response instanceof FixtureResponse&&$legacy_response->data['challenge']===str_repeat('a',32)&&count($legacy_response->data['records'])===2,'complete challenge-bound private snapshot');
+check($legacy_response->headers['Cache-Control']==='private, no-store, max-age=0'&&strpos($wpdb->sql,"WHERE status IN ('unsubscribed','blocked') OR withdrawn>0")!==false&&!isset($legacy_response->data['records'][0]['proof']),'no cache, opt-out-only query and fields');
+
+check(!DTR_Cloud_Signup::optout_permission(new FixtureRequest(array('_headers'=>array('x-dtr-optout-key'=>$report_key)))),'report key cannot read legacy addresses');
+$legacy_workspace['brand']='Other Cafe';check(!DTR_Cloud_Signup::optout_permission($legacy_request),'changed original business denied');$legacy_workspace['brand']='Fixture Cafe';
+$legacy_admin=false;check(!DTR_Cloud_Signup::optout_permission($legacy_request),'revoked original admin denied');$legacy_admin=true;
+$settings=DTR_Cloud_Signup::sanitize(array('link'=>'','revoke_optout_pair'=>'1'));check(!DTR_Cloud_Signup::optout_permission($legacy_request),'revocation blocks opt-outs');
 echo "WordPress companion contract fixtures passed.\n";

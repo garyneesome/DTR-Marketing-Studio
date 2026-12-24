@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DTR Studio Newsletter Signup
  * Description: Connect the Cloudflare Marketing Studio newsletter form to a WordPress website and WooCommerce order confirmation, with optional confirmed checkout consent.
- * Version: 0.12.0
+ * Version: 0.13.0
  * Requires PHP: 7.4
  * Requires at least: 6.4
  * Text Domain: dtr-studio-signup
@@ -73,6 +73,7 @@ final class DTR_Cloud_Signup {
             'reports' => !empty($v['reports']),
             'visits' => !empty($v['visits']),
             'report_key_hash' => is_string($v['report_key_hash']??null)&&preg_match('/^[a-f0-9]{64}$/D',$v['report_key_hash'])?$v['report_key_hash']:'',
+            'optout_pair' => is_array($v['optout_pair']??null)?$v['optout_pair']:array(),
             'visit_start' => is_string($v['visit_start'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D',$v['visit_start']) ? $v['visit_start'] : '',
             'pair' => self::valid_pair($v['pair'] ?? null, self::valid_link($v['link'] ?? '')),
             'direct' => !empty($v['direct']),
@@ -94,6 +95,13 @@ final class DTR_Cloud_Signup {
         $report_key=is_string($input['report_key']??null)?trim($input['report_key']):'';
         if (($input['revoke_report_key']??'')==='1') $report_hash='';
         elseif ($report_key!=='') {if(preg_match('/^[a-f0-9]{64}$/D',$report_key)) $report_hash=hash('sha256',$report_key);else add_settings_error(self::OPTION,'report_key_invalid','Reporting key was not valid; previous key retained.');}
+        $optout_pair=$previous['optout_pair'];
+        $legacy_code=is_string($input['optout_code']??null)?trim($input['optout_code']):'';
+        if (($input['revoke_optout_pair']??'')==='1') $optout_pair=array();
+        elseif($legacy_code!==''){
+            $candidate=self::optout_pair_for_admin(json_decode($legacy_code,true));
+            if($candidate)$optout_pair=$candidate;else add_settings_error(self::OPTION,'optout_pair_invalid','Opt-out pairing did not match this exact original mailing list. Previous key retained.');
+        }
         // A new destination is stored disabled until the administrator has
         // opened the saved form and explicitly confirmed the matching business.
         $pair = $previous['link'] === $link ? $previous['pair'] : null;
@@ -114,6 +122,7 @@ final class DTR_Cloud_Signup {
             'reports' => ($input['reports'] ?? '') === '1',
             'visits' => ($input['visits'] ?? '') === '1',
             'report_key_hash' => $report_hash,
+            'optout_pair' => $optout_pair,
             'visit_start' => ($input['visits'] ?? '') === '1' ? ($previous['visits'] && $previous['visit_start'] ? $previous['visit_start'] : current_datetime()->format('Y-m-d')) : '',
             'pair' => $pair, 'direct' => $confirmed && $pair && ($input['direct'] ?? '') === '1',
             'preferences' => $confirmed && ($input['preferences'] ?? '') === '1'
@@ -211,6 +220,12 @@ final class DTR_Cloud_Signup {
         <p>Optional and separate from order attribution. Records only day, campaign tag, channel and aggregate request count; no customer identity, IP address, cookie or browser identifier is stored by this feature. Review your privacy notice and caching configuration before enabling. Cache hits may bypass WordPress; reloads and automated link scanners may be counted. Results are not unique visitors.</p>
         <h3>Website-only reporting (no WooCommerce required)</h3><p>In Cloudflare Studio, open Website response and generate a private reporting key for this exact site. Paste it below and save. The key only authorises aggregate campaign page request counts, not WordPress administration or customer records.</p><p><label>Private website reporting key<br><input type="password" name="<?php echo esc_attr(self::OPTION); ?>[report_key]" maxlength="64" autocomplete="new-password" placeholder="Paste a new key only"></label></p><p><?php echo $v['report_key_hash']?'A reporting key is saved; its value is hidden.':'No website-only reporting key configured.'; ?></p><p><label><input type="checkbox" name="<?php echo esc_attr(self::OPTION); ?>[revoke_report_key]" value="1"> Revoke the previous website reporting key</label></p><p>Keep the key private. Only enable counts above after reviewing your privacy notice and website cache.</p><h2>5. Make it your own</h2>
         <p><label for="dtr-cloud-label">Link wording</label><br><input id="dtr-cloud-label" name="<?php echo esc_attr(self::OPTION); ?>[label]" class="regular-text" maxlength="100" value="<?php echo esc_attr($v['label']); ?>"></p>
+        <?php if(class_exists('DTRMS_Newsletter')&&class_exists('DTR_Marketing_Studio')): ?>
+        <h3>Legacy opt-out connection</h3><p>After migrating the original subscriber list, generate a dedicated private pairing in Cloudflare Studio. It permits reading only historical unsubscribes and blocked addresses from this exact original business. Keep the original plugin and unsubscribe pages working. No subscriber is activated and no email is sent.</p>
+        <p><label>Private opt-out pairing code<br><textarea class="large-text" rows="3" name="<?php echo esc_attr(self::OPTION); ?>[optout_code]" maxlength="1800" autocomplete="off" placeholder="Paste a new opt-out code only"></textarea></label></p>
+        <p><?php echo !empty($v['optout_pair']['key_hash'])?'An opt-out key is saved; its value is hidden.':'No opt-out pairing saved.'; ?></p>
+        <p><label><input type="checkbox" name="<?php echo esc_attr(self::OPTION); ?>[revoke_optout_pair]" value="1"> Revoke legacy opt-out pairing</label></p>
+        <?php endif; ?>
         <?php submit_button('Save newsletter setup'); ?>
         </form>
         <h2>Move an existing WordPress newsletter draft</h2>
@@ -220,7 +235,7 @@ final class DTR_Cloud_Signup {
         <p><a class="button" href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=dtr_cloud_export_history'),'dtr-cloud-export-history')); ?>">Download completed campaign history</a></p>
         <p>Historical aggregate mailer counts only, not inbox delivery or recipient details. Active queues are excluded.</p>
         <p><a class="button" href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=dtr_cloud_export_optouts'),'dtr-cloud-export-optouts')); ?>">Download latest opt-out snapshot</a></p>
-        <p>After initial subscriber migration, use this private file to reconcile late withdrawals without transferring the entire subscriber list. Historical withdrawals remain blocked even if someone later signs up again in WordPress. Old WordPress unsubscribe links must remain available. Import within 30 minutes; no live synchronisation or sending is enabled.</p>
+        <p>After initial subscriber migration, use this private file to reconcile late withdrawals without transferring the entire subscriber list. Historical withdrawals remain blocked even if someone later signs up again in WordPress. Old WordPress unsubscribe links must remain available. Import within 30 minutes, or use the separately paired opt-out connection. No sending or automatic background sync is enabled.</p>
         <?php else : ?><p>No original Marketing Studio newsletter plugin detected.</p><?php endif; ?>
         <p>Customers choose their own interests and confirm by email on the Studio signup page. A purchase does not subscribe anybody. Test the footer and an order on staging before enabling on a live store.</p></div>
         <?php
@@ -298,6 +313,32 @@ final class DTR_Cloud_Signup {
         }
         return array('format'=>'dtr-wordpress-optouts-v1','brand'=>$brand,'profile'=>$profile,'source'=>$site,'exportedAt'=>$at,'records'=>$records);
     }
+    // The dedicated key is unrelated to reporting and checkout credentials.
+    // Confirm the original list while an authorised administrator is signed in.
+    public static function optout_pair_for_admin($code){
+        if(!current_user_can('manage_options')||!is_ssl()||!is_array($code)||($code['format']??'')!=='dtr-optout-bridge-v1'||($code['site']??'')!==home_url('/','https')||!class_exists('DTRMS_Newsletter')||!class_exists('DTR_Marketing_Studio')||!class_exists('DTRMS_Access')||!DTRMS_Access::allowed())return null;
+        $uid=get_current_user_id();$workspace=get_user_meta($uid,DTR_Marketing_Studio::META,true);$workspace=is_array($workspace)?$workspace:array();
+        $identity=DTRMS_Newsletter::identity_status($workspace);$brand=$identity['emailBrand']??'';$profile=$workspace['businessProfile']['id']??'dtr';$key=$code['key']??'';
+        if(empty($identity['identityMatches'])||!is_string($brand)||$brand===''||($code['brand']??'')!==$brand||($code['profile']??'')!==$profile||!is_string($key)||!preg_match('/^[a-f0-9]{64}$/D',$key))return null;
+        return array('owner'=>(int)$uid,'site'=>$code['site'],'brand'=>$brand,'profile'=>$profile,'key_hash'=>hash('sha256',$key));
+    }
+    public static function optout_permission($request){
+        $pair=self::settings()['optout_pair'];$key=$request->get_header('x-dtr-optout-key');
+        if(!is_ssl()||!class_exists('DTRMS_Newsletter')||!class_exists('DTR_Marketing_Studio')||empty($pair['owner'])||!user_can((int)$pair['owner'],'manage_options')||($pair['site']??'')!==home_url('/','https')||!is_string($key)||!preg_match('/^[a-f0-9]{64}$/D',$key)||!is_string($pair['key_hash']??null)||!hash_equals($pair['key_hash'],hash('sha256',$key)))return false;
+        $workspace=get_user_meta((int)$pair['owner'],DTR_Marketing_Studio::META,true);$workspace=is_array($workspace)?$workspace:array();$identity=DTRMS_Newsletter::identity_status($workspace);
+        return !empty($identity['identityMatches'])&&($identity['emailBrand']??'')===($pair['brand']??null)&&($workspace['businessProfile']['id']??'dtr')===($pair['profile']??null);
+    }
+    public static function optout_report($request){
+        if(!self::optout_permission($request))return new WP_Error('studio_optouts_denied','Opt-out connection is unavailable.',array('status'=>403));
+        $challenge=$request->get_param('challenge');
+        if(!is_string($challenge)||!preg_match('/^[a-f0-9]{32}$/D',$challenge))return new WP_Error('studio_optouts_challenge','Invalid check.',array('status'=>400));
+        $pair=self::settings()['optout_pair'];global $wpdb;$table=DTRMS_Newsletter::table();$at=time();
+        $rows=$wpdb->get_results("SELECT email,status,withdrawn FROM $table WHERE status IN ('unsubscribed','blocked') OR withdrawn>0 ORDER BY id LIMIT 5001",ARRAY_A);
+        if($wpdb->last_error||!is_array($rows)||!self::optout_permission($request))return new WP_Error('studio_optouts_unavailable','Complete snapshot unavailable.',array('status'=>503));
+        $archive=self::optout_archive($rows,$pair['brand'],$pair['profile'],$pair['site'],$at);
+        if(!$archive)return new WP_Error('studio_optouts_incomplete','Complete snapshot unavailable.',array('status'=>409));
+        $archive['challenge']=$challenge;$response=rest_ensure_response($archive);$response->header('Cache-Control','private, no-store, max-age=0');$response->header('Vary','X-DTR-Optout-Key');return $response;
+    }
     public static function export_optouts(){
         if(!current_user_can('manage_options')||!class_exists('DTRMS_Newsletter')||!class_exists('DTR_Marketing_Studio')||!class_exists('DTRMS_Access')||!DTRMS_Access::allowed()||!is_ssl())wp_die('Newsletter opt-out export is unavailable.','',array('response'=>403));
         check_admin_referer('dtr-cloud-export-optouts');
@@ -367,6 +408,7 @@ final class DTR_Cloud_Signup {
         $order->update_meta_data('_dtr_cloud_newsletter_attempt',!is_wp_error($response)&&(int)wp_remote_retrieve_response_code($response)===202?'submitted':'not_confirmed');$order->save();
     }
     public static function report_route() {
+        register_rest_route('dtr-studio/v1', '/legacy-optouts', array('methods'=>'GET','permission_callback'=>array(__CLASS__,'optout_permission'),'callback'=>array(__CLASS__,'optout_report')));
         register_rest_route('dtr-studio/v1', '/visits', array('methods'=>'GET','permission_callback'=>array(__CLASS__,'standalone_visit_permission'),'callback'=>array(__CLASS__,'standalone_visit_report')));
         register_rest_route('wc/v3', '/dtr-studio-visits', array('methods'=>'GET','permission_callback'=>array(__CLASS__,'visit_permission'),'callback'=>array(__CLASS__,'visit_report')));
         register_rest_route('wc/v3', '/dtr-studio-attribution', array(

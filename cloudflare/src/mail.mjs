@@ -93,7 +93,7 @@ export async function mailAction(env,uid,data,websiteFetch=fetch){
   if(!scope)return error('Complete your business setup before opening Email marketing.',409);
   if(data.get('scope')!==scope.key)return error('Your business workspace has changed. Reload Email marketing before saving.',409);
   const action=data.get('action');
-  if(typeof action==='string'&&action.startsWith('mail_migration_'))return await mailMigration(env,uid,scope,data);
+  if(typeof action==='string'&&action.startsWith('mail_migration_'))return await mailMigration(env,uid,scope,data,websiteFetch);
   if(typeof action==='string'&&action.startsWith('mail_history_'))return await mailHistory(env,uid,scope,data);
   if(typeof action==='string'&&action.startsWith('mail_transfer_'))return await mailTransfer(env,uid,scope,data);
   if(action==='mail_dex_sources')return await dexSources(env,uid,state,data);
