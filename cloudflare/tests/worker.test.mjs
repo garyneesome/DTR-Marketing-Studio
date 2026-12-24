@@ -1828,6 +1828,37 @@ test('website-only reports use a dedicated encrypted key, exact host, scoped cam
  assert.equal(v.report.requests,8);assert.equal(v.report.previousRequests,3);assert.match(v.links.facebook,/utm_source=facebook/);assert.doesNotMatch(JSON.stringify(v),/never-return/);
  assert.ok(h.websiteCalls.every(x=>!x.url.includes(key)&&x.method==='GET'));assert.equal(h.wooCalls.length,0);
  h.behavior.siteReportWrongTag=true;assert.equal((await(await send('site_report_campaign',{version:'1',campaign:'cake',kind:'social'})).json()).data.report,null);h.behavior.siteReportWrongTag=false;
+ // Website-only newsletter links freeze on reviewed approval, with no Woo key.
+ Object.assign(h.env,{STUDIO_ENABLE_EMAIL_DELIVERY:'yes',STUDIO_ENABLE_NEWSLETTERS:'yes',STUDIO_MAIL_PUBLIC_ORIGIN:origin,STUDIO_TURNSTILE_SITE_KEY:'fixture-site',STUDIO_TURNSTILE_SECRET:'fixture-secret'});
+ assert.equal((await send('mail_delivery_config',{sender:'mail@fixture.example.test',key:'re_fixture_key_123456',confirm:'yes'})).status,200);
+ const d=(await(await send('mail_save_draft',{subject:'Website newsletter',body:'Read the menu.\nhttps://cafe.example.test/menu/\nhttps://other.example.test/',link:'https://cafe.example.test/book/',cta:'Book now'})).json()).data.draft;
+ for(const op of ['mail_test_send','mail_test_received'])assert.equal((await send(op,{id:d.id,revision:'1',confirm:'yes'})).status,200);
+ assert.equal((await send('mail_signup_toggle',{mode:'on',confirm:'yes'})).status,200);
+ assert.equal((await send('mail_confirm_contact',{email:'reader@example.test',source:'Fixture consent',consent:'yes'})).status,200);
+ const review=(await(await send('mail_queue_review',{id:d.id})).json()).data;assert.equal(review.tracking.kind,'site');assert.equal(review.tracking.count,2);
+ const fields={id:d.id,count:String(review.count),audienceRevision:String(review.audienceRevision),draftRevision:String(review.draftRevision),configVersion:String(review.configVersion),contactAddress:'Fixture cafe address',confirm:'yes',trackShop:'yes',shopVersion:'1',shopRevision:'1',reportKind:'site'};
+ assert.equal((await send('mail_queue_approve',{...fields,reportKind:'woo'})).status,409);
+ const approved=await send('mail_queue_approve',fields);assert.equal(approved.status,200,await approved.clone().text());const id=(await approved.json()).data.id;
+ const frozen=JSON.parse(h.sqlite.prepare('SELECT body FROM mail_campaigns WHERE id=?').get(id).body);assert.equal(frozen.emailAttribution.kind,'site');assert.match(frozen.link,/utm_medium=email/);assert.match(frozen.body,/menu\/\?utm_source=dtrms/);assert.match(frozen.body,/https:\/\/other.example.test\//);assert.doesNotMatch(JSON.stringify(frozen),/reader@example.test/);
+ await h.worker.scheduled({cron:'*/5 * * * *'},h.env);assert.match(h.mailCalls.at(-1).payload.text,/utm_medium=email/);
+ const queued=(await(await send('mail_queue_list')).json()).data;assert.equal(queued.campaigns[0].trackingKind,'site');assert.equal(queued.campaigns[0].accepted,1);
+ const beforeAuto=h.websiteCalls.length;
+ await h.worker.scheduled({cron:'47 * * * *'},h.env);assert.equal(h.websiteCalls.length,beforeAuto);
+ assert.equal((await send('site_report_auto',{version:'1',mode:'on',confirm:'no'})).status,409);
+ assert.equal((await send('site_report_auto',{version:'1',mode:'on',confirm:'yes'})).status,200);
+ h.sqlite.prepare("DELETE FROM provider_daily_usage WHERE provider='site-report'").run();
+ const beforeCron=h.websiteCalls.length;
+ await Promise.all([h.worker.scheduled({cron:'47 * * * *'},h.env),h.worker.scheduled({cron:'47 * * * *'},h.env)]);
+ assert.equal(h.websiteCalls.length,beforeCron+2);
+ const weekly=(await(await send('dtrms_cloud_site_weekly')).json()).data;
+ assert.equal(weekly.enabled,true);assert.equal(weekly.rows.length,2);assert.equal(weekly.rows.find(x=>x.kind==='email').id,id);assert.equal(weekly.rows.find(x=>x.kind==='email').visits.requests,8);assert.match(weekly.advice,/requests increased/);
+ assert.equal(h.websiteCalls.length,beforeCron+2);assert.doesNotMatch(JSON.stringify(weekly),/reader@example.test|never-return/);
+ h.behavior.siteReportKey='invalid';h.sqlite.prepare("UPDATE site_report_connections SET next_at=0").run();await h.worker.scheduled({cron:'47 * * * *'},h.env);
+ const failed=(await(await send('dtrms_cloud_site_weekly')).json()).data;assert.equal(failed.state,'failed');assert.equal(failed.rows.length,2);
+ h.behavior.siteReportKey=key;
+ assert.equal((await send('site_report_auto',{version:'1',mode:'off',confirm:'yes'})).status,200);
+ assert.equal((await(await send('dtrms_cloud_site_weekly')).json()).data.enabled,false);
+
  assert.equal((await send('site_report_remove',{version:'1',confirm:'yes'})).status,200);assert.equal((await(await send('site_report_status')).json()).data.connected,false);
  h.sqlite.close();
 });

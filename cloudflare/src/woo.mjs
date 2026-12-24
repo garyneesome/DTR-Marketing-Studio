@@ -180,7 +180,7 @@ function campaignAdvice(rows){
  if(verified.some(x=>x.report.paidOrders>0))return 'Some tagged orders were recorded. Review the offer, stock and destination before deciding what to repeat.';
  return 'No matching paid orders were recorded for the checked campaigns. Verify that tagged links were actually used; untracked orders are not counted.';
 }
-function visitAdvice(rows){
+export function visitAdvice(rows){
  const verified=rows.filter(x=>x.visits&&x.visits.requests!==null&&x.visits.previousRequests!==null);
  if(!verified.length)return 'Website request comparison is not available yet. Check the companion setting and wait for two complete collection periods.';
  const rising=verified.filter(x=>x.visits.requests>x.visits.previousRequests).sort((a,b)=>(b.visits.requests-b.visits.previousRequests)-(a.visits.requests-a.visits.previousRequests));
@@ -198,7 +198,7 @@ function trackingDestination(link,home){
 export function trackingCampaigns(c){return M.businessCampaignGroups(c.state).active.filter(x=>typeof x.id==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(x.id)).slice().reverse().slice(0,100).map(x=>({id:x.id,name:str(x.name,120),destination:trackingDestination(x.link,c.home)}));}
 // Tag only explicitly reviewed existing, untagged public shop links. Never
 // add recipient identifiers or modify unsubscribe/preferences or other sites.
-function newsletterLinks(body,home,tag=''){
+export function newsletterLinks(body,home,tag=''){
  let count=0;
  const link=value=>{const eligible=trackingDestination(value,home);if(!eligible)return value;count++;if(!tag)return value;const u=new URL(eligible);u.searchParams.set('utm_source','dtrms');u.searchParams.set('utm_medium','email');u.searchParams.set('utm_campaign',tag);return u.href;};
  const lines=value=>typeof value==='string'?value.split('\n').map(v=>/^https:\/\/[^\s<>]+$/.test(v.trim())?link(v.trim()):v).join('\n'):value;

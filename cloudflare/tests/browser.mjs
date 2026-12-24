@@ -935,6 +935,11 @@ try{
   app.behavior.siteReportKey=await siteKey.inputValue();assert.match(app.behavior.siteReportKey,/^[a-f0-9]{64}$/);
   bp.once('dialog',d=>d.accept());await bp.getByRole('button',{name:'Check website connection',exact:true}).click();
   await bp.getByRole('heading',{name:'Website verified',exact:true}).waitFor();
+  bp.once('dialog',d=>d.accept());await bp.getByRole('button',{name:'Enable automatic website reports',exact:true}).click();
+  await bp.getByRole('button',{name:'Pause automatic website reports',exact:true}).waitFor();
+  bp.once('dialog',d=>d.accept());await bp.getByRole('button',{name:'Pause automatic website reports',exact:true}).click();
+  await bp.getByRole('button',{name:'Enable automatic website reports',exact:true}).waitFor();
+
   assert.doesNotMatch(await bp.locator('body').innerText(),new RegExp(app.behavior.siteReportKey));
   assert.equal(await bp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 

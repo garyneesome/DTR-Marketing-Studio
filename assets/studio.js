@@ -5232,18 +5232,20 @@ async function weeklyResultsHub(refresh=false){
  show('Weekly results',intro+socialCard+'<p role="status">Checking available reporting sources…</p>'+manualCard,footer,{lesson:false,simpleGuide:true,weeklyHubLoading:true});
  const ref=modal;
  const revision=state.revision||0;
- const [shopResult,mailResult,privateWoo]=await Promise.allSettled([
+ const [shopResult,mailResult,privateWoo,privateSite]=await Promise.allSettled([
   campaigns.length?request('dtrms_shop_weekly_campaign_tracking',{campaigns:JSON.stringify(campaigns.map(x=>x.id))}):Promise.resolve(null),
-  mail?request('dtrms_mail_weekly_report',{}):Promise.resolve(null),cloud?request('dtrms_cloud_woo_weekly',{revision:String(revision),refresh:refresh?'yes':''}):Promise.resolve(null)
+  mail?request('dtrms_mail_weekly_report',{}):Promise.resolve(null),cloud?request('dtrms_cloud_woo_weekly',{revision:String(revision),refresh:refresh?'yes':''}):Promise.resolve(null),cloud?request('dtrms_cloud_site_weekly',{revision:String(revision)}):Promise.resolve(null)
  ]);
  if(modal!==ref||sessionMismatch||cloud&&revision!==(state.revision||0)||business!==(state.brand||'Your business')||profile!==JSON.stringify(state.businessProfile||null))return;
  const shop=shopResult.status==='fulfilled'&&JSON.stringify(campaigns.map(x=>x.id))===JSON.stringify(weeklyShopRows().map(x=>x.id))?M.weeklyShopSummary(shopResult.value,campaigns):null;
  const email=mailResult.status==='fulfilled'?M.weeklyMailSummary(mailResult.value):null;
  const woo=privateWoo.status==='fulfilled'?privateWoo.value:null;
  const shopCard=cloud?cloudWooWeeklyCard(woo,card):campaigns.length?card('Campaign shop orders',shop?.period?'<p class="ms-muted">'+e(date(shop.period.from)+' – '+date(shop.period.to))+' · recorded campaign tags only.</p>'+shop.rows.map(r=>'<div class="ms-campaign-row"><span>'+e(r.name)+'</span><strong>'+e(r.report?String(r.report.paidOrders)+' orders':'Unavailable')+'</strong></div>').join(''):'<p>Tagged campaign order counts could not be verified.</p>',weeklyShopButton()+shopReportButton()):shopReportAvailable()?card('WooCommerce shop','<p>Whole-shop order counts are available. Add a local campaign link to compare tracked campaign orders.</p>',shopReportButton()):'';
+ const website=privateSite.status==='fulfilled'?privateSite.value:null;
+ const websiteCard=cloud&&!woo?.visitsEnabled&&(website?.connected||!woo?.connected)?card('Website response (no shop needed)',website?.enabled?'<p class="ms-muted">'+e(website.checkedAt?'Last collected '+new Date(website.checkedAt).toLocaleString():'Waiting for the first automatic check')+(website.state==='failed'?' · Latest collection failed; earlier figures may be stale.':'')+'</p>'+((website.rows||[]).map(r=>'<div class="ms-campaign-row"><div><strong>'+e(r.name)+'</strong><small>'+e(r.visits?(r.visits.requests===null?'Unknown':r.visits.requests+' requests')+' · previous '+(r.visits.previousRequests===null?'Unknown':r.visits.previousRequests):'Counts unavailable')+'</small></div></div>').join('')||'<p>No eligible website counts yet.</p>')+'<div class="ms-context-guide"><strong>Dex recommends</strong><p>'+e(website.advice)+'</p></div><p class="ms-muted">Page requests, not unique people or paid orders.</p>':'<p>Connect the business website and enable automatic reporting to see its recorded campaign response here.</p>','<a class="ms-btn quiet" href="/website-stats">Website response settings</a>'):'';
  const emailCard=mail?card('Email marketing',email?'<div class="ms-metrics-grid"><div><strong>'+email.active+'</strong><small>Active now</small></div><div><strong>'+email.joined+'</strong><small>Confirmed</small></div><div><strong>'+email.withdrawn+'</strong><small>Unsubscribed</small></div></div><p class="ms-muted">'+e(date(email.from)+' – '+date(email.to))+' · latest subscriber dates. Mailer acceptance is not inbox receipt.</p>':'<p>Email results could not be verified for this business.</p>',weeklyMailButton()):'';
  const guidance=!shopCard&&!emailCard?'<p class="ms-muted">No connected local order or email report is available for this workspace. Use actual business records instead.</p>':'';
- show('Weekly results',intro+socialCard+shopCard+emailCard+manualCard+guidance,btn('Refresh results','weekly-results-hub','quiet')+footer,{lesson:false,simpleGuide:true,wooWeekTop:woo?.top||[]});
+ show('Weekly results',intro+socialCard+shopCard+websiteCard+emailCard+manualCard+guidance,btn('Refresh results','weekly-results-hub','quiet')+footer,{lesson:false,simpleGuide:true,wooWeekTop:woo?.top||[]});
 }
 function weeklyMailButton(){return cfg.mailReports===true&&!sessionMismatch?btn('Check email results','mail-weekly-report','primary'):'';}
 async function weeklyMailOpen(){

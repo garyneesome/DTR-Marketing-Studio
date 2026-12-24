@@ -1,4 +1,4 @@
-import {siteReportAction,siteReportShell} from './site-reports.mjs';
+import {siteReportAction,siteReportShell,runSiteReports,siteWeekly} from './site-reports.mjs';
 import {runRetention,RETENTION_CRON} from './retention.mjs';
 import {retirementFor,retirementBlockedIdentity,retirementAllows,retirementAction} from './account-retirement.mjs';
 import M from '../../assets/model.js';
@@ -29,7 +29,7 @@ import {websiteAction,websiteHosts,websiteHome,websiteImage,websiteBrandAction} 
 import {wooAction,wooConfig,wooShell,wooWeekly,runWooReports} from './woo.mjs';
 import {pilotSafe,pilotHost} from './pilot.mjs';
 import {pilotReadiness,pilotReadinessPage} from './pilot-readiness.mjs';
-export const VERSION='cloud-0.61.0';
+export const VERSION='cloud-0.62.0';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(success,data,status=200)=>new Response(JSON.stringify({success,data}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const ok=data=>json(true,data);
@@ -136,6 +136,7 @@ async function api(req,env,uid,identity,bufferFetch,mailFetch,websiteFetch,wooFe
  case 'cloud_discovery_preference':{const r=await discoveryPreference(env,uid,data);return r.status?fail(r.message,r.status):ok({providers:await providers(env,uid)});}
  case 'dtrms_stock_video_import':{const r=await discoveryAction(env,uid,data,discoveryFetch);return r.status?fail(r.message,r.status):new Response(r.data.clip,{headers:{...headers,'Content-Type':'video/mp4','Content-Length':String(r.data.clip.length)}});}
  case 'dtrms_stock_search':case 'dtrms_research':case 'dtrms_stock_photo_search':case 'dtrms_stock_photo_import':{const r=await discoveryAction(env,uid,data,discoveryFetch);return r.status?fail(r.message,r.status):ok(r.data);}
+ case 'dtrms_cloud_site_weekly':{const r=await siteWeekly(env,uid,data.get('revision'));return r.status?fail(r.message,r.status):ok(r.data);}
  case 'dtrms_cloud_woo_weekly':{const r=await wooWeekly(env,uid,data,wooFetch,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  case 'dtrms_cloud_website_brand':{const r=await websiteBrandAction(env,uid,data,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
  case 'dtrms_cloud_website_collection':case 'dtrms_cloud_product_check':case 'dtrms_business_website_ideas':case 'dtrms_business_destination_check':{const r=await websiteAction(env,uid,data,websiteFetch);return r.status?fail(r.message,r.status):ok(r.data);}
@@ -208,7 +209,7 @@ async function shell(state,identity,uid,origin,cspNonce,env){
 // Injection is available to tests via module import only; deployed fetch always
 // uses real Access verification, never an environment flag or test header.
 export function createWorker({verify=authenticate,bufferFetch=fetch,mailFetch=fetch,websiteFetch=fetch,wooFetch=fetch,aiFetch=fetch,discoveryFetch=fetch}={}){
- return {async scheduled(event,env){if(env.STUDIO_PILOT==='yes')return;if(event?.cron===RETENTION_CRON){await runRetention(env);return;}if(!event?.cron||event.cron==='37 * * * *')await collectScheduledMetrics(env,bufferFetch);if(!event?.cron||event.cron==='*/5 * * * *'){await runMailQueue(env,mailFetch);await runWelcome(env,mailFetch);}if(!event?.cron||event.cron==='17 * * * *'){await runDexWeekly(env);await runDexMonthly(env);}if(!event?.cron||event.cron==='47 * * * *')await runWooReports(env,wooFetch,websiteFetch);},async fetch(req,env){
+ return {async scheduled(event,env){if(env.STUDIO_PILOT==='yes')return;if(event?.cron===RETENTION_CRON){await runRetention(env);return;}if(!event?.cron||event.cron==='37 * * * *')await collectScheduledMetrics(env,bufferFetch);if(!event?.cron||event.cron==='*/5 * * * *'){await runMailQueue(env,mailFetch);await runWelcome(env,mailFetch);}if(!event?.cron||event.cron==='17 * * * *'){await runDexWeekly(env);await runDexMonthly(env);}if(!event?.cron||event.cron==='47 * * * *'){await runWooReports(env,wooFetch,websiteFetch);await runSiteReports(env,websiteFetch);}},async fetch(req,env){
   const url=new URL(req.url);
   if(env.STUDIO_PILOT==='yes'){
    if(!pilotSafe(env)||!pilotHost(env.STUDIO_PILOT_HOST)||url.hostname!==env.STUDIO_PILOT_HOST||url.protocol!=='https:')return fail('Pilot configuration is not ready.',503);
