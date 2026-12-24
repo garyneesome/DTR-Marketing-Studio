@@ -1,4 +1,4 @@
-# First private Cloudflare test (0.58.0)
+# First private Cloudflare test (0.66.0)
 
 Keep the existing WordPress edition running. This is a separate Workers + Static Assets pilot, not a production migration. Start with two approved testers, fictional businesses and images only. No subscriber lists, real campaigns, provider credentials, publication or newsletter sending.
 
@@ -80,6 +80,8 @@ full integration configuration. CI runs just the dry-run, not these remote
 operations.
 
 ## 3. Acceptance test (no sends)
+
+Use the [release acceptance gates](RELEASE-GATES.md) to record each real-world check separately from CI.
 
 First open `/pilot-check` on the private pilot hostname while signed in. The read-only checks cover Access identity, the expected D1 schema and guards, a missing-object R2 read and the built assets. If any check fails, stop; the screen reports what to inspect. The interactive checklist does not save data, write to R2, or contact providers. The actual dashboard, second tester, device, storage write and CPU checks still need to be performed. The account page links to this test screen.
 

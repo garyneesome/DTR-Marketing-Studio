@@ -1,5 +1,5 @@
 # WordPress → Cloudflare feature parity review
-23 December 2026
+24 December 2026
 
 Reference: WordPress business setup branch `feature/business-setup-wizard`,
 version 0.275.174, commit `a2abc61ff00f84e61a851bdfe9a4af2b00cb95e9`.
@@ -36,7 +36,9 @@ companion installation still need real-world validation.
 | Administration | WordPress roles, plugins, FluentSMTP and one-click plugin update | Access-managed private identities, account/data screen and pause guard | Platform-specific replacement; owner retirement request and guarded administrator SQL purge implemented; real retirement/recovery and production load tests remain |
 | Deployment | Running WordPress plugin | Dedicated private pilot, local configuration wizard and readiness screen | Not yet live or production validated |
 
-## Remaining development priorities
+## Remaining real-world validation priorities
+
+The 0.66.0 full fixture build passed. The next practical step is Gate A in [RELEASE-GATES.md](RELEASE-GATES.md), not production deployment.
 1. Validate the optional aggregate website request counts on an actual WordPress shop and its caching setup.
 2. Rehearse guided Elementor footer placement on a staging website and optional homepage popup.
 3. Rehearse all personal free-plan provider connections with actual test accounts.
