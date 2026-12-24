@@ -978,5 +978,23 @@ try{
  assert.equal(app.sqlite.prepare('SELECT COUNT(*) n FROM ai_owner_connections').get().n,0);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.deepEqual(errors,[]);
+ // Actual bundled popup assets, running only in an isolated synthetic page.
+ const popupContext=await browser.newContext({viewport:{width:390,height:844}});
+ try{
+  const {readFile}=await import('node:fs/promises'),base=new URL('../wordpress-companion/dtr-studio-signup/',import.meta.url),js=await readFile(new URL('newsletter-popup.js',base),'utf8'),css=await readFile(new URL('newsletter-popup.css',base),'utf8');
+  const hp=await popupContext.newPage();
+  const html='<html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/popup.css"><body><input aria-label="Example field"><dialog id="dtr-cloud-newsletter-popup" aria-labelledby="dtr-cloud-popup-title"><div class="dtr-cloud-popup-inner"><form method="dialog" class="dtr-cloud-popup-close"><button autofocus>Not now</button></form><h2 id="dtr-cloud-popup-title">Keep in touch</h2><p>Choose your news.</p><a class="dtr-cloud-popup-action" href="https://newsletter.example.test/subscribe/fixture">Join our newsletter</a></div></dialog><script src="/popup.js"></script></body></html>';
+  await hp.route('https://popup.example.test/**',route=>route.fulfill({contentType:route.request().url().endsWith('.js')?'application/javascript':route.request().url().endsWith('.css')?'text/css':'text/html',body:route.request().url().endsWith('.js')?js:route.request().url().endsWith('.css')?css:html}));
+  await hp.clock.install();
+  await hp.goto('https://popup.example.test/');await hp.bringToFront();
+  await hp.getByLabel('Example field').focus();await hp.clock.fastForward(13000);
+  assert.equal(await hp.locator('dialog[open]').count(),0);
+  await hp.goto('https://popup.example.test/?next=1');await hp.clock.fastForward(13000);
+  await hp.getByRole('dialog',{name:'Keep in touch'}).waitFor();
+  assert.equal(await hp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await hp.getByRole('button',{name:'Not now'}).click();assert.equal(await hp.locator('dialog[open]').count(),0);
+  await hp.reload();await hp.clock.fastForward(13000);assert.equal(await hp.locator('dialog[open]').count(),0);
+  assert.equal(await hp.evaluate(()=>document.cookie),'');
+ }finally{await popupContext.close();}
  console.log('Cloudflare mobile setup, encrypted Buffer discovery, real API saves, R2 artwork, Dex drafts, simulated image and Story scheduling, receipt persistence, reload and owner isolation passed.');
 }catch(error){console.error(error);throw error;}finally{await browser.close();await app.close();}

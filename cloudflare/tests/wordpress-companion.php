@@ -14,7 +14,12 @@ function esc_html($v) { return htmlspecialchars($v,ENT_QUOTES); }
 function is_admin() { return false; }
 function is_feed() { return false; }
 function is_404() { return false; }
-function is_preview() { return false; }
+function is_preview() { return $GLOBALS['preview']??false; }
+function is_customize_preview(){return false;}
+function is_front_page(){return $GLOBALS['front_page']??false;}
+function plugins_url($path,$file){return 'https://fixture.example.test/plugin/'.$path;}
+function wp_enqueue_style(...$args){$GLOBALS['enqueued'][]=$args;}
+function wp_enqueue_script(...$args){$GLOBALS['enqueued'][]=$args;}
 function is_search() { return false; }
 function is_checkout() { return $GLOBALS['checkout']; }
 function is_order_received_page() { return $GLOBALS['received']; }
@@ -169,4 +174,18 @@ $elementor_active=false;$settings=DTR_Cloud_Signup::sanitize(array_merge($input,
 check(!$settings['elementor_footer'],'unavailable Elementor cannot enable placement');
 $manage_options=false;
 check(DTR_Cloud_Signup::footer_candidates()===array(),'no template inventory without admin permission');
+$logged_in=false;$front_page=true;$checkout=false;$received=false;$enqueued=array();
+$settings=DTR_Cloud_Signup::sanitize($input);
+check(!DTR_Cloud_Signup::popup_eligible(),'popup disabled by default');
+$settings=DTR_Cloud_Signup::sanitize(array_merge($input,array('popup'=>'1')));
+check($settings['popup']&&DTR_Cloud_Signup::popup_eligible(),'explicit confirmed homepage popup');
+DTR_Cloud_Signup::popup_assets();check(count($enqueued)===2&&strpos($enqueued[0][1],'newsletter-popup.css')!==false&&strpos($enqueued[1][1],'newsletter-popup.js')!==false,'local popup assets only');
+$popup=render('popup');check(strpos($popup,'<dialog')!==false&&strpos($popup,'Not now')!==false&&strpos($popup,$link)!==false&&strpos($popup,'<script')===false,'accessible local dialogue with verified signup link');
+check(render('popup')==='','duplicate popup suppressed');
+$checkout=true;check(!DTR_Cloud_Signup::popup_eligible(),'no checkout popup');$checkout=false;
+$logged_in=true;check(!DTR_Cloud_Signup::popup_eligible(),'no logged-in popup');$logged_in=false;
+$front_page=false;check(!DTR_Cloud_Signup::popup_eligible(),'homepage only');$front_page=true;
+$preview=true;check(!DTR_Cloud_Signup::popup_eligible(),'no preview popup');$preview=false;
+$settings=DTR_Cloud_Signup::sanitize(array_merge($input,array('link'=>'https://other.example.test/subscribe/'.str_repeat('b',64),'popup'=>'1')));
+check(!$settings['popup'],'new signup destination resets popup');
 echo "WordPress companion contract fixtures passed.\n";

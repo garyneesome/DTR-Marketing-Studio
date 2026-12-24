@@ -1,0 +1,11 @@
+#dtr-cloud-newsletter-popup:not([open]){display:none}
+#dtr-cloud-newsletter-popup{box-sizing:border-box;width:min(92vw,29rem);max-height:min(88vh,32rem);padding:0;margin:auto;color:var(--wp--preset--color--contrast,#17251d);background:var(--wp--preset--color--base,#fff);border:1px solid #b9c9bf;border-radius:1rem;overflow:auto;box-shadow:0 16px 60px #0003}
+#dtr-cloud-newsletter-popup::backdrop{background:#101b16a6}
+#dtr-cloud-newsletter-popup .dtr-cloud-popup-inner{padding:clamp(1rem,4vw,1.8rem);text-align:left}
+#dtr-cloud-newsletter-popup h2{margin:.25rem 0 .65rem;color:inherit;font-size:clamp(1.4rem,5vw,1.9rem);line-height:1.2}
+#dtr-cloud-newsletter-popup p{margin:.5rem 0 1rem;color:inherit}
+#dtr-cloud-newsletter-popup .dtr-cloud-popup-close{display:flex;justify-content:flex-end;margin:0;padding:0}
+#dtr-cloud-newsletter-popup button,#dtr-cloud-newsletter-popup a{min-height:44px;box-sizing:border-box;font:inherit;display:inline-flex;align-items:center;justify-content:center;text-align:center;overflow-wrap:anywhere}
+#dtr-cloud-newsletter-popup .dtr-cloud-popup-close button{background:transparent;color:inherit;border:1px solid currentColor;border-radius:.5rem;padding:.4rem .85rem;cursor:pointer}
+#dtr-cloud-newsletter-popup .dtr-cloud-popup-action{display:flex;width:100%;padding:.75rem 1rem;border:1px solid #166342;border-radius:.65rem;background:#166342;color:#fff;text-decoration:none;font-weight:650}
+#dtr-cloud-newsletter-popup :focus-visible{outline:3px solid #d69e24;outline-offset:3px}

@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.58.0
+# DTR Marketing Studio — Cloudflare preview 0.59.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -410,3 +410,7 @@ node cloudflare/backup-rehearsal.mjs rehearse source.sqlite private-mirror NEW-l
 The plan lists exact required R2 keys and expected local mirror filenames. Download each object to that relative filename. For example `studio/17/<hash>` maps to `studio/17/<hash>.bin`; assembled `studio-av/17/<hash>` maps to `studio-av/17/<hash>/object.bin`. Completed upload part rows remain cleanup evidence, not separate required objects. Reconcile leftover unmapped objects separately and keep the mirror dedicated to the plan; no symbolic links or extra files are accepted. Check all R2 inventory pages. The utility refuses incomplete uploads, pending deletions, in-flight jobs, unpaused source accounts, missing records, broken schema or inconsistent hashes. It prints metadata/counts, never actual subscriber content or provider secrets.
 
 Rehearse creates a new private local folder (never overwrites), verifies source and copied SHA-256, removes provider credentials from the **copy**, pauses all accounts and queue activity, and preserves consent, unsubscribe tokens, content, and historical receipts. It produces a local verification report with counts and fingerprints. If interrupted, INCOMPLETE.txt remains; never deploy an incomplete copy. This is a deliberately disconnected copy, not a production-restoration command. An original protected database snapshot, separately protected credential master material and Access settings are still needed for full disaster recovery; reconfigure and review every service before enabling it. Reconcile all opt-outs and external activity that happened after the snapshot. No provider or actual Cloudflare account was contacted in the fictional CI rehearsal.
+
+
+### Optional homepage invitation (companion 0.11.0)
+After saving and confirming the business signup address, enable the homepage invitation in WordPress → Settings → Studio newsletter if wanted. On the secure homepage for logged-out visitors it opens after 12 seconds, at most once per tab; skips checkout, account, cart, preview, deep links, form focus, hidden tabs and other open dialogs. Native dialog gives keyboard dismissal and a visible Not now button. There is no automatic signup, cookie or provider request. The visitor follows the verified signup link to choose interests and confirm by email. Review tab storage/privacy and caching as part of real website testing. The popup is off by default and resets when the signup destination changes.
