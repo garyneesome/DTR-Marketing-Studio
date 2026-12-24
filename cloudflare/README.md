@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.63.0
+# DTR Marketing Studio — Cloudflare preview 0.64.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -426,3 +426,6 @@ For a WordPress business without WooCommerce, the administrator enables `STUDIO_
 
 ### Automatic non-shop website reporting and newsletters
 After verifying the website-only key, choose Enable automatic website reports on the Website response screen. The existing hourly shop reporting cron also considers at most one due website-only connection, with a daily lease and up to three social campaigns and two sent newsletters per report. Dex weekly results display the current business’s cached counts and cautious suggestions; no fresh provider call is made just by opening the review. Changing the site/key, account pause or disabling collection prevents new reads and clears cached data. When a website-only connection is verified and no WooCommerce tracking connection is available, the newsletter audience review offers optional website link tagging. The exact connection and draft revision are checked again when approving. Frozen tagged links exclude unrelated destinations, account/checkout and pre-tagged URLs. The queued email list links website-only newsletters directly to their website report. Counts are not inbox clicks, unique visitors, bookings or attributed sales. No actual post or email was sent during fixture tests.
+
+### Social campaign tracking directly in the editor
+For the current saved business, verify the website-only companion key or private WooCommerce connection, then open an unapproved Facebook, Instagram or TikTok draft containing the saved public campaign link. Under **Measure visits from this post**, select **Track website response from this post**. Facebook updates the exact link in the caption (with undo); Instagram/TikTok prepare the appropriate link for a supported link field or profile, without changing the caption or account. No website API read is consumed merely preparing links, and no posting/approval occurs. Existing arbitrary query links, other businesses, changed destinations and protected posts are refused. The website-only reports use the same tag for automatic Dex reports. For existing verified WooCommerce setups the tag also works with shop attribution where configured.

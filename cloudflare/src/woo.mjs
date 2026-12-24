@@ -3,6 +3,7 @@ import {digest} from './auth.mjs';
 import {mailScope} from './mail.mjs';
 import {websiteHome,checkPublicProduct} from './website.mjs';
 import {credentialReady} from './buffer.mjs';
+import {accountPaused} from './account-activity.mjs';
 const enc=new TextEncoder(),dec=new TextDecoder(),now=()=>new Date().toISOString();
 const error=(message,status=400)=>({message,status}),result=data=>({data});
 const b64=a=>btoa(String.fromCharCode(...a)),unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -194,6 +195,14 @@ function trackingDestination(link,home){
   if(u.protocol!=='https:'||u.origin!==base.origin||u.username||u.password||u.search||u.hash||!u.pathname.startsWith(base.pathname)||!/^\/(?:[a-zA-Z0-9_-]+\/?)*$/.test(u.pathname)||/(?:^|\/)(?:wp-admin|wp-json|wp-login|checkout|cart|my-account|unsubscribe|subscribe|confirm|preferences)(?:\/|$)/i.test(u.pathname))return '';
   return u.href;
  }catch{return '';}
+}
+// Local capability check only; link preparation never consumes a shop read.
+export async function wooTrackingReady(env,uid,c){
+ if(!c.scope||await accountPaused(env,uid))return false;
+ const row=await conn(env,uid,c.scope.key);
+ if(!row?.verified_at||!status(env,c,row).connected)return false;
+ try{if(!/^ck_[a-f0-9]{40}:cs_[a-f0-9]{40}$/i.test(await open(env,row)))return false;}catch{return false;}
+ return await stillCurrent(env,uid,c,row);
 }
 export function trackingCampaigns(c){return M.businessCampaignGroups(c.state).active.filter(x=>typeof x.id==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(x.id)).slice().reverse().slice(0,100).map(x=>({id:x.id,name:str(x.name,120),destination:trackingDestination(x.link,c.home)}));}
 // Tag only explicitly reviewed existing, untagged public shop links. Never

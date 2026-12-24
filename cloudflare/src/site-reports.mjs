@@ -1,7 +1,7 @@
 import M from '../../assets/model.js';
 import {mailScope} from './mail.mjs';
 import {websiteHome} from './website.mjs';
-import {trackingTag,trackingCampaigns,trackingEmails,visitShape,newsletterLinks,visitAdvice} from './woo.mjs';
+import {trackingTag,trackingCampaigns,trackingEmails,visitShape,newsletterLinks,visitAdvice,wooTrackingReady} from './woo.mjs';
 import {digest} from './auth.mjs';
 import {accountPaused} from './account-activity.mjs';
 const enc=new TextEncoder(),dec=new TextDecoder(),now=()=>new Date().toISOString();
@@ -26,6 +26,26 @@ async function read(env,uid,home,key,tag,source,days,fetcher){
  }catch{return null;}
 }
 const platforms=['facebook','instagram','tiktok'];
+// Shared Studio editor, not the reporting screen. Derive tags locally from
+// the saved active business and campaign. No website lookup, analytics read,
+// publishing action, approval, or saved draft mutation is performed.
+export async function cloudCampaignTracking(env,uid,data){
+ const c=await context(env,uid),scope=c.scope?.key,source=data.get('source'),id=data.get('campaign');
+ if(!scope||!c.stored||data.get('revision')!==String(c.stored.revision)||!platforms.includes(source)||await accountPaused(env,uid))return error('Save and reopen the current campaign before preparing a tracking link.',409);
+ const choices=trackingCampaigns(c).filter(x=>x.id===id&&x.destination);
+ if(choices.length!==1||choices[0].destination!==data.get('destination'))return error('Choose the exact saved public campaign website link first.',409);
+ const row=await conn(env,uid,scope),wooReady=await wooTrackingReady(env,uid,c);
+ let siteReady=false;if(available(env,c.home)&&row?.home===c.home&&row.verified_at&&row.encrypted){try{siteReady=/^[a-f0-9]{64}$/.test(await open(env,row));}catch{}}
+ if(!siteReady&&!wooReady)return error('Connect and verify your website in Website response or Shop intelligence first.',409);
+ const tag=await trackingTag(uid,scope,id),links={};
+ for(const p of platforms){const u=new URL(choices[0].destination);u.searchParams.set('utm_source',p);u.searchParams.set('utm_medium','social');u.searchParams.set('utm_campaign',tag);links[p]=u.href;}
+ const fresh=await context(env,uid);
+ if(fresh.scope?.key!==scope||fresh.home!==c.home||fresh.stored?.revision!==c.stored.revision||await accountPaused(env,uid))return error('Website or campaign changed. Reopen the draft.',409);
+ const latest=siteReady?await conn(env,uid,scope):null,currentSite=siteReady&&latest?.verified_at&&latest.version===row.version&&latest.encrypted===row.encrypted&&await still(env,uid,c,row);
+ const currentWoo=wooReady&&await wooTrackingReady(env,uid,c);
+ if(!currentSite&&!currentWoo)return error('Reporting connection changed. Reconnect first.',409);
+ return result({campaign:id,source,links,kind:currentSite?'site':'woo'});
+}
 export async function siteReportAction(env,uid,data,fetcher=fetch){
  const c=await context(env,uid),scope=c.scope?.key,action=data.get('action');
  if(!scope||scope!==data.get('scope'))return error('Business changed. Reopen Website response.',409);

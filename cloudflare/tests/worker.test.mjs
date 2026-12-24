@@ -774,6 +774,12 @@ test('private WooCommerce keys are encrypted and scoped; catalogue, variations a
  const tracking=extra=>get('woo_tracking_report',{campaign:'cake',source:'all',days:'7',...extra});
  const report=(await(await tracking({})).json()).data;assert.equal(report.report.paidOrders,3);assert.equal(report.report.previousPaidOrders,1);assert.doesNotMatch(JSON.stringify(report),/customer_email|must-not-return/);
  const tag=new URL(report.links.facebook).searchParams.get('utm_campaign');assert.match(tag,/^dtrms-[a-f0-9]{32}$/);assert.equal(new URL(report.links.instagram).searchParams.get('utm_source'),'instagram');
+ const beforeLinks=h.wooCalls.length,editorFields={campaign:'cake',source:'facebook',destination:state.campaigns[0].link,revision:'1'};
+ const editor=await send('dtrms_cloud_campaign_tracking',editorFields);assert.equal(editor.status,200,await editor.clone().text());const editorResult=(await editor.json()).data;assert.equal(editorResult.kind,'woo');assert.deepEqual(editorResult.links,report.links);assert.ok(M.shopCampaignTrackingInfo(editorResult,state.campaigns[0],state.sourceWebsite,7,'facebook'));assert.equal(h.wooCalls.length,beforeLinks);
+ assert.equal((await send('dtrms_cloud_campaign_tracking',{...editorFields,destination:'https://cafe.example.test/checkout/'})).status,409);
+ assert.equal((await send('dtrms_cloud_campaign_tracking',{...editorFields,revision:'0'})).status,409);
+ assert.equal((await post(b,'dtrms_cloud_campaign_tracking',{...editorFields,nonce:sb.nonce})).status,409);
+
  assert.equal((await tracking({campaign:'unsafe'})).status,409);assert.equal((await tracking({campaign:'missing'})).status,409);
  const instagram=(await(await tracking({source:'instagram',days:'30'})).json()).data;assert.equal(instagram.report.paidOrders,1);assert.equal(new URL(instagram.links.tiktok).searchParams.get('utm_campaign'),tag);
  h.behavior.wooTrackingWrongTag=true;assert.equal((await(await tracking({})).json()).data.report,null);h.behavior.wooTrackingWrongTag=false;
@@ -1841,6 +1847,17 @@ test('website-only reports use a dedicated encrypted key, exact host, scoped cam
  assert.equal((await(await post(b,'site_report_status',{scope:other,nonce:sb.nonce})).json()).data.connected,false);
  const report=await send('site_report_campaign',{version:'1',campaign:'cake',kind:'social',source:'facebook',days:'7'});assert.equal(report.status,200,await report.clone().text());const v=(await report.json()).data;
  assert.equal(v.report.requests,8);assert.equal(v.report.previousRequests,3);assert.match(v.links.facebook,/utm_source=facebook/);assert.doesNotMatch(JSON.stringify(v),/never-return/);
+ const beforeEditor=h.websiteCalls.length,beforeState=h.sqlite.prepare('SELECT body FROM workspaces WHERE user_id=?').get(sa.user).body;
+ const editorFields={campaign:'cake',source:'facebook',destination:state.campaigns[0].link};
+ const editor=await send('dtrms_cloud_campaign_tracking',editorFields);assert.equal(editor.status,200,await editor.clone().text());const tagged=(await editor.json()).data;
+ assert.equal(tagged.kind,'site');assert.deepEqual(tagged.links,v.links);assert.ok(M.shopCampaignTrackingInfo(tagged,state.campaigns[0],state.sourceWebsite,7,'facebook'));
+ const applied=M.facebookCampaignLink(state.campaigns[0].link,new URL(tagged.links.facebook).searchParams.get('utm_campaign'),'Try our cake.');assert.equal(applied.link,v.links.facebook);assert.match(applied.text,/Try our cake/);
+ assert.equal((await send('dtrms_cloud_campaign_tracking',{...editorFields,destination:'https://other.example.test/'})).status,409);
+ assert.equal((await send('dtrms_cloud_campaign_tracking',{...editorFields,source:'email'})).status,409);
+ assert.equal((await send('dtrms_cloud_campaign_tracking',{...editorFields,revision:'0'})).status,409);
+ assert.equal((await post(b,'dtrms_cloud_campaign_tracking',{...editorFields,revision:'1',nonce:sb.nonce})).status,409);
+ assert.equal(h.websiteCalls.length,beforeEditor);assert.equal(h.sqlite.prepare('SELECT body FROM workspaces WHERE user_id=?').get(sa.user).body,beforeState);
+
  assert.ok(h.websiteCalls.every(x=>!x.url.includes(key)&&x.method==='GET'));assert.equal(h.wooCalls.length,0);
  h.behavior.siteReportWrongTag=true;assert.equal((await(await send('site_report_campaign',{version:'1',campaign:'cake',kind:'social'})).json()).data.report,null);h.behavior.siteReportWrongTag=false;
  // Website-only newsletter links freeze on reviewed approval, with no Woo key.

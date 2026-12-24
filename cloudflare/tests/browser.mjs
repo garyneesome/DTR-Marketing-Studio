@@ -412,6 +412,39 @@ try{
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.ok(app.wooCalls.every(c=>c.authorized&&c.method==='GET'&&!/\/orders|\/customers|consumer_key|consumer_secret/.test(c.url)));
 
+ // Direct editor tracking uses the same verified campaign tag, not a report
+ // API call or a publication. Seed a temporary editable draft and undo.
+ await page.goto(app.origin);
+ await page.getByRole('navigation',{name:'Mobile navigation'}).waitFor();
+ const trackingDraft=await page.evaluate(async campaignId=>{
+  const s=window.DTRMS.state,c=s.campaigns.find(c=>c.id===campaignId);
+  c.drafts.push({id:'tracking-editor-fixture',kind:'Facebook post',text:'Explore our garden plants.',approved:false,post:{postLink:c.link,postPhase:'Launch day / available now'}});
+  const r=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action:'dtrms_save',nonce:window.DTRMS.nonce,state:JSON.stringify(s)})});return r.status;
+ },stockCampaign.id);assert.equal(trackingDraft,200);
+ await page.reload();await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('button',{name:'Content',exact:true}).click();
+ await page.locator('#ms-studio-campaign').selectOption(stockCampaign.id);
+ await page.locator('[data-phone-thumb="tracking-editor-fixture"]').click();
+ await page.getByRole('button',{name:'Review this draft',exact:true}).click();
+ const trackEditor=page.locator('#ms-draft-form'),trackDetails=trackEditor.locator('[data-facebook-tags]'),trackLink=trackEditor.locator('[name=postLink]'),trackCaption=trackEditor.locator('[name=text]');
+ await trackDetails.locator('summary').click();
+ const originalTrackingLink=await trackLink.inputValue(),originalTrackingCaption=await trackCaption.inputValue(),beforeTrackingReads=app.wooCalls.length,beforeTrackingPosts=app.bufferPosts.size;
+ await trackDetails.getByRole('button',{name:'Track website response from this post',exact:true}).click();
+ await trackDetails.getByText('Campaign tracking added to your draft. Review before saving; no post has been sent.',{exact:true}).waitFor();
+ assert.match(await trackLink.inputValue(),/utm_campaign=dtrms-[a-f0-9]{32}/);
+ assert.ok((await trackCaption.inputValue()).includes(await trackLink.inputValue()));
+ assert.equal(app.wooCalls.length,beforeTrackingReads);assert.equal(app.bufferPosts.size,beforeTrackingPosts);
+ await trackDetails.getByRole('button',{name:'Undo tags',exact:true}).click();
+ assert.equal(await trackLink.inputValue(),originalTrackingLink);assert.equal(await trackCaption.inputValue(),originalTrackingCaption);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ const acceptReload=d=>d.accept();page.on('dialog',acceptReload);try{await page.reload();}finally{page.off('dialog',acceptReload);}
+ await page.getByRole('navigation',{name:'Mobile navigation'}).waitFor();
+ const removedTrackingDraft=await page.evaluate(async campaignId=>{
+  const s=window.DTRMS.state,c=s.campaigns.find(c=>c.id===campaignId);
+  c.drafts=c.drafts.filter(d=>d.id!=='tracking-editor-fixture');
+  const r=await fetch('/api/studio',{method:'POST',body:new URLSearchParams({action:'dtrms_save',nonce:window.DTRMS.nonce,state:JSON.stringify(s)})});return r.status;
+ },stockCampaign.id);assert.equal(removedTrackingDraft,200);
+
+
 
  // Use the existing verified fictional sender and connected shop. Tag only
  // after the preview/test, and show the aggregate report on a narrow screen.

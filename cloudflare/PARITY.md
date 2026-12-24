@@ -3,7 +3,7 @@
 
 Reference: WordPress business setup branch `feature/business-setup-wizard`,
 version 0.275.174, commit `a2abc61ff00f84e61a851bdfe9a4af2b00cb95e9`.
-Cloudflare reference: `feature/cloudflare-studio`, 0.63.0
+Cloudflare reference: `feature/cloudflare-studio`, 0.64.0
 (current development branch).
 
 **Conclusion: substantial functional parity, not a complete one-to-one port.**
@@ -13,7 +13,7 @@ not been deployed. Automated browser/Worker tests use test fixtures. Live
 delivery, physical phones, runtime limits, real provider accounts and WordPress
 companion installation still need real-world validation.
 
-| Area | WordPress 0.275.174 | Cloudflare 0.63.0 | Assessment |
+| Area | WordPress 0.275.174 | Cloudflare 0.64.0 | Assessment |
 |---|---|---|---|
 | Business wizard | 11 presets, separate Mike/DTR and independent studio, custom questions | Shared business model, tailored dropdowns/defaults, branding and guided screens | Core implemented |
 | Mobile/PWA | Large themed tiles, icon, splash, colours, cache, guided publishing | Shared interface, private business icons/splash, offline protection, temporary memory caching | Core implemented; physical phone tests outstanding |
@@ -25,7 +25,7 @@ companion installation still need real-world validation.
 | Public discovery | Tavily, Pexels video search, stock browser links | Tavily, Pexels photos and short-video search/reviewed import, stock browser links/uploads | Core implemented; real provider/codec rehearsal pending |
 | Website import | Local WP, public products/pages/posts/custom content and images | Bounded public WP/Store API collections, thumbnails, image import and product checks | Core implemented; not direct local WP API access |
 | WooCommerce | Local product options including hidden products, stock checks and sales/reports | Private read-only shop connection incl. published hidden products/variations, public sellability checks, aggregate sales/top sellers | Partial: hidden/private catalogue display is private; public automation cannot promote unverified hidden products |
-| Social attribution | Campaign tracking links, Woo attributed orders; weekly comparison | Social tagged URLs, authenticated companion aggregate counts and background reports | Core implemented; real attribution installation needs test; website-only reporting and background Dex reports also support non-Woo WordPress sites |
+| Social attribution | Campaign tracking links, Woo attributed orders; weekly comparison | One-tap social editor tagged URLs, authenticated companion aggregate counts and background reports | Core implemented; real attribution installation needs test; website-only reporting and background Dex reports also support non-Woo WordPress sites |
 | Email editor | Guided drafts, social reuse/art, product emails, roundups, interests | Guided editor, product cards, monthly and personalised newsletters, images above/below, private drafts | Core implemented |
 | Email sending | WordPress wp_mail/FluentSMTP, hourly/day limits, tests and queue | Resend + Forward Email option, scoped encryption, private tests, consent queue, suppression, bounded daily and configurable UTC-hour attempt limits | Partial: native WP mail replaced by provider API; Forward Email real domain/webhook approval outstanding |
 | Email signup | Native forms, classic/block checkout opt-in, footer/popup, account preferences | Public double opt-in by interest; companion classic/block checkout opt-in, thank-you invitation, footer and Elementor shortcode | Partial: My Account/shortcode preference recovery implemented; guided Elementor footer inspection, manual editor links and optional automatic post-footer placement implemented; optional secure-homepage once-per-tab popup implemented; actual checkout tests pending |
