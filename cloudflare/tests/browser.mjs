@@ -479,6 +479,10 @@ try{
  page.once('dialog',d=>d.accept());
  await page.getByRole('button',{name:'Enable campaign reports',exact:true}).click();
  await page.getByRole('button',{name:'Pause campaign reports',exact:true}).waitFor();
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Enable website reports',exact:true}).click();
+ await page.getByRole('button',{name:'Pause website reports',exact:true}).waitFor();
+ app.sqlite.prepare("DELETE FROM provider_daily_usage WHERE provider='private-woo'").run(); // fixture simulates the next collection day
  await app.worker.scheduled({cron:'47 * * * *'},app.env);
  assert.equal(app.sqlite.prepare('SELECT last_result FROM woo_report_preferences').get().last_result,'complete');
  assert.ok(JSON.parse(app.sqlite.prepare('SELECT report_json FROM woo_report_preferences').get().report_json).campaignOrders.some(r=>r.report?.paidOrders===3));
@@ -500,6 +504,8 @@ try{
  await page.locator('[data-action="weekly-results-hub"]').click();
  await page.getByRole('heading',{name:'WooCommerce shop performance',exact:true}).waitFor();
  await page.getByText(/Saved shop report · checked/).waitFor();
+ await page.getByRole('heading',{name:'Website response',exact:true}).waitFor();
+ await page.getByText(/13 requests; previous 4/).first().waitFor();
  assert.equal(app.wooCalls.length,shopReadsBeforeReview);
  const featured=page.locator('.ms-weekly-source .ms-campaign-row').filter({hasText:'Fixture product page 6'});
  await featured.getByRole('button',{name:'Plan a promotion'}).waitFor();

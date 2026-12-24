@@ -1,4 +1,4 @@
-# DTR Marketing Studio — Cloudflare preview 0.59.0
+# DTR Marketing Studio — Cloudflare preview 0.60.0
 
 Separate standalone edition, based on WordPress 0.275.174. Shared Studio UI,
 business presets and local marketing intelligence are reused rather than
@@ -414,3 +414,7 @@ Rehearse creates a new private local folder (never overwrites), verifies source 
 
 ### Optional homepage invitation (companion 0.11.0)
 After saving and confirming the business signup address, enable the homepage invitation in WordPress → Settings → Studio newsletter if wanted. On the secure homepage for logged-out visitors it opens after 12 seconds, at most once per tab; skips checkout, account, cart, preview, deep links, form focus, hidden tabs and other open dialogs. Native dialog gives keyboard dismissal and a visible Not now button. There is no automatic signup, cookie or provider request. The visitor follows the verified signup link to choose interests and confirm by email. Review tab storage/privacy and caching as part of real website testing. The popup is off by default and resets when the signup destination changes.
+
+
+### Automatic website response in Dex
+In Shop intelligence, enable automatic shop reports and then separately choose Enable website reports, after enabling the companion's tagged public page request option. A daily collection reads the latest seven complete shop-local dates and the preceding seven for up to three social campaigns and two tagged sent newsletters. This is independent of the optional paid-order report. Dex displays the verified request counts, unknown periods and a cautious recommendation in the weekly results view; cached figures remain scoped to the selected business and exact shop connection. Pausing either reporting preference, changing credentials, account pause or retirement clears/disables the relevant cached work. The reports use the existing bounded read-only WooCommerce allowance. No user identity, IP address or tracking-cookie data is retrieved. Page requests are not unique visitors, provider clicks or purchases; scanners, reloads and caching can affect them.

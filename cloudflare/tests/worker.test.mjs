@@ -860,6 +860,23 @@ test('automatic shop reports are explicit, leased, cached, failure-safe and stop
  r=(await(await weekly()).json()).data;assert.equal(r.campaignOrders.length,3);assert.ok(r.campaignOrders.every(x=>x.report===null));assert.match(r.campaignAdvice,/unknown/);assert.equal(pref().last_result,'partial');
  h.behavior.wooTrackingUnavailable=false;
  assert.equal((await tracking('off')).status,200);assert.equal(pref().tracking_enabled,0);assert.equal(pref().report_json,'');
+ // Website requests are independently opted in; existing order opt-in
+ // never enables them and they still work when order reports are off.
+ assert.equal(h.wooCalls.filter(c=>c.path==='dtr-studio-visits').length,0);
+ const visitToggle=(mode,extra={})=>send('woo_auto_visits',{scope,mode,version:'1',confirm:'yes',...extra});
+ assert.equal((await visitToggle('on',{confirm:'no'})).status,409);
+ assert.equal((await visitToggle('on')).status,200);assert.equal(pref().visits_enabled,1);assert.equal(pref().tracking_enabled,0);
+ h.sqlite.prepare("DELETE FROM provider_daily_usage WHERE provider='private-woo'").run();
+ const beforeVisits=h.wooCalls.filter(c=>c.path==='dtr-studio-visits').length,ordersBeforeVisits=h.wooCalls.filter(c=>c.path==='dtr-studio-attribution').length;
+ await Promise.all([cron(),cron()]);
+ assert.equal(h.wooCalls.filter(c=>c.path==='dtr-studio-visits').length,beforeVisits+3);assert.equal(h.wooCalls.filter(c=>c.path==='dtr-studio-attribution').length,ordersBeforeVisits);
+ const visitsCached=(await(await weekly()).json()).data;
+ assert.equal(visitsCached.cached,true);assert.equal(visitsCached.visitsEnabled,true);assert.equal(visitsCached.campaignOrders,null);assert.equal(visitsCached.campaignVisits.length,3);
+ assert.ok(visitsCached.campaignVisits.every(x=>x.visits.requests===13&&x.visits.previousRequests===4));assert.match(visitsCached.visitAdvice,/requests increased/);assert.doesNotMatch(JSON.stringify(visitsCached),/customer_email|must-not-return/);
+ h.behavior.wooVisitsNew=true;h.sqlite.prepare('UPDATE woo_report_preferences SET next_at=0').run();await cron();
+ const missingVisits=(await(await weekly()).json()).data;assert.ok(missingVisits.campaignVisits.every(x=>x.visits.requests===null));assert.match(missingVisits.visitAdvice,/not available yet/);assert.equal(pref().last_result,'partial');h.behavior.wooVisitsNew=false;
+ assert.equal((await visitToggle('off')).status,200);assert.equal(pref().visits_enabled,0);assert.equal(pref().report_json,'');
+
  assert.equal((await opt('off')).status,200);assert.equal(pref().report_json,'');calls=h.wooCalls.length;await cron();assert.equal(h.wooCalls.length,calls);
  assert.equal((await opt('on')).status,200);
  // A replacement credential invalidates the report opt-in until separately enabled.
@@ -1411,9 +1428,11 @@ test('email shop attribution is opt-in, frozen, same-shop, aggregate-only and av
  // Existing daily shop report opt-in also explicitly gates campaign attribution.
  assert.equal((await send('woo_auto',{mode:'on',version:'1',confirm:'yes'})).status,200);
  assert.equal((await send('woo_auto_tracking',{mode:'on',version:'1',confirm:'yes'})).status,200);
+ assert.equal((await send('woo_auto_visits',{mode:'on',version:'1',confirm:'yes'})).status,200);
  const weekly=(await(await send('dtrms_cloud_woo_weekly',{revision:'1',refresh:'yes'})).json()).data;
+ assert.equal(weekly.campaignVisits.find(x=>x.kind==='email').visits.requests,13);
  assert.equal(weekly.campaignOrders.find(x=>x.kind==='email').report.paidOrders,1);
- const cached=(await(await send('dtrms_cloud_woo_weekly',{revision:'1'})).json()).data;assert.equal(cached.campaignOrders.find(x=>x.kind==='email').id,id);
+ const cached=(await(await send('dtrms_cloud_woo_weekly',{revision:'1'})).json()).data;assert.equal(cached.campaignOrders.find(x=>x.kind==='email').id,id);assert.equal(cached.campaignVisits.find(x=>x.kind==='email').id,id);
  h.sqlite.close();
 });
 

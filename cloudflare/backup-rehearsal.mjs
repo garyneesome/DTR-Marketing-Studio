@@ -102,7 +102,7 @@ function quarantine(db){
    UPDATE mail_welcome_settings SET enabled=0,version=version+1;
    UPDATE mail_checkout_settings SET enabled=0;
    UPDATE woo_connections SET encrypted='',verified_at='',version=version+1;
-   UPDATE woo_report_preferences SET enabled=0,tracking_enabled=0,generation=generation+1;
+   UPDATE woo_report_preferences SET enabled=0,tracking_enabled=0,visits_enabled=0,generation=generation+1;
    UPDATE buffer_metrics_settings SET enabled=0;
    UPDATE dex_weekly SET enabled=0,version=version+1;
    UPDATE dex_monthly SET enabled=0,version=version+1;

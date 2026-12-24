@@ -58,13 +58,13 @@ const autoPref=(env,uid,scope)=>env.DB.prepare('SELECT * FROM woo_report_prefere
 const opted=(pref,row)=>!!(pref?.enabled&&row?.encrypted&&pref.connection_version===row.version);
 function autoInfo(env,c,row,pref){
  const connected=status(env,c,row).connected,enabled=opted(pref,row);
- return {autoAvailable:connected&&autoReady(env),autoSaved:enabled,autoEnabled:enabled&&connected&&autoReady(env),trackingSaved:enabled&&pref.tracking_enabled===1,trackingEnabled:enabled&&connected&&autoReady(env)&&pref.tracking_enabled===1,lastAttemptAt:enabled?pref.last_attempt_at:'',lastSuccessAt:enabled?pref.last_success_at:'',lastResult:enabled?pref.last_result:'',nextAt:enabled?pref.next_at:0};
+ return {autoAvailable:connected&&autoReady(env),autoSaved:enabled,autoEnabled:enabled&&connected&&autoReady(env),trackingSaved:enabled&&pref.tracking_enabled===1,trackingEnabled:enabled&&connected&&autoReady(env)&&pref.tracking_enabled===1,visitsSaved:enabled&&pref.visits_enabled===1,visitsEnabled:enabled&&connected&&autoReady(env)&&pref.visits_enabled===1,lastAttemptAt:enabled?pref.last_attempt_at:'',lastSuccessAt:enabled?pref.last_success_at:'',lastResult:enabled?pref.last_result:'',nextAt:enabled?pref.next_at:0};
 }
 async function writeSnapshot(env,uid,c,row,pref,report,attempt){
  if(!autoReady(env)||!opted(pref,row))return false;
- const good=!!(report?.current||report?.previous),checked=report?.checkedAt||now();
+ const good=!!(report?.current||report?.previous||report?.campaignVisits?.some(x=>x.visits&&x.visits.requests!==null)),checked=report?.checkedAt||now();
  const cache=good?JSON.stringify(report):null;
- const state=good?(report.current&&report.previous&&report.topAvailable&&(!report.campaignOrders||report.campaignOrders.every(x=>x.report))?'complete':'partial'):'failed';
+ const state=good?(report.current&&report.previous&&report.topAvailable&&(!report.campaignOrders||report.campaignOrders.every(x=>x.report))&&(!report.campaignVisits||report.campaignVisits.every(x=>x.visits&&x.visits.requests!==null&&x.visits.previousRequests!==null))?'complete':'partial'):'failed';
  const r=await env.DB.prepare("UPDATE woo_report_preferences SET next_at=MAX(next_at,?),last_attempt_at=?,last_result=?,report_json=COALESCE(?,report_json),last_success_at=CASE WHEN ? IS NULL THEN last_success_at ELSE ? END WHERE user_id=? AND scope=? AND enabled=1 AND generation=? AND connection_version=? AND last_attempt_at<=? AND EXISTS(SELECT 1 FROM woo_connections WHERE user_id=? AND scope=? AND version=? AND encrypted<>'' AND home=?) AND EXISTS(SELECT 1 FROM workspaces WHERE user_id=? AND revision=?)").bind(Date.now()+86400000,attempt,state,cache,cache,checked,uid,c.scope.key,pref.generation,row.version,attempt,uid,c.scope.key,row.version,c.home,uid,c.stored.revision).run();
  return r.meta.changes===1;
 }
@@ -90,6 +90,8 @@ export async function wooWeekly(env,uid,data,fetcher,websiteFetch,options={}){
   const currentTracking=[...trackingCampaigns(c),...await trackingEmails(env,uid,c)];
   snapshot.campaignOrders=automatic.trackingEnabled?(snapshot.campaignOrders||[]).filter(x=>currentTracking.some(y=>x.id===y.id&&x.destination===y.destination&&x.kind===y.kind)).map(x=>({...x,name:currentTracking.find(y=>y.id===x.id&&x.kind===y.kind).name})):null;
   snapshot.campaignAdvice=automatic.trackingEnabled?campaignAdvice(snapshot.campaignOrders):'';
+  snapshot.campaignVisits=automatic.visitsEnabled?(snapshot.campaignVisits||[]).filter(x=>currentTracking.some(y=>x.id===y.id&&x.destination===y.destination&&x.kind===y.kind)).map(x=>({...x,name:currentTracking.find(y=>y.id===x.id&&x.kind===y.kind).name})):null;
+  snapshot.visitAdvice=automatic.visitsEnabled?visitAdvice(snapshot.campaignVisits):'';
   snapshot.top=(snapshot.top||[]).map(r=>r.idea&&active.some(x=>key(x.link)===key(r.idea.link))?{...r,idea:null,reason:'Already has a campaign in this business.'}:r);
   return result({...snapshot,...automatic,cached:true});
  }
@@ -119,22 +121,32 @@ export async function wooWeekly(env,uid,data,fetcher,websiteFetch,options={}){
   }
   top.push(item);
  }
- let campaignOrders=null;
+ let campaignOrders=null,campaignVisits=null;
+ const tracked=(automatic.trackingEnabled||automatic.visitsEnabled)?[...trackingCampaigns(c).filter(x=>x.destination).slice(0,3),...(await trackingEmails(env,uid,c)).slice(0,2)]:[];
  if(automatic.trackingEnabled){
   campaignOrders=[];
-  for(const item of [...trackingCampaigns(c).filter(x=>x.destination).slice(0,3),...(await trackingEmails(env,uid,c)).slice(0,2)]){
+  for(const item of tracked){
    const currentPref=await autoPref(env,uid,scope);
    if(!autoReady(env)||!opted(currentPref,row)||currentPref.tracking_enabled!==1||currentPref.generation!==pref.generation||!await stillCurrent(env,uid,c,row))return error('Campaign reporting was paused or changed.',409);
    const source=item.kind==='email'?'email':'all',tag=item.tag||await trackingTag(uid,scope,item.id),r=await read(env,uid,c.home,credentials,'dtr-studio-attribution',{tag,source,days:7},fetcher);
    campaignOrders.push({...item,report:r.status?null:reportShape(r.data.body,tag,source,7)});
   }
  }
+ if(automatic.visitsEnabled){
+  campaignVisits=[];
+  for(const item of tracked){
+   const currentPref=await autoPref(env,uid,scope);
+   if(!autoReady(env)||!opted(currentPref,row)||currentPref.visits_enabled!==1||currentPref.generation!==pref.generation||!await stillCurrent(env,uid,c,row))return error('Website reporting was paused or changed.',409);
+   const source=item.kind==='email'?'email':'all',tag=item.tag||await trackingTag(uid,scope,item.id),visits=await visitReport(env,uid,c,credentials,tag,source,7,fetcher);
+   campaignVisits.push({...item,visits});
+  }
+ }
  if(!await stillCurrent(env,uid,c,row)||(await context(env,uid)).stored?.revision!==c.stored.revision)return error('Shop connection or workspace changed. Reopen the report.',409);
  const advice=!current||!previous?'Some totals could not be verified. Check the shop report before comparing results.':current.orders>previous.orders?'The shop reported more orders than the previous seven dates. Review which actual products customers purchased and test one useful follow-up.':current.orders<previous.orders?'The shop reported fewer orders than the previous seven dates. Check product availability and customer destinations, then try one measured improvement.':'The shop reported the same order count as the previous seven dates. Try one measurable change and compare the next period.';
- const report={connected:true,available:true,current,previous,top,topAvailable:Array.isArray(topRead?.data?.body),from,to,previousFrom,previousTo,checkedAt:now(),currency:null,advice,campaignOrders,campaignAdvice:campaignOrders?campaignAdvice(campaignOrders):''};
+ const report={connected:true,available:true,current,previous,top,topAvailable:Array.isArray(topRead?.data?.body),from,to,previousFrom,previousTo,checkedAt:now(),currency:null,advice,campaignOrders,campaignAdvice:campaignOrders?campaignAdvice(campaignOrders):'',campaignVisits,visitAdvice:campaignVisits?visitAdvice(campaignVisits):''};
  if(automatic.autoEnabled)await writeSnapshot(env,uid,c,row,pref,report,attempt);
  const latest=await autoPref(env,uid,scope);
- if(automatic.trackingEnabled&&(!opted(latest,row)||latest.tracking_enabled!==1||latest.generation!==pref.generation))return error('Campaign reporting was paused or changed.',409);
+ if((automatic.trackingEnabled||automatic.visitsEnabled)&&(!opted(latest,row)||automatic.trackingEnabled&&latest.tracking_enabled!==1||automatic.visitsEnabled&&latest.visits_enabled!==1||latest.generation!==pref.generation))return error('Campaign reporting was paused or changed.',409);
  return result({...report,...autoInfo(env,c,row,latest),cached:false});
 }
 export async function runWooReports(env,fetcher,websiteFetch,at=new Date()){
@@ -167,6 +179,14 @@ function campaignAdvice(rows){
  if(improving.length)return 'Review '+improving[0].name+': recorded tagged orders increased. Check current availability and try one reviewed follow-up using the campaign links.';
  if(verified.some(x=>x.report.paidOrders>0))return 'Some tagged orders were recorded. Review the offer, stock and destination before deciding what to repeat.';
  return 'No matching paid orders were recorded for the checked campaigns. Verify that tagged links were actually used; untracked orders are not counted.';
+}
+function visitAdvice(rows){
+ const verified=rows.filter(x=>x.visits&&x.visits.requests!==null&&x.visits.previousRequests!==null);
+ if(!verified.length)return 'Website request comparison is not available yet. Check the companion setting and wait for two complete collection periods.';
+ const rising=verified.filter(x=>x.visits.requests>x.visits.previousRequests).sort((a,b)=>(b.visits.requests-b.visits.previousRequests)-(a.visits.requests-a.visits.previousRequests));
+ if(rising.length)return 'Recorded tagged page requests increased for '+rising[0].name+'. Review the destination and offer, then test a small follow-up. These are requests, not unique visitors or attributed sales.';
+ if(verified.every(x=>x.visits.requests===0))return 'No tagged page requests were recorded for the checked campaigns. Check that tagged links are being used and your cache allows WordPress to observe requests.';
+ return 'Review which links generated recorded requests and test one improvement. Cached requests and automated scanners can affect comparisons.';
 }
 function trackingDestination(link,home){
  try{
@@ -221,22 +241,23 @@ export async function wooAction(env,uid,data,fetcher){
  if(!scope||data.get('scope')!==scope)return error('Your business workspace changed. Reopen Shop intelligence.',409);
  const row=await conn(env,uid,scope);
  if(action==='woo_status')return result({...status(env,c,row),...autoInfo(env,c,row,await autoPref(env,uid,scope))});
- if(action==='woo_auto_tracking'){
+ if(action==='woo_auto_tracking'||action==='woo_auto_visits'){
+  const field=action==='woo_auto_visits'?'visits_enabled':'tracking_enabled';
   const mode=data.get('mode'),old=await autoPref(env,uid,scope);
   if(!['on','off'].includes(mode)||data.get('confirm')!=='yes'||String(row?.version||0)!==data.get('version')||!opted(old,row))return error('Enable automatic shop reports and confirm the current connection first.',409);
   if(mode==='on'&&(!autoReady(env)||!status(env,c,row).connected))return error('Automatic reporting is unavailable.',409);
   const enabled=mode==='on'?1:0;
-  if(old.tracking_enabled===enabled)return result({enabled:!!enabled});
-  const r=await env.DB.prepare("UPDATE woo_report_preferences SET tracking_enabled=?,generation=generation+1,report_json='',last_success_at='',last_result='',last_attempt_at='' WHERE user_id=? AND scope=? AND generation=? AND enabled=1 AND connection_version=?").bind(enabled,uid,scope,old.generation,row.version).run();
+  if(old[field]===enabled)return result({enabled:!!enabled});
+  const r=await env.DB.prepare("UPDATE woo_report_preferences SET "+field+"=?,generation=generation+1,next_at=0,report_json='',last_success_at='',last_result='',last_attempt_at='' WHERE user_id=? AND scope=? AND generation=? AND enabled=1 AND connection_version=?").bind(enabled,uid,scope,old.generation,row.version).run();
   return r.meta.changes===1?result({enabled:!!enabled}):error('Reporting preferences changed. Reopen Shop intelligence.',409);
  }
  if(action==='woo_auto'){
   if(data.get('confirm')!=='yes'||String(row?.version||0)!==data.get('version'))return error('Confirm the current shop reporting preference.',409);
   const mode=data.get('mode'),old=await autoPref(env,uid,scope);
-  if(mode==='off'){if(old){const r=await env.DB.prepare("UPDATE woo_report_preferences SET enabled=0,tracking_enabled=0,generation=generation+1,report_json='',last_result='',last_success_at='',last_attempt_at='' WHERE user_id=? AND scope=? AND generation=?").bind(uid,scope,old.generation).run();if(r.meta.changes!==1)return error('Reporting settings changed. Reopen Shop intelligence.',409);}return result({enabled:false});}
+  if(mode==='off'){if(old){const r=await env.DB.prepare("UPDATE woo_report_preferences SET enabled=0,tracking_enabled=0,visits_enabled=0,generation=generation+1,report_json='',last_result='',last_success_at='',last_attempt_at='' WHERE user_id=? AND scope=? AND generation=?").bind(uid,scope,old.generation).run();if(r.meta.changes!==1)return error('Reporting settings changed. Reopen Shop intelligence.',409);}return result({enabled:false});}
   if(mode!=='on'||!autoReady(env)||!status(env,c,row).connected)return error('Enable automatic shop reporting for this verified connection first.',409);
   if(opted(old,row))return result({enabled:true});
-  const r=await env.DB.prepare("INSERT INTO woo_report_preferences(user_id,scope,connection_version,enabled) VALUES(?,?,?,1) ON CONFLICT(user_id,scope) DO UPDATE SET connection_version=excluded.connection_version,enabled=1,tracking_enabled=0,generation=woo_report_preferences.generation+1,next_at=0,last_attempt_at='',last_success_at='',last_result='',report_json='' WHERE woo_report_preferences.generation=?").bind(uid,scope,row.version,old?.generation||0).run();
+  const r=await env.DB.prepare("INSERT INTO woo_report_preferences(user_id,scope,connection_version,enabled) VALUES(?,?,?,1) ON CONFLICT(user_id,scope) DO UPDATE SET connection_version=excluded.connection_version,enabled=1,tracking_enabled=0,visits_enabled=0,generation=woo_report_preferences.generation+1,next_at=0,last_attempt_at='',last_success_at='',last_result='',report_json='' WHERE woo_report_preferences.generation=?").bind(uid,scope,row.version,old?.generation||0).run();
   return r.meta.changes===1?result({enabled:true}):error('Reporting settings changed. Reopen Shop intelligence.',409);
  }
  if(action==='woo_disconnect'){
